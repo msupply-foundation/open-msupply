@@ -344,6 +344,64 @@ export const linesAsMoved = (
   }, inLineOrder(lines));
 };
 
+/**
+ * Why Move up or Move down is disabled, or undefined while it can move the
+ * line (or nothing is selected, when the bar isn't shown): several lines are
+ * acted on; every selected line is hidden by the search or Show, so none is;
+ * or the one line is already at the end it would move past.
+ */
+export const moveOneReason = (
+  acted: readonly TenderLine[],
+  selectedCount: number,
+  lineCount: number,
+  direction: Direction
+): string | undefined => {
+  if (acted.length > 1) return t('tender.items.move-one-several-selected');
+  if (acted.length === 0)
+    return selectedCount > 0
+      ? tPlural('tender.items.move-selected-hidden', selectedCount)
+      : undefined;
+  if (moveOneTarget(acted, lineCount, direction) !== undefined)
+    return undefined;
+  return direction === 'up'
+    ? t('tender.items.move-up-first-line')
+    : t('tender.items.move-down-last-line');
+};
+
+/**
+ * Why Move to line… is disabled, or undefined while it can move the lines (or
+ * nothing is selected, when the bar isn't shown): every selected line is
+ * hidden by the search or Show, so none is acted on; or the lines acted on are
+ * every line of the tender, so the only line they fit at is the one they're
+ * already on and the window could move nothing.
+ */
+export const moveToLineReason = (
+  actedCount: number,
+  selectedCount: number,
+  lineCount: number
+): string | undefined => {
+  if (actedCount === 0)
+    return selectedCount > 0
+      ? tPlural('tender.items.move-selected-hidden', selectedCount)
+      : undefined;
+  return actedCount >= lineCount
+    ? tPlural('tender.items.move-to-line-all-selected', actedCount)
+    : undefined;
+};
+
+/**
+ * Why Delete is disabled, or undefined while it can delete the lines (or
+ * nothing is selected, when the bar isn't shown): every selected line is
+ * hidden by the search or Show, so none is acted on.
+ */
+export const deleteLinesReason = (
+  actedCount: number,
+  selectedCount: number
+): string | undefined =>
+  actedCount === 0 && selectedCount > 0
+    ? tPlural('tender.items.delete-selected-hidden', selectedCount)
+    : undefined;
+
 /** The highest line number `count` lines can go to: the rest must fit after. */
 export const moveMax = (lineCount: number, count: number): number =>
   lineCount - count + 1;

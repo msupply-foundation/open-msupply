@@ -35,7 +35,10 @@ import {
   moveInput,
   moveMax,
   linesAsMoved,
+  moveOneReason,
   moveOneTarget,
+  moveToLineReason,
+  deleteLinesReason,
   moveStart,
   moveTitle,
   neededGapText,
@@ -940,6 +943,97 @@ describe('OMS-REG-PRCM-ITM-06.8 Move up is disabled on line 1, Move down on the 
     expect(moveOneTarget(actedOn(['l1'], lines), 4, 'down')).toBe(2);
     expect(moveOneTarget(actedOn(['l4'], lines), 4, 'down')).toBeUndefined();
     expect(moveOneTarget(actedOn(['l4'], lines), 4, 'up')).toBe(3);
+  });
+});
+
+describe('OMS-REG-PRCM-ITM-06.13 Move up and Move down say why they are disabled', () => {
+  const lines = linesOf(4);
+
+  it('says one line moves at a time when several are selected', () => {
+    const acted = actedOn(['l2', 'l3'], lines);
+    for (const direction of ['up', 'down'] as const)
+      expect(moveOneReason(acted, 2, 4, direction)).toBe(
+        'Several lines are selected. Select one line to move it one place.'
+      );
+  });
+
+  it('says the selection is hidden when the search or Show hides every selected line', () => {
+    // l2 is selected, but the list shows only l1 and l3.
+    const shown = [lines[0], lines[2]];
+    expect(moveOneReason(actedOn(['l2'], shown), 1, 4, 'up')).toBe(
+      "The selected line is hidden by the search or Show, so there's nothing to move."
+    );
+    expect(moveOneReason(actedOn(['l2', 'l4'], shown), 2, 4, 'down')).toBe(
+      "The selected lines are hidden by the search or Show, so there's nothing to move."
+    );
+  });
+
+  it('says the first line cannot move up and the last cannot move down', () => {
+    expect(moveOneReason(actedOn(['l1'], lines), 1, 4, 'up')).toBe(
+      "This is the first line, so it can't move up."
+    );
+    expect(moveOneReason(actedOn(['l4'], lines), 1, 4, 'down')).toBe(
+      "This is the last line, so it can't move down."
+    );
+  });
+
+  it('gives no reason while the line can move, or with nothing selected', () => {
+    expect(moveOneReason(actedOn(['l1'], lines), 1, 4, 'down')).toBeUndefined();
+    expect(moveOneReason(actedOn(['l4'], lines), 1, 4, 'up')).toBeUndefined();
+    expect(moveOneReason(actedOn(['l2'], lines), 1, 4, 'up')).toBeUndefined();
+    // One shown line acted on, with another selected but hidden: it moves.
+    expect(
+      moveOneReason(actedOn(['l2', 'l4'], [lines[1]]), 2, 4, 'up')
+    ).toBeUndefined();
+    expect(moveOneReason([], 0, 4, 'up')).toBeUndefined();
+  });
+});
+
+describe('OMS-REG-PRCM-ITM-06.12 Move to line… is disabled, saying why, while every line is selected', () => {
+  it('says every line is selected when the selection is the whole tender', () => {
+    expect(moveToLineReason(4, 4, 4)).toBe(
+      "Every line is selected, so there's nowhere to move them to."
+    );
+    expect(moveToLineReason(1, 1, 1)).toBe(
+      "The only line is selected, so there's nowhere to move it to."
+    );
+  });
+
+  it('is not disabled for this while any line is left out', () => {
+    expect(moveToLineReason(3, 3, 4)).toBeUndefined();
+    expect(moveToLineReason(1, 1, 2)).toBeUndefined();
+    // Every line selected, one hidden by a search: two of three are acted on.
+    expect(moveToLineReason(2, 3, 3)).toBeUndefined();
+    // Nothing selected: the bar isn't shown.
+    expect(moveToLineReason(0, 0, 4)).toBeUndefined();
+  });
+});
+
+describe('OMS-REG-PRCM-ITM-06.14 Move to line… says why it is disabled while the search or Show hides every selected line', () => {
+  it('says the selection is hidden', () => {
+    expect(moveToLineReason(0, 1, 4)).toBe(
+      "The selected line is hidden by the search or Show, so there's nothing to move."
+    );
+    expect(moveToLineReason(0, 2, 4)).toBe(
+      "The selected lines are hidden by the search or Show, so there's nothing to move."
+    );
+  });
+});
+
+describe('OMS-REG-PRCM-ITM-05.10 Delete says why it is disabled while the search or Show hides every selected line', () => {
+  it('says the selection is hidden', () => {
+    expect(deleteLinesReason(0, 1)).toBe(
+      "The selected line is hidden by the search or Show, so there's nothing to delete."
+    );
+    expect(deleteLinesReason(0, 2)).toBe(
+      "The selected lines are hidden by the search or Show, so there's nothing to delete."
+    );
+  });
+
+  it('gives Delete no reason while a shown line is acted on, or with nothing selected', () => {
+    expect(deleteLinesReason(1, 2)).toBeUndefined();
+    expect(deleteLinesReason(4, 4)).toBeUndefined();
+    expect(deleteLinesReason(0, 0)).toBeUndefined();
   });
 });
 

@@ -66,6 +66,9 @@ import {
   moveInput,
   linesAsMoved,
   moveOneTarget,
+  moveOneReason,
+  moveToLineReason,
+  deleteLinesReason,
   type LineMove,
   rowWarning,
   selectionEnabled,
@@ -646,6 +649,18 @@ export const ItemsTab: Component = () => {
   ];
 
   const empty = () => emptyState(lines(), shown());
+  // Why Move to line… is disabled: the selection is all hidden by the search,
+  // or the lines it acts on are every line of the tender, counted against the
+  // whole tender, not just the lines shown.
+  const moveToLineBlock = () =>
+    moveToLineReason(acted().length, selectedIds().length, lines().length);
+  // Why Delete is disabled: the selection is all hidden by the search.
+  const deleteBlock = () =>
+    deleteLinesReason(acted().length, selectedIds().length);
+  // Why Move up or Move down is disabled: the selected lines, hidden ones
+  // included, tell several selected from a selection the search hides.
+  const moveOneBlock = (direction: Direction) =>
+    moveOneReason(acted(), selectedIds().length, lines().length, direction);
   // The empty page, once the lines are read, in place of the table.
   const addChoices = () =>
     gated(data) !== undefined &&
@@ -662,6 +677,7 @@ export const ItemsTab: Component = () => {
         ref={moveButtons.ref(MOVE_BUTTONS, 'up')}
         data-testid="tender-items-move-up"
         disabled={moveOneTarget(acted(), lines().length, 'up') === undefined}
+        disabledReason={moveOneBlock('up')}
         onClick={() => void moveOne('up')}
       >
         {t('table.move-up')}
@@ -671,6 +687,7 @@ export const ItemsTab: Component = () => {
         ref={moveButtons.ref(MOVE_BUTTONS, 'down')}
         data-testid="tender-items-move-down"
         disabled={moveOneTarget(acted(), lines().length, 'down') === undefined}
+        disabledReason={moveOneBlock('down')}
         onClick={() => void moveOne('down')}
       >
         {t('table.move-down')}
@@ -678,7 +695,8 @@ export const ItemsTab: Component = () => {
       <Button
         variant="secondary"
         data-testid="tender-items-move-to-line"
-        disabled={acted().length === 0}
+        disabled={acted().length === 0 || moveToLineBlock() !== undefined}
+        disabledReason={moveToLineBlock()}
         onClick={() => setMoveWindow(acted())}
       >
         {t('tender.items.move-to-line')}
@@ -688,6 +706,7 @@ export const ItemsTab: Component = () => {
         icon={<TrashIcon />}
         data-testid="delete-lines-button"
         disabled={acted().length === 0}
+        disabledReason={deleteBlock()}
         onClick={() => setDeleteWindow(acted())}
       >
         {t('button.delete')}
