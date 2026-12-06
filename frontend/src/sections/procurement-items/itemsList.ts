@@ -1,4 +1,5 @@
 import { t, tPlural } from '@/intl';
+import type { LinesOutcome } from '@/domain/selection';
 import type {
   NextAction,
   StepFlag,
@@ -522,14 +523,28 @@ export type DeleteOutcome = {
   response: { __typename: string; error?: { description: string } };
 };
 
-/** The server's refusals, one description per refused line. */
-export const deleteRefusals = (outcomes: readonly DeleteOutcome[]): string[] =>
-  outcomes.flatMap(outcome =>
-    outcome.response.__typename === 'DeleteTenderLineError' &&
-    outcome.response.error
-      ? [outcome.response.error.description]
-      : []
-  );
+/**
+ * What the server's per-line answers come to: how many lines went, and the
+ * first refusal, shown once however many lines it refused.
+ */
+export const deleteOutcome = (
+  outcomes: readonly DeleteOutcome[]
+): LinesOutcome => {
+  let applied = 0;
+  let message: string | undefined;
+  for (const outcome of outcomes) {
+    if (outcome.response.__typename === 'DeleteResponse') applied += 1;
+    else message ??= outcome.response.error?.description;
+  }
+  return { applied, message };
+};
+
+/**
+ * Whether the delete was kept whole: what the tender header's save status
+ * counts.
+ */
+export const deleteKept = (outcome: LinesOutcome): boolean =>
+  outcome.applied > 0 && outcome.message === undefined;
 
 // ── What holds up confirming (rules § finding gaps) ─────────────────────────
 

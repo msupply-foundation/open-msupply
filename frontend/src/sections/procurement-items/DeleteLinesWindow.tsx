@@ -1,59 +1,34 @@
-import { For, Show, type Component } from 'solid-js';
-import { t } from '@/intl';
-import { Alert } from '@/ui/elements/feedback/Alert';
-import { Dialog } from '@/ui/elements/feedback/Dialog';
-import { Button } from '@/ui/elements/buttons/Button';
-import { CancelButton } from '@/ui/elements/buttons/StandardButtons';
-import { Text } from '@/ui/elements/typography/Text';
+import type { Component } from 'solid-js';
+import { t, tPlural } from '@/intl';
+import { LinesOutcomeDialog, type LinesOutcome } from '@/domain/selection';
 import { TrashIcon } from '@/ui/icons';
 import { deleteMessage, type TenderLine } from './itemsList';
-import { createDeleteWindow, type DeleteWindowOptions } from './lineWindows';
 
-export interface DeleteLinesWindowProps extends DeleteWindowOptions {
+export interface DeleteLinesWindowProps {
   /** The lines to delete, as they were when the window opened. */
-  lines: TenderLine[];
+  lines: readonly TenderLine[];
+  /** Deletes the lines with these ids, and re-reads the list. */
+  onDelete: (ids: string[]) => Promise<LinesOutcome>;
+  onClose: () => void;
 }
 
 // The Delete window (spec/procurement/items ui-surface I1 § delete window):
-// the app's bulk line delete confirmation, as the shipment, order and return
-// screens ask it: "Are you sure?" and how many lines it removes, Delete marked
-// as destructive. It waits on the server, so it is composed on Dialog as those
-// screens' phased confirmations are: busy while deleting, and a refusal shown
-// in the window.
-export const DeleteLinesWindow: Component<DeleteLinesWindowProps> = props => {
-  const state = createDeleteWindow(props);
-  return (
-    <Dialog
-      open
-      onClose={state.cancel}
-      icon={<TrashIcon />}
-      title={t('heading.are-you-sure')}
-      description={deleteMessage(props.lines.length)}
-      width="prose"
-      testId="tender-items-delete-window"
-      actions={
-        <>
-          <CancelButton
-            data-testid="dialog-button-cancel"
-            onClick={state.cancel}
-          />
-          <Button
-            variant="danger"
-            confirms="plain"
-            data-testid="confirmation-modal-ok"
-            loading={state.busy()}
-            onClick={() => void state.remove()}
-          >
-            {t('button.delete-lines')}
-          </Button>
-        </>
-      }
-    >
-      <Show when={state.refusals().length > 0}>
-        <Alert severity="error">
-          <For each={state.refusals()}>{reason => <Text>{reason}</Text>}</For>
-        </Alert>
-      </Show>
-    </Dialog>
-  );
-};
+// "Are you sure?" and how many lines it removes, Delete marked as
+// destructive. It is the purchase order's Delete lines dialog, since both
+// deletes answer per line and can partly succeed: busy while deleting, closed
+// once every line went, and otherwise kept open saying how many went and the
+// reason once.
+export const DeleteLinesWindow: Component<DeleteLinesWindowProps> = props => (
+  <LinesOutcomeDialog
+    selectedIds={() => props.lines.map(line => line.id)}
+    icon={<TrashIcon />}
+    confirmLabel={t('button.delete-lines')}
+    confirmMessage={deleteMessage}
+    partialTitle={t('heading.some-not-deleted')}
+    appliedMessage={count => tPlural('messages.deleted-lines', count)}
+    testId="tender-items-delete-window"
+    resultTestId="tender-items-delete-result"
+    run={props.onDelete}
+    onClose={props.onClose}
+  />
+);

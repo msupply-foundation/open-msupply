@@ -1,9 +1,9 @@
 import { createSignal } from 'solid-js';
 import { moveMax, moveStart, moveToValid, type TenderLine } from './itemsList';
 
-// The Move and Delete windows' state (spec/procurement/items ui-surface I1):
-// what each holds while open, and what its two buttons do. The windows render
-// it; it is kept here so the behaviour can be tested without a DOM.
+// The Move window's state (spec/procurement/items ui-surface I1): what it
+// holds while open, and what its two buttons do. The window renders it; it is
+// kept here so the behaviour can be tested without a DOM.
 
 /**
  * What a window's action came to: `done`, `refused` by the server with its
@@ -66,32 +66,4 @@ export const createMoveWindow = (options: MoveWindowOptions) => {
     move,
     cancel: options.onClose,
   };
-};
-
-export interface DeleteWindowOptions {
-  /** Deletes the lines; resolves to how the delete went. */
-  onDelete: () => Promise<WindowOutcome<string[]>>;
-  onClose: () => void;
-}
-
-/**
- * The Delete window: Delete deletes the lines and closes the window, or keeps
- * it open with the server's refusals; a failed request keeps it open as it
- * was. Cancel deletes nothing.
- */
-export const createDeleteWindow = (options: DeleteWindowOptions) => {
-  const [busy, setBusy] = createSignal(false);
-  const [refusals, setRefusals] = createSignal<string[]>([]);
-
-  const remove = async () => {
-    if (busy()) return;
-    setBusy(true);
-    setRefusals([]);
-    const outcome = await options.onDelete();
-    setBusy(false);
-    if (outcome.kind === 'refused') setRefusals(outcome.refusal);
-    else if (outcome.kind === 'done') options.onClose();
-  };
-
-  return { busy, refusals, remove, cancel: options.onClose };
 };
