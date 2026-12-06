@@ -2952,6 +2952,8 @@
   "report.expiring": "Expirant",
   "report.expiring-12-months": "Expirant dans 12 mois",
   "report.expiring-6-months": "Expirant dans 6 mois",
+  "report.units-expiring-12-months": "Unités expirant dans 12 mois",
+  "report.units-expiring-6-months": "Unités expirant dans 6 mois",
   "report.expiring-in-days": "Expirant dans (jours)",
   "report.expiring-items": "Articles proches de l'expiration",
   "report.expiry-date": "Date d'expiration",
