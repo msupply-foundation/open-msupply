@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 import { createRoot } from 'solid-js';
-import { setDictionaries, setLocale } from '@/intl/intl';
+import { setDictionaries, setLocale, tAround } from '@/intl/intl';
 import commonEn from '@/intl/locales/en/common.json';
 import { parseCsv } from '@/domain/reportFiles/csv';
 import type { TenderStatus } from '../procurement/frame/tenderSteps';
@@ -33,7 +33,11 @@ import {
   moveHint,
   moveInput,
   moveMax,
+  linesAsMoved,
+  moveOneReason,
   moveOneTarget,
+  moveToLineReason,
+  deleteLinesReason,
   moveStart,
   moveTitle,
   neededGapText,
@@ -836,6 +840,44 @@ describe('OMS-REG-PRCM-ITM-06.4 dropping a dragged row above or below another mo
   });
 });
 
+describe('OMS-REG-PRCM-ITM-06.15 Move up and Move down show at once, moving on from where the line shows', () => {
+  it('returns the lines as they came while nothing is moving', () => {
+    const lines = linesOf(4);
+    expect(linesAsMoved(lines, [])).toBe(lines);
+  });
+
+  it('puts the moved line at its number, the others in their order around it', () => {
+    const lines = linesOf(4);
+    const moved = linesAsMoved(lines, [{ ids: ['l4'], lineNumber: 3 }]);
+    expect(ids(moved)).toEqual(['l1', 'l2', 'l4', 'l3']);
+    expect(moved.find(l => l.id === 'l4')?.lineNumber).toBe(3);
+    // The others keep the server's numbers (and their rows) until it answers.
+    expect(moved.find(l => l.id === 'l3')).toBe(lines[2]);
+  });
+
+  it('works each press out from where the line shows, so three presses of Move up move it three places', () => {
+    const lines = linesOf(4);
+    let pending: { ids: string[]; lineNumber: number }[] = [];
+    for (let press = 0; press < 3; press++) {
+      const shown = linesAsMoved(lines, pending);
+      const acted = shown.filter(l => l.id === 'l4');
+      const target = moveOneTarget(acted, shown.length, 'up');
+      // A newer press for the line replaces the one still waiting.
+      pending = [{ ids: ['l4'], lineNumber: target! }];
+    }
+    expect(pending).toEqual([{ ids: ['l4'], lineNumber: 1 }]);
+    expect(ids(linesAsMoved(lines, pending))).toEqual(['l4', 'l1', 'l2', 'l3']);
+  });
+
+  it('applies the moves in the order made', () => {
+    const moved = linesAsMoved(linesOf(4), [
+      { ids: ['l1'], lineNumber: 2 },
+      { ids: ['l4'], lineNumber: 1 },
+    ]);
+    expect(ids(moved)).toEqual(['l4', 'l2', 'l1', 'l3']);
+  });
+});
+
 describe('OMS-REG-PRCM-ITM-06.11 a move that failed reads the lines again', () => {
   it('says the move was not saved once the list has been read again', () => {
     expect(moveAlert({ kind: 'failed', reread: true })).toBe(
@@ -899,6 +941,97 @@ describe('OMS-REG-PRCM-ITM-06.8 Move up is disabled on line 1, Move down on the 
     expect(moveOneTarget(actedOn(['l1'], lines), 4, 'down')).toBe(2);
     expect(moveOneTarget(actedOn(['l4'], lines), 4, 'down')).toBeUndefined();
     expect(moveOneTarget(actedOn(['l4'], lines), 4, 'up')).toBe(3);
+  });
+});
+
+describe('OMS-REG-PRCM-ITM-06.13 Move up and Move down say why they are disabled', () => {
+  const lines = linesOf(4);
+
+  it('says one line moves at a time when several are selected', () => {
+    const acted = actedOn(['l2', 'l3'], lines);
+    for (const direction of ['up', 'down'] as const)
+      expect(moveOneReason(acted, 2, 4, direction)).toBe(
+        'Several lines are selected. Select one line to move it one place.'
+      );
+  });
+
+  it('says the selection is hidden when the search or Show hides every selected line', () => {
+    // l2 is selected, but the list shows only l1 and l3.
+    const shown = [lines[0], lines[2]];
+    expect(moveOneReason(actedOn(['l2'], shown), 1, 4, 'up')).toBe(
+      "The selected line is hidden by the search or Show, so there's nothing to move."
+    );
+    expect(moveOneReason(actedOn(['l2', 'l4'], shown), 2, 4, 'down')).toBe(
+      "The selected lines are hidden by the search or Show, so there's nothing to move."
+    );
+  });
+
+  it('says the first line cannot move up and the last cannot move down', () => {
+    expect(moveOneReason(actedOn(['l1'], lines), 1, 4, 'up')).toBe(
+      "This is the first line, so it can't move up."
+    );
+    expect(moveOneReason(actedOn(['l4'], lines), 1, 4, 'down')).toBe(
+      "This is the last line, so it can't move down."
+    );
+  });
+
+  it('gives no reason while the line can move, or with nothing selected', () => {
+    expect(moveOneReason(actedOn(['l1'], lines), 1, 4, 'down')).toBeUndefined();
+    expect(moveOneReason(actedOn(['l4'], lines), 1, 4, 'up')).toBeUndefined();
+    expect(moveOneReason(actedOn(['l2'], lines), 1, 4, 'up')).toBeUndefined();
+    // One shown line acted on, with another selected but hidden: it moves.
+    expect(
+      moveOneReason(actedOn(['l2', 'l4'], [lines[1]]), 2, 4, 'up')
+    ).toBeUndefined();
+    expect(moveOneReason([], 0, 4, 'up')).toBeUndefined();
+  });
+});
+
+describe('OMS-REG-PRCM-ITM-06.12 Move to line… is disabled, saying why, while every line is selected', () => {
+  it('says every line is selected when the selection is the whole tender', () => {
+    expect(moveToLineReason(4, 4, 4)).toBe(
+      "Every line is selected, so there's nowhere to move them to."
+    );
+    expect(moveToLineReason(1, 1, 1)).toBe(
+      "The only line is selected, so there's nowhere to move it to."
+    );
+  });
+
+  it('is not disabled for this while any line is left out', () => {
+    expect(moveToLineReason(3, 3, 4)).toBeUndefined();
+    expect(moveToLineReason(1, 1, 2)).toBeUndefined();
+    // Every line selected, one hidden by a search: two of three are acted on.
+    expect(moveToLineReason(2, 3, 3)).toBeUndefined();
+    // Nothing selected: the bar isn't shown.
+    expect(moveToLineReason(0, 0, 4)).toBeUndefined();
+  });
+});
+
+describe('OMS-REG-PRCM-ITM-06.14 Move to line… says why it is disabled while the search or Show hides every selected line', () => {
+  it('says the selection is hidden', () => {
+    expect(moveToLineReason(0, 1, 4)).toBe(
+      "The selected line is hidden by the search or Show, so there's nothing to move."
+    );
+    expect(moveToLineReason(0, 2, 4)).toBe(
+      "The selected lines are hidden by the search or Show, so there's nothing to move."
+    );
+  });
+});
+
+describe('OMS-REG-PRCM-ITM-05.10 Delete says why it is disabled while the search or Show hides every selected line', () => {
+  it('says the selection is hidden', () => {
+    expect(deleteLinesReason(0, 1)).toBe(
+      "The selected line is hidden by the search or Show, so there's nothing to delete."
+    );
+    expect(deleteLinesReason(0, 2)).toBe(
+      "The selected lines are hidden by the search or Show, so there's nothing to delete."
+    );
+  });
+
+  it('gives Delete no reason while a shown line is acted on, or with nothing selected', () => {
+    expect(deleteLinesReason(1, 2)).toBeUndefined();
+    expect(deleteLinesReason(4, 4)).toBeUndefined();
+    expect(deleteLinesReason(0, 0)).toBeUndefined();
   });
 });
 
@@ -1136,13 +1269,18 @@ describe('OMS-REG-PRCM-ITM-12.3 a planning tender with no lines shows the ways t
     expect(commonEn['tender.items.add-heading']).toBe(
       'Add the items for this tender'
     );
-    expect(commonEn['tender.items.add-lead']).toBe(
-      'Press Add items above and choose one of these:'
-    );
     expect(commonEn['tender.items.add-from-spreadsheet']).toBe(
       'From a spreadsheet'
     );
     expect(commonEn['tender.items.add-one-at-a-time']).toBe('One at a time');
+  });
+
+  it('says to press Add items, with Add items set apart so it can be bold', () => {
+    expect(tAround('tender.items.add-lead-with-button', 'addItems')).toEqual([
+      'Press ',
+      ' above and choose one of these:',
+    ]);
+    expect(commonEn['tender.items.add-items']).toBe('Add items');
   });
 });
 
@@ -1194,6 +1332,16 @@ describe('OMS-REG-PRCM-ITM-12.11 once the tender is marked as sent, Add items is
       status => status !== 'CONFIRMED'
     ))
       expect(showsAddItems(status, true)).toBe(false);
+  });
+});
+
+describe('OMS-REG-PRCM-ITM-12.14 once the upload to Health Supply Hub has started, Add items is not shown', () => {
+  it('is gone at Confirmed once the upload has started, as the tender can no longer return to Planning', () => {
+    expect(showsAddItems('CONFIRMED', true, true)).toBe(false);
+  });
+
+  it('stays, disabled, at Confirmed before the upload starts', () => {
+    expect(showsAddItems('CONFIRMED', true, false)).toBe(true);
   });
 });
 

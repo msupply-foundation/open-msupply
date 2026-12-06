@@ -51,6 +51,15 @@
   color: color-mix(in srgb, var(--error-main) 40%, var(--text-body));
 }
 
+/* What leaves your team: "Suppliers see these" on the tender Plan tab, beside
+   the neutral "Your team only". Not a severity, so the label stays in the
+   normal text colour; the amber tint (the warning hue, as the prototype draws
+   it) only sets it apart from the neutral chip. */
+.badge[data-tone='external'] {
+  background: color-mix(in srgb, var(--warning-main) 15%, var(--bg-white));
+  color: var(--text-body);
+}
+
 /* The not-yet-filled look (Unallocated): dashed border, no fill, muted. */
 .badge[data-appearance='outline'] {
   background: transparent;

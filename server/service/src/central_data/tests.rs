@@ -2150,6 +2150,39 @@ async fn the_home_currency_has_a_rate_of_1_and_stays_active() {
 
 // covers: OMS-REG-CDIO-01.24, .39, .110
 
+// covers: OMS-REG-CDIO-01.221
+#[actix_rt::test]
+async fn a_new_currency_code_must_be_three_capital_letters() {
+    let (_, service_provider, dir) = currency_setup("central_data_currency_code_letters").await;
+    let ctx = service_provider.basic_context().unwrap();
+
+    let path = write_file(
+        dir.path(),
+        currency_sheet(vec![
+            currency_row(["", "Dollar", "2", "FALSE", "", "TRUE"]),
+            // Lower case would let an active `lak` sit beside an active `LAK`.
+            currency_row(["", "lak", "8000", "FALSE", "", "TRUE"]),
+            currency_row(["", "LAK", "8000", "FALSE", "", "TRUE"]),
+        ]),
+    );
+    let summary = CentralDataService.preview_import(&ctx, &path).unwrap();
+    assert_eq!(
+        row_errors(&summary),
+        vec![
+            (
+                2,
+                Some("code"),
+                "code must be three capital letters, such as USD"
+            ),
+            (
+                3,
+                Some("code"),
+                "code must be three capital letters, such as USD"
+            ),
+        ]
+    );
+}
+
 #[actix_rt::test]
 async fn a_code_two_active_currencies_share_asks_for_the_id() {
     let (connection, service_provider, dir) =
@@ -3011,7 +3044,7 @@ async fn item_rows_add_and_update_by_code() {
             (
                 5,
                 Some("default_pack_size"),
-                "default_pack_size must be above 0"
+                "default_pack_size must be 1 or more"
             ),
         ]
     );
@@ -3236,7 +3269,7 @@ async fn an_item_row_lists_all_its_errors_at_once() {
                 "", "BAD1", "Bad one", "", "", "", "", "0", "STOCK", "maybe", "TRUE", "-2", "", "",
                 "-1", "",
             ]),
-            // A cell that isn't a number is that error, not also "must be above 0".
+            // A cell that isn't a number is that error, not also "must be 1 or more".
             item_row([
                 "", "BAD2", "Bad two", "", "", "", "", "abc", "STOCK", "TRUE", "FALSE", "", "", "",
                 "-1", "",
@@ -3274,7 +3307,7 @@ async fn an_item_row_lists_all_its_errors_at_once() {
             (
                 2,
                 Some("default_pack_size"),
-                "default_pack_size must be above 0"
+                "default_pack_size must be 1 or more"
             ),
             (2, Some("vaccine_doses"), "vaccine_doses can't be negative"),
             (
@@ -3292,7 +3325,7 @@ async fn an_item_row_lists_all_its_errors_at_once() {
             (
                 4,
                 Some("default_pack_size"),
-                "default_pack_size must be above 0"
+                "default_pack_size must be 1 or more"
             ),
         ]
     );
@@ -3596,7 +3629,89 @@ async fn a_saved_item_with_a_pack_size_of_0_can_be_renamed_but_not_given_one() {
         vec![(
             2,
             Some("default_pack_size"),
-            "default_pack_size must be above 0"
+            "default_pack_size must be 1 or more"
+        )]
+    );
+}
+
+// covers: OMS-REG-CDIO-01.87, .224
+
+#[actix_rt::test]
+async fn an_item_row_cant_give_a_pack_size_below_1_or_doses_to_a_non_vaccine() {
+    let (connection, service_provider, dir) = item_setup("central_data_item_legacy_limits").await;
+    let ctx = service_provider.basic_context().unwrap();
+    let sheet = |cells: [&str; 4]| {
+        let cells = cells.map(|cell| match cell {
+            "" => Value::Empty,
+            cell => Value::Text(cell.to_string()),
+        });
+        let bytes = sheet::write(vec![sheet_data(
+            "item",
+            &["code", "default_pack_size", "is_vaccine", "vaccine_doses"],
+            vec![cells.into()],
+        )])
+        .unwrap();
+        write_file(dir.path(), bytes)
+    };
+
+    let summary = CentralDataService
+        .preview_import(&ctx, &sheet(["PARA", "0.5", "", "5"]))
+        .unwrap();
+    assert_eq!(
+        row_errors(&summary),
+        vec![
+            (
+                2,
+                Some("default_pack_size"),
+                "default_pack_size must be 1 or more"
+            ),
+            (
+                2,
+                Some("vaccine_doses"),
+                "vaccine_doses must be 0 or blank when is_vaccine is FALSE"
+            ),
+        ]
+    );
+
+    // A cell that isn't TRUE or FALSE is that error alone, as the doses rule would guess at it.
+    let summary = CentralDataService
+        .preview_import(&ctx, &sheet(["PARA", "", "yes", "5"]))
+        .unwrap();
+    assert_eq!(
+        row_errors(&summary),
+        vec![(2, Some("is_vaccine"), "\"yes\" must be TRUE, FALSE, 1 or 0")]
+    );
+
+    // A pack size of 1 or a fraction above it, and doses on a vaccine, are fine.
+    let summary = CentralDataService
+        .import(
+            &ctx,
+            &sheet(["PARA", "1.5", "TRUE", "5"]),
+            &no_sessions(),
+            today(),
+        )
+        .unwrap();
+    assert_eq!(summary.errors, vec![]);
+    let item = find_item(&connection, "PARA");
+    assert_eq!(
+        (item.default_pack_size, item.is_vaccine, item.vaccine_doses),
+        (1.5, true, 5)
+    );
+
+    // A row that stops it being a vaccine has to clear its doses too.
+    let summary = CentralDataService
+        .preview_import(&ctx, &sheet(["PARA", "", "FALSE", ""]))
+        .unwrap();
+    assert_eq!(row_errors(&summary), vec![]);
+    let summary = CentralDataService
+        .preview_import(&ctx, &sheet(["PARA", "", "FALSE", "5"]))
+        .unwrap();
+    assert_eq!(
+        row_errors(&summary),
+        vec![(
+            2,
+            Some("vaccine_doses"),
+            "vaccine_doses must be 0 or blank when is_vaccine is FALSE"
         )]
     );
 }
@@ -3808,7 +3923,7 @@ async fn a_user_export_searches_usernames_and_filters_by_status() {
     assert_eq!(counts(None, Some(false)).matching, 1);
 }
 
-// covers: OMS-REG-CDIO-01.12, .37, .58, .63, .87, .93, .94, .97, .211
+// covers: OMS-REG-CDIO-01.12, .37, .58, .63, .93, .94, .97, .211, .223
 
 #[actix_rt::test]
 async fn user_rows_add_and_update_by_username_and_hash_passwords() {
@@ -5438,6 +5553,47 @@ async fn name_setup(name: &str) -> (StorageConnection, ServiceProvider, TempDir)
         ServiceProvider::new(connection_manager),
         TempDir::new().unwrap(),
     )
+}
+
+// covers: OMS-REG-CDIO-01.222
+
+#[actix_rt::test]
+async fn a_name_row_cant_give_a_freight_factor_below_0_1() {
+    let (connection, service_provider, dir) = name_setup("central_data_name_freight").await;
+    let ctx = service_provider.basic_context().unwrap();
+    let sheet = |freight_factor: &str| {
+        let cells = ["clinic", freight_factor].map(|cell| Value::Text(cell.to_string()));
+        let bytes = sheet::write(vec![sheet_data(
+            "name",
+            &["id", "freight_factor"],
+            vec![cells.into()],
+        )])
+        .unwrap();
+        write_file(dir.path(), bytes)
+    };
+
+    for freight_factor in ["0", "-0.5"] {
+        let summary = CentralDataService
+            .preview_import(&ctx, &sheet(freight_factor))
+            .unwrap();
+        assert_eq!(
+            row_errors(&summary),
+            vec![(
+                2,
+                Some("freight_factor"),
+                "freight_factor must be 0.1 or more"
+            )]
+        );
+    }
+
+    let summary = CentralDataService
+        .import(&ctx, &sheet("0.1"), &no_sessions(), today())
+        .unwrap();
+    assert_eq!(summary.errors, vec![]);
+    assert_eq!(
+        find_name(&connection, "clinic").unwrap().freight_factor,
+        Some(0.1)
+    );
 }
 
 // covers: OMS-REG-CDIO-01.10, .11, .22, .65, .134

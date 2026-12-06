@@ -160,6 +160,9 @@ export interface PreferredStarProps {
   editable: boolean;
   /** Its name beside it, as the quote details panel shows it. */
   labelled?: boolean;
+  /** The mark waits on the server's answer to a press on the line: another
+   *  quote may have been marked preferred (quoteChoices.ts). */
+  waits?: boolean;
   onPress: () => Promise<void> | void;
 }
 
@@ -178,6 +181,8 @@ export const PreferredStar = (props: PreferredStarProps) => {
           data-testid="quote-decision-preferred"
           class={styles.star}
           data-lit={lit() ? '' : undefined}
+          data-waits={props.waits ? '' : undefined}
+          aria-busy={props.waits ? 'true' : undefined}
           aria-pressed={lit()}
           label={decisionHint('PREFERRED')}
           icon={<StarIcon filled={lit()} />}

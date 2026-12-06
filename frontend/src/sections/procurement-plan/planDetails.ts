@@ -5,6 +5,7 @@ import {
   t,
   type LocaleKey,
 } from '@/intl';
+import { parseCustomFields } from '@/domain/customFields/parse';
 import type { RadioOption } from '@/ui/elements/inputs/RadioGroup';
 import type { SelectOption } from '@/ui/elements/selectors/Select';
 import {
@@ -12,7 +13,7 @@ import {
   sourcingAndMethod,
   type TenderBasics,
 } from '../procurement/basics/tenderBasics';
-import { periodText } from '../procurement/frame/tenderDetails';
+import { periodText, termLabel } from '../procurement/frame/tenderDetails';
 import type {
   ToConfirmContent,
   ToConfirmGap,
@@ -87,11 +88,13 @@ const REQUIRED_TO_CONFIRM: readonly PlanField[] = [
   'advertiseDate',
   'quoteDeadline',
   'incoterm',
+  'term',
 ];
 
 /**
  * A detail needed to confirm. Method is one of them for a direct-contracting
- * tender too: Direct contracting is its choice. A term is optional.
+ * tender too: Direct contracting is its choice. So is the term: No term is a
+ * choice of its own.
  */
 export const isRequiredToConfirm = (field: PlanField): boolean =>
   REQUIRED_TO_CONFIRM.includes(field);
@@ -149,6 +152,7 @@ const GAP_ORDER: readonly ConfirmGap[] = [
   'ADVERTISEMENT_DATE',
   'RESPONSE_DEADLINE',
   'INCOTERM',
+  'TERM',
   'CONTRACT_PERIOD_LENGTH',
   'CONTRACT_END_DATE',
   'RESPONSE_DEADLINE_BEFORE_ADVERTISEMENT',
@@ -163,6 +167,7 @@ export const GAP_LABEL: Record<
   INCOTERM: 'tender.plan.incoterm',
   ADVERTISEMENT_DATE: 'tender.plan.advertise-date',
   RESPONSE_DEADLINE: 'tender.plan.quote-deadline',
+  TERM: 'label.term',
   CONTRACT_PERIOD_LENGTH: 'tender.plan.term-contract-period',
   CONTRACT_END_DATE: 'tender.plan.term-contract-end-date',
 };
@@ -185,6 +190,7 @@ const GAP_FIELD: Record<PlanGap, PlanField> = {
   INCOTERM: 'incoterm',
   ADVERTISEMENT_DATE: 'advertiseDate',
   RESPONSE_DEADLINE: 'quoteDeadline',
+  TERM: 'term',
   CONTRACT_PERIOD_LENGTH: 'contractPeriod',
   CONTRACT_END_DATE: 'contractEndDate',
   RESPONSE_DEADLINE_BEFORE_ADVERTISEMENT: 'quoteDeadline',
@@ -467,42 +473,25 @@ export const incotermLabel = (incoterm: Incoterm): string =>
 export const incotermOptions = (): SelectOption[] =>
   INCOTERMS.map(value => ({ value, label: incotermLabel(value) }));
 
-const TERM_LABEL: Record<TenderTerm, LocaleKey> = {
-  ONE_OFF: 'label.one-off-purchase',
-  CONTRACT_PERIOD: 'tender.plan.term-contract-period',
-  CONTRACT_END_DATE: 'tender.plan.term-contract-end-date',
-};
-
-export const termLabel = (term: TenderTerm): string => t(TERM_LABEL[term]);
-
-/** The Term choice standing for no term: a radio group can't be cleared. */
-export const NO_TERM = 'NONE';
-
-/** The Term choice a tender's term shows as. */
-export const termChoice = (term: TenderTerm | null): string => term ?? NO_TERM;
-
-/** The term a Term choice sets: none, or one of the three terms. */
-export const termOfChoice = (choice: string): TenderTerm | null =>
-  choice === NO_TERM ? null : (choice as TenderTerm);
-
-const termOption = (value: string, label: () => string): RadioOption => ({
+const termOption = (value: TenderTerm): RadioOption => ({
   value,
   get label() {
-    return label();
+    return termLabel(value);
   },
   testId: `tender-plan-term-${value.toLowerCase().replaceAll('_', '-')}`,
 });
 
 /**
- * No term, then the three terms. Built once: RadioGroup keys its rows by
+ * The three terms, then No term, the choice for a tender that has none. A new
+ * tender has none of them chosen. Built once: RadioGroup keys its rows by
  * option object, so options rebuilt on every read would remount the control
  * just used. The labels are getters, so they follow the language.
  */
 export const TERM_CHOICES: RadioOption[] = [
-  termOption(NO_TERM, () => t('tender.plan.term-none')),
-  termOption('ONE_OFF', () => termLabel('ONE_OFF')),
-  termOption('CONTRACT_PERIOD', () => termLabel('CONTRACT_PERIOD')),
-  termOption('CONTRACT_END_DATE', () => termLabel('CONTRACT_END_DATE')),
+  termOption('ONE_OFF'),
+  termOption('CONTRACT_PERIOD'),
+  termOption('CONTRACT_END_DATE'),
+  termOption('NO_TERM'),
 ];
 
 /** Quote deadline offers no time before the advertisement date. */
@@ -517,7 +506,7 @@ export type PlanChange =
   | { field: 'incoterm'; value: Incoterm | null }
   | { field: 'category'; key: string; value: string | null }
   | { field: 'advertiseDate' | 'quoteDeadline'; value: string | null }
-  | { field: 'term'; value: TenderTerm | null }
+  | { field: 'term'; value: TenderTerm }
   | { field: 'contractPeriod'; value: number | undefined }
   | { field: 'contractEndDate'; value: string | null };
 
@@ -556,6 +545,43 @@ export const updateInput = (
       return { id, contractEndDate: { value: change.value } };
   }
 };
+
+/**
+ * The plan as the user last chose it: each choice still saving shown over the
+ * server's plan, so a field shows the choice at once and an answer to an
+ * older save doesn't take it back (#2926; core ui-surface S1 › saving). The
+ * boxes that hold what is typed (Our reference, Notes, the contract period:
+ * `createCommitDraft`) show their own text, so their changes leave the plan
+ * as it is. With nothing saving, the plan is returned as it came.
+ */
+export const planAsChosen = (
+  plan: TenderPlan,
+  choices: readonly PlanChange[]
+): TenderPlan =>
+  choices.reduce<TenderPlan>((shown, change) => {
+    switch (change.field) {
+      case 'incoterm':
+        return { ...shown, incoterm: change.value };
+      case 'category':
+        return {
+          ...shown,
+          customFields: {
+            ...parseCustomFields(shown.customFields),
+            [change.key]: change.value,
+          },
+        };
+      case 'advertiseDate':
+        return { ...shown, plannedAdvertisementDatetime: change.value };
+      case 'quoteDeadline':
+        return { ...shown, responseDeadlineDatetime: change.value };
+      case 'term':
+        return { ...shown, term: change.value };
+      case 'contractEndDate':
+        return { ...shown, contractEndDate: change.value };
+      default:
+        return shown;
+    }
+  }, plan);
 
 /**
  * The `updateTender` input for the Edit tender window's save: only what
