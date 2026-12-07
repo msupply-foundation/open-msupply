@@ -1,5 +1,6 @@
 import { createRoot } from 'solid-js';
 import { describe, expect, it, vi } from 'vitest';
+import { tPlural } from '@/intl';
 import { setDictionaries, setLocale } from '@/intl/intl';
 import commonEn from '@/intl/locales/en/common.json';
 import commonFr from '@/intl/locales/fr/common.json';
@@ -9,6 +10,7 @@ import {
   canAdd,
   checkTexts,
   fileRows,
+  hasIssues,
   importedMessage,
   importInput,
   importOutcome,
@@ -18,6 +20,7 @@ import {
   problemCount,
   loadStoreItems,
   readFileTable,
+  readyTone,
   reviewRows,
   reviewSummary,
   rowTone,
@@ -593,7 +596,7 @@ const problemFile = [
   HEADINGS,
   ',Paracetamol 500mg,,,100,1000,,',
   'NOPE,Missing item,,,100,1000,,',
-  'PAR500,,,,,1000,,',
+  'PAR500,,,,ten,1000,,',
   'ORS01,,,,100,,,',
 ].join('\n');
 
@@ -636,11 +639,48 @@ describe('OMS-REG-PRCM-ITM-08.2 a code matching no visible item reads "No item f
   });
 });
 
-describe('OMS-REG-PRCM-ITM-08.3 a row with no pack size reads "No pack size"', () => {
-  it('says so', () => {
-    const row = review(problemFile)[2];
-    expect(row?.problems).toEqual(['noPackSize']);
-    expect(checkTexts(row!)).toEqual(['No pack size']);
+describe('OMS-REG-PRCM-ITM-08.14 a row with a total and no pack size can be imported', () => {
+  const [row] = review([HEADINGS, 'PAR500,,,,,1000,,'].join('\n'), []);
+
+  it('has no problem, so Add is enabled', () => {
+    expect(row?.problems).toEqual([]);
+    expect(canAdd([row!], undefined)).toBe(true);
+    expect(reviewSummary([row!])).toMatchObject({ blocked: 0, problems: [] });
+  });
+
+  it('says suppliers may quote any pack, without tinting the row or exporting it', () => {
+    expect(checkTexts(row!)).toEqual([
+      'No pack size: suppliers may quote any pack',
+    ]);
+    expect(rowTone(row!, false)).toBeUndefined();
+    expect(hasIssues([row!])).toBe(false);
+    expect(issueRows([row!])).toEqual([]);
+  });
+
+  it('says nothing about the pack on a row whose item isn’t found', () => {
+    const [unknown] = review([HEADINGS, 'NOPE,,,,,1000,,'].join('\n'), []);
+    expect(checkTexts(unknown!)).toEqual(['No item found']);
+  });
+
+  it('still needs a total', () => {
+    const [noTotal] = review([HEADINGS, 'PAR500,,,,,,,'].join('\n'), []);
+    expect(noTotal?.problems).toEqual(['noTotalUnits']);
+    expect(canAdd([noTotal!], undefined)).toBe(false);
+  });
+});
+
+describe('OMS-REG-PRCM-ITM-07.13 a row with a total and no pack size is added as a total-quantity-only line', () => {
+  it('sends the total with no pack size and no number of packs', () => {
+    const rows = review([HEADINGS, 'PAR500,,,,,1000,,'].join('\n'), []);
+    expect(importInput('tender-1', 'items.csv', rows).lines).toEqual([
+      {
+        id: rows[0]!.id,
+        itemId: 'para',
+        quantity: { packSize: null, numberOfPacks: null, totalQuantity: 1000 },
+        supplyConditions: null,
+        internalComment: null,
+      },
+    ]);
   });
 });
 
@@ -686,7 +726,7 @@ describe('OMS-REG-PRCM-ITM-08.7 while a row can’t be imported, the notice coun
     expect(summary.problems).toEqual([
       { problem: 'noItemCode', count: 1 },
       { problem: 'noItemFound', count: 2 },
-      { problem: 'noPackSize', count: 2 },
+      { problem: 'noPackSize', count: 1 },
       { problem: 'noTotalUnits', count: 2 },
     ]);
     expect(canAdd(rows, undefined)).toBe(false);
@@ -734,7 +774,7 @@ describe('OMS-REG-PRCM-ITM-08.7 while a row can’t be imported, the notice coun
         problemFile,
         'NOPE2,,,,10,20,,',
         'NOPE3,,,,10,20,,',
-        'PAR500,,,,,1000,,',
+        'PAR500,,,,0,1000,,',
       ].join('\n')
     );
     expect(reviewSummary(rows).problems.map(problemCount)).toEqual([
@@ -821,6 +861,33 @@ describe('OMS-REG-PRCM-ITM-08.10 a name or unit different from the item’s is f
   });
 });
 
+describe('OMS-REG-PRCM-ITM-08.18 when every row can be imported and some differ from the item list, the notice is a warning', () => {
+  const differing = [HEADINGS, 'PAR500,Paracetamol tablets,,Box,100,1000,,'];
+
+  it('is a warning while a row differs, and a success when every row is clean', () => {
+    expect(readyTone(reviewSummary(review(differing.join('\n'), [])))).toBe(
+      'warning'
+    );
+    expect(readyTone(reviewSummary(review(clean)))).toBe('success');
+  });
+
+  it('stays a success for a row with no pack size or one already on the tender', () => {
+    const rows = review(
+      [HEADINGS, 'PAR500,,,,,1000,,', 'AMO250,,,,10,20,,'].join('\n')
+    );
+    expect(readyTone(reviewSummary(rows))).toBe('success');
+  });
+
+  it('names the unit and says suppliers see the item as saved in mSupply', () => {
+    expect(tPlural('tender.items.import-differ-as-saved', 2)).toBe(
+      "2 differ from the item list: suppliers see the item's name, unit and specifications as saved in mSupply. Export the issues to ask for an item to be updated."
+    );
+    expect(tPlural('tender.items.import-differ-as-saved', 1)).toMatch(
+      /^1 differs from the item list: suppliers see the item's name, unit and/
+    );
+  });
+});
+
 describe('OMS-REG-PRCM-ITM-08.11 an item already on the tender is flagged, and can be imported', () => {
   it('flags the row, and imports it', () => {
     const [row] = review([HEADINGS, 'AMO250,,,,10,20,,'].join('\n'));
@@ -865,7 +932,7 @@ describe('OMS-REG-PRCM-ITM-08.12 Export issues lists each problem and flag besid
     expect(issueRows(rows)).toEqual([
       [2, '', 'No item code', '', ''],
       [3, 'NOPE', 'No item found', 'NOPE', ''],
-      [4, 'PAR500', 'No pack size', '', ''],
+      [4, 'PAR500', 'No pack size', 'ten', ''],
       [5, 'ORS01', 'No total units', '', ''],
       [
         6,

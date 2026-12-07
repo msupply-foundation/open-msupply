@@ -207,7 +207,11 @@ export const itemFinder = (
 
 // ── Checking the rows ──────────────────────────────────────────────────────
 
-/** Why a row can't be imported (OMS-REG-PRCM-ITM-08.1–.5). */
+/**
+ * Why a row can't be imported (OMS-REG-PRCM-ITM-08.1, .2, .4, .5). A pack size
+ * is optional, so `noPackSize` is a pack size given that isn't a number
+ * greater than zero; a row with none is a total-quantity-only line.
+ */
 export type Problem =
   'noItemCode' | 'noItemFound' | 'noPackSize' | 'noTotalUnits';
 
@@ -240,6 +244,9 @@ export type ReviewRow = {
   filePackSize: string;
   fileTotal: string;
   packSize: number | undefined;
+  /** The file gives no pack size: a total-quantity-only line, which
+   *  suppliers may quote in any pack (OMS-REG-PRCM-ITM-07.13). */
+  totalOnly: boolean;
   numberOfPacks: number | undefined;
   totalQuantity: number | undefined;
   supplyConditions: string;
@@ -263,9 +270,11 @@ const differs = (file: string, item: string | null | undefined): boolean =>
 
 /**
  * Checks each of the file's rows (rules § adding items › from a file). A row
- * can't be imported without an item code, an item visible in the store, a
- * pack size and a total, each a number greater than zero. Its packs are the
- * total ÷ the pack size rounded up, and its total the pack size × the packs.
+ * can't be imported without an item code, an item visible in the store and a
+ * total, nor with a pack size or total that isn't a number greater than zero.
+ * The pack size is optional: a row with none is a total-quantity-only line.
+ * Its packs are the total ÷ the pack size rounded up, and its total the pack
+ * size × the packs.
  * The item name and unit are checked against the item's. The product
  * specifications aren't: the item record holds none yet (spec/procurement
  * data.md `item`, ⚠️ VERIFY), so a file's specifications have nothing to
@@ -286,9 +295,10 @@ export const reviewRows = (
     if (!values.itemCode) problems.push('noItemCode');
     else if (!item) problems.push('noItemFound');
 
+    const totalOnly = values.packSize === '';
     const packSize = positive(values.packSize, decimalComma);
     const total = positive(values.totalQuantity, decimalComma);
-    if (packSize === undefined) problems.push('noPackSize');
+    if (!totalOnly && packSize === undefined) problems.push('noPackSize');
     if (total === undefined) problems.push('noTotalUnits');
     const numberOfPacks =
       packSize !== undefined && total !== undefined
@@ -325,6 +335,7 @@ export const reviewRows = (
       filePackSize: values.packSize,
       fileTotal: values.totalQuantity,
       packSize,
+      totalOnly,
       numberOfPacks,
       totalQuantity:
         packSize !== undefined && numberOfPacks !== undefined
@@ -377,6 +388,15 @@ export const reviewSummary = (rows: readonly ReviewRow[]): ReviewSummary => ({
   })).filter(entry => entry.count > 0),
   differ: rows.filter(row => row.flags.some(isDifference)).length,
 });
+
+/**
+ * The notice's tone once every row can be imported (ui-surface I3 › review):
+ * a warning while some rows differ from the item list, so they get a look
+ * before they are added; a success when every row is clean.
+ */
+export const readyTone = (
+  summary: Pick<ReviewSummary, 'differ'>
+): 'warning' | 'success' => (summary.differ > 0 ? 'warning' : 'success');
 
 /**
  * Nothing can be added while any row can't be imported, or the server
@@ -450,8 +470,10 @@ export type RejectedLineError = Extract<
 >['error'];
 
 /**
- * The Check column (ui-surface I3): each problem, each flag and any refusal
- * from the server, or OK when there is none.
+ * The Check column (ui-surface I3): each problem, each flag, that a row of an
+ * item with no pack size may be quoted in any pack, and any refusal from the
+ * server, or OK when there is none. The pack note is information only: it
+ * neither tints the row nor goes in the issues file.
  */
 export const checkTexts = (
   row: ReviewRow,
@@ -460,6 +482,9 @@ export const checkTexts = (
   const texts = [
     ...row.problems.map(problem => t(PROBLEM_CHECKS[problem])),
     ...row.flags.map(flagCheck),
+    ...(row.item && row.totalOnly
+      ? [t('tender.items.check-total-only-any-pack')]
+      : []),
     ...(refusal ? [t(refusalKey(refusal))] : []),
   ];
   return texts.length > 0 ? texts : [t('button.ok')];
