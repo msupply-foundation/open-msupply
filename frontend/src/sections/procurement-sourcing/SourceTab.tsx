@@ -1044,9 +1044,11 @@ export const SourceTab: Component = () => {
             loads it: kept on the tender, so it shows each time the tab
             opens. */}
         <Show when={notLoaded().length > 0}>
-          {/* A standing condition, so announced politely, as a standing
-              banner is, not read out as an alert on every visit. */}
-          <div class={styles.note} role="status">
+          {/* A standing condition, so not announced (`announce={false}`,
+              no live region): it is quiet page content that a screen reader
+              reads when the user reaches it, not on every visit. The
+              download's own notice is the alert when it happens. */}
+          <div class={styles.note}>
             {/* Drawn as the download's notice is, which it outlasts. */}
             <Alert
               severity="warning"
