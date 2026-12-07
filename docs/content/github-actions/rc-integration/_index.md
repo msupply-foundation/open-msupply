@@ -15,12 +15,12 @@ RC branches are chained by version: each merges into the next newer RC, and the 
 ## How a fix moves down the chain
 
 1. **A PR is merged into an RC branch.** That push runs `rc-chain-trigger.yaml` on the RC, which dispatches `integrate-rc-to-develop.yaml` on `develop` with `source` set to that RC.
-2. **RC Integration** updates the link's merge PR (`merge-<rc>-to-<next>`), or opens it, and merges the next branch in. If that conflicts, Claude resolves it with the [`pr-merge`](https://github.com/msupply-foundation/open-msupply-internal/blob/develop/.claude/skills/pr-merge/SKILL.md) skill's "Unattended (CI)" rules. The workflow then commits Claude's merge, posts its summary on the PR (labelling the PR held first if Claude flagged something), and pushes.
+2. **RC Integration** updates the link's merge PR (`merge-<rc>-to-<next>`), or opens it, and merges the next branch in. If that conflicts, Claude resolves it with the [`pr-merge`](https://github.com/msupply-foundation/open-msupply-internal/blob/develop/.claude/skills/pr-merge/SKILL.md) skill's "Unattended (CI)" rules. The workflow then commits Claude's merge, posts its summary on the PR (labelling the PR held first if Claude flagged something), and pushes. When the conflict was with new RC commits rather than the next branch, the run then starts itself again for that link, to merge the next branch in on top.
 3. **CI runs on the merge PR.** Each time a required check's workflow finishes, `rc-merge-gate.yaml` looks at the PR:
    - a required check is still running: it does nothing, and the next workflow to finish runs it again.
    - a check failed: Claude gets one go at fixing it, as a commit starting `Fix CI after merge (Claude)`.
    - a check failed again after Claude's fix, a check never ran, or a run didn't finish: the PR is held.
-   - the PR conflicts with its base (the base moved on): it runs RC Integration for that link again, which merges the base in.
+   - the PR conflicts with its base (the base moved on while CI ran): it runs RC Integration for that link again, which merges the base in. GitHub runs no CI at all on a PR that conflicts, so this only catches a base that moves during CI; a conflict left after Claude's merge is handled in step 2.
    - every check passed: tmf-ci-bot merges it with a merge commit.
 4. **That merge is a push to the next RC**, so step 1 runs again for the next link, until the fix reaches `develop`.
 
@@ -35,9 +35,9 @@ tmf-ci-bot is a bypass actor on both rulesets, "Protect Main and Develop" and "R
 So the gate only merges work that came from the chain itself:
 
 - **Only merge PRs tmf-ci-bot opened.** A merge PR a person opens on the same branch name is left to them.
-- **Only branches nobody else pushed to.** If anyone but tmf-ci-bot has pushed to the branch, the gate leaves the PR for a person to merge. That person's commits haven't been reviewed, and the bot's merge would skip the approval the rulesets ask for.
+- **Only branches nobody else pushed to.** If anyone but tmf-ci-bot has pushed to the branch since it was created, the gate comments once to say it won't merge the PR, and leaves it for a person to merge. That person's commits haven't been reviewed, and the bot's merge would skip the approval the rulesets ask for. It does the same if it can't find the branch's creation in GitHub's push history, since it then can't tell who pushed.
 - **Only into the branch the PR's name says**, which must be `develop` or an RC.
-- **Claude can't push.** It gets a read-only token. The workflow commits Claude's work, and labels the PR first if Claude flagged anything, so CI on that commit can't let the gate merge it.
+- **Claude can't push.** It gets a read-only token, and the write token is only made after Claude has finished. The workflow commits Claude's work, and labels the PR first if Claude flagged anything, so CI on that commit can't let the gate merge it.
 
 ## When a person is needed
 
@@ -45,18 +45,21 @@ The PR is labelled `rc-merge: held` and Slack is told when:
 
 - Claude flags something blocking while resolving or fixing: behaviour neither side wrote, a fix from one side lost, sync intent it can't work out, a migration it can't carry across versions safely, or a pick it couldn't verify.
 - Claude stops without a resolution.
-- CI is still red after Claude's fix.
-- A required check never ran on the PR. Older RC branches don't have every workflow `develop` requires: `v3.4.3-RC` has no `server-ci.yaml`, for example. Merge those links by hand.
+- CI is still red after Claude's fix, or Claude found the failure isn't the merge's and changed nothing. Its reasons are in the comment.
+- A required check never ran on the PR. A merge PR gets the workflows of the branch it merges into, and older RCs don't have every workflow `develop` requires: `v3.4.3-RC` has no `server-ci.yaml`, so a `v3.3.4-RC → v3.4.3-RC` link never gets `Server CI result`. Merge those links by hand.
 - A required check's run didn't finish (cancelled or timed out). Re-run it.
+- GitHub refused the gate's merge, and nothing had changed on the PR.
 
 To release a hold:
 
-- **If the PR is right as it is**, remove the label. That re-runs the public mirror dry run, and the gate looks again when it finishes. To look again straight away: `gh workflow run rc-merge-gate.yaml --ref develop -f branch=merge-v3.4.3-RC-to-v3.5.0-RC`.
+- **If the PR is right as it is**, remove the label. That releases everything on the branch, including any later Claude resolution that landed while it was held, so read the latest comments first. That re-runs the public mirror dry run, and the gate looks again when it finishes. To look again straight away: `gh workflow run rc-merge-gate.yaml --ref develop -f branch=merge-v3.4.3-RC-to-v3.5.0-RC`.
 - **If it needs changes**, push them and merge it yourself. The gate never merges a branch a person pushed to.
 
 Either way the merge carries the chain on to the next link.
 
 Claude's follow-ups, things the team should know that don't need to stop the merge, go to Slack and the PR comment.
+
+The PR comment always comes first. If Slack refuses a message (the bot isn't in the channel, say), the run logs a warning and carries on, so a Slack problem never stops Claude's work from being pushed.
 
 ## Settings
 
