@@ -11,7 +11,7 @@
 .page {
   display: flex;
   justify-content: center;
-  padding-top: 10vh;
+  padding-top: 10dvh;
 }
 
 /* The initialisation form column. */
