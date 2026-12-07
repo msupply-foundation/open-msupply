@@ -143,6 +143,9 @@ describe('a row shows its value type as a read-only label (OMS-REG-CF-02.9)', ()
       'label.custom-field-type-boolean'
     );
     expect(valueTypeLabelKey('OPTION')).toBe('label.custom-field-type-option');
+    expect(valueTypeLabelKey('MULTI_OPTION')).toBe(
+      'label.custom-field-type-multi-option'
+    );
   });
 
   it('falls back to Text for a value type this build cannot type', () => {
