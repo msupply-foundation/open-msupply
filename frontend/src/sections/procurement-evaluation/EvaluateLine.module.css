@@ -215,6 +215,13 @@
   color: var(--primary-main);
 }
 
+/* A rank or preferred mark the server's answer to a press on the line may
+   move, while that press is saving: shown as waiting, not as final
+   (quoteChoices.ts). */
+.page [data-waits] {
+  opacity: 0.5;
+}
+
 /* Pref · Rank: the star, then the rank (ui-surface EV2 › preferred and
    rank). */
 .prefRank {

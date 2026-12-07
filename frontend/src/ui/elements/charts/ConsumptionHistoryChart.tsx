@@ -1,7 +1,5 @@
 import { createMemo, For, Show } from 'solid-js';
-import { format } from 'date-fns';
-import { t } from '../../../intl';
-import { calendarDateOrInstantToDate } from '../../../intl/calendarDate';
+import { localisedMonthShort, localisedMonthYearShort, t } from '../../../intl';
 import { roundedText } from '../../../intl/numberDisplay';
 import { SvgPlot, linePath } from './svgPlot';
 
@@ -53,16 +51,11 @@ export const ConsumptionHistoryChart = (props: {
           maxValue={maxValue()}
           width={props.width}
           height={props.height}
-          xLabel={i =>
-            format(calendarDateOrInstantToDate(data()[i].date), 'MMM')
-          }
+          xLabel={i => localisedMonthShort(data()[i].date)}
           tooltip={i => (
             <>
               <div class={styles.tooltipHead}>
-                {format(
-                  calendarDateOrInstantToDate(data()[i].date),
-                  'MMM yyyy'
-                )}
+                {localisedMonthYearShort(data()[i].date)}
               </div>
               <div>
                 {t('label.consumption')}: {fmt(data()[i].consumption)}

@@ -46,6 +46,11 @@ export interface QuoteRankProps {
   mode: EvaluationMode;
   /** Whether the Preferred star is offered (not on direct contracting). */
   offersPreferred: boolean;
+  /** The rank waits on the server's answer to a press on the line: shown as
+   *  waiting, not as final (quoteChoices.ts). */
+  rankWaits?: boolean;
+  /** The preferred mark waits on the server's answer, as the rank. */
+  starWaits?: boolean;
   onRank: (value: string) => void;
   onPrefer: () => Promise<void> | void;
 }
@@ -55,7 +60,8 @@ export interface QuoteRankProps {
  * acceptable quote: with prices, the Preferred star, then a choice of rank
  * while the ranks can be changed, or the rank; price blind, "After prices",
  * or "Preferred" on the preferred quote, with the reason on hover. Nothing for
- * a quote that isn't acceptable.
+ * a quote that isn't acceptable. While a press on the line is saving, a rank
+ * or mark the answer may move shows as waiting.
  */
 export const QuoteRank = (props: QuoteRankProps) => {
   const cell = () =>
@@ -67,6 +73,8 @@ export const QuoteRank = (props: QuoteRankProps) => {
           class={styles.afterPrices}
           data-testid="quote-rank-after-prices"
           title={t('tender.evaluation.after-prices-hint')}
+          data-waits={props.starWaits ? '' : undefined}
+          aria-busy={props.starWaits ? 'true' : undefined}
         >
           {props.quote.isPreferred
             ? t('tender.quote.preferred')
@@ -82,16 +90,27 @@ export const QuoteRank = (props: QuoteRankProps) => {
             <PreferredStar
               quote={props.quote}
               editable={props.mode === 'edit'}
+              waits={props.starWaits}
               onPress={() => props.onPrefer()}
             />
           </Show>
           <Show
             when={cell() === 'select'}
             fallback={
-              <span data-testid="quote-rank">{rankText(props.quote)}</span>
+              <span
+                data-testid="quote-rank"
+                data-waits={props.rankWaits ? '' : undefined}
+                aria-busy={props.rankWaits ? 'true' : undefined}
+              >
+                {rankText(props.quote)}
+              </span>
             }
           >
-            <span class={styles.rank}>
+            <span
+              class={styles.rank}
+              data-waits={props.rankWaits ? '' : undefined}
+              aria-busy={props.rankWaits ? 'true' : undefined}
+            >
               <Select
                 label={t('tender.evaluation.rank')}
                 hideLabel

@@ -201,6 +201,19 @@ export const buildSaveInput = (
 });
 
 /**
+ * An inactive item takes no placeholder, so a prescribed quantity with nothing
+ * dispensed has no line to go on (OMS-REG-SMV-07.13).
+ */
+export const prescribedNeedsStock = (args: {
+  itemIsActive: boolean;
+  allocatedUnits: number;
+  prescribedQuantity: number | undefined;
+}): boolean =>
+  !args.itemIsActive &&
+  args.allocatedUnits === 0 &&
+  (args.prescribedQuantity ?? 0) > 0;
+
+/**
  * The footer's OK enablement (ui-surface S4): an item chosen, a change made,
  * and a non-zero outcome — allocated units or a prescribed quantity.
  */
@@ -209,7 +222,9 @@ export const canSave = (args: {
   dirty: boolean;
   allocatedUnits: number;
   prescribedQuantity: number | undefined;
+  itemIsActive?: boolean;
 }): boolean =>
   args.itemChosen &&
   args.dirty &&
-  (args.allocatedUnits > 0 || (args.prescribedQuantity ?? 0) > 0);
+  (args.allocatedUnits > 0 ||
+    ((args.prescribedQuantity ?? 0) > 0 && args.itemIsActive !== false));

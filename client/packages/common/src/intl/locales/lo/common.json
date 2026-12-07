@@ -2696,6 +2696,8 @@
   "report.expiring": "ໃກ້ໝົດອາຍຸ",
   "report.expiring-12-months": "ຈະໝົດອາຍຸໃນ 12 ເດືອນ",
   "report.expiring-6-months": "ຈະໝົດອາຍຸໃນ 6 ເດືອນ",
+  "report.units-expiring-12-months": "ຫົວໜ່ວຍທີ່ຈະໝົດອາຍຸໃນ 12 ເດືອນ",
+  "report.units-expiring-6-months": "ຫົວໜ່ວຍທີ່ຈະໝົດອາຍຸໃນ 6 ເດືອນ",
   "report.expiring-in-days": "ຈະໝົດອາຍຸໃນ (ວັນ)",
   "report.expiring-items": "ລາຍການໃກ້ໝົດອາຍຸ",
   "report.expiry-date": "ວັນໝົດອາຍຸ",

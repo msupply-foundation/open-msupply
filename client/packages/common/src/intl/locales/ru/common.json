@@ -2264,6 +2264,8 @@
   "report.expiring": "Истекающее",
   "report.expiring-12-months": "Истекает через 12 месяцев",
   "report.expiring-6-months": "Истекает через 6 месяцев",
+  "report.units-expiring-12-months": "Единиц, истекающих через 12 месяцев",
+  "report.units-expiring-6-months": "Единиц, истекающих через 6 месяцев",
   "report.expiring-in-days": "Истекает через (дни)",
   "report.expiring-items": "Просроченные товары",
   "report.expiry-date": "Дата срока годности",

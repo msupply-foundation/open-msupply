@@ -15,6 +15,9 @@ pub enum UpsertNameError {
     /// Checked only when the save changes it. The currency and supplying store aren't checked: the
     /// caller finds the currency, and sync saves a name before its store arrives.
     InvalidCustomData,
+    /// Below 0.1, the least legacy mSupply's name screen takes. Checked only when the save changes it,
+    /// as legacy mSupply saves 0 on a name never given one.
+    FreightFactorBelowMinimum,
 }
 
 #[derive(Debug, PartialEq)]
@@ -113,6 +116,12 @@ pub fn name_errors(
         && serde_json::from_str::<serde_json::Value>(custom_data).is_err()
     {
         errors.push(UpsertNameError::InvalidCustomData);
+    }
+    if let Some(freight_factor) = row.freight_factor
+        && freight_factor < 0.1
+        && saved.is_none_or(|saved| saved.freight_factor != row.freight_factor)
+    {
+        errors.push(UpsertNameError::FreightFactorBelowMinimum);
     }
     Ok(errors)
 }
@@ -238,6 +247,42 @@ mod tests {
             },
         )
         .unwrap();
+    }
+
+    // covers: OMS-REG-CDIO-01.222
+
+    #[actix_rt::test]
+    async fn a_freight_factor_below_0_1_is_refused_but_a_saved_one_stays_editable() {
+        let (_, connection, _, _) =
+            setup_all("upsert_name_freight_factor", MockDataInserts::none()).await;
+        let with_freight = |freight_factor| NameRow {
+            freight_factor: Some(freight_factor),
+            ..facility("a", "CL1")
+        };
+        for freight_factor in [0.09, 0.0, -0.5] {
+            assert_eq!(
+                save(&connection, &with_freight(freight_factor)),
+                Err(vec![UpsertNameError::FreightFactorBelowMinimum])
+            );
+        }
+        save(&connection, &with_freight(0.1)).unwrap();
+
+        // Legacy mSupply saves 0 on a name never given one.
+        NameRowRepository::new(&connection)
+            .upsert_one(&with_freight(0.0))
+            .unwrap();
+        save(
+            &connection,
+            &NameRow {
+                name: "Clinic renamed".to_string(),
+                ..with_freight(0.0)
+            },
+        )
+        .unwrap();
+        assert_eq!(
+            save(&connection, &with_freight(-1.0)),
+            Err(vec![UpsertNameError::FreightFactorBelowMinimum])
+        );
     }
 
     // covers: OMS-REG-CDIO-01.135, .136

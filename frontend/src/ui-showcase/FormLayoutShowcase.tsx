@@ -326,6 +326,22 @@ export const FormLayoutShowcase = () => (
             <TextField label="Batch number" />
           </FormSection>
         </FormPreview>
+        <Note>
+          <code>description</code> puts a line in secondary text close under the
+          heading — what belongs in the section, with examples — as{' '}
+          <code>DetailCard</code>'s <code>subtitle</code> does under a card's
+          title. The gap down to the fields is unchanged. The tender Plan tab's
+          Documents sub-group uses it for its examples.
+        </Note>
+        <FormPreview>
+          <FormSection
+            title="Documents"
+            headingLevel="h3"
+            description="For example: business case, budget approval, procurement plan."
+          >
+            <TextField label="Document name" />
+          </FormSection>
+        </FormPreview>
       </DashboardCard>
 
       <DashboardCard

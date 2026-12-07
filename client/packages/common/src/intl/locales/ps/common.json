@@ -2632,6 +2632,8 @@
   "report.expiring": "ختمیږي",
   "report.expiring-12-months": "په 12 میاشتو کې پای ته رسیږي",
   "report.expiring-6-months": "په 6 میاشتو کې پای ته رسیږي",
+  "report.units-expiring-12-months": "هغه واحدونه چې په 12 میاشتو کې پای ته رسیږي",
+  "report.units-expiring-6-months": "هغه واحدونه چې په 6 میاشتو کې پای ته رسیږي",
   "report.expiring-in-days": "په (ورځو) کې ختمیږي",
   "report.expiring-items": "د ختمیدو توکي",
   "report.expiry-date": "د ختمیدو نیټه",

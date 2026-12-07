@@ -182,11 +182,14 @@ mod test {
             common::get_lines_for_requisition,
             request_requisition::{AddFromMasterList, AddFromMasterListError as ServiceError},
         },
+        requisition_line::request_requisition_line::{
+            InsertRequestRequisitionLine, InsertRequestRequisitionLineError,
+        },
         service_provider::ServiceProvider,
     };
     use assert_approx_eq::assert_approx_eq;
     use repository::{
-        MasterListLineRow, MasterListNameJoinRow, MasterListRow,
+        ItemRow, ItemType, MasterListLineRow, MasterListNameJoinRow, MasterListRow,
         mock::{
             MockData, MockDataInserts,
             common::FullMockMasterList,
@@ -425,6 +428,91 @@ mod test {
             line.requisition_line_row.suggested_quantity,
             // 10 = requisition max_mos
             (test_item_stats::item2_amc_3_months() * 10.0 - test_item_stats::item_2_soh()).ceil()
+        );
+    }
+
+    // covers: OMS-REG-REPL-04.115
+    #[actix_rt::test]
+    async fn an_internal_order_takes_no_new_line_for_an_inactive_item() {
+        let inactive = ItemRow {
+            id: "inactive_item".to_string(),
+            code: "inactive_item".to_string(),
+            name: "Inactive item".to_string(),
+            r#type: ItemType::Stock,
+            is_active: false,
+            ..Default::default()
+        };
+        let master_list = FullMockMasterList {
+            master_list: MasterListRow {
+                id: "with_inactive".to_string(),
+                name: "with_inactive".to_string(),
+                code: "with_inactive".to_string(),
+                is_active: true,
+                ..Default::default()
+            },
+            joins: vec![MasterListNameJoinRow {
+                id: "with_inactive_join".to_string(),
+                master_list_id: "with_inactive".to_string(),
+                name_id: mock_name_store_a().id,
+            }],
+            lines: [mock_item_a().id, inactive.id.clone()]
+                .into_iter()
+                .map(|item_id| MasterListLineRow {
+                    id: format!("with_inactive_{item_id}"),
+                    item_id,
+                    master_list_id: "with_inactive".to_string(),
+                    ..Default::default()
+                })
+                .collect(),
+        };
+        let (_, connection, connection_manager, _) = setup_all_with_data(
+            "add_from_master_list_inactive_item",
+            MockDataInserts::all(),
+            MockData {
+                items: vec![inactive.clone()],
+                full_master_lists: vec![master_list],
+                ..Default::default()
+            },
+        )
+        .await;
+        let service_provider = ServiceProvider::new(connection_manager);
+        let context = service_provider
+            .context(mock_store_a().id, "".to_string())
+            .unwrap();
+        let requisition_id = mock_request_draft_requisition_calculation_test()
+            .requisition
+            .id;
+
+        service_provider
+            .requisition_service
+            .add_from_master_list(
+                &context,
+                AddFromMasterList {
+                    request_requisition_id: requisition_id.clone(),
+                    master_list_id: "with_inactive".to_string(),
+                },
+            )
+            .unwrap();
+        let item_ids: Vec<String> = get_lines_for_requisition(&connection, &requisition_id)
+            .unwrap()
+            .into_iter()
+            .map(|line| line.item_row.id)
+            .collect();
+        assert!(item_ids.contains(&mock_item_a().id));
+        assert!(!item_ids.contains(&inactive.id));
+
+        assert_eq!(
+            service_provider
+                .requisition_line_service
+                .insert_request_requisition_line(
+                    &context,
+                    InsertRequestRequisitionLine {
+                        id: "inactive_line".to_string(),
+                        item_id: inactive.id,
+                        requisition_id,
+                    },
+                ),
+            Err(InsertRequestRequisitionLineError::ItemDoesNotExist)
         );
     }
 }

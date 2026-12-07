@@ -9,7 +9,7 @@ import {
 } from 'solid-js';
 import { ChevronLeftIcon, ChevronRightIcon } from '../../icons';
 import { dateToCalendarDate } from '../../../intl/calendarDate';
-import { locale } from '../../../intl';
+import { monthNames, weekdayName } from '../../../intl';
 import {
   MonthGrid,
   YearGrid,
@@ -186,10 +186,7 @@ export const DatePickerPanel = (props: DatePickerPanelProps) => {
               class={styles.headingBtn}
               onClick={() => setView('month')}
             >
-              {ctx.month.toLocaleDateString(locale(), {
-                month: 'long',
-                calendar: 'gregory',
-              })}
+              {monthNames()[ctx.month.getMonth()].long}
             </button>
             <button
               type="button"
@@ -261,13 +258,9 @@ export const DatePickerPanel = (props: DatePickerPanelProps) => {
                 {weekday => (
                   <Calendar.HeadCell
                     class={styles.weekday}
-                    abbr={weekday().toLocaleDateString(locale(), {
-                      weekday: 'long',
-                    })}
+                    abbr={weekdayName(weekday(), 'long')}
                   >
-                    {weekday().toLocaleDateString(locale(), {
-                      weekday: 'narrow',
-                    })}
+                    {weekdayName(weekday(), 'narrow')}
                   </Calendar.HeadCell>
                 )}
               </Index>

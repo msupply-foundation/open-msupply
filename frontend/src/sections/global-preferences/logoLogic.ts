@@ -7,8 +7,6 @@
 // anything else; checking first lets the editor say why instead of failing
 // the save.
 
-import { formatFileSize } from '@/intl/formatFileSize';
-
 /** Max length of the stored data URL. Must match the server's
  *  MAX_GLOBAL_LOGO_DATA_URL_LENGTH. */
 export const MAX_LOGO_DATA_URL_LENGTH = 342 * 1024;
@@ -16,9 +14,6 @@ export const MAX_LOGO_DATA_URL_LENGTH = 342 * 1024;
 /** Raw file cap. A 250KB file's data URL (base64's 4/3 inflation plus the
  *  prefix, ~341.4KB) still fits within MAX_LOGO_DATA_URL_LENGTH. */
 export const MAX_LOGO_FILE_BYTES = 250 * 1024;
-
-/** As the refusal of a larger file shows it (`tooLargeMessage`). */
-export const LOGO_MAX_SIZE_LABEL = formatFileSize(MAX_LOGO_FILE_BYTES);
 
 /** The image types the server accepts, each with its file extensions. */
 const LOGO_TYPES: Record<string, readonly string[]> = {

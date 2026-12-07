@@ -13,7 +13,7 @@ export type TenderRowFragment = {
   createdDatetime: string;
   advertisedDatetime: string | null;
   responseDeadlineDatetime: string | null;
-  term: "ONE_OFF" | "CONTRACT_PERIOD" | "CONTRACT_END_DATE" | null;
+  term: "ONE_OFF" | "CONTRACT_PERIOD" | "CONTRACT_END_DATE" | "NO_TERM" | null;
   contractPeriodYears: number | null;
   contractPeriodMonths: number | null;
   contractEndDate: string | null;

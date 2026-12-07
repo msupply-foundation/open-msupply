@@ -26,6 +26,13 @@ export interface DetailCardProps {
    * the title rather than the body. Inline content only; it renders in a `<p>`.
    */
   subtitle?: JSX.Element;
+  /**
+   * A badge on the title's own line, straight after the title — a
+   * `StatusBadge` saying who sees the card's contents, on the tender Plan
+   * tab's documents cards ("Your team only"). It wraps under the title when
+   * the line runs out of room. Shown only with a visible title.
+   */
+  titleBadge?: JSX.Element;
   /** Header-end actions (e.g. Edit/Delete IconButtons). */
   actions?: JSX.Element;
   /** The card body — arbitrary content (DetailSection/DetailRow, tables,
@@ -75,6 +82,15 @@ export interface DetailCardProps {
    */
   step?: number;
   /**
+   * A small icon before the title, in the secondary text colour, for cards
+   * that stand for the options of a menu with the same icons (the tender
+   * Items tab's ways to add items, one card per Add items option). Secondary
+   * rather than the title's colour (`SectionTitle`) or a tinted chip
+   * (`DashboardCard`), as the tenders prototype draws those cards' icons.
+   * Decoration only (`aria-hidden`): the title names the card. Needs a title.
+   */
+  icon?: JSX.Element;
+  /**
    * What the card still needs, as a short note after the title on its line,
    * in the warning tone: the tender's Review and confirm window marks a step
    * holding a gap "· 1 to fix". Outside the heading, so the heading keeps the
@@ -123,14 +139,31 @@ export interface DetailCardProps {
  * caller owns the data, the actions' handlers, and the body's composition.
  * Lives inside a CardGrid when several are stacked.
  */
+/*
+ * The icon before a shown title. Its own component, so the icon prop is read
+ * (and its element built) only once a title is on screen, and only once: the
+ * resolved `children` serves both the test and the insertion.
+ */
+const TitleIcon = (props: { icon?: JSX.Element }): JSX.Element => {
+  const icon = children(() => props.icon);
+  return (
+    <Show when={icon()}>
+      <span class={styles.icon} aria-hidden="true">
+        {icon()}
+      </span>
+    </Show>
+  );
+};
+
 export const DetailCard = (props: DetailCardProps): JSX.Element => {
   // `actions`, `meta` and `subtitle` are lazy JSX getters read in both the
   // <Show> test and the insertion — resolve once so they aren't instantiated
-  // twice
-  // (kdd/solid-reactivity-pitfalls §3).
+  // twice (kdd/solid-reactivity-pitfalls §3). `icon` is resolved the same way
+  // inside TitleIcon, so it is built only when the title shows.
   const actions = children(() => props.actions);
   const subtitle = children(() => props.subtitle);
   const meta = children(() => props.meta);
+  const titleBadge = children(() => props.titleBadge);
   const attention = children(() => props.attention);
   const shownTitle = () => (props.titleHidden ? undefined : props.title);
   const heading = () => `h${props.headingLevel ?? 2}`;
@@ -155,12 +188,16 @@ export const DetailCard = (props: DetailCardProps): JSX.Element => {
               <Show when={shownTitle() || meta()}>
                 <div class={styles.heading}>
                   <Show when={shownTitle()}>
-                    <div class={styles.titleLine}>
+                    <div
+                      class={styles.titleLine}
+                      data-badged={titleBadge() ? '' : undefined}
+                    >
                       <Show when={props.step !== undefined}>
                         <span class={styles.step} aria-hidden="true">
                           {props.step}
                         </span>
                       </Show>
+                      <TitleIcon icon={props.icon} />
                       <Dynamic
                         component={heading()}
                         class={styles.title}
@@ -170,6 +207,7 @@ export const DetailCard = (props: DetailCardProps): JSX.Element => {
                       >
                         {shownTitle()}
                       </Dynamic>
+                      <Show when={titleBadge()}>{titleBadge()}</Show>
                       <Show when={attention()}>
                         <span class={styles.attention}>{attention()}</span>
                       </Show>

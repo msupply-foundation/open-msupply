@@ -2632,6 +2632,8 @@
   "report.expiring": "انقضا",
   "report.expiring-12-months": "در حال انقضا در ۱۲ ماه",
   "report.expiring-6-months": "در حال انقضا در ۶ ماه",
+  "report.units-expiring-12-months": "واحدهای در حال انقضا در ۱۲ ماه",
+  "report.units-expiring-6-months": "واحدهای در حال انقضا در ۶ ماه",
   "report.expiring-in-days": "در حال انقضا (روز)",
   "report.expiring-items": "واکسین ها و مواد خشک در حال انقضا",
   "report.expiry-date": "تاریخ انقضا",

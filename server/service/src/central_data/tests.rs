@@ -275,7 +275,21 @@ async fn an_errors_file_keeps_every_row_in_place_and_imports_once_fixed() {
     )
     .unwrap();
     let sheets = sheet::read(&errors_path, MAX_IMPORT_ROWS).ok().unwrap();
-    let unit = &sheets[0];
+    // First, the errors no data row can hold: here the unknown sheet's.
+    let errors = &sheets[0];
+    assert_eq!(
+        (errors.name.as_str(), &errors.headers),
+        (
+            "errors",
+            &["sheet", "row", "column", "error"]
+                .map(String::from)
+                .to_vec()
+        )
+    );
+    assert_eq!(errors.rows.len(), 1);
+    assert_eq!(&errors.rows[0].cells[..3], ["notes", "", ""]);
+    assert!(errors.rows[0].cells[3].starts_with("Unknown sheet."));
+    let unit = &sheets[1];
     assert_eq!(unit.headers, vec!["name", "index", "is_active", "error"]);
     let rows: Vec<(u32, Vec<&str>)> = unit
         .rows
@@ -308,26 +322,38 @@ async fn an_errors_file_keeps_every_row_in_place_and_imports_once_fixed() {
         ]
     );
     assert_eq!(
-        (sheets[1].name.as_str(), &sheets[1].headers),
+        (sheets[2].name.as_str(), &sheets[2].headers),
         ("notes", &vec!["x".to_string()])
     );
-    assert_eq!(sheets[1].rows[0].cells, vec!["a note"]);
+    assert_eq!(sheets[2].rows[0].cells, vec!["a note"]);
 
-    // Fixed, with the error column still filled in.
-    let fixed = sheet::write(vec![sheet_data(
-        "unit",
-        &["name", "index", "is_active", "error"],
-        vec![
-            vec![text("Box"), 1.into(), true.into(), Value::Empty],
-            vec![text("007"), 3.into(), true.into(), text("index: was wrong")],
+    // Fixed, with the errors sheet and the error column still filled in.
+    let fixed = sheet::write(vec![
+        sheet_data(
+            "errors",
+            &["sheet", "row", "column", "error"],
+            vec![vec![
+                text("notes"),
+                Value::Empty,
+                Value::Empty,
+                text("Unknown sheet"),
+            ]],
+        ),
+        sheet_data(
+            "unit",
+            &["name", "index", "is_active", "error"],
             vec![
-                text("Jar"),
-                2.into(),
-                true.into(),
-                text("is_active: was wrong"),
+                vec![text("Box"), 1.into(), true.into(), Value::Empty],
+                vec![text("007"), 3.into(), true.into(), text("index: was wrong")],
+                vec![
+                    text("Jar"),
+                    2.into(),
+                    true.into(),
+                    text("is_active: was wrong"),
+                ],
             ],
-        ],
-    )])
+        ),
+    ])
     .unwrap();
     let summary = CentralDataService
         .import(
@@ -1462,7 +1488,7 @@ async fn a_code_finds_a_location_type_an_earlier_row_adds() {
             (
                 3,
                 Some("code"),
-                "code and id conflict: Cold has code COLD and id cold_a, but this row has code COLD and id cold_b"
+                "code COLD is already used by Cold on row 2"
             ),
             (4, None, "Row 2 already changes this record"),
         ]
@@ -1601,7 +1627,7 @@ async fn a_location_type_code_is_not_changed_by_import() {
             (
                 3,
                 Some("code"),
-                "code and id conflict: Unused has code UNUSED and id unused_type, but this row has code UNUSED and id new_id"
+                "code UNUSED is already used by Unused (id unused_type)"
             ),
         ]
     );
@@ -2123,6 +2149,39 @@ async fn the_home_currency_has_a_rate_of_1_and_stays_active() {
 }
 
 // covers: OMS-REG-CDIO-01.24, .39, .110
+
+// covers: OMS-REG-CDIO-01.221
+#[actix_rt::test]
+async fn a_new_currency_code_must_be_three_capital_letters() {
+    let (_, service_provider, dir) = currency_setup("central_data_currency_code_letters").await;
+    let ctx = service_provider.basic_context().unwrap();
+
+    let path = write_file(
+        dir.path(),
+        currency_sheet(vec![
+            currency_row(["", "Dollar", "2", "FALSE", "", "TRUE"]),
+            // Lower case would let an active `lak` sit beside an active `LAK`.
+            currency_row(["", "lak", "8000", "FALSE", "", "TRUE"]),
+            currency_row(["", "LAK", "8000", "FALSE", "", "TRUE"]),
+        ]),
+    );
+    let summary = CentralDataService.preview_import(&ctx, &path).unwrap();
+    assert_eq!(
+        row_errors(&summary),
+        vec![
+            (
+                2,
+                Some("code"),
+                "code must be three capital letters, such as USD"
+            ),
+            (
+                3,
+                Some("code"),
+                "code must be three capital letters, such as USD"
+            ),
+        ]
+    );
+}
 
 #[actix_rt::test]
 async fn a_code_two_active_currencies_share_asks_for_the_id() {
@@ -2985,7 +3044,7 @@ async fn item_rows_add_and_update_by_code() {
             (
                 5,
                 Some("default_pack_size"),
-                "default_pack_size must be above 0"
+                "default_pack_size must be 1 or more"
             ),
         ]
     );
@@ -3180,12 +3239,12 @@ async fn an_item_code_is_not_changed_or_taken_by_import() {
             (
                 3,
                 Some("code"),
-                "code and id conflict: Amoxicillin has code AMOX and id amox, but this row has code AMOX and id copy_id"
+                "code AMOX is already used by Amoxicillin on row 2"
             ),
             (
                 4,
                 Some("code"),
-                "code and id conflict: Paracetamol has code PARA and id paracetamol, but this row has code PARA and id new_id"
+                "code PARA is already used by Paracetamol (id paracetamol)"
             ),
             (
                 5,
@@ -3210,7 +3269,7 @@ async fn an_item_row_lists_all_its_errors_at_once() {
                 "", "BAD1", "Bad one", "", "", "", "", "0", "STOCK", "maybe", "TRUE", "-2", "", "",
                 "-1", "",
             ]),
-            // A cell that isn't a number is that error, not also "must be above 0".
+            // A cell that isn't a number is that error, not also "must be 1 or more".
             item_row([
                 "", "BAD2", "Bad two", "", "", "", "", "abc", "STOCK", "TRUE", "FALSE", "", "", "",
                 "-1", "",
@@ -3248,7 +3307,7 @@ async fn an_item_row_lists_all_its_errors_at_once() {
             (
                 2,
                 Some("default_pack_size"),
-                "default_pack_size must be above 0"
+                "default_pack_size must be 1 or more"
             ),
             (2, Some("vaccine_doses"), "vaccine_doses can't be negative"),
             (
@@ -3266,7 +3325,7 @@ async fn an_item_row_lists_all_its_errors_at_once() {
             (
                 4,
                 Some("default_pack_size"),
-                "default_pack_size must be above 0"
+                "default_pack_size must be 1 or more"
             ),
         ]
     );
@@ -3570,9 +3629,195 @@ async fn a_saved_item_with_a_pack_size_of_0_can_be_renamed_but_not_given_one() {
         vec![(
             2,
             Some("default_pack_size"),
-            "default_pack_size must be above 0"
+            "default_pack_size must be 1 or more"
         )]
     );
+}
+
+// covers: OMS-REG-CDIO-01.87, .224
+
+#[actix_rt::test]
+async fn an_item_row_cant_give_a_pack_size_below_1_or_doses_to_a_non_vaccine() {
+    let (connection, service_provider, dir) = item_setup("central_data_item_legacy_limits").await;
+    let ctx = service_provider.basic_context().unwrap();
+    let sheet = |cells: [&str; 4]| {
+        let cells = cells.map(|cell| match cell {
+            "" => Value::Empty,
+            cell => Value::Text(cell.to_string()),
+        });
+        let bytes = sheet::write(vec![sheet_data(
+            "item",
+            &["code", "default_pack_size", "is_vaccine", "vaccine_doses"],
+            vec![cells.into()],
+        )])
+        .unwrap();
+        write_file(dir.path(), bytes)
+    };
+
+    let summary = CentralDataService
+        .preview_import(&ctx, &sheet(["PARA", "0.5", "", "5"]))
+        .unwrap();
+    assert_eq!(
+        row_errors(&summary),
+        vec![
+            (
+                2,
+                Some("default_pack_size"),
+                "default_pack_size must be 1 or more"
+            ),
+            (
+                2,
+                Some("vaccine_doses"),
+                "vaccine_doses must be 0 or blank when is_vaccine is FALSE"
+            ),
+        ]
+    );
+
+    // A cell that isn't TRUE or FALSE is that error alone, as the doses rule would guess at it.
+    let summary = CentralDataService
+        .preview_import(&ctx, &sheet(["PARA", "", "yes", "5"]))
+        .unwrap();
+    assert_eq!(
+        row_errors(&summary),
+        vec![(2, Some("is_vaccine"), "\"yes\" must be TRUE, FALSE, 1 or 0")]
+    );
+
+    // A pack size of 1 or a fraction above it, and doses on a vaccine, are fine.
+    let summary = CentralDataService
+        .import(
+            &ctx,
+            &sheet(["PARA", "1.5", "TRUE", "5"]),
+            &no_sessions(),
+            today(),
+        )
+        .unwrap();
+    assert_eq!(summary.errors, vec![]);
+    let item = find_item(&connection, "PARA");
+    assert_eq!(
+        (item.default_pack_size, item.is_vaccine, item.vaccine_doses),
+        (1.5, true, 5)
+    );
+
+    // A row that stops it being a vaccine has to clear its doses too.
+    let summary = CentralDataService
+        .preview_import(&ctx, &sheet(["PARA", "", "FALSE", ""]))
+        .unwrap();
+    assert_eq!(row_errors(&summary), vec![]);
+    let summary = CentralDataService
+        .preview_import(&ctx, &sheet(["PARA", "", "FALSE", "5"]))
+        .unwrap();
+    assert_eq!(
+        row_errors(&summary),
+        vec![(
+            2,
+            Some("vaccine_doses"),
+            "vaccine_doses must be 0 or blank when is_vaccine is FALSE"
+        )]
+    );
+}
+
+// covers: OMS-REG-CDIO-01.220
+
+#[actix_rt::test]
+async fn an_item_an_open_inbound_shipment_would_bring_in_stays_active() {
+    use repository::{
+        InvoiceLineRow, InvoiceLineRowRepository, InvoiceStatus, InvoiceType, StockLineRow,
+        StockLineRowRepository, StocktakeLineRow, StocktakeLineRowRepository, StocktakeRow,
+        StocktakeRowRepository, StocktakeStatus,
+        mock::{mock_item_a, mock_name_a, mock_store_a},
+    };
+    let (_, connection, connection_manager, _) = setup_all(
+        "central_data_item_in_use",
+        MockDataInserts::none().names().stores().units().items(),
+    )
+    .await;
+    let item = ItemRow {
+        default_pack_size: 1.0,
+        ..mock_item_a()
+    };
+    ItemRowRepository::new(&connection)
+        .upsert_one(&item)
+        .unwrap();
+    // Stock and an open stocktake don't count.
+    StockLineRowRepository::new(&connection)
+        .upsert_one(&StockLineRow {
+            id: "stock".to_string(),
+            item_id: item.id.clone(),
+            store_id: mock_store_a().id,
+            pack_size: 1.0,
+            total_number_of_packs: 10.0,
+            ..Default::default()
+        })
+        .unwrap();
+    StocktakeRowRepository::new(&connection)
+        .upsert_one(&StocktakeRow {
+            id: "stocktake".to_string(),
+            store_id: mock_store_a().id,
+            status: StocktakeStatus::New,
+            ..Default::default()
+        })
+        .unwrap();
+    StocktakeLineRowRepository::new(&connection)
+        .upsert_one(&StocktakeLineRow {
+            id: "stocktake_line".to_string(),
+            stocktake_id: "stocktake".to_string(),
+            item_id: item.id.clone(),
+            ..Default::default()
+        })
+        .unwrap();
+    let mut inbound = InvoiceRow {
+        id: "inbound".to_string(),
+        name_id: mock_name_a().id,
+        store_id: mock_store_a().id,
+        invoice_number: 4,
+        r#type: InvoiceType::InboundShipment,
+        status: InvoiceStatus::Delivered,
+        ..Default::default()
+    };
+    let invoices = InvoiceRowRepository::new(&connection);
+    invoices.upsert_one(&inbound).unwrap();
+    InvoiceLineRowRepository::new(&connection)
+        .upsert_one(&InvoiceLineRow {
+            id: "inbound_line".to_string(),
+            invoice_id: inbound.id.clone(),
+            item_id: item.id.clone(),
+            ..Default::default()
+        })
+        .unwrap();
+    let ctx = ServiceProvider::new(connection_manager)
+        .basic_context()
+        .unwrap();
+    let dir = TempDir::new().unwrap();
+    let path = write_file(
+        dir.path(),
+        sheet::write(vec![sheet_data(
+            "item",
+            &["code", "is_active"],
+            vec![vec![
+                Value::Text("item_a_code".to_string()),
+                Value::Text("FALSE".to_string()),
+            ]],
+        )])
+        .unwrap(),
+    );
+
+    let summary = CentralDataService.preview_import(&ctx, &path).unwrap();
+    assert_eq!(
+        row_errors(&summary),
+        vec![(
+            2,
+            Some("is_active"),
+            "Item A (item_a_code) is on inbound shipment 4 in store code, so it must stay active until that's verified or the item is taken off it"
+        )]
+    );
+
+    inbound.status = InvoiceStatus::Verified;
+    invoices.upsert_one(&inbound).unwrap();
+    let summary = CentralDataService
+        .import(&ctx, &path, &no_sessions(), today())
+        .unwrap();
+    assert_eq!(summary.errors, vec![]);
+    assert!(!find_item(&connection, "item_a_code").is_active);
 }
 
 // Users
@@ -3782,7 +4027,7 @@ async fn a_user_export_searches_usernames_and_filters_by_status() {
     assert_eq!(counts(None, Some(false)).matching, 1);
 }
 
-// covers: OMS-REG-CDIO-01.12, .37, .58, .63, .87, .93, .94, .97, .211
+// covers: OMS-REG-CDIO-01.12, .37, .58, .63, .93, .94, .97, .211, .223
 
 #[actix_rt::test]
 async fn user_rows_add_and_update_by_username_and_hash_passwords() {
@@ -4047,13 +4292,9 @@ async fn a_username_finds_its_user_in_any_case_and_is_not_changed_or_taken() {
             (
                 3,
                 Some("username"),
-                "username and id conflict: anna has username anna and id anna, but this row has username ANNA and id new_id"
+                "username ANNA is already used (id anna)"
             ),
-            (
-                5,
-                Some("username"),
-                "username and id conflict: Dan has username Dan and id dan_1, but this row has username DAN and id dan_2"
-            ),
+            (5, Some("username"), "username DAN is already used on row 4"),
         ]
     );
 
@@ -4206,6 +4447,41 @@ async fn a_row_without_delete_restores_a_deleted_user() {
         UserAccountService::new(&connection)
             .verify_password("anna", "secret")
             .is_ok()
+    );
+}
+
+// covers: OMS-REG-CDIO-01.213
+
+#[actix_rt::test]
+async fn a_deleted_users_username_is_taken_and_the_error_says_so() {
+    let (connection, service_provider, dir, hash) =
+        user_setup("central_data_user_deleted_taken").await;
+    let ctx = as_user(&service_provider, IMPORTER);
+    UserAccountRowRepository::new(&connection)
+        .upsert_one(&UserAccountRow {
+            deleted_datetime: Some(chrono::Utc::now().naive_utc()),
+            ..anna(&hash)
+        })
+        .unwrap();
+
+    let path = write_file(
+        dir.path(),
+        user_sheet(vec![user_row(
+            "new_id",
+            "anna",
+            &[(2, "pw"), (4, "ENGLISH")],
+        )]),
+    );
+    let summary = CentralDataService
+        .import(&ctx, &path, &no_sessions(), today())
+        .unwrap();
+    assert_eq!(
+        row_errors(&summary),
+        vec![(
+            2,
+            Some("username"),
+            "username anna is already used by a deleted user (id anna)"
+        )]
     );
 }
 
@@ -4406,6 +4682,59 @@ async fn only_a_server_admin_can_import_or_export_users() {
     let summary = CentralDataService.preview_import(&ctx, &path).unwrap();
     let rows: Vec<_> = summary.errors.iter().map(|error| error.row).collect();
     assert_eq!(rows, [Some(3)], "only the conflict");
+}
+
+// covers: OMS-REG-CDIO-01.218
+
+#[actix_rt::test]
+async fn the_errors_file_leaves_out_user_sheets_for_anyone_but_a_server_admin() {
+    let (connection, service_provider, dir, _) =
+        user_setup("central_data_user_errors_file_admin_only").await;
+    // Anna can import central data, but isn't a server admin.
+    let ctx = as_user(&service_provider, "anna");
+    let users = sheet_data(
+        "user",
+        &USER_HEADERS,
+        vec![user_row("", "ben", &[(2, "taken over")])],
+    );
+    let units = sheet_data(
+        "unit",
+        &["name", "index", "is_active"],
+        vec![vec![Value::Text("Vial".to_string()), 9.into(), true.into()]],
+    );
+    let path = write_file(dir.path(), sheet::write(vec![units, users]).unwrap());
+    let errors_file = |ctx: &ServiceContext| {
+        let errors_path = dir.path().join("errors.xlsx");
+        std::fs::write(
+            &errors_path,
+            CentralDataService.import_errors_file(ctx, &path).unwrap(),
+        )
+        .unwrap();
+        sheet::read(&errors_path, MAX_IMPORT_ROWS).ok().unwrap()
+    };
+
+    let sheets = errors_file(&ctx);
+    let names: Vec<_> = sheets.iter().map(|sheet| sheet.name.as_str()).collect();
+    assert_eq!(names, ["errors", "unit"]);
+    assert_eq!(
+        sheets[0].rows[0].cells,
+        ["user", "", "", "Only a server admin can import this sheet"]
+    );
+    assert!(
+        !sheets
+            .iter()
+            .flat_map(|sheet| &sheet.rows)
+            .flat_map(|row| &row.cells)
+            .any(|cell| cell.contains("taken over") || cell == "ben")
+    );
+
+    // A server admin gets the user sheet back.
+    grant_server_admin(&connection, "anna");
+    let names: Vec<_> = errors_file(&ctx)
+        .into_iter()
+        .map(|sheet| sheet.name)
+        .collect();
+    assert_eq!(names, ["unit", "user"]);
 }
 
 // Master lists
@@ -5330,6 +5659,47 @@ async fn name_setup(name: &str) -> (StorageConnection, ServiceProvider, TempDir)
     )
 }
 
+// covers: OMS-REG-CDIO-01.222
+
+#[actix_rt::test]
+async fn a_name_row_cant_give_a_freight_factor_below_0_1() {
+    let (connection, service_provider, dir) = name_setup("central_data_name_freight").await;
+    let ctx = service_provider.basic_context().unwrap();
+    let sheet = |freight_factor: &str| {
+        let cells = ["clinic", freight_factor].map(|cell| Value::Text(cell.to_string()));
+        let bytes = sheet::write(vec![sheet_data(
+            "name",
+            &["id", "freight_factor"],
+            vec![cells.into()],
+        )])
+        .unwrap();
+        write_file(dir.path(), bytes)
+    };
+
+    for freight_factor in ["0", "-0.5"] {
+        let summary = CentralDataService
+            .preview_import(&ctx, &sheet(freight_factor))
+            .unwrap();
+        assert_eq!(
+            row_errors(&summary),
+            vec![(
+                2,
+                Some("freight_factor"),
+                "freight_factor must be 0.1 or more"
+            )]
+        );
+    }
+
+    let summary = CentralDataService
+        .import(&ctx, &sheet("0.1"), &no_sessions(), today())
+        .unwrap();
+    assert_eq!(summary.errors, vec![]);
+    assert_eq!(
+        find_name(&connection, "clinic").unwrap().freight_factor,
+        Some(0.1)
+    );
+}
+
 // covers: OMS-REG-CDIO-01.10, .11, .22, .65, .134
 
 #[actix_rt::test]
@@ -5603,7 +5973,7 @@ async fn a_name_code_and_type_are_not_changed_or_taken_by_import() {
             (
                 4,
                 Some("code"),
-                "code and id conflict: Central clinic has code CL1 and id clinic, but this row has code CL1 and id copy"
+                "code CL1 is already used by Central clinic (id clinic)"
             ),
             (
                 6,
@@ -6429,11 +6799,7 @@ async fn a_store_code_is_not_taken_and_its_site_must_be_on_the_server() {
     assert_eq!(
         row_errors(&summary),
         vec![
-            (
-                2,
-                Some("code"),
-                "code and id conflict: MS has code MS and id store_main, but this row has code MS and id new"
-            ),
+            (2, Some("code"), "code MS is already used (id store_main)"),
             (3, Some("site_id"), "Site 99 isn't on this server"),
             (4, Some("site_id"), "Site 99 isn't on this server"),
         ]
@@ -6730,6 +7096,125 @@ async fn a_store_on_the_servers_own_site_can_be_moved_and_disabled() {
     assert_eq!(summary.changes[0].change, Change::Deleted);
     let central = find_store(&connection, "central").unwrap();
     assert_eq!((central.site_id, central.is_disabled), (1, true));
+}
+
+/// `user_store_setup` on store a's site, where Anna, server admin, also has MS, disabled.
+async fn last_store_setup(name: &str) -> (StorageConnection, ServiceProvider, TempDir) {
+    let (connection, service_provider, dir) = user_store_setup(name).await;
+    grant_server_admin(&connection, "anna");
+    KeyValueStoreRepository::new(&connection)
+        .set_i32(KeyType::SettingsSyncSiteId, Some(mock_store_a().site_id))
+        .unwrap();
+    SiteRowRepository::new(&connection)
+        .upsert(&SiteRow {
+            id: 1,
+            code: "S1".to_string(),
+            name: "Site 1".to_string(),
+            ..Default::default()
+        })
+        .unwrap();
+    StoreRowRepository::new(&connection)
+        .upsert_one(&StoreRow {
+            site_id: mock_store_a().site_id,
+            is_disabled: true,
+            ..find_store(&connection, "store_ms").unwrap()
+        })
+        .unwrap();
+    (connection, service_provider, dir)
+}
+
+// covers: OMS-REG-CDIO-01.219
+
+#[actix_rt::test]
+async fn a_store_row_cannot_disable_or_move_away_your_last_store() {
+    let (connection, service_provider, dir) = last_store_setup("central_data_store_last").await;
+    let ctx = as_user(&service_provider, "anna");
+
+    // A disabled store isn't one Anna can log in to.
+    let path = write_file(
+        dir.path(),
+        store_sheet(vec![
+            store_row(&[("id", "store_a"), ("is_disabled", "TRUE")]),
+            store_row(&[("id", "store_a"), ("site_id", "1")]),
+        ]),
+    );
+    let summary = CentralDataService
+        .import(&ctx, &path, &no_sessions(), today())
+        .unwrap();
+    assert_eq!(
+        row_errors(&summary),
+        vec![
+            (
+                2,
+                Some("is_disabled"),
+                "This is your last store on this server. You can't disable it, or you couldn't log in again"
+            ),
+            (
+                3,
+                Some("site_id"),
+                "This is your last store on this server. You can't move it to another site, or you couldn't log in again"
+            ),
+        ]
+    );
+    let store_a = find_store(&connection, "store_a").unwrap();
+    assert_eq!((store_a.site_id, store_a.is_disabled), (100, false));
+
+    // Enabling MS first leaves her a store.
+    let path = write_file(
+        dir.path(),
+        store_sheet(vec![
+            store_row(&[("id", "store_ms"), ("is_disabled", "FALSE")]),
+            store_row(&[("id", "store_a"), ("is_disabled", "TRUE")]),
+        ]),
+    );
+    let summary = CentralDataService
+        .import(&ctx, &path, &no_sessions(), today())
+        .unwrap();
+    assert_eq!(summary.errors, vec![]);
+    assert!(find_store(&connection, "store_a").unwrap().is_disabled);
+}
+
+// covers: OMS-REG-CDIO-01.157, .167
+
+#[actix_rt::test]
+async fn a_disabled_store_doesnt_count_as_one_you_can_log_in_to() {
+    let (connection, service_provider, dir) =
+        last_store_setup("central_data_last_store_disabled_other").await;
+    let ctx = as_user(&service_provider, "anna");
+
+    let path = write_file(
+        dir.path(),
+        user_store_sheet(vec![user_store_row(&[
+            ("username", "anna"),
+            ("store_id", "store_a"),
+            ("delete", "DELETE"),
+        ])]),
+    );
+    let summary = CentralDataService
+        .import(&ctx, &path, &no_sessions(), today())
+        .unwrap();
+    assert_eq!(
+        row_errors(&summary),
+        vec![(
+            2,
+            Some("delete"),
+            "This is your last store on this server. You can't take it away, or you couldn't log in again"
+        )]
+    );
+
+    let path = write_file(
+        dir.path(),
+        permission_sheet(vec![permission_row(&[
+            ("id", "anna_access_a"),
+            ("delete", "DELETE"),
+        ])]),
+    );
+    let summary = CentralDataService
+        .import(&ctx, &path, &no_sessions(), today())
+        .unwrap();
+    assert_eq!(summary.errors.len(), 1);
+    assert_eq!(summary.errors[0].column.as_deref(), Some("delete"));
+    assert_eq!(store_joins_of(&connection, "anna").len(), 2);
 }
 
 const JOIN_HEADERS: [&str; 9] = [
@@ -7249,7 +7734,7 @@ async fn a_name_store_join_row_cannot_change_its_store_or_name() {
             (
                 3,
                 Some("id"),
-                "id conflict: Main store (MAIN) in store MS has id join_own, but this row has id copied"
+                "Main store (MAIN) in store MS already exists (id join_own)"
             ),
             (
                 4,
@@ -7418,7 +7903,7 @@ async fn another_servers_join_for_a_new_stores_own_name_takes_the_place_of_the_o
         vec![(
             3,
             Some("id"),
-            "id conflict: Main store (MAIN) in store MS has id join_own, but this row has id copied"
+            "Main store (MAIN) in store MS already exists (id join_own)"
         )]
     );
 
@@ -8054,7 +8539,7 @@ async fn a_user_permission_finds_its_references_and_cannot_change_them() {
             (
                 4,
                 Some("id"),
-                "id conflict: anna: STOCKTAKE_QUERY in store MS has id anna_stocktake, but this row has id copy"
+                "anna: STOCKTAKE_QUERY in store MS already exists (id anna_stocktake)"
             ),
             (
                 5,
@@ -8920,7 +9405,7 @@ async fn a_user_store_finds_its_references_and_cannot_change_them() {
             (
                 6,
                 Some("id"),
-                "id conflict: anna in store MS has id anna_store_ms, but this row has id copy"
+                "anna in store MS already exists (id anna_store_ms)"
             ),
             (7, Some("store_code"), "store_code \"XX\" not found"),
         ]
@@ -10222,7 +10707,7 @@ async fn a_master_list_line_finds_its_references_and_cannot_change_them() {
             (
                 7,
                 Some("id"),
-                "id conflict: Paracetamol (PARA) on Essential medicines has id line_eml_para, but this row has id copied"
+                "Paracetamol (PARA) on Essential medicines already exists (id line_eml_para)"
             ),
             (
                 8,
@@ -10774,7 +11259,7 @@ async fn a_master_list_name_join_finds_its_references_and_cannot_change_them() {
             (
                 11,
                 Some("id"),
-                "id conflict: Main store (MAIN) on Essential medicines has id mlnj_eml_main, but this row has id copied"
+                "Main store (MAIN) on Essential medicines already exists (id mlnj_eml_main)"
             ),
         ]
     );
@@ -10829,7 +11314,7 @@ async fn a_master_list_cannot_be_given_to_a_deleted_name_or_twice() {
             (
                 4,
                 Some("id"),
-                "id conflict: Main store (MAIN) on Clinic list has id first, but this row has id second"
+                "Main store (MAIN) on Clinic list already exists on row 3"
             ),
         ]
     );
@@ -11641,7 +12126,7 @@ async fn an_item_store_join_finds_its_references_and_cannot_change_them() {
             (
                 7,
                 Some("id"),
-                "id conflict: Paracetamol (PARA) in store MS has id isj_main_para, but this row has id copied"
+                "Paracetamol (PARA) in store MS already exists (id isj_main_para)"
             ),
             (
                 8,

@@ -196,8 +196,8 @@ impl From<RepositoryError> for ManageBarcodeError {
 }
 
 pub trait BarcodeServiceTrait: Sync + Send {
-    /// Everything a scan of `barcode` matches, for items visible in this store or
-    /// with stock in it:
+    /// Everything a scan of `barcode` matches, for items visible and active in
+    /// this store or with stock in it:
     /// confirmed barcodes first, then proposals made on this site, one proposal
     /// per item and none for an item the barcode is confirmed for. Empty for a
     /// barcode nobody has mapped yet.
@@ -243,7 +243,8 @@ pub trait BarcodeServiceTrait: Sync + Send {
             .query_by_filter(
                 ItemFilter::new()
                     .id(EqualFilter::equal_any(item_ids))
-                    .visible_or_on_hand(true),
+                    .visible_or_on_hand(true)
+                    .is_active_or_on_hand(true),
                 Some(ctx.store_id.clone()),
             )?
             .into_iter()
