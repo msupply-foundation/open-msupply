@@ -246,7 +246,10 @@ mod test {
                 .map(|request| {
                     (
                         format!("{:?}", request.description),
-                        pull_filter(request),
+                        request
+                            .pull_filter
+                            .as_ref()
+                            .map(|filter| serde_json::to_value(&filter.0).unwrap()),
                         request
                             .push_filter
                             .as_ref()
@@ -406,8 +409,9 @@ mod test {
         );
     }
 
-    /// The queued push sends the site's rows from before and after the move, but not
-    /// rows received from central.
+    /// The `sync_request`'s `push_filter` has no cursor, and its push starts from cursor 0,
+    /// so it sends the site's rows from either side of the move alike, but not rows
+    /// received from central.
     #[actix_rt::test]
     async fn catch_up_pushes_what_the_move_missed() {
         use repository::{
@@ -463,7 +467,7 @@ mod test {
         stock_relocation_line("line_before_move", "relocation_before_move");
         // Received from central, so stamped with central's id
         stock_relocation("relocation_from_central", CENTRAL_SITE_ID);
-        // The move
+        // The move: only names the rows below, as the push doesn't depend on it
         stock_relocation("relocation_after_move", SITE_ID);
         stock_relocation_line("line_after_move", "relocation_before_move");
         write_as(SITE_ID);
