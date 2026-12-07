@@ -134,14 +134,14 @@ export const QuoteDecision = (props: QuoteDecisionProps) => {
               {option => (
                 <IconButton
                   data-testid={`quote-decision-${option.toLowerCase()}`}
-                  class={styles.verdict}
+                  class={`${styles.verdict} ${styles.decisionButton}`}
                   data-verdict={option === 'ACCEPTABLE' ? 'accept' : 'reject'}
                   data-lit={isLit(props.quote, option) ? '' : undefined}
                   aria-pressed={isLit(props.quote, option)}
                   label={decisionHint(option)}
                   icon={option === 'ACCEPTABLE' ? <CheckIcon /> : <CloseIcon />}
                   bordered
-                  size="small"
+                  size="medium"
                   disabled={disabled()}
                   onClick={() => void props.onPress(option)}
                 />
@@ -167,9 +167,10 @@ export interface PreferredStarProps {
 }
 
 /**
- * The Preferred star: outlined until the quote is preferred, filled once it
- * is, named "Preferred" on hover and to screen readers. Pressing it marks the
- * quote preferred, or, lit, takes the mark off (rules § judging a quote).
+ * The Preferred star: boxed like the cross and tick, outlined until the quote
+ * is preferred, filled once it is, named "Preferred" on hover and to screen
+ * readers. Pressing it marks the quote preferred, or, lit, takes the mark off
+ * (rules § judging a quote).
  */
 export const PreferredStar = (props: PreferredStarProps) => {
   const lit = () => props.quote.isPreferred;
@@ -179,22 +180,22 @@ export const PreferredStar = (props: PreferredStarProps) => {
       fallback={
         <IconButton
           data-testid="quote-decision-preferred"
-          class={styles.star}
+          class={`${styles.star} ${styles.decisionButton}`}
           data-lit={lit() ? '' : undefined}
           data-waits={props.waits ? '' : undefined}
           aria-busy={props.waits ? 'true' : undefined}
           aria-pressed={lit()}
           label={decisionHint('PREFERRED')}
           icon={<StarIcon filled={lit()} />}
-          size="small"
+          bordered
+          size="medium"
           disabled={!props.editable}
           onClick={() => void props.onPress()}
         />
       }
     >
       <Button
-        variant="ghost"
-        size="small"
+        variant="secondary"
         class={styles.star}
         data-testid="quote-decision-preferred"
         data-lit={lit() ? '' : undefined}

@@ -181,6 +181,15 @@
   display: inline-flex;
 }
 
+/* The cross, tick and star are pressed on every quote, so they are easy
+   targets: the small input height, as the page's other small controls and
+   the Note. The IconButton's medium size gives the icon; its box is set
+   here. */
+.decisionButton[data-size] {
+  inline-size: var(--input-height-sm);
+  block-size: var(--input-height-sm);
+}
+
 .verdicts {
   display: inline-flex;
 }
@@ -216,9 +225,12 @@
   color: var(--primary-contrast);
 }
 
-/* The star lit: the brand colour, as the Note's comment and a ticked box. */
-.star[data-lit] {
-  color: var(--primary-main);
+/* The star lit: the action blue, outline and star, as the Note with a
+   comment. Orange stays for problems on the line (no quotes, the quote
+   badges), so a lit star doesn't read as a warning. */
+.star[data-lit][aria-pressed] {
+  border-color: var(--secondary-main);
+  color: var(--secondary-main);
 }
 
 /* A rank or preferred mark the server's answer to a press on the line may
@@ -251,8 +263,8 @@
 }
 
 /* The Note: an icon button the size of the cross and tick, outlined with no
-   comment and in the brand colour with one (ui-surface EV2 › evaluator
-   comment). */
+   comment and in the action blue with one, as a lit star (ui-surface EV2 ›
+   evaluator comment). */
 .note {
   display: inline-flex;
 }
@@ -261,22 +273,22 @@
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  inline-size: 1.75rem;
-  block-size: 1.75rem;
+  inline-size: var(--input-height-sm);
+  block-size: var(--input-height-sm);
   border: 1px solid var(--color-border-value);
   border-radius: var(--radius-md);
   color: var(--text-secondary);
 }
 
 .noteTrigger svg {
-  inline-size: 1rem;
-  block-size: 1rem;
+  inline-size: 1.125rem;
+  block-size: 1.125rem;
 }
 
 .noteFilled {
-  border-color: var(--primary-main);
-  background: color-mix(in srgb, var(--primary-main) 12%, transparent);
-  color: var(--primary-main);
+  border-color: var(--secondary-main);
+  background: color-mix(in srgb, var(--secondary-main) 12%, transparent);
+  color: var(--secondary-main);
 }
 
 /* The box the Note opens: the comment, then the common comments. */
