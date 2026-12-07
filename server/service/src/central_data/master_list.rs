@@ -1,13 +1,17 @@
 use super::{
     CentralDataTable, Change, ExportFilter, ImportTable, RecordCount, RowFailure, RowOutcome,
-    SheetImport, SheetStart,
+    SheetImport, SheetStart, add_error,
     cells::{Row, RowError, and_list, collect, keep_or_saved},
     fail_if_any, field_changes,
     lookup::{duplicate_name_error, find_by_id_or_name},
     sheet::Value,
 };
-use crate::master_list::upsert::{
-    UpsertMasterListError, master_list_errors, upsert_master_list_unchecked,
+use crate::master_list::{
+    program::{
+        MasterListProgram, UpsertMasterListProgramError, find_master_list_program,
+        master_list_program_errors, master_list_programs, upsert_master_list_program_unchecked,
+    },
+    upsert::{UpsertMasterListError, master_list_errors, upsert_master_list_unchecked},
 };
 use repository::{MasterListRow, MasterListRowRepository, RepositoryError, StorageConnection};
 use util::{constants::MISSING_PROGRAM, uuid::uuid};
@@ -19,6 +23,9 @@ const DESCRIPTION: &str = "description";
 const IS_ACTIVE: &str = "is_active";
 const IS_DEFAULT_PRICE_LIST: &str = "is_default_price_list";
 const DISCOUNT_PERCENTAGE: &str = "discount_percentage";
+const IS_PROGRAM: &str = "is_program";
+const IS_IMMUNISATION: &str = "is_immunisation";
+const ELMIS_CODE: &str = "elmis_code";
 const COLUMNS: &[&str] = &[
     ID,
     CODE,
@@ -27,12 +34,16 @@ const COLUMNS: &[&str] = &[
     IS_ACTIVE,
     IS_DEFAULT_PRICE_LIST,
     DISCOUNT_PERCENTAGE,
+    IS_PROGRAM,
+    IS_IMMUNISATION,
+    ELMIS_CODE,
 ];
 
 /// Matched by `id`, else `name` among active lists first; with an id, a different name renames the
-/// list. On an update a blank cell keeps the value, except in the optional `code`, `description`
-/// and `discount_percentage`, where it clears it. At most one list is the default price list,
-/// checked after the sheet's last row.
+/// list. On an update a blank cell keeps the value, except in the optional `code`, `description`,
+/// `discount_percentage` and `elmis_code`, where it clears it. At most one list is the default price list,
+/// checked after the sheet's last row. A list can be a program, whose program and context records
+/// it keeps in step: legacy mSupply keeps them as one record.
 pub(super) struct MasterListTable;
 
 impl ImportTable for MasterListTable {
@@ -45,7 +56,7 @@ impl ImportTable for MasterListTable {
     }
 
     fn text_columns(&self) -> &'static [&'static str] {
-        &[ID, CODE, NAME, DESCRIPTION]
+        &[ID, CODE, NAME, DESCRIPTION, ELMIS_CODE]
     }
 
     fn export(
@@ -53,10 +64,14 @@ impl ImportTable for MasterListTable {
         connection: &StorageConnection,
         filter: &ExportFilter,
     ) -> Result<Vec<Vec<Value>>, RepositoryError> {
+        let programs = master_list_programs(connection)?;
         Ok(importable(connection)?
             .into_iter()
             .filter(|master_list| matches(filter, master_list))
-            .map(|master_list| cells(&master_list))
+            .map(|master_list| {
+                let program = MasterListProgram::of(&master_list, programs.get(&master_list.id));
+                cells(&master_list, &program)
+            })
             .collect())
     }
 
@@ -100,6 +115,8 @@ impl SheetImport for MasterListSheet {
         let is_active = collect(&mut errors, row.bool(IS_ACTIVE));
         let is_default_price_list = collect(&mut errors, row.bool(IS_DEFAULT_PRICE_LIST));
         let discount_percentage = collect(&mut errors, row.number(DISCOUNT_PERCENTAGE));
+        let is_program = collect(&mut errors, row.bool(IS_PROGRAM));
+        let is_immunisation = collect(&mut errors, row.bool(IS_IMMUNISATION));
         let id = row.text(ID);
         let name = row.text(NAME);
 
@@ -164,15 +181,31 @@ impl SheetImport for MasterListSheet {
             ),
         };
 
-        let change = Change::between(saved, &master_list, |master_list| master_list.is_active);
-        if change != Change::Unchanged {
+        let saved_program = match saved {
+            Some(saved) => find_master_list_program(connection, &saved.id)?,
+            None => None,
+        };
+        let saved_cells = saved.map(|saved| MasterListProgram::of(saved, saved_program.as_ref()));
+        let program = row_program(row, is_program, is_immunisation, saved_cells.as_ref());
+        let saved_pair = saved.zip(saved_cells.as_ref());
+        for error in master_list_program_errors(&program) {
+            add_error(&mut errors, program_failure(row, &master_list, error));
+        }
+
+        let change = Change::between(
+            saved_pair.as_ref(),
+            &(&master_list, &program),
+            |(master_list, _)| master_list.is_active,
+        );
+        let list_changes = saved != Some(&master_list);
+        if list_changes {
             for error in master_list_errors(connection, &master_list)? {
                 let reads = reads(&error);
                 upsert_failure(row, &master_list, error).add_rule(reads, &mut errors)?;
             }
         }
         fail_if_any(&mut errors)?;
-        if change != Change::Unchanged {
+        if list_changes {
             upsert_master_list_unchecked(connection, &master_list)?;
             let was_default = saved.is_some_and(|saved| saved.is_default_price_list);
             if !was_default && master_list.is_default_price_list {
@@ -182,11 +215,30 @@ impl SheetImport for MasterListSheet {
                 ));
             }
         }
+        // After the list, which a new program refers to.
+        if change != Change::Unchanged {
+            upsert_master_list_program_unchecked(connection, &master_list, &program)?;
+        }
+        // Making a program's list inactive deletes the program, so the preview says it's one.
+        let was_or_is_program =
+            program.is_program || saved_cells.as_ref().is_some_and(|saved| saved.is_program);
+        let record = if was_or_is_program {
+            format!("{} (program)", master_list.name)
+        } else {
+            master_list.name.clone()
+        };
         Ok(RowOutcome {
             fields: existing
-                .map(|saved| field_changes(COLUMNS, cells(&saved), cells(&master_list)))
+                .zip(saved_cells)
+                .map(|(saved, saved_program)| {
+                    field_changes(
+                        COLUMNS,
+                        cells(&saved, &saved_program),
+                        cells(&master_list, &program),
+                    )
+                })
                 .unwrap_or_default(),
-            record: master_list.name,
+            record,
             record_id: master_list.id,
             change,
         })
@@ -263,7 +315,7 @@ fn upsert_failure(
     match error {
         UpsertMasterListError::NameRequired => row.error(NAME, "name is required").into(),
         UpsertMasterListError::DuplicateName { other_id } => {
-            duplicate_name_error(row, "master list", &other_id, &master_list.name).into()
+            duplicate_name_error(row, "master list", &other_id, &master_list.name, true).into()
         }
         UpsertMasterListError::DuplicateCode { other_id } => row
             .error(
@@ -300,7 +352,31 @@ fn matches(filter: &ExportFilter, master_list: &MasterListRow) -> bool {
 }
 
 /// One per column, as the export writes them and the preview shows them.
-fn cells(master_list: &MasterListRow) -> Vec<Value> {
+/// The row's program columns, a blank keeping the saved value. A list that isn't a program has
+/// neither flag nor code, so making a program not one clears them.
+fn row_program(
+    row: &Row,
+    is_program: Option<bool>,
+    is_immunisation: Option<bool>,
+    saved: Option<&MasterListProgram>,
+) -> MasterListProgram {
+    let is_program = is_program
+        .or(saved.map(|saved| saved.is_program))
+        .unwrap_or_default();
+    let kept = saved.filter(|_| is_program);
+    MasterListProgram {
+        is_program,
+        is_immunisation: is_immunisation
+            .or(kept.map(|saved| saved.is_immunisation))
+            .unwrap_or_default(),
+        elmis_code: row.optional_text(
+            ELMIS_CODE,
+            kept.and_then(|saved| saved.elmis_code.as_deref()),
+        ),
+    }
+}
+
+fn cells(master_list: &MasterListRow, program: &MasterListProgram) -> Vec<Value> {
     vec![
         master_list.id.clone().into(),
         master_list.code.clone().into(),
@@ -311,5 +387,27 @@ fn cells(master_list: &MasterListRow) -> Vec<Value> {
         master_list
             .discount_percentage
             .map_or(Value::Empty, Value::Number),
+        program.is_program.into(),
+        program.is_immunisation.into(),
+        program.elmis_code.clone().into(),
     ]
+}
+
+/// On the program column the rule is about.
+fn program_failure(
+    row: &Row,
+    master_list: &MasterListRow,
+    error: UpsertMasterListProgramError,
+) -> RowError {
+    let name = &master_list.name;
+    match error {
+        UpsertMasterListProgramError::ImmunisationNotProgram => row.error(
+            IS_IMMUNISATION,
+            format!("{name} isn't a program, so it can't be an immunisation program"),
+        ),
+        UpsertMasterListProgramError::ElmisCodeNotProgram => row.error(
+            ELMIS_CODE,
+            format!("{name} isn't a program, so it can't have an eLMIS code"),
+        ),
+    }
 }

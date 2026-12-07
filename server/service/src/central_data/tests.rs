@@ -47,6 +47,8 @@ use std::{
 use tempfile::TempDir;
 use util::constants::{MISSING_PROGRAM, PLUGIN_USER_ID, SYSTEM_USER_ID};
 
+mod programs;
+
 fn mock_unit(connection: &StorageConnection) -> UnitRow {
     UnitRowRepository::new(connection)
         .find_one_by_id("item_query_test2")
