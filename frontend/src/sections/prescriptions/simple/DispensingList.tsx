@@ -594,6 +594,10 @@ export const DispensingList = (props: {
                       // line holds units.
                       const counted = () => countedOf(card());
                       const stock = () => stockFor(card(), line.units);
+                      // What the system shows, without what an edited visit
+                      // already gave: with none, there may be no batch to
+                      // correct.
+                      const shown = () => card()?.stock ?? 0;
                       // What a short line can give instead: the stock, or a
                       // vaccine's whole doses within it.
                       const giveInstead = () =>
@@ -671,7 +675,7 @@ export const DispensingList = (props: {
                                   </p>
                                   {correctAction(
                                     line.itemId,
-                                    stock,
+                                    shown,
                                     'secondary'
                                   )}
                                 </div>
@@ -736,7 +740,7 @@ export const DispensingList = (props: {
                                         })}
                                       </Button>
                                     </Show>
-                                    {correctAction(line.itemId, stock, 'ghost')}
+                                    {correctAction(line.itemId, shown, 'ghost')}
                                   </div>
                                 </div>
                               </td>
