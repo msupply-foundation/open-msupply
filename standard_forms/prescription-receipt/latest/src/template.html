@@ -5,6 +5,12 @@
 {% macro formatDate(datetime) %} {% if datetime %}{{ datetime |
 date(format="%d/%m/%Y %H:%M:%S") }}{% endif %} {% endmacro input %}
 
+{# A service line - a visit fee - has no price or quantity, only a total, so it is
+listed after the medicines with only its amount #}
+{% set service_lines = data.invoice.lines.nodes | filter(attribute="type", value="SERVICE") %}
+{% set pricing = data.invoice.pricing %}
+{% set tax = pricing.totalAfterTax - pricing.totalBeforeTax %}
+
 <div class="header">
   <h3>{{t(k="label.store", f="Store")}}: {{ data.store.storeName }}</h3>
   <h5>
@@ -38,6 +44,7 @@ date(format="%d/%m/%Y %H:%M:%S") }}{% endif %} {% endmacro input %}
     </thead>
     <tbody>
       {% for invoiceLine in data.invoice.lines.nodes %}
+      {% if invoiceLine.type != "SERVICE" %}
       <tr>
         <td>{{invoiceLine.itemName | default(value='')}}</td>
         <td>
@@ -53,14 +60,42 @@ date(format="%d/%m/%Y %H:%M:%S") }}{% endif %} {% endmacro input %}
           round(precision=2)}}
         </td>
       </tr>
+      {% endif %}
       {% endfor %}
+      {% for invoiceLine in service_lines %}
+      <tr>
+        <td>{{invoiceLine.itemName | default(value='')}}</td>
+        <td></td>
+        <td></td>
+        <td>
+          {{invoiceLine.totalBeforeTax | default(value=0) |
+          round(precision=2)}}
+        </td>
+      </tr>
+      {% endfor %}
+      {# The lines are before tax, so with tax the total is broken down for
+      them to add up to it #}
+      {% if tax | round(precision=2) != 0 %}
+      <tr>
+        <td></td>
+        <td></td>
+        <td>{{t(k="heading.sub-total", f="Sub total")}}</td>
+        <td>{{pricing.totalBeforeTax | round(precision=2)}}</td>
+      </tr>
+      <tr>
+        <td></td>
+        <td></td>
+        <td>{{t(k="heading.tax", f="Tax")}}</td>
+        <td>{{tax | round(precision=2)}}</td>
+      </tr>
+      {% endif %}
       <tr>
         <td></td>
         <td></td>
         <td><strong>{{t(k="label.total", f="Total")}}</strong></td>
         <td>
           <strong
-            >{{data.invoice.pricing.totalAfterTax | default(value=0.00) |
+            >{{pricing.totalAfterTax | default(value=0.00) |
             round(precision=2)}}</strong
           >
         </td>
