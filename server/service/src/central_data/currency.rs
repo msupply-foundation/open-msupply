@@ -1,9 +1,10 @@
 use super::{
     CentralDataTable, Change, ExportFilter, FieldChange, ImportTable, RecordCount, RowFailure,
     RowOutcome, SheetImport, SheetStart,
-    cells::{Row, RowError, and_list, collect, keep_or_saved},
+    cells::{Row, RowError, collect, keep_or_saved},
     fail_if_any, field_changes,
     lookup::{active_first, find_record},
+    only_one::{Holder, OnlyOne, OnlyOneRows},
     sheet::Value,
 };
 use crate::currency::{
@@ -22,6 +23,11 @@ const IS_HOME_CURRENCY: &str = "is_home_currency";
 const DATE_UPDATED: &str = "date_updated";
 const IS_ACTIVE: &str = "is_active";
 const COLUMNS: &[&str] = &[ID, CODE, RATE, IS_HOME_CURRENCY, IS_ACTIVE];
+const HOME_CURRENCY: OnlyOne = OnlyOne {
+    what: "the home currency",
+    kind: "currency",
+    column: IS_HOME_CURRENCY,
+};
 
 /// Matched by `id`, else `code`, among active currencies first. On an update a blank cell keeps
 /// the value. `date_updated` is the server's to set, so it's export-only.
@@ -81,7 +87,7 @@ impl ImportTable for CurrencyTable {
         Ok(Box::new(CurrencySheet {
             today: start.today,
             home_removed: None,
-            home_given: Vec::new(),
+            homes: OnlyOneRows::default(),
         }))
     }
 }
@@ -93,9 +99,7 @@ struct CurrencySheet {
     today: NaiveDate,
     /// The last row that stops a currency being the home currency, should the sheet leave none.
     home_removed: Option<RowError>,
-    /// Each row that makes a currency the home currency, with its currency, should the sheet leave
-    /// more than one. Its message is set then.
-    home_given: Vec<(RowError, CurrencyRow)>,
+    homes: OnlyOneRows,
 }
 
 impl SheetImport for CurrencySheet {
@@ -130,6 +134,9 @@ impl SheetImport for CurrencySheet {
             }
         };
 
+        if let Some(saved) = &existing {
+            self.homes.found(&saved.id);
+        }
         let code = keep_or_saved(code, existing.as_ref().map(|saved| saved.code.as_str()));
         let rate = rate.or(existing.as_ref().map(|saved| saved.rate));
         let is_home_currency =
@@ -183,8 +190,8 @@ impl SheetImport for CurrencySheet {
                 ));
             }
             if !was_home && currency.is_home_currency {
-                self.home_given
-                    .push((row.error(IS_HOME_CURRENCY, String::new()), currency.clone()));
+                self.homes
+                    .given(row.error(IS_HOME_CURRENCY, String::new()), &currency.id);
             }
         }
         Ok(RowOutcome {
@@ -213,6 +220,7 @@ impl SheetImport for CurrencySheet {
             column: Some(IS_HOME_CURRENCY.to_string()),
             message,
         };
+        let homes_count = homes.len();
         if homes.is_empty() {
             return Ok(vec![self.home_removed.take().unwrap_or_else(|| {
                 sheet_error(
@@ -221,33 +229,33 @@ impl SheetImport for CurrencySheet {
                 )
             })]);
         }
-        if homes.len() == 1 {
-            return Ok(Vec::new());
-        }
-        if self.home_given.is_empty() {
-            let codes: Vec<&str> = homes.iter().map(|home| home.code.as_str()).collect();
-            return Ok(vec![sheet_error(format!(
-                "{} are each the home currency, but there can be only one. Set is_home_currency to FALSE for all but one",
-                and_list(&codes)
-            ))]);
-        }
-        Ok(self
-            .home_given
-            .drain(..)
-            .map(|(mut error, currency)| {
-                let others: Vec<&str> = homes
-                    .iter()
-                    .filter(|home| home.id != currency.id)
-                    .map(|home| home.code.as_str())
-                    .collect();
-                error.message = format!(
-                    "{} would be the home currency, and so would {}, but there can be only one. Set is_home_currency to FALSE for all but one",
-                    currency.code,
-                    and_list(&others)
-                );
-                error
+        let repo = CurrencyRowRepository::new(connection);
+        let holders = homes
+            .into_iter()
+            .map(|home| {
+                // Only a saved home currency can be locked.
+                let locked = match homes_count > 1 && !self.homes.gave(&home.id) {
+                    true => repo
+                        .used_by(&home.id)?
+                        .map(|user| format!("is used by {}", user_name(user))),
+                    false => None,
+                };
+                Ok(Holder {
+                    id: home.id,
+                    name: home.code,
+                    is_active: home.is_active,
+                    locked,
+                })
             })
-            .collect())
+            .collect::<Result<Vec<_>, RepositoryError>>()?;
+        Ok(self.homes.finish(&HOME_CURRENCY, &holders, sheet))
+    }
+}
+
+fn user_name(user: CurrencyUser) -> &'static str {
+    match user {
+        CurrencyUser::Invoice => "an invoice",
+        CurrencyUser::PurchaseOrder => "a purchase order",
     }
 }
 
@@ -287,10 +295,7 @@ fn upsert_failure(row: &Row, currency: &CurrencyRow, error: UpsertCurrencyError)
                 format!(
                     "{} is used by {} as the home currency, so it must stay the home currency",
                     currency.code,
-                    match user {
-                        CurrencyUser::Invoice => "an invoice",
-                        CurrencyUser::PurchaseOrder => "a purchase order",
-                    }
+                    user_name(user)
                 ),
             )
             .into(),

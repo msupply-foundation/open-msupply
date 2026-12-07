@@ -1,9 +1,10 @@
 use super::{
     CentralDataTable, Change, ExportFilter, ImportTable, RecordCount, RowFailure, RowOutcome,
     SheetImport, SheetStart,
-    cells::{Row, RowError, and_list, collect, keep_or_saved},
+    cells::{Row, RowError, collect, keep_or_saved},
     fail_if_any, field_changes,
     lookup::{duplicate_name_error, find_by_id_or_name},
+    only_one::{Holder, OnlyOne, OnlyOneRows},
     sheet::Value,
 };
 use crate::master_list::upsert::{
@@ -19,6 +20,11 @@ const DESCRIPTION: &str = "description";
 const IS_ACTIVE: &str = "is_active";
 const IS_DEFAULT_PRICE_LIST: &str = "is_default_price_list";
 const DISCOUNT_PERCENTAGE: &str = "discount_percentage";
+const DEFAULT_PRICE_LIST: OnlyOne = OnlyOne {
+    what: "the default price list",
+    kind: "master list",
+    column: IS_DEFAULT_PRICE_LIST,
+};
 const COLUMNS: &[&str] = &[
     ID,
     CODE,
@@ -77,7 +83,7 @@ impl ImportTable for MasterListTable {
         _start: SheetStart,
     ) -> Result<Box<dyn SheetImport>, RepositoryError> {
         Ok(Box::new(MasterListSheet {
-            default_given: Vec::new(),
+            defaults: OnlyOneRows::default(),
         }))
     }
 }
@@ -85,9 +91,7 @@ impl ImportTable for MasterListTable {
 /// The default price list is checked after the sheet's last row, so rows moving it can come in any
 /// order.
 struct MasterListSheet {
-    /// Each row that makes a master list the default price list, with its list, should the sheet
-    /// leave more than one. Its message is set then.
-    default_given: Vec<(RowError, MasterListRow)>,
+    defaults: OnlyOneRows,
 }
 
 impl SheetImport for MasterListSheet {
@@ -120,6 +124,9 @@ impl SheetImport for MasterListSheet {
             }
         };
         let saved = existing.as_ref();
+        if let Some(saved) = saved {
+            self.defaults.found(&saved.id);
+        }
         // Here, not only in the save, as an unchanged row isn't saved.
         if let Some(saved) = saved.filter(|saved| saved.id == MISSING_PROGRAM) {
             errors.push(protected_error(row, &saved.name));
@@ -176,10 +183,10 @@ impl SheetImport for MasterListSheet {
             upsert_master_list_unchecked(connection, &master_list)?;
             let was_default = saved.is_some_and(|saved| saved.is_default_price_list);
             if !was_default && master_list.is_default_price_list {
-                self.default_given.push((
+                self.defaults.given(
                     row.error(IS_DEFAULT_PRICE_LIST, String::new()),
-                    master_list.clone(),
-                ));
+                    &master_list.id,
+                );
             }
         }
         Ok(RowOutcome {
@@ -201,40 +208,18 @@ impl SheetImport for MasterListSheet {
     ) -> Result<Vec<RowError>, RepositoryError> {
         let mut defaults = MasterListRowRepository::new(connection).find_all()?;
         defaults.retain(|master_list| master_list.is_default_price_list);
-        if defaults.len() <= 1 {
-            return Ok(Vec::new());
-        }
         // So messages name them in a fixed order.
         defaults.sort_by(|a, b| a.name.cmp(&b.name).then_with(|| a.id.cmp(&b.id)));
-        if self.default_given.is_empty() {
-            let names: Vec<&str> = defaults.iter().map(|other| other.name.as_str()).collect();
-            return Ok(vec![RowError {
-                sheet: sheet.to_string(),
-                row: None,
-                column: Some(IS_DEFAULT_PRICE_LIST.to_string()),
-                message: format!(
-                    "{} are each the default price list, but there can be only one. Set is_default_price_list to FALSE for all but one",
-                    and_list(&names)
-                ),
-            }]);
-        }
-        Ok(self
-            .default_given
-            .drain(..)
-            .map(|(mut error, master_list)| {
-                let others: Vec<&str> = defaults
-                    .iter()
-                    .filter(|other| other.id != master_list.id)
-                    .map(|other| other.name.as_str())
-                    .collect();
-                error.message = format!(
-                    "{} would be the default price list, and so would {}, but there can be only one. Set is_default_price_list to FALSE for all but one",
-                    master_list.name,
-                    and_list(&others)
-                );
-                error
+        let holders: Vec<Holder> = defaults
+            .into_iter()
+            .map(|master_list| Holder {
+                id: master_list.id,
+                name: master_list.name,
+                is_active: master_list.is_active,
+                locked: None,
             })
-            .collect())
+            .collect();
+        Ok(self.defaults.finish(&DEFAULT_PRICE_LIST, &holders, sheet))
     }
 }
 

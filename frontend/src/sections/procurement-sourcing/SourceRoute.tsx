@@ -23,6 +23,7 @@ import {
   type Route,
   type RouteChange,
 } from './routeChoice';
+import { EMPHASIS_MARKS, emphasisParts } from './emphasis';
 import styles from './SourceTab.module.css';
 
 // The Source tab's route surfaces (spec/procurement/sourcing ui-surface SR1):
@@ -34,18 +35,22 @@ import styles from './SourceTab.module.css';
 /**
  * A whole sentence with one emphasised stretch, marked in the string by
  * `{{start}}` and `{{end}}` so a language places the emphasis where its own
- * word order puts it.
+ * word order puts it. A sentence with no marks is shown as it is.
+ * `strongTestId` names the emphasised stretch for the e2e suites.
  */
-const withEmphasis = (key: LocaleKey): JSX.Element => {
-  const [start, end] = ['\u0001', '\u0002'];
-  const text = t(key, { start, end });
-  const [before, rest = ''] = text.split(start);
-  const [strong = '', after = ''] = rest.split(end);
+export const withEmphasis = (
+  key: LocaleKey,
+  values: Record<string, string> = {},
+  strongTestId?: string
+): JSX.Element => {
+  const text = t(key, { ...values, ...EMPHASIS_MARKS });
+  const parts = emphasisParts(text);
+  if (!parts) return text;
   return (
     <>
-      {before}
-      <strong>{strong}</strong>
-      {after}
+      {parts.before}
+      <strong data-testid={strongTestId}>{parts.strong}</strong>
+      {parts.after}
     </>
   );
 };
@@ -97,7 +102,9 @@ export const RouteQuestion = (props: {
   return (
     <section class={styles.question} data-testid="tender-source-route-question">
       <Stack gap="md" class={styles.questionBody}>
-        <Text variant="heading" level={2}>
+        {/* The tab leads with the question, as the stage page after it leads
+            with its heading. */}
+        <Text variant="leadHeading" level={2}>
           {t('tender.sourcing.route-question')}
         </Text>
         {/* Equal height, so the two buttons line up at the cards' foot. */}
@@ -247,8 +254,14 @@ export const ChangeRouteWindow = (props: {
 
 /**
  * The dates card, from confirming on: Advertised from and Quotes close with a
- * countdown, or Quotes closed alone after the deadline. A description list,
- * grey labels beside semibold values, the countdown in regular weight.
+ * countdown, or Quotes closed alone after the deadline. A white card on the
+ * grey stage page, each label in grey at the start and its date in bold at
+ * the end, the countdown after it in regular weight, as the tenders
+ * prototype has it.
+ *
+ * A grid of its own rather than `LabelledValue layout="spread"`: the grid
+ * gives every row one label column, so the dates line up across rows, and
+ * the bold value, which `spread` doesn't.
  */
 export const DatesCardView = (props: { card: DatesCard }) => {
   const rows = (): {
@@ -286,8 +299,8 @@ export const DatesCardView = (props: { card: DatesCard }) => {
       <For each={rows()}>
         {row => (
           <>
-            <dt>{row.label}</dt>
-            <dd>
+            <dt class={styles.datesLabel}>{row.label}</dt>
+            <dd class={styles.datesValue}>
               <Show when={row.countdown?.before}>
                 {before => <span class={styles.countdown}>{before()}</span>}
               </Show>
