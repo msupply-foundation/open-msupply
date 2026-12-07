@@ -113,6 +113,7 @@ import {
   lostDownloadLanded,
   showsUploadAction,
   uploadStoppedByDeadline,
+  showsDeadlineWarning,
 } from './hsh';
 import {
   CheckTenderOnHsh,
@@ -968,7 +969,12 @@ export const SourceTab: Component = () => {
           <Show when={hshPage() && card()}>
             {shown => <DatesCardView card={shown()} />}
           </Show>
-          <Show when={hshPage() && deadlineStopsUpload()}>
+          <Show
+            when={
+              hshPage() &&
+              showsDeadlineWarning(deadlineStopsUpload(), canMutate())
+            }
+          >
             <div class={styles.stageNote} id={UPLOAD_REASON_ID}>
               <Alert severity="warning" testId="tender-source-deadline-passed">
                 {t('tender.sourcing.upload-deadline-passed')}

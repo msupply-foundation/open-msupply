@@ -27,6 +27,7 @@ import {
   uploadOutcome,
   uploadResult,
   uploadStoppedByDeadline,
+  showsDeadlineWarning,
   type HshFailureKind,
   type HshCheck,
   type HshUploadStep,
@@ -1118,6 +1119,12 @@ describe('OMS-REG-PRCM-HSH-03.38 at Confirmed, a passed deadline greys out Uploa
 
   it('leaves an upload that has started to carry on', () => {
     expect(uploadStoppedByDeadline('resume', true)).toBe(false);
+  });
+
+  it('shows the warning only to a user who can return the tender to Planning', () => {
+    expect(showsDeadlineWarning(true, true)).toBe(true);
+    expect(showsDeadlineWarning(true, false)).toBe(false);
+    expect(showsDeadlineWarning(false, true)).toBe(false);
   });
 
   it('says to return the tender to Planning and change the deadline, in bid wording on an RFT', () => {

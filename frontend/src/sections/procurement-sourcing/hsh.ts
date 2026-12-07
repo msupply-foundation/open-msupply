@@ -194,6 +194,17 @@ export const uploadStoppedByDeadline = (
   deadlinePassed: boolean
 ): boolean => stage === 'confirmed' && deadlinePassed;
 
+/**
+ * Whether the stage page shows the passed-deadline warning: to a user with
+ * the create and edit ability, who can return the tender to Planning and
+ * change the deadline. A user without it has neither button, and the dates
+ * card already says the deadline has passed.
+ */
+export const showsDeadlineWarning = (
+  uploadStopped: boolean,
+  canMutate: boolean
+): boolean => uploadStopped && canMutate;
+
 /** What stops an upload; the server checks each again. */
 export type UploadBlocker =
   { kind: 'route' } | { kind: 'not-connected' } | { kind: 'deadline' };
