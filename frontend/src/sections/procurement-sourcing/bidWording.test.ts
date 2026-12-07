@@ -3,7 +3,7 @@ import commonEn from '@/intl/locales/en/common.json';
 import { type LocaleKey } from '@/intl';
 import { setDictionaries, setLocale, setWordingContext, t } from '@/intl/intl';
 import { sentLine } from './invitedSuppliers';
-import { closesParts, closesValue, HSH_STAGE_TEXT } from './routeChoice';
+import { closesParts, HSH_STAGE_TEXT } from './routeChoice';
 import { genericFileName, templateFileName } from './quoteTemplate';
 
 // An RFT's Source tab says "bid" wherever an RFQ's says "quote"
@@ -59,7 +59,7 @@ describe('OMS-REG-PRCM-10.11 an RFT tenderâ€™s Source tab says bid where an RFQâ
     const read = onAnRft(() => [
       ...keys.map(key => t(key, { datetime: '31/03/2027 17:00' })),
       sentLine('01/03/2027', '31/03/2027 17:00', false),
-      closesValue('31/03/2027 17:00', 3),
+      Object.values(closesParts('31/03/2027 17:00', 3)).join(''),
     ]);
     for (const text of read) expect(text).not.toMatch(QUOTE);
     expect(read).toContain(

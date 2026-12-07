@@ -38,7 +38,6 @@ import {
 import {
   asksRoute,
   confirmPlacement,
-  closesValue,
   countdown,
   datesCard,
   daysUntil,
@@ -386,9 +385,6 @@ describe('OMS-REG-PRCM-SRC-01.18 from confirming on, the dates card says when su
       'in {{count}} days'
     );
     // The brackets are the string's, so a language picks its punctuation.
-    expect(closesValue('12 Dec 2026 14:00', 51)).toBe(
-      'tender.sourcing.dates-quotes-close-value'
-    );
     expect(en['tender.sourcing.dates-quotes-close-value']).toBe(
       '{{datetime}} ({{countdown}})'
     );

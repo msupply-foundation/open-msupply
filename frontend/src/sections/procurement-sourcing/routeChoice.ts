@@ -317,19 +317,10 @@ export const countdown = (days: number): string =>
       : tPlural('tender.sourcing.countdown-days', days);
 
 /**
- * Quotes close's value, "12 Dec 2026 17:00 (in 51 days)": the brackets are
- * the string's, so a language chooses its own punctuation.
- */
-export const closesValue = (datetime: string, days: number): string =>
-  t('tender.sourcing.dates-quotes-close-value', {
-    datetime,
-    countdown: countdown(days),
-  });
-
-/**
- * Quotes close's value split around its date, so the card can set the date
- * apart from the countdown. The date is marked inside the language's own
- * string, so the order and punctuation stay the language's.
+ * Quotes close's value, "12 Dec 2026 17:00 (in 51 days)", split around its
+ * date, so the card can set the date apart from the countdown. The brackets
+ * are the string's, and the date is marked inside it, so the order and
+ * punctuation stay the language's.
  */
 export const closesParts = (
   datetime: string,
