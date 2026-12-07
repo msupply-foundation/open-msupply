@@ -123,14 +123,20 @@
   max-inline-size: 100%;
 }
 
-/* The name is a flex item, so the cell's own ellipsis no longer reaches it:
-   it truncates itself to one line (the cell's title shows the full name). */
+/* The name wraps onto a second line rather than being cut to one, so two
+   suppliers whose names start alike stay apart; the column keeps its width.
+   Past two lines it ends in an ellipsis (the cell's title shows the full
+   name). */
 .supplierName {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  line-clamp: 2;
   min-inline-size: 0;
   max-inline-size: 100%;
   overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  overflow-wrap: anywhere;
+  white-space: normal;
 }
 
 /* A cell's two facts: the second muted beneath. */
