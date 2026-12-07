@@ -64,10 +64,13 @@ Claude's follow-ups, things the team should know that don't need to stop the mer
 |---|---|
 | `RC_MERGE_GATE_MODE` (repository variable) | `report` (the default): comment and tell Slack what the gate would merge, without merging. `merge`: merge for real. |
 | `RC_MERGE_TARGETS` (repository variable) | Which base branches the gate merges into: `develop` (the default), a comma-separated list, or `all`. |
-| `SLACK_RC_CHAIN_WEBHOOK_URL` (secret) | Incoming webhook for the chain's channel. Without it, messages are only printed in the run's log. |
+| `SLACK_CI_BOT_TOKEN` (organisation secret) | Bot token of the TMF CI Bot Slack app, which the chain posts as. It only needs the `chat:write` scope, and can only post in channels it's been invited to. |
+| `SLACK_RC_CHAIN_CHANNEL` (repository variable) | The id of the channel the chain posts to (in the channel's details, starting with `C`). Invite the bot there with `/invite @TMF CI Bot`. Without this or the token, messages are only printed in the run's log. |
 | `rc-merge: held` (label) | Stops the gate merging the PR. |
 
 ## Running it by hand
+
+Nothing retries a failed run: its link waits until the next PR merges into that RC. Slack is told when an RC Integration or gate run fails, and the message gives the commands below.
 
 Sweep every link, for example after a run failed or a new RC branch was cut:
 
