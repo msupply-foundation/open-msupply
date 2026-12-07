@@ -76,20 +76,20 @@ listed after the medicines with only its amount #}
       {# The lines are before tax, so with tax the total is broken down for
       them to add up to it #}
       {% if tax | round(precision=2) != 0 %}
-      <tr>
+      <tr excel-type="total-row">
         <td></td>
         <td></td>
         <td>{{t(k="heading.sub-total", f="Sub total")}}</td>
         <td>{{pricing.totalBeforeTax | round(precision=2)}}</td>
       </tr>
-      <tr>
+      <tr excel-type="total-row">
         <td></td>
         <td></td>
         <td>{{t(k="heading.tax", f="Tax")}}</td>
         <td>{{tax | round(precision=2)}}</td>
       </tr>
       {% endif %}
-      <tr>
+      <tr excel-type="total-row">
         <td></td>
         <td></td>
         <td><strong>{{t(k="label.total", f="Total")}}</strong></td>

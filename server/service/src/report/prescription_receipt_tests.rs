@@ -1,6 +1,8 @@
 //! The Dispensing Receipt, rendered through the report service from the standard forms the
 //! server installs (`standard_forms/generated/standard_forms.json`), with the report JSON
 //! shaped like its query's result, as the print path feeds it.
+//!
+//! covers: OMS-REG-DIS-12.431
 
 use repository::{ReportFilter, StringFilter, mock::MockDataInserts, test_db::setup_all};
 use serde_json::{Value, json};
@@ -21,6 +23,19 @@ async fn print(name: &str, invoice: Value) -> String {
 
 /// The receipt printed as HTML for the dispensing record, in the user's language
 async fn print_in(name: &str, invoice: Value, language: &str) -> String {
+    let path = generate(name, invoice, language, PrintFormat::Html).await;
+    std::fs::read_to_string(path).unwrap()
+}
+
+/// The receipt for the dispensing record exported as Excel, in English, read from its sheet
+async fn excel(name: &str, invoice: Value) -> umya_spreadsheet::Spreadsheet {
+    let path = generate(name, invoice, "en", PrintFormat::Excel).await;
+    umya_spreadsheet::reader::xlsx::read(std::path::Path::new(&path)).unwrap()
+}
+
+/// Generates the receipt for the dispensing record in the format and the user's language, as
+/// printing it does, and returns the stored file's path
+async fn generate(name: &str, invoice: Value, language: &str, format: PrintFormat) -> String {
     let (_, connection, connection_manager, _) = setup_all(name, MockDataInserts::all()).await;
     StandardReports::load_reports(&connection, true).unwrap();
 
@@ -58,19 +73,18 @@ async fn print_in(name: &str, invoice: Value, language: &str) -> String {
             &report,
             json!({ "invoice": invoice, "store": { "id": "store_a", "storeName": "Health centre" } }),
             None,
-            Some(PrintFormat::Html),
+            Some(format),
             &localisations,
             Some(language.to_string()),
             Some("STA"),
         )
         .unwrap();
-    let path = StaticFileService::new(&base_dir)
+    StaticFileService::new(&base_dir)
         .unwrap()
         .find_file(&file_id, StaticFileCategory::Temporary)
         .unwrap()
         .expect("the generated file is stored")
-        .path;
-    std::fs::read_to_string(path).unwrap()
+        .path
 }
 
 /// The text of each cell of each row of the receipt's table
@@ -124,7 +138,11 @@ fn visit(tax_percentage: f64) -> Value {
 
 #[actix_rt::test]
 async fn receipt_prints_a_visit_fee_with_only_its_amount() {
-    let html = print("receipt_prints_a_visit_fee_with_only_its_amount", visit(0.0)).await;
+    let html = print(
+        "receipt_prints_a_visit_fee_with_only_its_amount",
+        visit(0.0),
+    )
+    .await;
 
     assert_eq!(
         rows(&html),
@@ -191,6 +209,41 @@ async fn receipt_in_lao() {
             vec!["", "", "ຍອດລວມຍ່ອຍ", "11000"],
             vec!["", "", "ອາກອນ", "1100"],
             vec!["", "", "ຍອດລວມ", "12100"],
+        ]
+    );
+}
+
+#[actix_rt::test]
+async fn receipt_exported_to_excel_has_the_totals_below_the_lines() {
+    let workbook = excel(
+        "receipt_exported_to_excel_has_the_totals_below_the_lines",
+        visit(10.0),
+    )
+    .await;
+    let sheet = workbook.get_sheet(&0).unwrap();
+    let row = |row: u32| -> Vec<String> {
+        (1..=4)
+            .map(|column| {
+                sheet
+                    .get_cell((column, row))
+                    .map(|cell| cell.get_value().trim().to_string())
+                    .unwrap_or_default()
+            })
+            .collect()
+    };
+
+    // The lines are the sheet's data, so a sum of a column counts each amount once; the
+    // totals come after them, below a blank row
+    assert_eq!(
+        (1..=7).map(row).collect::<Vec<_>>(),
+        vec![
+            vec!["Item name", "Price", "Quantity", "Line total"],
+            vec!["Paracetamol 500mg", "50", "20", "1000"],
+            vec!["Outpatient fee", "", "", "10000"],
+            vec!["", "", "", ""],
+            vec!["", "", "Sub total", "11000"],
+            vec!["", "", "Tax", "1100"],
+            vec!["", "", "Total", "12100"],
         ]
     );
 }
