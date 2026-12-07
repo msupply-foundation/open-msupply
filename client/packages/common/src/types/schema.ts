@@ -7182,14 +7182,16 @@ export type ItemFilterInput = {
    * `{"And": [{"CustomField": {"key": "k", "filter": {"Text": {"Like": "abc"}}}}]}`
    */
   dynamicFilter?: InputMaybe<Scalars['JSON']['input']>;
-  /** Items with available stock on hand, regardless of item visibility. This filter is ignored if `is_visible_or_on_hand` is true */
+  /** Items with available stock on hand, regardless of item visibility. This filter is ignored if `isVisibleOrOnHand` is true */
   hasStockOnHand?: InputMaybe<Scalars['Boolean']['input']>;
   id?: InputMaybe<EqualFilterStringInput>;
   ignoreForOrders?: InputMaybe<Scalars['Boolean']['input']>;
   isActive?: InputMaybe<Scalars['Boolean']['input']>;
+  /** Active items OR there is available stock of that item in this store. With `isVisibleOrOnHand`, an item with stock is included whether it's visible or active */
+  isActiveOrOnHand?: InputMaybe<Scalars['Boolean']['input']>;
   isProgramItem?: InputMaybe<Scalars['Boolean']['input']>;
   isVaccine?: InputMaybe<Scalars['Boolean']['input']>;
-  /** Items that are part of a masterlist which is visible in this store. This filter is ignored if `is_visible_or_on_hand` is true */
+  /** Items that are part of a masterlist which is visible in this store. This filter is ignored if `isVisibleOrOnHand` is true */
   isVisible?: InputMaybe<Scalars['Boolean']['input']>;
   /** Items that are part of a masterlist which is visible in this store OR there is available stock of that item in this store */
   isVisibleOrOnHand?: InputMaybe<Scalars['Boolean']['input']>;

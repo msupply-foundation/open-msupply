@@ -178,7 +178,7 @@ mod test {
         StockLineRowRepository, StockRelocationStatus,
         activity_log::{ActivityLogFilter, ActivityLogRepository},
         location_movement::{LocationMovementFilter, LocationMovementRepository},
-        mock::{MockDataInserts, mock_location_1},
+        mock::{MockDataInserts, mock_location_1, mock_location_on_hold},
         stock_line_ledger::{StockLineLedgerFilter, StockLineLedgerRepository},
         test_db::setup_all,
     };
@@ -595,5 +595,59 @@ mod test {
             ),
             Err(UpdateStockRelocationError::StockRelocationFinalised)
         );
+    }
+
+    // On hold stops issuing, not relocation: a movement into a held location
+    // (quarantine) and one out of it (release) both finalise and move the stock.
+    #[actix_rt::test]
+    async fn stock_movement_finalise_into_and_out_of_held_location() {
+        let (service_provider, ctx) =
+            setup("stock_movement_finalise_into_and_out_of_held_location").await;
+        let stock_line_repo = StockLineRowRepository::new(&ctx.connection);
+        stock_line_repo.upsert_one(&stock_line("bulk_sl")).unwrap();
+        stock_line_repo
+            .upsert_one(&StockLineRow {
+                location_id: Some(mock_location_on_hold().id),
+                ..stock_line("quarantined_sl")
+            })
+            .unwrap();
+        let service = &service_provider.stock_relocation_service;
+
+        let finalise_move = |movement_id: &str, stock_line_id: &str, destination: String| {
+            StockRelocationLineRowRepository::new(&ctx.connection)
+                .upsert_one(&StockRelocationLineRow {
+                    id: uuid(),
+                    stock_relocation_id: movement_id.to_string(),
+                    stock_line_id: stock_line_id.to_string(),
+                    number_of_packs: 10.0,
+                    destination_location_id: Some(destination),
+                    ..Default::default()
+                })
+                .unwrap();
+            service.update_stock_relocation(
+                &ctx,
+                "store_a",
+                set_status(movement_id, StockRelocationStatus::Finalised),
+            )
+        };
+
+        let into_held = new_movement(&service_provider, &ctx).await;
+        let finalised = finalise_move(&into_held, "bulk_sl", mock_location_on_hold().id).unwrap();
+        assert_eq!(finalised.status, StockRelocationStatus::Finalised);
+        let moved_in = stock_line_repo
+            .find_one_by_id_any_store("bulk_sl")
+            .unwrap()
+            .unwrap();
+        assert_eq!(moved_in.location_id, Some(mock_location_on_hold().id));
+
+        let out_of_held = new_movement(&service_provider, &ctx).await;
+        let finalised =
+            finalise_move(&out_of_held, "quarantined_sl", mock_location_1().id).unwrap();
+        assert_eq!(finalised.status, StockRelocationStatus::Finalised);
+        let released = stock_line_repo
+            .find_one_by_id_any_store("quarantined_sl")
+            .unwrap()
+            .unwrap();
+        assert_eq!(released.location_id, Some(mock_location_1().id));
     }
 }

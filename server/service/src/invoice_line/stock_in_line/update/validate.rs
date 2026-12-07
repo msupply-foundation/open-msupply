@@ -10,9 +10,10 @@ use crate::{
         check_invoice_type,
     },
     invoice_line::{
-        stock_in_line::{check_batch, check_pack_size},
+        stock_in_line::{StockInType, check_batch, check_pack_size},
         validate::{
-            check_item_exists, check_line_belongs_to_invoice, check_line_exists,
+            check_active_item_exists, check_item_exists_including_inactive,
+            check_line_belongs_to_invoice, check_line_exists,
             check_line_not_associated_with_stocktake, check_number_of_packs,
             check_price_is_not_negative,
         },
@@ -63,7 +64,7 @@ pub fn validate(
         return Err(CannotSetManufactureDateInFuture);
     }
 
-    let item = check_item_option(&input.item_id, connection)?;
+    let item = check_item_option(&input.item_id, &line.item_row.id, &input.r#type, connection)?;
 
     let invoice =
         check_invoice_exists(&line_row.invoice_id, connection)?.ok_or(InvoiceDoesNotExist)?;
@@ -212,13 +213,18 @@ pub fn validate(
 
 fn check_item_option(
     item_id_option: &Option<String>,
+    line_item_id: &str,
+    r#type: &StockInType,
     connection: &StorageConnection,
 ) -> Result<Option<ItemRow>, UpdateStockInLineError> {
-    if let Some(item_id) = item_id_option {
-        Ok(Some(
-            check_item_exists(connection, item_id)?.ok_or(UpdateStockInLineError::ItemNotFound)?,
-        ))
+    let Some(item_id) = item_id_option else {
+        return Ok(None);
+    };
+    // The line's own item, resent unchanged, stays valid after it becomes inactive.
+    let item = if r#type.allows_inactive_item() || item_id == line_item_id {
+        check_item_exists_including_inactive(connection, item_id)?
     } else {
-        Ok(None)
-    }
+        check_active_item_exists(connection, item_id)?
+    };
+    Ok(Some(item.ok_or(UpdateStockInLineError::ItemNotFound)?))
 }

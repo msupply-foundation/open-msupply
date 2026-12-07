@@ -1,9 +1,8 @@
 use chrono::Utc;
 use repository::{
     ActivityLogRow, ActivityLogType, CurrencyFilter, CurrencyRepository, InvoiceLineRow,
-    InvoiceLineType, InvoiceRow, InvoiceStatus, InvoiceType, ItemRowRepository,
-    LocationMovementRow, NameRowRepository, NumberRowType, RepositoryError, StockLine,
-    StockLineRow,
+    InvoiceLineType, InvoiceRow, InvoiceStatus, InvoiceType, LocationMovementRow,
+    NameRowRepository, NumberRowType, RepositoryError, StockLine, StockLineRow,
 };
 use util::{constants::REPACK_NAME_CODE, uuid::uuid};
 
@@ -100,9 +99,7 @@ fn generate_invoice_and_lines(
 
     let mut invoice_lines = Vec::new();
 
-    let item = ItemRowRepository::new(connection)
-        .find_active_by_id(&stock_line_to_update.item_row.id)?
-        .ok_or(RepositoryError::NotFound)?;
+    let item = &stock_line_to_update.item_row;
 
     let stock_line_to_update_row = &stock_line_to_update.stock_line_row;
     let stock_in = InvoiceLineRow {
