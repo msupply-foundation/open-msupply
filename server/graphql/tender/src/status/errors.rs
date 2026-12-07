@@ -69,6 +69,7 @@ pub fn gap_page(gap: TenderConfirmGap) -> TenderPage {
         | Gap::Incoterm
         | Gap::AdvertisementDate
         | Gap::ResponseDeadline
+        | Gap::Term
         | Gap::ContractPeriodLength
         | Gap::ContractEndDate
         | Gap::ResponseDeadlineBeforeAdvertisement => TenderPage::Plan,

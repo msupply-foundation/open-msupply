@@ -93,7 +93,13 @@ describe('S1 header details: term, as the tenders list shows it', () => {
     ).toBe('label.until-date');
   });
 
-  it('is empty with no term, or an end-date term with no date', () => {
+  it('reads "No term" for No term', () => {
+    expect(termText({ ...none, term: 'NO_TERM' })).toBe(
+      'tender.plan.term-none'
+    );
+  });
+
+  it('is empty with no term chosen, or an end-date term with no date', () => {
     expect(termText({ ...none, term: null })).toBe('');
     expect(termText({ ...none, term: 'CONTRACT_END_DATE' })).toBe('');
   });
@@ -257,6 +263,7 @@ describe('S1 header: the term line under the title', () => {
     ).toBe('tender.details.contract-until');
     expect(termTagText(tender({ term: 'CONTRACT_PERIOD' }))).toBe('');
     expect(termTagText(tender({ term: 'CONTRACT_END_DATE' }))).toBe('');
+    expect(termTagText(tender({ term: 'NO_TERM' }))).toBe('');
   });
 
   it('shows the term and our reference from Confirmed on, each only when it has a value', () => {

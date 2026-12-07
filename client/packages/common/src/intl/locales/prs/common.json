@@ -2772,6 +2772,8 @@
   "report.two-or-more": "دو تمویل‌کننده یا بیشتر",
   "report.understocked": "کم بود موجودی",
   "report.unit-cost": "هزینه واحد",
+  "report.units-expiring-12-months": "واحدهای در حال انقضا در ۱۲ ماه",
+  "report.units-expiring-6-months": "واحدهای در حال انقضا در ۶ ماه",
   "report.usage-2-months-prior": "مصرف ماهانه (۲ ماه پیش)",
   "report.usage-last-month": "مصرف ماهانه (ماه گذشته)",
   "report.usage-this-month": "مصرف ماهانه (این ماه)",

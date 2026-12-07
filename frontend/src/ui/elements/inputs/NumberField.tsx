@@ -18,6 +18,7 @@ import {
   roundedFraction,
   stepValue,
   commitReports,
+  textRepresents,
   valueRewritesText,
   type LastCommit,
   type NumberFieldConstraints,
@@ -461,15 +462,21 @@ export const NumberField = (props: NumberFieldProps) => {
   // wire onClamped for the person to see it (open-msupply-internal#1169). Gone
   // once blur rewrites the text to the rounded value. Not in a table cell whose
   // parent reports the adjustment itself (onClamped): the line would widen the
-  // column mid-entry to repeat the parent's banner.
+  // column mid-entry to repeat the parent's banner. Unless the text already
+  // denotes what is saved ("1,000" → 1 where "." groups): nothing was adjusted,
+  // so onClamped never fires and the parent has no banner.
   const fractionWarning = () => {
-    if (inTableCell && local.onClamped) return undefined;
     const rounded = roundedFraction(text(), constraints(), locale());
-    return rounded === undefined
-      ? undefined
-      : t('warning.number-whole-rounded', {
-          value: displayString(rounded, constraints(), locale()),
-        });
+    if (rounded === undefined) return undefined;
+    if (
+      inTableCell &&
+      local.onClamped &&
+      !textRepresents(text(), rounded, locale())
+    )
+      return undefined;
+    return t('warning.number-whole-rounded', {
+      value: displayString(rounded, constraints(), locale()),
+    });
   };
 
   // No minus key on mobile numeric/decimal keypads — negative-capable fields

@@ -65,6 +65,17 @@ query prescriptionEditLines(
       }
     }
   }
+  # 1 if the item is still active: an inactive one's prescribed quantity
+  # saves only with stock dispensed (spec/stock rules › inactive items).
+  activeItem: items(
+    storeId: $storeId
+    filter: { id: { equalTo: $itemId }, isActive: true }
+  ) {
+    ... on ItemConnector {
+      __typename
+      totalCount
+    }
+  }
 }
 
 # The item set-save (spec/prescriptions/contract.md § the item set-save): one

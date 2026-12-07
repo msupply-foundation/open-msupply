@@ -25,15 +25,11 @@ import { StatusBadge } from '@/ui/elements/feedback/StatusBadge';
 import { FilterBar } from '@/ui/elements/selectors/FilterBar';
 import { DataTable, type Column } from '@/ui/elements/table/DataTable';
 import { createRowDrag } from '@/ui/elements/table/createRowDrag';
+import { createLatestSaves } from '@/domain/debouncedEdit';
 import { RowDragHandle } from '@/ui/elements/table/RowDragHandle';
 import { getNumberCell, getTextCell } from '@/ui/elements/table/tableHelpers';
 import { Text } from '@/ui/elements/typography/Text';
-import {
-  CatalogueIcon,
-  PlusCircleIcon,
-  TrashIcon,
-  UploadIcon,
-} from '@/ui/icons';
+import { PlusCircleIcon, TrashIcon } from '@/ui/icons';
 import { HStack } from '@/ui/layout/Stack/HStack';
 import { Stack } from '@/ui/layout/Stack/Stack';
 import { remToPx } from '@/ui/utils/rem';
@@ -42,6 +38,7 @@ import { smoothScrollOptions } from '@/ui/utils/createMediaQuery';
 import { ContentContainer } from '@/ui/layout/ContentContainer/ContentContainer';
 import { useTenderPage } from '../procurement/frame/TenderPageContext';
 import { browserTimezoneOffsetHours } from '../procurement-overview/tenderOverview';
+import { addChoiceIcon } from './addChoices';
 import { AddItemsChoices } from './AddItemsChoices';
 import { DeleteLinesWindow } from './DeleteLinesWindow';
 import { ImportItemsWindow } from './ImportItemsWindow';
@@ -67,7 +64,12 @@ import {
   linesAfterRead,
   moveAlert,
   moveInput,
+  linesAsMoved,
   moveOneTarget,
+  moveOneReason,
+  moveToLineReason,
+  deleteLinesReason,
+  type LineMove,
   rowWarning,
   selectionEnabled,
   showsAddChoices,
@@ -128,6 +130,8 @@ export const ItemsTab: Component = () => {
   }>();
   const canMutate = () => hasPermission('TENDER_MUTATE');
   const status = () => page.tender()?.status ?? 'PLANNING';
+  // Once the upload to HSH has started the tender can't go back to Planning
+  const hshUploadStarted = () => !!page.tender()?.hshUploadStartedDatetime;
 
   // Read without suspending: a move republishes the lines while rows are
   // selected and windows are open.
@@ -156,7 +160,25 @@ export const ItemsTab: Component = () => {
   const [filter, setFilter] = createSignal<ItemsFilter>(
     arriving ? arrivalFromConfirm([]).filter : DEFAULT_FILTER
   );
-  const shown = createMemo(() => visibleLines(lines(), filter()));
+  // Move up and Move down show at once, worked out from the list as it shows;
+  // of the presses still waiting to be sent, only the latest is (#2926).
+  // The moves go one at a time with the drag's and the Move window's
+  // (`moves.run`).
+  const moves = createLatestSaves<LineMove>({
+    keyOf: move => move.ids.join(','),
+    send: move => sendLineMove(move),
+  });
+  const shown = createMemo(() =>
+    visibleLines([...linesAsMoved(lines(), moves.choices())], filter())
+  );
+  /** While Move up or Move down is saving, the other lines' numbers wait on
+   *  the server's answer, which may renumber them. */
+  const numberWaits = (line: TenderLine): boolean => {
+    const pending = moves.choices();
+    return (
+      pending.length > 0 && !pending.some(move => move.ids.includes(line.id))
+    );
+  };
 
   const [selectedIds, setSelectedIds] = createSignal<string[]>([]);
   const acted = createMemo(() => actedOn(selectedIds(), shown()));
@@ -257,17 +279,17 @@ export const ItemsTab: Component = () => {
     {
       value: 'spreadsheet',
       label: t('tender.items.add-from-spreadsheet'),
-      icon: <UploadIcon />,
+      icon: addChoiceIcon('spreadsheet'),
     },
     {
       value: 'master-list',
       label: t('tender.items.add-from-master-list'),
-      icon: <CatalogueIcon />,
+      icon: addChoiceIcon('master-list'),
     },
     {
       value: 'one',
       label: t('tender.items.add-one-at-a-time'),
-      icon: <PlusCircleIcon />,
+      icon: addChoiceIcon('one'),
     },
   ];
   // A signal, so the empty page's arrow follows a remounted button.
@@ -389,7 +411,7 @@ export const ItemsTab: Component = () => {
   ): Promise<MoveOutcome> => {
     if (saving()) return { kind: 'failed', reread: false };
     setSaving(true);
-    const moving = sendMove(ids, lineNumber);
+    const moving = moves.run(() => sendMove(ids, lineNumber));
     await page.saves.track(MOVE_SAVE_KEY, moving.then(isDone));
     setSaving(false);
     const outcome = await moving;
@@ -408,13 +430,34 @@ export const ItemsTab: Component = () => {
   const moveButtons = moveFocus<Direction>({ up: 'down', down: 'up' });
   const MOVE_BUTTONS = 'selection';
 
-  const moveOne = async (direction: Direction) => {
-    // A press while a move saves waits for nothing: it would fail as busy.
-    if (saving()) return;
-    const target = moveOneTarget(acted(), lines().length, direction);
+  // Move up and Move down: the line moves at once, and a press while it is
+  // saving moves it on from where it shows.
+  const moveOne = (direction: Direction) => {
+    const acting = acted();
+    const target = moveOneTarget(acting, lines().length, direction);
     if (target === undefined) return;
-    showRefusal(await moveTo(acted(), target));
+    setMoveRefusal(undefined);
+    void page.saves.track(
+      MOVE_SAVE_KEY,
+      moves.save({ ids: acting.map(line => line.id), lineNumber: target })
+    );
     moveButtons.restore(MOVE_BUTTONS, direction);
+  };
+  // Sends one Move up or Move down in its turn: the line to the number it was
+  // last moved to, from where the server has it. A refusal or a failure shows
+  // under the table, and the list goes back to the server's order.
+  const sendLineMove = async (move: LineMove): Promise<boolean> => {
+    const moving = lines().filter(line => move.ids.includes(line.id));
+    if (moving.length === 0) return false;
+    // Moved and moved back before it was sent: nothing to save.
+    if (moving[0].lineNumber === move.lineNumber) return true;
+    const outcome = await sendMove(moving, move.lineNumber);
+    if (outcome.kind !== 'failed') {
+      showRefusal(outcome);
+      return outcome.kind === 'done';
+    }
+    showRefusal({ kind: 'failed', reread: await rereadAfterFailedMove() });
+    return false;
   };
 
   const sendDelete = async (
@@ -452,7 +495,7 @@ export const ItemsTab: Component = () => {
   // line to where it was dropped: one save per drag.
   const drag = createRowDrag({
     keyAttribute: 'data-row-key',
-    disabled: saving,
+    disabled: () => saving() || moves.choices().length > 0,
     onDrop: async (id, index) => {
       const lineNumber = dropIndexLineNumber(shown(), id, index);
       const dragged = shown().find(line => line.id === id);
@@ -493,7 +536,13 @@ export const ItemsTab: Component = () => {
                 testId="tender-line-grip"
               />
             </Show>
-            {line.lineNumber}
+            <span
+              data-waits={numberWaits(line) ? '' : undefined}
+              aria-busy={numberWaits(line) ? 'true' : undefined}
+              class={styles.lineNumber}
+            >
+              {line.lineNumber}
+            </span>
           </HStack>
         );
       },
@@ -600,6 +649,18 @@ export const ItemsTab: Component = () => {
   ];
 
   const empty = () => emptyState(lines(), shown());
+  // Why Move to line… is disabled: the selection is all hidden by the search,
+  // or the lines it acts on are every line of the tender, counted against the
+  // whole tender, not just the lines shown.
+  const moveToLineBlock = () =>
+    moveToLineReason(acted().length, selectedIds().length, lines().length);
+  // Why Delete is disabled: the selection is all hidden by the search.
+  const deleteBlock = () =>
+    deleteLinesReason(acted().length, selectedIds().length);
+  // Why Move up or Move down is disabled: the selected lines, hidden ones
+  // included, tell several selected from a selection the search hides.
+  const moveOneBlock = (direction: Direction) =>
+    moveOneReason(acted(), selectedIds().length, lines().length, direction);
   // The empty page, once the lines are read, in place of the table.
   const addChoices = () =>
     gated(data) !== undefined &&
@@ -616,6 +677,7 @@ export const ItemsTab: Component = () => {
         ref={moveButtons.ref(MOVE_BUTTONS, 'up')}
         data-testid="tender-items-move-up"
         disabled={moveOneTarget(acted(), lines().length, 'up') === undefined}
+        disabledReason={moveOneBlock('up')}
         onClick={() => void moveOne('up')}
       >
         {t('table.move-up')}
@@ -625,6 +687,7 @@ export const ItemsTab: Component = () => {
         ref={moveButtons.ref(MOVE_BUTTONS, 'down')}
         data-testid="tender-items-move-down"
         disabled={moveOneTarget(acted(), lines().length, 'down') === undefined}
+        disabledReason={moveOneBlock('down')}
         onClick={() => void moveOne('down')}
       >
         {t('table.move-down')}
@@ -632,7 +695,8 @@ export const ItemsTab: Component = () => {
       <Button
         variant="secondary"
         data-testid="tender-items-move-to-line"
-        disabled={acted().length === 0}
+        disabled={acted().length === 0 || moveToLineBlock() !== undefined}
+        disabledReason={moveToLineBlock()}
         onClick={() => setMoveWindow(acted())}
       >
         {t('tender.items.move-to-line')}
@@ -642,6 +706,7 @@ export const ItemsTab: Component = () => {
         icon={<TrashIcon />}
         data-testid="delete-lines-button"
         disabled={acted().length === 0}
+        disabledReason={deleteBlock()}
         onClick={() => setDeleteWindow(acted())}
       >
         {t('button.delete')}
@@ -697,7 +762,7 @@ export const ItemsTab: Component = () => {
                   beside the button as text the button is described by. */}
               <Show
                 when={
-                  showsAddItems(status(), canMutate()) &&
+                  showsAddItems(status(), canMutate(), hshUploadStarted()) &&
                   !canChangeLines(status(), canMutate())
                 }
               >
@@ -710,7 +775,9 @@ export const ItemsTab: Component = () => {
                   {t('tender.items.add-disabled-reason')}
                 </Text>
               </Show>
-              <Show when={showsAddItems(status(), canMutate())}>
+              <Show
+                when={showsAddItems(status(), canMutate(), hshUploadStarted())}
+              >
                 <MenuButton
                   label={t('tender.items.add-items')}
                   icon={<PlusCircleIcon />}

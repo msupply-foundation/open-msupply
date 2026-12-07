@@ -4,6 +4,7 @@
 // (src/ui/utils/createPaginatedSearch) alongside AsyncCombobox, its general
 // home.
 export { ItemSearch, type ItemSearchProps } from './ItemSearch';
+export { inactiveItems } from './inactiveItems';
 export {
   type ItemLookup,
   type ItemOption,

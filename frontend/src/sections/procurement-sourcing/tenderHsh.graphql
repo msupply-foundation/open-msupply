@@ -1,12 +1,12 @@
 # A tender advertised through Health Supply Hub (spec/procurement/hsh
 # ui-surface H2, H3; rules § uploading a tender, § publishing on HSH,
-# § checking HSH): uploading a confirmed tender and publishing it there, and
-# checking where an uploaded one has got to on HSH, and downloading the quotes
-# suppliers submitted there once HSH has closed it (rules § downloading quotes).
+# § checking HSH): uploading a confirmed tender as a draft the user publishes
+# on HSH, checking where an uploaded one has got to on HSH, and downloading the
+# quotes suppliers submitted there once HSH has closed it (rules § downloading
+# quotes).
 #
-# Checking is a mutation because a check publishes a tender whose publishing
-# stopped, moves a published one to Advertised, and fills each invited
-# supplier's date sent.
+# Checking is a mutation because a check moves a tender published on HSH to
+# Advertised, and fills each invited supplier's date sent. It never publishes.
 # `timezoneOffset` is the browser's offset in hours, the day a date sent is
 # counted in.
 
@@ -24,10 +24,6 @@ mutation uploadTenderToHsh($storeId: String!, $input: UploadTenderToHshInput!) {
           kind
           failedStep
           failedDocument
-          hshDescription
-        }
-        ... on HshPublishFailed {
-          kind
           hshDescription
         }
         # Selected so each is its own member of the generated union.

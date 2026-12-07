@@ -122,16 +122,14 @@ pub fn default_stores(
     })
 }
 
-/// Whether `store_id` is the user's only store on this site, as login offers only those. False on
-/// a server with no site yet.
+/// Whether the user has no enabled store on this site but `store_id`, as login offers only those.
+/// False on a server with no site yet.
 pub(crate) fn is_last_store_on_site(
     connection: &StorageConnection,
     user_id: &str,
     store_id: &str,
 ) -> Result<bool, RepositoryError> {
-    let Some(site_id) =
-        KeyValueStoreRepository::new(connection).get_i32(KeyType::SettingsSyncSiteId)?
-    else {
+    let Some(site_id) = this_site_id(connection)? else {
         return Ok(false);
     };
     let user = UserRepository::new(connection).query_one(
@@ -142,8 +140,13 @@ pub(crate) fn is_last_store_on_site(
     Ok(!user.is_some_and(|user| {
         user.stores
             .iter()
-            .any(|store| store.store_row.id != store_id)
+            .any(|store| store.store_row.id != store_id && !store.store_row.is_disabled)
     }))
+}
+
+/// None on a server with no site yet.
+pub(crate) fn this_site_id(connection: &StorageConnection) -> Result<Option<i32>, RepositoryError> {
+    KeyValueStoreRepository::new(connection).get_i32(KeyType::SettingsSyncSiteId)
 }
 
 /// Every rule `row` breaks. A saved join can change only its default flag: a new user or store

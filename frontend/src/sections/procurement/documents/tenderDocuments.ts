@@ -153,3 +153,16 @@ export const documentRows = (
       },
     ];
   });
+
+/**
+ * What an empty panel says, as DocumentUploadPanel's `emptyText`: the
+ * caller's own line when it gives one; otherwise nothing while the upload
+ * area is there, since the panel then ends at it (spec/procurement/plan
+ * OMS-REG-PRCM-PLN-03.17), and the panel's default "No documents have been
+ * uploaded" (`undefined`) once it isn't, so a locked or read-only panel never
+ * ends in nothing (.18).
+ */
+export const panelEmptyText = (
+  emptyText: string | undefined,
+  canUpload: boolean
+): string | null | undefined => emptyText ?? (canUpload ? null : undefined);

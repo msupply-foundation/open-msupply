@@ -21,6 +21,7 @@ type FieldProps = {
 };
 const field = vi.hoisted(() => ({
   props: undefined as FieldProps | undefined,
+  inTableCell: false,
 }));
 
 vi.mock('./TextField', () => ({
@@ -28,6 +29,9 @@ vi.mock('./TextField', () => ({
     field.props = p;
     return null;
   },
+}));
+vi.mock('../table/inTableCell', () => ({
+  useInTableCell: () => field.inTableCell,
 }));
 vi.mock('../../../intl/intl', () => ({
   locale: () => 'en',
@@ -55,7 +59,10 @@ type Input = ReturnType<typeof input>;
 
 let dispose: (() => void) | undefined;
 let owner: Owner | null = null;
-afterEach(() => dispose?.());
+afterEach(() => {
+  dispose?.();
+  field.inTableCell = false;
+});
 
 const render = (props: Omit<NumberFieldProps, 'label'> = {}): FieldProps => {
   createRoot(d => {
@@ -133,5 +140,29 @@ describe('a fraction typed into an integer field', () => {
     for (const key of '1.2') type(p, el, key);
     expect(read(p, 'value')).toBe('1.2');
     expect(read(p, 'warning')).toBeUndefined();
+  });
+
+  it('leaves it to a table cell parent that hears the rounding (onClamped)', () => {
+    field.inTableCell = true;
+    const onClamped = vi.fn();
+    const p = render({ value: undefined, onClamped });
+    const el = input('');
+    p.onFocus({ currentTarget: el });
+    for (const key of '1.2') type(p, el, key);
+    expect(onClamped).toHaveBeenLastCalledWith(1.2, 1);
+    expect(read(p, 'warning')).toBeUndefined();
+  });
+
+  // "1.0" stands in for es "1,000": saved as 1 with nothing rounded, so
+  // onClamped never fires and the parent has nothing to show.
+  it('says so itself in a table cell when the parent hears nothing', () => {
+    field.inTableCell = true;
+    const onClamped = vi.fn();
+    const p = render({ value: undefined, onClamped });
+    const el = input('');
+    p.onFocus({ currentTarget: el });
+    for (const key of '1.0') type(p, el, key);
+    expect(onClamped).not.toHaveBeenCalled();
+    expect(read(p, 'warning')).toBe('warning.number-whole-rounded(1)');
   });
 });
