@@ -34,6 +34,8 @@ import {
   editorLineFromLine,
   fetchLineStats,
   figureInMode,
+  statsForLine,
+  statsTabState,
   modeToUnits,
   saveExistingLine,
   saveNewLine,
@@ -41,6 +43,7 @@ import {
   type EditorLine,
   type EntryMode,
   type LineDraft,
+  type LineStatsRead,
 } from './requisitionLineEdit';
 import { RequisitionLineStats } from './RequisitionLineStats';
 import styles from './RequisitionLineEditModal.module.css';
@@ -283,18 +286,25 @@ const LineEditContent = (props: RequisitionLineEditModalProps): JSX.Element => {
   // line — a not-yet-saved add-mode item has none (D75) — and re-read after
   // each save (savedTick). Read non-suspending: the resource lives under the
   // open modal, so a direct read would remount it (kdd/solid-reactivity-
-  // pitfalls › no remounts on interaction).
+  // pitfalls › no remounts on interaction). Each answer carries the line it
+  // was read for, and only the current line's answer is drawn: while the read
+  // re-runs for the next line, the resource still holds the previous line's.
   const [savedTick, setSavedTick] = createSignal(0);
   const statsKey = () => {
     const editorLine = line();
     if (!editorLine || editorLine.isNew) return false;
     return JSON.stringify({ id: editorLine.lineId, tick: savedTick() });
   };
-  const [stats] = createResource(statsKey, async serialised => {
-    const { id } = JSON.parse(serialised) as { id: string };
-    return fetchLineStats(props.storeId, id);
-  });
-  const statsNode = () => gated(stats);
+  const [stats] = createResource(
+    statsKey,
+    async (serialised): Promise<LineStatsRead> => {
+      const { id } = JSON.parse(serialised) as { id: string };
+      return { lineId: id, stats: await fetchLineStats(props.storeId, id) };
+    }
+  );
+  const statsNode = () => statsForLine(gated(stats), current()?.lineId);
+  const statsState = () =>
+    statsTabState(current()?.isNew ?? false, stats.state, statsNode());
 
   // The customer's volume snapshot (OMS-REG-DIST-05.34): the live item volume
   // at the supply as typed, and whether the capacity is spent — driving the
@@ -344,8 +354,8 @@ const LineEditContent = (props: RequisitionLineEditModalProps): JSX.Element => {
   // The customer's forecast — its target stock among the supply-side rows and
   // its method and breakdown on the Customer tab — shows on a transfer-linked
   // line, whatever the forecasting preference (OMS-REG-DIST-05.37/.38). The
-  // target stock rounds to the NEAREST whole unit — not up (spec S4 §
-  // read-only figures), so it bypasses FigureRow's ceil.
+  // target stock rounds to the NEAREST whole unit (spec S4 § read-only
+  // figures), so it bypasses FigureRow's display rounding.
   const customerForecast = () =>
     props.transferred ? (current()?.forecast ?? null) : null;
   const customerTargetFigure = () =>
@@ -477,10 +487,11 @@ const LineEditContent = (props: RequisitionLineEditModalProps): JSX.Element => {
   // figure box, two decimals, committing back stored units; disabled marks it
   // state-locked (read-only requisition / transferred demand). A row WITHOUT
   // one is never editable on this screen, so it renders as plain right-
-  // aligned text, rounded UP — never a disabled input (ui-standards ›
-  // detail-views § never-editable fields; the internal-order editor's
-  // StatRow). `fixed` marks a time quantity — no re-expression, its own
-  // suffix.
+  // aligned text at the table's display rounding — never a disabled input
+  // (ui-standards › detail-views § never-editable fields; the internal-order
+  // editor's StatRow). `roundUp` rounds a read-only figure UP instead (AMC, as
+  // the table's AMC column). `fixed` marks a time quantity — no
+  // re-expression, its own suffix.
   const FigureRow = (rowProps: {
     label: string;
     units: number;
@@ -488,6 +499,7 @@ const LineEditContent = (props: RequisitionLineEditModalProps): JSX.Element => {
     disabled?: boolean;
     fixed?: 'days' | 'months';
     decimals?: number;
+    roundUp?: boolean;
     testId?: string;
     ref?: (el: HTMLInputElement) => void;
   }): JSX.Element => {
@@ -507,7 +519,12 @@ const LineEditContent = (props: RequisitionLineEditModalProps): JSX.Element => {
         const raw = unitsToMode(rowProps.units, entryMode(), packSize());
         return Math.round(raw * 100) / 100;
       }
-      return figureInMode(rowProps.units, entryMode(), packSize());
+      return figureInMode(
+        rowProps.units,
+        entryMode(),
+        packSize(),
+        rowProps.roundUp
+      );
     };
     return (
       <FieldRow label={rowProps.label}>
@@ -599,6 +616,7 @@ const LineEditContent = (props: RequisitionLineEditModalProps): JSX.Element => {
       <FigureRow
         label={t('label.our-soh')}
         units={current()?.ourStockOnHand ?? 0}
+        testId="our-soh-figure"
       />
       <FigureRow label={t('label.suggested')} units={suggested()} />
       <Show when={props.showExtended}>
@@ -691,6 +709,7 @@ const LineEditContent = (props: RequisitionLineEditModalProps): JSX.Element => {
         <FigureRow
           label={t('label.customer-amc/amd')}
           units={draft()?.averageMonthlyConsumption ?? 0}
+          roundUp
           disabled={demandDisabled() || !props.showExtended}
           onChange={
             props.showExtended
@@ -706,8 +725,8 @@ const LineEditContent = (props: RequisitionLineEditModalProps): JSX.Element => {
       </Show>
       <Show when={customerForecast()}>
         {/* Never editable — plain text, not a disabled input (ui-standards ›
-            detail-views § never-editable fields). Rounds to NEAREST (spec S4
-            § read-only figures), so it bypasses FigureRow's ceil. */}
+            detail-views § never-editable fields). Rounds to NEAREST whole
+            (spec S4 § read-only figures), so it bypasses FigureRow. */}
         <FieldRow label={t('label.customer-target-stock')}>
           <span class={styles.statValue} data-testid="customer-target-stock">
             <Num value={customerTargetFigure()} />{' '}
@@ -942,6 +961,7 @@ const LineEditContent = (props: RequisitionLineEditModalProps): JSX.Element => {
             Customer, with the customer's forecast and the volume block. */}
         <RequisitionLineStats
           stats={statsNode()}
+          state={statsState()}
           entryMode={entryMode()}
           packSize={packSize()}
           unitName={current()?.unitName ?? null}

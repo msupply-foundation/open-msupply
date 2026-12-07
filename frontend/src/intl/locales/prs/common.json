@@ -3246,6 +3246,7 @@
   "messages.rnr-low-stock-mild": "موجودی کم: کمتر از نصف حداکثر مقدار",
   "messages.rnr-low-stock-severe": "موجودی کم: کمتر از یک‌چهارم حداکثر مقدار",
   "messages.rnr-not-all-lines-confirmed": "همه خطوط به عنوان تأیید‌شده علامت‌گذاری نشده‌اند. آیا آماده نهایی کردن هستید؟",
+  "messages.save-line-to-see-stats": "خط را ذخیره کنید و آن را دوباره باز کنید تا این ارقام را ببینید",
   "messages.saved": "ذخیره شد",
   "messages.saved-as-visited": "به عنوان ویزیت‌شده ذخیره شد.",
   "messages.scan-contains-invisible": "حاوی {{count}} کرکتر نامرئی است — به صورت نمادهای کنترلی نشان داده شده",

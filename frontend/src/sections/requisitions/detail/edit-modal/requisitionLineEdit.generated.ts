@@ -20,14 +20,14 @@ export type RequisitionItemStatsResult = {
   doses: number;
   isVaccine: boolean;
   stats: {
-  availableStockOnHand: number;
+  stockOnHand: number;
 };
 }>;
 });
 };
 
 export const RequisitionItemStats = {
-  query: "query requisitionItemStats($storeId: String!, $itemId: String!) {\n  items(storeId: $storeId, filter: {id: {equalTo: $itemId}}) {\n    ... on ItemConnector {\n      __typename\n      nodes {\n        id\n        code\n        name\n        unitName\n        defaultPackSize\n        doses\n        isVaccine\n        stats(storeId: $storeId) {\n          availableStockOnHand\n        }\n      }\n    }\n  }\n}",
+  query: "query requisitionItemStats($storeId: String!, $itemId: String!) {\n  items(storeId: $storeId, filter: {id: {equalTo: $itemId}}) {\n    ... on ItemConnector {\n      __typename\n      nodes {\n        id\n        code\n        name\n        unitName\n        defaultPackSize\n        doses\n        isVaccine\n        stats(storeId: $storeId) {\n          stockOnHand\n        }\n      }\n    }\n  }\n}",
 } as TypedDocument<RequisitionItemStatsResult, RequisitionItemStatsVariables>;
 
 export type ResponseLineStatsVariables = {
