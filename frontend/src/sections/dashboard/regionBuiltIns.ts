@@ -25,14 +25,17 @@ import type { DashboardGates } from './dashboardGates';
 
 const ids = DASHBOARD_IDS;
 
-/** Whether each built-in panel renders, by published id. */
+/** Whether the user can read each built-in panel's counts, by published id. */
 export type PanelVisibility = Readonly<Record<DashboardPanelId, boolean>>;
 
 /**
- * The ONE statement of whether a built-in panel renders: the permission its
- * counts need, AND its store gate where it has one (rules.md § permission
- * gates, § display gates). The page's <Show>, the region built-ins' `hidden`
- * flags, and each count resource's fetch all read this, so they cannot drift.
+ * The ONE statement of whether the user can read a built-in panel's counts:
+ * the permission its counts need, AND its store gate where it has one
+ * (rules.md § permission gates, § display gates). Each count resource's
+ * fetch and whether a widget renders read this, so they cannot drift. Whether
+ * a panel itself is on screen also needs `panelOffered` below: a panel the
+ * store offers but the user can't read still renders, as "No permission",
+ * inside a widget that renders.
  *
  * Each panel names its own permission here rather than through a parallel
  * vocabulary of count families — the panel is what a user sees, and the

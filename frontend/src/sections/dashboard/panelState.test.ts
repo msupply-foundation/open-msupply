@@ -10,7 +10,7 @@ describe('countPanelState', () => {
   it('OMS-REG-DB-01.70: forbidden maps to an in-panel permission error, not a value', () => {
     expect(countPanelState({ kind: 'forbidden' })).toEqual({
       status: 'error',
-      messageKey: 'error.no-permission',
+      messageKey: 'label.no-permission',
     });
   });
 
