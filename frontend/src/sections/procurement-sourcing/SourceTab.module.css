@@ -107,8 +107,9 @@
 
 /* The dates card: a white card of rows, each label in grey at the start and
    its date in bold at the end, the card as wide as its longest row. The
-   panel card's look (DetailCard surface="panel"), as the route cards on the
-   same grey page have it. */
+   panel card's look (DetailCard surface="panel"). The route cards on the
+   same grey page share only its corners: they keep their own border and
+   white ground. */
 .datesCard {
   display: grid;
   grid-template-columns: minmax(10rem, auto) minmax(0, 1fr);
