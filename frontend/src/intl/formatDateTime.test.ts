@@ -350,6 +350,37 @@ describe('every date a user reads is in the app language (OMS-REG-I18N-01.38)', 
 });
 
 /*
+ * CLDR has no single-letter Pashto weekdays, so a Pashto date picker's
+ * columns came out English (#3154); cldrOverrides.ts supplies them. Dari's
+ * are CLDR's own.
+ */
+describe('Pashto weekdays where CLDR has none (OMS-REG-I18N-01.43)', () => {
+  const AT = new Date(2026, 10, 5, 14, 7); // Thu 5 Nov 2026
+
+  afterAll(() => setLocale('en'));
+
+  it('heads a Pashto date picker’s columns with Pashto letters', () => {
+    setLocale('ps');
+    const week = Array.from(
+      { length: 7 },
+      (_, d) => new Date(2026, 10, 1 + d) // Sun 1 Nov 2026 onwards
+    );
+    expect(week.map(d => weekdayName(d, 'narrow'))).toEqual([
+      'ي',
+      'د',
+      'د',
+      'څ',
+      'پ',
+      'ج',
+      'ا',
+    ]);
+    expect(weekdayName(AT, 'long')).toBe('پينځنۍ');
+    setLocale('prs');
+    expect(weekdayName(AT, 'narrow')).toBe('پ');
+  });
+});
+
+/*
  * Desktop Chromium (Chrome, Edge, the Electron shell) carries no Lao date
  * data, and asked for Lao wrote English: "ລາຍງານ November 2026" on the HANSA
  * tile, "4 min ago" in the footer (#2940, #2857). Lao now formats from its

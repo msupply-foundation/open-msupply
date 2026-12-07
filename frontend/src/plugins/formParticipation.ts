@@ -57,6 +57,13 @@ export interface SaveCoordinator {
   clearDirty: () => void;
   /** The first invalid contribution field's message, if any. Reactive. */
   invalidMessage: () => string | undefined;
+  /**
+   * Record that the user tried to save, before checking validity: every
+   * contribution's `saveAttempted` turns true, so the errors it holds back
+   * until Save show now. Stays true for the life of the form. A no-op for a
+   * coordinator made with its own `saveAttempted`.
+   */
+  markSaveAttempted: () => void;
   runBeforeSave: () => Promise<BeforeSaveOutcome>;
   runAfterSave: (context: SaveContext) => Promise<AfterSaveOutcome>;
 }
@@ -69,7 +76,16 @@ export interface SaveCoordinator {
 const messageOf = (thrown: unknown): string =>
   thrown instanceof Error ? thrown.message : String(thrown);
 
-export const createSaveCoordinator = (): SaveCoordinator => {
+export const createSaveCoordinator = (
+  options: {
+    /**
+     * When the host form's own validation says Save was attempted, for a form
+     * that disarms again (a reseed, a Discard): contributions then follow it
+     * rather than `markSaveAttempted`.
+     */
+    saveAttempted?: () => boolean;
+  } = {}
+): SaveCoordinator => {
   const before = new Set<BeforeHandler>();
   const after = new Set<AfterHandler>();
   // Keyed by "<contribution key>:<field key>" so a contribution's cleanup can
@@ -80,6 +96,8 @@ export const createSaveCoordinator = (): SaveCoordinator => {
   const [dirtyKeys, setDirtyKeys] = createSignal<ReadonlySet<string>>(
     new Set()
   );
+  const [attempted, setAttempted] = createSignal(false);
+  const saveAttempted = options.saveAttempted ?? attempted;
 
   const participationFor = (key: string): FormParticipation => {
     // Everything this contribution registered, released together when it goes.
@@ -120,6 +138,8 @@ export const createSaveCoordinator = (): SaveCoordinator => {
         after.add(handler);
         onCleanup(() => after.delete(handler));
       },
+
+      saveAttempted,
     };
   };
 
@@ -132,6 +152,7 @@ export const createSaveCoordinator = (): SaveCoordinator => {
         if (!entry.valid) return entry.message ?? '';
       return undefined;
     },
+    markSaveAttempted: () => setAttempted(true),
 
     runBeforeSave: async () => {
       for (const handler of before) {

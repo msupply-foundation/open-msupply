@@ -185,6 +185,7 @@ export const PaymentsModal: Component<PaymentsModalProps> = props => {
      * blocks the save whether or not it also registered a veto — which is what
      * makes `setValidity` a real gate rather than a signal the host ignores.
      */
+    coordinator.markSaveAttempted();
     const invalid = coordinator.invalidMessage();
     if (invalid !== undefined) return setBlocked(invalid);
 

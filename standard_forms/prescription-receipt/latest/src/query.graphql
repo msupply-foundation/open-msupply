@@ -8,6 +8,7 @@ query PrescriptionQuery($dataId: String!, $storeId: String!) {
       }
       lines {
         nodes {
+          type
           itemName
           itemCode
           numberOfPacks
@@ -28,6 +29,7 @@ query PrescriptionQuery($dataId: String!, $storeId: String!) {
         lastName
       }
       pricing {
+        totalBeforeTax
         totalAfterTax
       }
       invoiceNumber
