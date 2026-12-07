@@ -347,7 +347,7 @@ const StockMovementDetailView: Component = () => {
               <StockMovementSidePanel
                 node={n()}
                 disabled={disabled()}
-                deleteReason={editReason()}
+                editReason={editReason()}
                 edit={edit}
                 fullDocument={node}
               />

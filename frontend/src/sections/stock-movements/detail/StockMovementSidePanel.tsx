@@ -26,7 +26,7 @@ import type { MovementFieldEdit } from './stockMovementEdit';
 // src/ui/docs/SIDE_PANEL.md): one Additional-info section — Number, Entered
 // by, Created, then Confirmed / Finalised rows appearing only once their
 // datetime is set, and the Comment (multi-line, saving as the user types,
-// disabled when finalised) — plus the pinned Actions section: Delete
+// disabled when finalised or without stock edit) — plus the pinned Actions section: Delete
 // (disabled when finalised — rules § deletion) and Copy to clipboard (the
 // shared control's in-place feedback, D21).
 
@@ -34,8 +34,11 @@ export interface StockMovementSidePanelProps {
   node: StockMovementInfoFragment;
   /** FINALISED — every edit affordance disables (rules § editability). */
   disabled: boolean;
-  /** Set when the user can't change the movement: Delete shows it beside. */
-  deleteReason?: string | undefined;
+  /**
+   * Set when the user can't change the movement (no stock edit): the Comment
+   * disables, and Delete shows the reason beside it.
+   */
+  editReason?: string | undefined;
   /** The shared edit buffer — this panel reads/writes comment. */
   edit: MovementFieldEdit;
   /**
@@ -122,7 +125,7 @@ export const StockMovementSidePanel: Component<
             hideLabel
             data-testid="comment-field"
             value={props.edit.state.comment}
-            disabled={props.disabled}
+            disabled={props.disabled || props.editReason !== undefined}
             onInput={e => props.edit.setField('comment', e.currentTarget.value)}
             onBlur={() => props.edit.flush()}
           />
@@ -136,7 +139,7 @@ export const StockMovementSidePanel: Component<
             icon={<TrashIcon />}
             data-testid="delete-stock-movement-button"
             disabled={props.disabled}
-            disabledReason={props.deleteReason}
+            disabledReason={props.editReason}
             onClick={() => setDeleteConfirm(true)}
           >
             {t('button.delete')}
