@@ -1093,8 +1093,9 @@ export const SourceTab: Component = () => {
             filters={
               <>
                 {routeLine()}
-                {/* Nothing to search until a supplier is listed. */}
-                <Show when={suppliers().length > 0}>
+                {/* Nothing to search on Health Supply Hub's stage page: no
+                    supplier is listed until bids are downloaded. */}
+                <Show when={!hshPage()}>
                   <SearchField
                     label={t('placeholder.search-by-name-or-code')}
                     placeholder={t('placeholder.search-by-name-or-code')}
@@ -1119,6 +1120,7 @@ export const SourceTab: Component = () => {
                     gap="sm"
                     class={styles.emptyPage}
                     data-arrow={yourselfPage() ? '' : undefined}
+                    data-hsh={hshPage() ? '' : undefined}
                     data-testid={
                       hshPage()
                         ? 'tender-source-hsh-page'
@@ -1136,7 +1138,7 @@ export const SourceTab: Component = () => {
                       )}
                     </Show>
                     <Text
-                      variant="leadHeading"
+                      variant={hshPage() ? 'leadHeading' : 'heading'}
                       level={2}
                       ref={stageHeading}
                       tabIndex={-1}

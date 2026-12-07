@@ -74,13 +74,20 @@
 
 /* A route's page in place of the table (DataTable's emptyPage): the heading,
    the line and anything under them, centred at the top of the table's
-   room, on the shaded page body so the dates card stands out. */
+   room. */
 .emptyPage {
-  flex: 1;
   align-items: center;
   padding: var(--space-6) var(--space-5);
-  background: var(--page-body-shade);
   text-align: center;
+}
+
+/* Health Supply Hub's stage page fills the table's room on the shaded page
+   body, so the dates card stands out. Sending it yourself, the page stays
+   clear: the arrow from Add suppliers hangs down into it, under it in
+   painting order. */
+.emptyPage[data-hsh] {
+  flex: 1;
+  background: var(--page-body-shade);
 }
 
 /* A success message above the stage page's heading: full size, about the
