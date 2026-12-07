@@ -15,11 +15,12 @@ RC branches are chained by version: each merges into the next newer RC, and the 
 ## How a fix moves down the chain
 
 1. **A PR is merged into an RC branch.** That push runs `rc-chain-trigger.yaml` on the RC, which dispatches `integrate-rc-to-develop.yaml` on `develop` with `source` set to that RC.
-2. **RC Integration** updates the link's merge PR (`merge-<rc>-to-<next>`), or opens it, and merges the next branch in. If that conflicts, Claude resolves it with the [`pr-merge`](https://github.com/msupply-foundation/open-msupply-internal/blob/develop/.claude/skills/pr-merge/SKILL.md) skill's "Unattended (CI)" rules, pushes, and the workflow posts Claude's summary on the PR.
+2. **RC Integration** updates the link's merge PR (`merge-<rc>-to-<next>`), or opens it, and merges the next branch in. If that conflicts, Claude resolves it with the [`pr-merge`](https://github.com/msupply-foundation/open-msupply-internal/blob/develop/.claude/skills/pr-merge/SKILL.md) skill's "Unattended (CI)" rules. The workflow then commits Claude's merge, posts its summary on the PR (labelling the PR held first if Claude flagged something), and pushes.
 3. **CI runs on the merge PR.** Each time a required check's workflow finishes, `rc-merge-gate.yaml` looks at the PR:
    - a required check is still running: it does nothing, and the next workflow to finish runs it again.
    - a check failed: Claude gets one go at fixing it, as a commit starting `Fix CI after merge (Claude)`.
-   - a check failed again after Claude's fix: the PR is held.
+   - a check failed again after Claude's fix, a check never ran, or a run didn't finish: the PR is held.
+   - the PR conflicts with its base (the base moved on): it runs RC Integration for that link again, which merges the base in.
    - every check passed: tmf-ci-bot merges it with a merge commit.
 4. **That merge is a push to the next RC**, so step 1 runs again for the next link, until the fix reaches `develop`.
 
@@ -31,23 +32,29 @@ The stub is the only part that has to be on each RC branch; everything it starts
 
 tmf-ci-bot is a bypass actor on both rulesets, "Protect Main and Develop" and "RC branches". Its merges skip their required checks and approvals, so the gate holds each merge to the checks `develop` requires (`REQUIRED_CHECKS` in `.github/rc-chain/rc_chain.py`), whichever branch it targets. Skipped checks count as passing.
 
-The gate only acts on merge PRs that tmf-ci-bot opened. A merge PR a person opens on the same branch name is left to them.
+So the gate only merges work that came from the chain itself:
+
+- **Only merge PRs tmf-ci-bot opened.** A merge PR a person opens on the same branch name is left to them.
+- **Only branches nobody else pushed to.** If anyone but tmf-ci-bot has pushed to the branch, the gate leaves the PR for a person to merge. That person's commits haven't been reviewed, and the bot's merge would skip the approval the rulesets ask for.
+- **Only into the branch the PR's name says**, which must be `develop` or an RC.
+- **Claude can't push.** It gets a read-only token. The workflow commits Claude's work, and labels the PR first if Claude flagged anything, so CI on that commit can't let the gate merge it.
 
 ## When a person is needed
 
 The PR is labelled `rc-merge: held` and Slack is told when:
 
 - Claude flags something blocking while resolving or fixing: behaviour neither side wrote, a fix from one side lost, sync intent it can't work out, a migration it can't carry across versions safely, or a pick it couldn't verify.
-- Claude stops without pushing.
+- Claude stops without a resolution.
 - CI is still red after Claude's fix.
+- A required check never ran on the PR. Older RC branches don't have every workflow `develop` requires: `v3.4.3-RC` has no `server-ci.yaml`, for example. Merge those links by hand.
+- A required check's run didn't finish (cancelled or timed out). Re-run it.
 
-To release a hold, fix the branch if it needs it and remove the label, then run the gate for the branch:
+To release a hold:
 
-```bash
-gh workflow run rc-merge-gate.yaml --ref develop -f branch=merge-v3.4.3-RC-to-v3.5.0-RC
-```
+- **If the PR is right as it is**, remove the label. That re-runs the public mirror dry run, and the gate looks again when it finishes. To look again straight away: `gh workflow run rc-merge-gate.yaml --ref develop -f branch=merge-v3.4.3-RC-to-v3.5.0-RC`.
+- **If it needs changes**, push them and merge it yourself. The gate never merges a branch a person pushed to.
 
-Or merge the PR yourself. Either way the merge carries the chain on to the next link.
+Either way the merge carries the chain on to the next link.
 
 Claude's follow-ups, things the team should know that don't need to stop the merge, go to Slack and the PR comment.
 
