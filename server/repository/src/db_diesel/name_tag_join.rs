@@ -1,6 +1,6 @@
 use super::{StorageConnection, name_oms_fields, name_tag_row::name_tag};
 use crate::diesel_macros::define_linked_tables;
-use crate::name_row::name;
+use crate::name_row::{NameRow, name};
 use crate::repository_error::RepositoryError;
 use crate::{ChangelogRepository, ChangelogSyncType, Delete, RowActionType, SourceSiteId, Upsert};
 use diesel::prelude::*;
@@ -69,6 +69,42 @@ impl<'a> NameTagJoinRepository<'a> {
             .first(self.connection.lock().connection())
             .optional()?;
         Ok(result)
+    }
+
+    /// In id order, as a name can have a tag through more than one record (central data import).
+    pub fn find_by_tag_and_name(
+        &self,
+        name_tag_id: &str,
+        name_id: &str,
+    ) -> Result<Vec<NameTagJoinRow>, RepositoryError> {
+        Ok(name_tag_join::table
+            .filter(name_tag_join::name_tag_id.eq(name_tag_id))
+            .filter(name_tag_join::name_id.eq(name_id))
+            .order(name_tag_join::id.asc())
+            .load(self.connection.lock().connection())?)
+    }
+
+    /// The tag's joins, by the indexed `name_tag_id` (central data import).
+    pub fn find_many_by_name_tag_id(
+        &self,
+        name_tag_id: &str,
+    ) -> Result<Vec<NameTagJoinRow>, RepositoryError> {
+        Ok(name_tag_join::table
+            .filter(name_tag_join::name_tag_id.eq(name_tag_id))
+            .load(self.connection.lock().connection())?)
+    }
+
+    /// Every join with its name, joined in SQL rather than looked up by id (central data import).
+    pub fn find_all_with_names(&self) -> Result<Vec<(NameTagJoinRow, NameRow)>, RepositoryError> {
+        Ok(name_tag_join::table
+            .inner_join(name::table)
+            .select((name_tag_join::all_columns, name::all_columns))
+            .load(self.connection.lock().connection())?)
+    }
+
+    /// One per tagged name, so read whole (central data import).
+    pub fn find_all(&self) -> Result<Vec<NameTagJoinRow>, RepositoryError> {
+        Ok(name_tag_join::table.load(self.connection.lock().connection())?)
     }
 
     pub fn find_many_by_id(&self, ids: &[String]) -> Result<Vec<NameTagJoinRow>, RepositoryError> {
