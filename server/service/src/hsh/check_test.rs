@@ -768,3 +768,97 @@ async fn hsh_check_by_a_viewer_leaves_the_closing_date() {
         .is_empty()
     );
 }
+
+#[actix_rt::test]
+async fn hsh_check_compares_the_closing_date_to_the_second() {
+    let (service_provider, connection) =
+        setup("hsh_check_compares_the_closing_date_to_the_second").await;
+    let ctx = service_provider
+        .context(mock_store_a().id, mock_user_account_a().id)
+        .unwrap();
+    // A deadline held to the nanosecond, as an upload may have sent it
+    let deadline = NaiveDate::from_ymd_opt(2026, 12, 20)
+        .unwrap()
+        .and_hms_nano_opt(0, 0, 0, 123_456_789)
+        .unwrap();
+    TenderRowRepository::new(&connection)
+        .upsert_one(&TenderRow {
+            response_deadline_datetime: Some(deadline),
+            ..tender(&connection)
+        })
+        .unwrap();
+    let before = tender(&connection);
+    // HSH keeps microseconds, so its closing date is the same second with fewer digits
+    let request = HshTenderRequest {
+        closing_datetime: utc("2026-12-20T00:00:00.123456Z"),
+        ..tender_request(HshTenderRequestStatus::Open, Some("2026-11-21T09:30:00Z"))
+    };
+
+    // covers: OMS-REG-PRCM-HSH-07.3 — a closing date in the same second as the deadline is the
+    // same closing date: nothing is saved, nothing is logged
+    apply_hsh_check(
+        &ctx,
+        &mock_store_a().id,
+        TENDER,
+        &request,
+        &[],
+        &FixedOffset::east_opt(0).unwrap(),
+    )
+    .unwrap();
+    let after = tender(&connection);
+    assert_eq!(
+        after.response_deadline_datetime,
+        before.response_deadline_datetime
+    );
+    assert!(
+        tender_logs(
+            &connection,
+            TENDER,
+            ActivityLogType::TenderClosingDateChangedOnHsh
+        )
+        .is_empty()
+    );
+}
+
+#[actix_rt::test]
+async fn hsh_check_saves_a_drafts_closing_date_and_leaves_it_confirmed() {
+    let (service_provider, connection) = setup("hsh_check_saves_a_drafts_closing_date").await;
+    let ctx = service_provider
+        .context(mock_store_a().id, mock_user_account_a().id)
+        .unwrap();
+    assert_eq!(tender(&connection).status, TenderStatus::Confirmed);
+    // Corrected on HSH while the tender is still a draft there
+    let corrected = utc(DEADLINE) + Duration::days(3);
+    let request = HshTenderRequest {
+        closing_datetime: corrected,
+        ..tender_request(HshTenderRequestStatus::Draft, None)
+    };
+
+    // covers: OMS-REG-PRCM-HSH-07.1 — a draft on HSH whose closing date differs: the check saves
+    // HSH's date, and the tender stays Confirmed, waiting for the user to publish it
+    let check = apply_hsh_check(
+        &ctx,
+        &mock_store_a().id,
+        TENDER,
+        &request,
+        &[],
+        &FixedOffset::east_opt(0).unwrap(),
+    )
+    .unwrap();
+    assert_eq!(check.tender.status, TenderStatus::Confirmed);
+    let saved = tender(&connection);
+    assert_eq!(saved.status, TenderStatus::Confirmed);
+    assert_eq!(
+        saved.response_deadline_datetime,
+        Some(corrected.naive_utc())
+    );
+    assert_eq!(
+        tender_logs(
+            &connection,
+            TENDER,
+            ActivityLogType::TenderClosingDateChangedOnHsh
+        )
+        .len(),
+        1
+    );
+}
