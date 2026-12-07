@@ -5,6 +5,9 @@ use repository::{
     PeriodScheduleSortField, RepositoryError, StorageConnection,
 };
 
+pub mod upsert;
+pub mod upsert_period;
+
 #[cfg(test)]
 mod tests;
 
