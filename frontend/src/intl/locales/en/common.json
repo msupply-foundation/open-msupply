@@ -1539,6 +1539,7 @@
   "label.custom-field-type-boolean": "Boolean",
   "label.custom-field-type-date": "Date",
   "label.custom-field-type-integer": "Integer",
+  "label.custom-field-type-multi-option": "Multiple options",
   "label.custom-field-type-option": "Option",
   "label.custom-field-type-real": "Number",
   "label.custom-field-type-text": "Text",
