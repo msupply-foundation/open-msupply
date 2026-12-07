@@ -285,6 +285,40 @@ async fn advertising_route_changes() {
         .is_empty()
     );
 
+    // covers: OMS-REG-PRCM-SRC-01.22
+    // A tender in Planning whose upload to HSH has started is held too. No service move leaves a
+    // tender like this (return to Planning refuses it), so the row is seeded as it would be.
+    tenders
+        .upsert_one(&TenderRow {
+            hsh_upload_started_datetime: Some(Utc::now().naive_utc()),
+            ..hsh_tender("started_in_planning", 8, TenderStatus::Planning)
+        })
+        .unwrap();
+    assert_eq!(
+        service.update_tender_advertising_route(
+            &context,
+            &store_id,
+            route("started_in_planning", TenderAdvertisingRoute::Other),
+        ),
+        Err(Error::RouteLocked)
+    );
+    assert_eq!(
+        tenders
+            .find_one_by_id_any_store("started_in_planning")
+            .unwrap()
+            .unwrap()
+            .advertising_route,
+        Some(TenderAdvertisingRoute::Hsh)
+    );
+    assert!(
+        tender_logs(
+            &connection,
+            "started_in_planning",
+            ActivityLogType::TenderAdvertisingRouteChanged
+        )
+        .is_empty()
+    );
+
     assert_eq!(
         service.update_tender_advertising_route(
             &context,

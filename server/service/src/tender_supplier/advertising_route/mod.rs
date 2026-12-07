@@ -68,10 +68,11 @@ impl From<&TenderRow> for AdvertisingRouteLog {
 }
 
 /// Whether the route can still change: only in Planning, as the route is part of what is
-/// confirmed. A confirmed tender returned to Planning can change it again; an upload to HSH only
-/// starts at Confirmed, and a tender whose upload has started can't return to Planning.
+/// confirmed. A confirmed tender returned to Planning can change it again. Never once an upload to
+/// HSH has started, as part of the tender may be on HSH: an upload only starts at Confirmed, and
+/// return to Planning refuses such a tender, but this doesn't rely on that.
 pub fn route_can_change(tender: &TenderRow) -> bool {
-    tender.status == TenderStatus::Planning
+    tender.status == TenderStatus::Planning && !tender.hsh_upload_started()
 }
 
 /// Chooses or changes how suppliers are reached (spec/procurement/sourcing/rules.md,
