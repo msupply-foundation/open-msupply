@@ -12,8 +12,8 @@ import styles from './HiddenPanelsCard.module.css';
  * silent gap.
  *
  * Presentational: which widgets, and where in the grid the card sits, are the
- * body's (the first hidden widget's position). Not a link — nothing here can
- * be opened without the permission it names as missing.
+ * body's (last in the grid, after any plugin widgets). Not a link — nothing
+ * here can be opened without the permission it names as missing.
  */
 export const HiddenPanelsCard = (props: {
   /** The hidden widgets' titles, already translated, in render order. */

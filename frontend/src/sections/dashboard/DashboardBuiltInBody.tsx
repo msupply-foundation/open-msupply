@@ -451,14 +451,6 @@ export const DashboardBuiltInBody: Component = () => {
   );
   const hiddenWidgetNames = () =>
     hiddenWidgets().map(id => t(WIDGET_TITLE_KEYS[id]));
-  // The Hidden panels card takes the grid position of the first hidden widget,
-  // so the grid keeps the order a user with every permission sees.
-  const hiddenCardAt = (id: string) => hiddenWidgets()[0] === id;
-  const hiddenCard = (id: string) => (
-    <Show when={hiddenCardAt(id)}>
-      <HiddenPanelsCard names={hiddenWidgetNames()} />
-    </Show>
-  );
 
   // Recorded out of the memo (a memo's body stays a pure computation) and
   // deduped, so a re-evaluation cannot spam the same refusal.
@@ -502,7 +494,6 @@ export const DashboardBuiltInBody: Component = () => {
           keeps every column the row would otherwise have, so a dashboard of
           one widget shows a widget instead of a page-wide banner. */}
       <CardGrid maxItemWidth="30rem">
-        {hiddenCard(DASHBOARD_IDS.replenishment.id)}
         {/* id: replenishment */}
         <Show when={widgetShown(DASHBOARD_IDS.replenishment.id)}>
           <DashboardCard
@@ -692,7 +683,6 @@ export const DashboardBuiltInBody: Component = () => {
           </DashboardCard>
         </Show>
 
-        {hiddenCard(DASHBOARD_IDS.distribution.id)}
         {/* id: distribution */}
         <Show when={widgetShown(DASHBOARD_IDS.distribution.id)}>
           <DashboardCard
@@ -813,7 +803,6 @@ export const DashboardBuiltInBody: Component = () => {
           </DashboardCard>
         </Show>
 
-        {hiddenCard(DASHBOARD_IDS.inventory.id)}
         {/* id: inventory */}
         <Show when={widgetShown(DASHBOARD_IDS.inventory.id)}>
           <DashboardCard
@@ -1106,7 +1095,6 @@ export const DashboardBuiltInBody: Component = () => {
             vertical's own create dialog — the same one its list opens, so a
             prescriber who lands here starts a script without the detour
             through the list (OMS-REG-DB-01.66). */}
-        {hiddenCard(DASHBOARD_IDS.prescriptions.id)}
         <Show when={widgetShown(DASHBOARD_IDS.prescriptions.id)}>
           <DashboardCard
             title={t('prescriptions')}
@@ -1182,8 +1170,14 @@ export const DashboardBuiltInBody: Component = () => {
             />
           </DashboardCard>
         </Show>
-        {/* The card grid's own region: whole plugin widgets, last. */}
+        {/* The card grid's own region: whole plugin widgets, after the
+            built-ins. */}
         <PluginRegion slot="dashboard.widget" />
+        {/* The Hidden panels card, last of all: what the user can read comes
+            first, and what they can't is listed after it (OMS-REG-DB-01.68). */}
+        <Show when={hiddenWidgets().length > 0}>
+          <HiddenPanelsCard names={hiddenWidgetNames()} />
+        </Show>
       </CardGrid>
 
       {/* The owning verticals' create flows, mounted lazily on first use. The
