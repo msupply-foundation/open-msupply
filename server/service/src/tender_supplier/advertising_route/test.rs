@@ -246,6 +246,36 @@ async fn advertising_route_changes() {
         .is_empty()
     );
 
+    // covers: OMS-REG-PRCM-SRC-01.24
+    // Sending it yourself, Confirmed: moving it onto HSH is refused too, before any HSH check.
+    tenders
+        .upsert_one(&tender_row("confirmed_other", 9, TenderStatus::Confirmed))
+        .unwrap();
+    assert_eq!(
+        service.update_tender_advertising_route(
+            &context,
+            &store_id,
+            route("confirmed_other", TenderAdvertisingRoute::Hsh),
+        ),
+        Err(Error::RouteLocked)
+    );
+    assert_eq!(
+        tenders
+            .find_one_by_id_any_store("confirmed_other")
+            .unwrap()
+            .unwrap()
+            .advertising_route,
+        Some(TenderAdvertisingRoute::Other)
+    );
+    assert!(
+        tender_logs(
+            &connection,
+            "confirmed_other",
+            ActivityLogType::TenderAdvertisingRouteChanged
+        )
+        .is_empty()
+    );
+
     // covers: OMS-REG-PRCM-SRC-01.22
     // Once sent: Advertised, or uploaded to HSH.
     tenders
