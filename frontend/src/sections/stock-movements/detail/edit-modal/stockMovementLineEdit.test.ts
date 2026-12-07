@@ -5,14 +5,14 @@ import {
   canSaveLine,
   destinationDiffersFromSource,
   excludeAddedBatches,
-  isCandidateDisabled,
+  isCandidateLocationHeld,
   packsInBounds,
 } from './stockMovementLineEdit';
 import type { DraftStockMovementLineFragment } from './stockMovementDraftLines.generated';
 
 // Anchors: spec/stock-movements/cases/OMS-REG-SMV-10.
 //   .8  — batch picker excludes batches already on the movement
-//   .9  — a location-held batch option is disabled, labelled on hold
+//   .9  — a location-held batch option is selectable, labelled on hold
 //   .10/.14 — the batch's current location is not a valid destination
 //   .11 — packs bounded 1…available
 //   .12 — below one pack rejected; fractions above one accepted
@@ -55,13 +55,22 @@ describe('OMS-REG-SMV-10.8 — already-added batches are excluded', () => {
   });
 });
 
-describe('OMS-REG-SMV-10.9 — held-location candidates disable, labelled', () => {
-  it('disables only on a held LOCATION — a held batch stays selectable', () => {
-    expect(isCandidateDisabled(candidate({ onHold: true }))).toBe(false);
+describe('OMS-REG-SMV-10.9 — held-location candidates are labelled, not blocked', () => {
+  it('marks a held LOCATION only — a held batch is not marked', () => {
+    expect(isCandidateLocationHeld(candidate({ onHold: true }))).toBe(false);
     expect(
-      isCandidateDisabled(
+      isCandidateLocationHeld(
         candidate({ sourceLocation: { id: 'l', code: 'X', onHold: true } })
       )
+    ).toBe(true);
+  });
+
+  it('a location-held candidate still passes the save gate', () => {
+    const held = candidate({
+      sourceLocation: { id: 'l', code: 'X', onHold: true },
+    });
+    expect(
+      canSaveLine({ candidate: held, destinationId: 'locC1', packs: 30 })
     ).toBe(true);
   });
 

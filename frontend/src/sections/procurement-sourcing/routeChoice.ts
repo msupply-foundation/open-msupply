@@ -245,9 +245,37 @@ export const HSH_STAGE_TEXT: Record<
   },
   ready: {
     heading: 'tender.sourcing.hsh-ready-heading',
-    line: 'tender.sourcing.hsh-ready-line',
+    // Names the button to press, in bold ({{start}}…{{end}}, the button's
+    // own label as {{download}}), as the tenders prototype has it.
+    line: 'tender.sourcing.hsh-ready-press-line',
   },
 };
+
+/**
+ * The line under the stage's heading. Once bids are ready to download it
+ * names Download bids, the button under it, so a user who isn't shown that
+ * button (hsh rules § abilities) reads a line that names none.
+ */
+export const hshStageLine = (
+  stage: HshStage,
+  downloadShown: boolean
+): LocaleKey =>
+  stage === 'ready' && !downloadShown
+    ? 'tender.sourcing.hsh-ready-view-line'
+    : HSH_STAGE_TEXT[stage].line;
+
+/**
+ * Whether the band above the stage page holds only Open on Health Supply Hub
+ * (hsh ui-surface H2): once bids are ready to download and none are listed
+ * yet, HSH's closing date is already in the dates card. The table's toolbar
+ * stays, without its search box, as there is nothing to search until bids
+ * are downloaded. A chip for what the heading can't say (HSH not reachable,
+ * withdrawn or cancelled) still shows.
+ */
+export const bandOnlyOpensHsh = (
+  onStagePage: boolean,
+  stage: HshStage
+): boolean => onStagePage && stage === 'ready';
 
 /** Upload to Health Supply Hub is the stage's step from confirming until
  * every part is on HSH. */

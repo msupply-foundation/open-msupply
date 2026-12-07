@@ -1,0 +1,32 @@
+{
+  /*
+   * The Playwright suites (e2e/). `pnpm check` runs `tsc -p` on this, so a PR
+   * fails on a spec that can't load: an import a merge dropped or doubled
+   * fails every test in the file, and the nightly then reports no results at
+   * all. It is deliberately NOT a reference in tsconfig.json: `tsc -b` is part
+   * of `pnpm build`, which the Docker image and the installers run, and the
+   * public mirror leaves out e2e/. Node, not Vite: specs run under
+   * Playwright's own loader, and DOM types are here for the callbacks passed
+   * to page.evaluate().
+   */
+  "compilerOptions": {
+    "target": "es2023",
+    "module": "esnext",
+    "lib": ["ES2023", "DOM"],
+    "types": ["node"],
+    "skipLibCheck": true,
+
+    /* Bundler mode */
+    "moduleResolution": "bundler",
+    "allowImportingTsExtensions": true,
+    "moduleDetection": "force",
+    "noEmit": true,
+
+    /* Linting */
+    "strict": true,
+    "noUnusedLocals": true,
+    "noUnusedParameters": true,
+    "noFallthroughCasesInSwitch": true
+  },
+  "include": ["e2e"]
+}

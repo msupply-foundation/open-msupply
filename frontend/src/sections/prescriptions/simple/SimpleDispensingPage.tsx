@@ -1573,6 +1573,7 @@ const SimpleDispensingPage: Component = () => {
               storeId={storeOpened}
               // The same medicines as the line editor's search.
               includeHiddenWithStock
+              includeInactiveWithStock
               width="full"
               clearable={false}
               disabled={!canPress() || locked() || viewingId() !== undefined}

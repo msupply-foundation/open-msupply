@@ -26,6 +26,7 @@ export { PLUGIN_API_VERSION, PLUGIN_API_MIN_SUPPORTED } from './apiVersion';
 export { definePlugin } from './definePlugin';
 export type {
   ConfigurationEditorProps,
+  ConfigurationFormParticipation,
   PluginConfiguration,
   PluginManifest,
   PluginDefinition,
@@ -238,6 +239,17 @@ export { FormColumns } from '../ui/layout/Form/FormColumns';
 export { FormRow } from '../ui/layout/Form/FormRow';
 export { FormSection } from '../ui/layout/Form/FormSection';
 export type { FormSectionProps } from '../ui/layout/Form/FormSection';
+// The host forms' validation, so a plugin's form shows its errors the way they
+// do: the rules a list computed from the draft, an error under each field.
+// Paired with `form.saveAttempted` and `form.setValidity`, it is how a settings
+// editor holds back the host's Save (#3071). No CSS, and its one import (the
+// host's `t`) is eager already.
+export { createFormValidation } from '../ui/layout/Form/formValidation';
+export type {
+  FieldError,
+  FormValidation,
+  FormValidationOptions,
+} from '../ui/layout/Form/formValidation';
 export { ContentContainer } from '../ui/layout/ContentContainer/ContentContainer';
 export type { ContentContainerProps } from '../ui/layout/ContentContainer/ContentContainer';
 // The settings-form set — what the Stocktake Helper's Settings screen needs
@@ -812,7 +824,16 @@ export type { PrintResult } from './files';
 // a legacy Windows code page decodes, and the separator Excel used for the
 // user's locale (`,`, `;` or tab) is sniffed. From the module, not the
 // reportFiles barrel, which also carries the server-side Excel conversion.
-export { parseCsv, readCsvFile, toCsv } from '../domain/reportFiles/csv';
+export {
+  parseCsv,
+  readCsvFile,
+  sniffSeparator,
+  toCsv,
+} from '../domain/reportFiles/csv';
+// And a number cell read as they read one: a `;` file's comma is its decimal
+// mark (#3042). From the module, as above: the csvImport barrel is the same
+// thing, but named for the host's import screens.
+export { parseImportNumber } from '../domain/csvImport/csvImport';
 export type { SaveFileResult } from './files';
 
 // ── Focus ───────────────────────────────────────────────────────────────────

@@ -1,12 +1,4 @@
-import {
-  createEffect,
-  createMemo,
-  createSignal,
-  on,
-  Show,
-  type Component,
-  type JSX,
-} from 'solid-js';
+import { createMemo, Show, type Component, type JSX } from 'solid-js';
 import { localisedDateTime, t } from '@/intl';
 import {
   customFieldDefinitions,
@@ -70,13 +62,13 @@ export interface PlanDetailsCardProps {
   /** A rejected change's message, by the field it belongs at. */
   errors: Partial<Record<PlanField, string>>;
   /**
-   * Reports a change to save. `typed`: the change comes from a box that keeps
-   * what was typed when the save is refused (Our reference, Notes, the
-   * contract period), so a later answer from the server doesn't redraw it,
-   * and the header's save status keeps its failure until it is saved again
-   * or the tab is left.
+   * Reports a change to save; resolves to whether it was kept. `typed`: the
+   * change comes from a box that keeps what was typed when the save is
+   * refused (Our reference, Notes, the contract period: `createCommitDraft`),
+   * so a later answer from the server doesn't redraw it, and the header's
+   * save status keeps its failure until it is saved again or the tab is left.
    */
-  onChange: (change: PlanChange, typed: boolean) => void;
+  onChange: (change: PlanChange, typed: boolean) => Promise<boolean>;
   /** Opens the Edit tender window, where the description and method change. */
   onEditBasics: () => void;
   /** Focus handles for the fields a gap can name. */
@@ -447,27 +439,19 @@ const CategoryField = (
 /**
  * The contract period: one box, in whole months from 1, with the months shown
  * as years and months under it. What is typed is held and saved when the box
- * is left; an emptied box clears the period.
+ * is left, and kept in the box when the save is refused (`createCommitDraft`);
+ * an emptied box clears the period.
  */
 const ContractPeriod = (props: {
   plan: TenderPlan;
   editable: boolean;
   error: string | undefined;
   focus: FocusTarget | undefined;
-  onChange: (months: number | undefined) => void;
+  onChange: (months: number | undefined) => Promise<boolean>;
 }): JSX.Element => {
   const saved = createMemo(() => contractPeriodMonths(props.plan));
-  const [months, setMonths] = createSignal(saved());
-  let active = false;
-  createEffect(
-    on(
-      saved,
-      value => {
-        if (!active) setMonths(value);
-      },
-      { defer: true }
-    )
-  );
+  const period = createCommitDraft(saved, value => props.onChange(value));
+  const months = period.draft;
   return (
     <Show
       when={props.editable}
@@ -487,14 +471,9 @@ const ContractPeriod = (props: {
         ref={el => props.focus?.ref(el)}
         error={props.error}
         data-testid="tender-plan-period-months"
-        onChange={setMonths}
-        onFocus={() => {
-          active = true;
-        }}
-        onBlur={() => {
-          active = false;
-          if (months() !== saved()) props.onChange(months());
-        }}
+        onChange={period.onInput}
+        onFocus={period.onFocus}
+        onBlur={period.onBlur}
       />
     </Show>
   );

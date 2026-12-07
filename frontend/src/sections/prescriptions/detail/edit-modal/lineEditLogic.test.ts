@@ -4,6 +4,7 @@ import {
   buildSaveInput,
   canSave,
   draftAvailableUnits,
+  prescribedNeedsStock,
   scanNarrowing,
   seedDraftLines,
   type DraftLine,
@@ -369,5 +370,32 @@ describe('scanned batch narrowing (spec/barcode-scanning rules § Issuing by sca
       TODAY
     );
     expect(lines[0].scanExcluded).toBe(false);
+  });
+});
+
+describe('an inactive item takes no placeholder (OMS-REG-SMV-07.13)', () => {
+  const base = { itemChosen: true, dirty: true, itemIsActive: false };
+
+  it('disables a prescribed quantity with nothing dispensed, and says why', () => {
+    const args = { ...base, allocatedUnits: 0, prescribedQuantity: 10 };
+    expect(canSave(args)).toBe(false);
+    expect(prescribedNeedsStock(args)).toBe(true);
+  });
+
+  it('saves the prescribed quantity with stock dispensed', () => {
+    const args = { ...base, allocatedUnits: 5, prescribedQuantity: 10 };
+    expect(canSave(args)).toBe(true);
+    expect(prescribedNeedsStock(args)).toBe(false);
+  });
+
+  it('still saves a prescribed quantity alone for an active item', () => {
+    expect(
+      canSave({
+        ...base,
+        itemIsActive: true,
+        allocatedUnits: 0,
+        prescribedQuantity: 10,
+      })
+    ).toBe(true);
   });
 });

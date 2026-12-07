@@ -1553,14 +1553,14 @@ describe('correcting the stock', () => {
     expect(target).toBeUndefined();
   });
 
-  it('OMS-REG-DIS-12.429: with none in stock and no batch to add to, it says to receive the stock, for anyone', () => {
+  it('OMS-REG-DIS-12.432: with none in stock and no batch to add to, it says to receive the stock, for anyone', () => {
     const held = [batch('held', { availableNumberOfPacks: 5, onHold: true })];
     expect(correctOffer(0, [], true, PREFS, TODAY)).toBe('receive-first');
     expect(correctOffer(0, held, true, PREFS, TODAY)).toBe('receive-first');
     expect(correctOffer(0, held, false, PREFS, TODAY)).toBe('receive-first');
   });
 
-  it('OMS-REG-DIS-12.429: an expired batch, empty or not, gives none to add to either', () => {
+  it('OMS-REG-DIS-12.432: an expired batch, empty or not, gives none to add to either', () => {
     const expired = [
       batch('expired', { availableNumberOfPacks: 5, expiryDate: '2026-11-01' }),
       batch('expired-empty', {
@@ -1571,14 +1571,14 @@ describe('correcting the stock', () => {
     expect(correctOffer(0, expired, true, PREFS, TODAY)).toBe('receive-first');
   });
 
-  it('OMS-REG-DIS-12.429: with none in stock, Correct the stock waits for the batches, and an empty batch still takes the count', () => {
+  it('OMS-REG-DIS-12.432: with none in stock, Correct the stock waits for the batches, and an empty batch still takes the count', () => {
     const empty = [batch('empty', { availableNumberOfPacks: 0 })];
     expect(correctOffer(0, undefined, true, PREFS, TODAY)).toBe('checking');
     expect(correctOffer(0, empty, true, PREFS, TODAY)).toBe('correct');
     expect(correctOffer(0, empty, false, PREFS, TODAY)).toBe('ask-someone');
   });
 
-  it('OMS-REG-DIS-12.429: batches that could not be read still offer Correct the stock, whose dialog says why', () => {
+  it('OMS-REG-DIS-12.432: batches that could not be read still offer Correct the stock, whose dialog says why', () => {
     expect(correctOffer(0, null, true, PREFS, TODAY)).toBe('correct');
   });
 

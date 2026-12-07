@@ -44,7 +44,7 @@ const watch = (stock: number, itemId = 'item-a') => {
 afterEach(() => graphqlFetch.mockReset());
 
 describe('reading the batches for Correct the stock', () => {
-  // OMS-REG-DIS-12.429
+  // OMS-REG-DIS-12.432
   it('reads them once with none in stock, however often the stock is worked out again', async () => {
     const { setUnits, read, dispose } = watch(0);
     await settle();
@@ -65,7 +65,7 @@ describe('reading the batches for Correct the stock', () => {
     dispose();
   });
 
-  // OMS-REG-DIS-12.429
+  // OMS-REG-DIS-12.432
   it('while reading them again, gives nothing rather than the earlier read', async () => {
     const { setUnits, read, dispose } = watch(0);
     await settle();

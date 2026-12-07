@@ -5,6 +5,7 @@ import {
   t,
   type LocaleKey,
 } from '@/intl';
+import { parseCustomFields } from '@/domain/customFields/parse';
 import type { RadioOption } from '@/ui/elements/inputs/RadioGroup';
 import type { SelectOption } from '@/ui/elements/selectors/Select';
 import {
@@ -544,6 +545,43 @@ export const updateInput = (
       return { id, contractEndDate: { value: change.value } };
   }
 };
+
+/**
+ * The plan as the user last chose it: each choice still saving shown over the
+ * server's plan, so a field shows the choice at once and an answer to an
+ * older save doesn't take it back (#2926; core ui-surface S1 › saving). The
+ * boxes that hold what is typed (Our reference, Notes, the contract period:
+ * `createCommitDraft`) show their own text, so their changes leave the plan
+ * as it is. With nothing saving, the plan is returned as it came.
+ */
+export const planAsChosen = (
+  plan: TenderPlan,
+  choices: readonly PlanChange[]
+): TenderPlan =>
+  choices.reduce<TenderPlan>((shown, change) => {
+    switch (change.field) {
+      case 'incoterm':
+        return { ...shown, incoterm: change.value };
+      case 'category':
+        return {
+          ...shown,
+          customFields: {
+            ...parseCustomFields(shown.customFields),
+            [change.key]: change.value,
+          },
+        };
+      case 'advertiseDate':
+        return { ...shown, plannedAdvertisementDatetime: change.value };
+      case 'quoteDeadline':
+        return { ...shown, responseDeadlineDatetime: change.value };
+      case 'term':
+        return { ...shown, term: change.value };
+      case 'contractEndDate':
+        return { ...shown, contractEndDate: change.value };
+      default:
+        return shown;
+    }
+  }, plan);
 
 /**
  * The `updateTender` input for the Edit tender window's save: only what

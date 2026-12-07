@@ -118302,6 +118302,42 @@
   },
   {
    "cursor": 3693,
+   "record_id": "e2e_item_inactive_outbound",
+   "received_datetime": "2026-10-06T00:00:00",
+   "integration_started_datetime": null,
+   "integration_datetime": null,
+   "integration_error": null,
+   "integration_result": null,
+   "table_name": "item",
+   "action": "Upsert",
+   "data": {
+    "id": "e2e_item_inactive_outbound",
+    "code": "ZZ_INACT_OUT",
+    "name": "Zz E2E Inactive Outbound",
+    "type": "Stock",
+    "is_active": false,
+    "is_vaccine": false,
+    "default_pack_size": 1.0,
+    "vaccine_doses": 0,
+    "ven_category": "NotAssigned",
+    "volume_per_pack": 0.0,
+    "unit_id": null,
+    "strength": null,
+    "universal_code": null,
+    "restricted_location_type_id": null,
+    "legacy_record": "{}"
+   },
+   "sync_version": "V7",
+   "app_version": null,
+   "source_site_id": 6,
+   "store_id": null,
+   "transfer_store_id": null,
+   "patient_id": null,
+   "reference_id": null,
+   "is_integrated": false
+  },
+  {
+   "cursor": 3694,
    "record_id": "e2e_item_dis_no_batch",
    "received_datetime": "2026-12-04T00:00:00",
    "integration_started_datetime": null,
@@ -118337,7 +118373,7 @@
    "is_integrated": false
   },
   {
-   "cursor": 3694,
+   "cursor": 3695,
    "record_id": "e2e_item_dis_held_only",
    "received_datetime": "2026-12-04T00:00:00",
    "integration_started_datetime": null,
@@ -118373,7 +118409,7 @@
    "is_integrated": false
   },
   {
-   "cursor": 3695,
+   "cursor": 3696,
    "record_id": "e2e_master_list_dis_no_batch",
    "received_datetime": "2026-12-04T00:00:00",
    "integration_started_datetime": null,
@@ -118401,7 +118437,7 @@
    "is_integrated": false
   },
   {
-   "cursor": 3696,
+   "cursor": 3697,
    "record_id": "e2e_mll_dis_no_batch",
    "received_datetime": "2026-12-04T00:00:00",
    "integration_started_datetime": null,
@@ -118426,7 +118462,7 @@
    "is_integrated": false
   },
   {
-   "cursor": 3697,
+   "cursor": 3698,
    "record_id": "e2e_mll_dis_held_only",
    "received_datetime": "2026-12-04T00:00:00",
    "integration_started_datetime": null,
@@ -118451,7 +118487,7 @@
    "is_integrated": false
   },
   {
-   "cursor": 3698,
+   "cursor": 3699,
    "record_id": "e2e_mlnj_gry_dis_no_batch",
    "received_datetime": "2026-12-04T00:00:00",
    "integration_started_datetime": null,
@@ -118475,7 +118511,7 @@
    "is_integrated": false
   },
   {
-   "cursor": 3699,
+   "cursor": 3700,
    "record_id": "e2e_master_list_dis_no_batch",
    "received_datetime": "2026-12-04T00:00:00",
    "integration_started_datetime": null,
@@ -118498,7 +118534,7 @@
    "is_integrated": false
   },
   {
-   "cursor": 3700,
+   "cursor": 3701,
    "record_id": "e2e_master_list_dis_no_batch",
    "received_datetime": "2026-12-04T00:00:00",
    "integration_started_datetime": null,
@@ -118526,7 +118562,7 @@
    "is_integrated": false
   },
   {
-   "cursor": 3701,
+   "cursor": 3702,
    "record_id": "e2e_item_dis_hold_line",
    "received_datetime": "2026-12-04T00:00:00",
    "integration_started_datetime": null,
@@ -118562,7 +118598,7 @@
    "is_integrated": false
   },
   {
-   "cursor": 3702,
+   "cursor": 3703,
    "record_id": "e2e_mll_dis_hold_line",
    "received_datetime": "2026-12-04T00:00:00",
    "integration_started_datetime": null,
