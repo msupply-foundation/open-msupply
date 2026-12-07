@@ -948,6 +948,7 @@ export const SourceTab: Component = () => {
                 <PageNoticeAlert
                   notice={shown()}
                   onDismiss={() => page.setNotice(undefined)}
+                  dismissible={!shown().keptOnStagePage}
                 />
               </div>
             )}

@@ -1071,9 +1071,9 @@ describe('hsh ui-surface H2: the band at the top of the tab', () => {
   });
 });
 
-describe('OMS-REG-PRCM-HSH-03.37 on the HSH route, confirming says the tender is ready to upload, with no Dismiss', () => {
+describe('OMS-REG-PRCM-HSH-03.37 on the HSH route, confirming says the tender is ready to upload, with no Dismiss on the stage page', () => {
   it('says the tender is confirmed and ready to upload, not to send the quote template', () => {
-    expect(confirmedNotice('HSH')).toMatchObject({
+    expect(confirmedNotice('HSH', false)).toMatchObject({
       headline: 'tender.sourcing.confirmed-headline',
       detail: 'tender.sourcing.confirmed-ready-hsh',
       atStatus: 'CONFIRMED',
@@ -1089,13 +1089,28 @@ describe('OMS-REG-PRCM-HSH-03.37 on the HSH route, confirming says the tender is
     );
   });
 
-  it('has no Dismiss on Health Supply Hub, and keeps it sending it yourself', () => {
-    expect(confirmedNotice('HSH').dismissible).toBe(false);
-    expect(confirmedNotice('OTHER').dismissible).toBeUndefined();
+  it('has no Dismiss on the stage page only, and keeps it sending it yourself', () => {
+    expect(confirmedNotice('HSH', false).keptOnStagePage).toBe(true);
+    expect(confirmedNotice('OTHER', false).keptOnStagePage).toBeUndefined();
   });
 });
 
 describe('OMS-REG-PRCM-HSH-03.38 at Confirmed, a passed deadline greys out Upload and says how to go on', () => {
+  it('confirming after the deadline says only that the tender is confirmed, with Dismiss', () => {
+    const notice = confirmedNotice('HSH', true);
+    expect(notice).toEqual({
+      headline: 'tender.sourcing.confirmed-headline',
+      testId: 'tender-source-confirmed-success',
+      atStatus: 'CONFIRMED',
+    });
+  });
+
+  it('leaves the send-yourself message as it is when the deadline has passed', () => {
+    expect(confirmedNotice('OTHER', true)).toEqual(
+      confirmedNotice('OTHER', false)
+    );
+  });
+
   it('stops Upload at Confirmed once the deadline has passed, before anything is sent', () => {
     expect(uploadStoppedByDeadline('confirmed', true)).toBe(true);
     expect(uploadStoppedByDeadline('confirmed', false)).toBe(false);

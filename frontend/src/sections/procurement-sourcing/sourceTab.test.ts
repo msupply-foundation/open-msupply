@@ -299,7 +299,7 @@ describe('OMS-REG-PRCM-SRC-04.21 sending it yourself, the confirmed line names w
       'tender.sourcing.confirmed-line-hsh'
     );
     expect(en['tender.sourcing.confirmed-line-hsh']).not.toMatch(/template/i);
-    expect(confirmedNotice('OTHER').detail).toBe(
+    expect(confirmedNotice('OTHER', false).detail).toBe(
       'tender.sourcing.confirmed-locked-yourself'
     );
   });
@@ -923,7 +923,7 @@ describe('OMS-REG-PRCM-SRC-04.14 Review and confirm is offered only while the te
 
 describe('OMS-REG-PRCM-SRC-04.10 after confirming, a message says what changed and what comes next', () => {
   it('says Plan and Items are locked, then, sending it yourself, what to do next', () => {
-    expect(confirmedNotice('OTHER')).toEqual({
+    expect(confirmedNotice('OTHER', false)).toEqual({
       headline: 'tender.sourcing.confirmed-headline',
       detail: 'tender.sourcing.confirmed-locked-yourself',
       testId: 'tender-source-confirmed-success',
@@ -943,16 +943,18 @@ describe('OMS-REG-PRCM-SRC-04.10 after confirming, a message says what changed a
   it('says what comes next on a tender with no stored route, which is sent by the user', () => {
     // A direct-contracting tender, or one made on a server not connected to
     // HSH, has no route stored and is sent by the user.
-    expect(confirmedNotice(null).detail).toBe(
+    expect(confirmedNotice(null, false).detail).toBe(
       'tender.sourcing.confirmed-locked-yourself'
     );
   });
 
   it('clears it on the next status move', () => {
     expect(
-      visibleNotice(confirmedNotice('OTHER'), 'ADVERTISED')
+      visibleNotice(confirmedNotice('OTHER', false), 'ADVERTISED')
     ).toBeUndefined();
-    expect(visibleNotice(confirmedNotice('OTHER'), 'PLANNING')).toBeUndefined();
+    expect(
+      visibleNotice(confirmedNotice('OTHER', false), 'PLANNING')
+    ).toBeUndefined();
   });
 });
 

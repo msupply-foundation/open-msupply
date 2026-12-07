@@ -168,18 +168,29 @@ export const markTenderAsSent = async (
  * After confirming. Sending it yourself: what changed (Plan and Items are
  * locked) and what comes next, naming the reminder banner's Mark as sent from
  * its own label, with Dismiss, as the steps are worth keeping. On HSH: that it
- * is ready to upload, with no Dismiss, as the stage page under it says how.
- * Shown while the tender is Confirmed.
+ * is ready to upload, with no Dismiss on the stage page, whose Upload is the
+ * next step. Once the response deadline has passed it can't be uploaded, so
+ * the message says only that it is confirmed, with Dismiss, and the stage
+ * page's warning says how to go on. Shown while the tender is Confirmed.
  */
-export const confirmedNotice = (route: AdvertisingRoute): PageNotice =>
+export const confirmedNotice = (
+  route: AdvertisingRoute,
+  deadlinePassed: boolean
+): PageNotice =>
   route === 'HSH'
-    ? {
-        headline: t('tender.sourcing.confirmed-headline'),
-        detail: t('tender.sourcing.confirmed-ready-hsh'),
-        testId: 'tender-source-confirmed-success',
-        atStatus: 'CONFIRMED',
-        dismissible: false,
-      }
+    ? deadlinePassed
+      ? {
+          headline: t('tender.sourcing.confirmed-headline'),
+          testId: 'tender-source-confirmed-success',
+          atStatus: 'CONFIRMED',
+        }
+      : {
+          headline: t('tender.sourcing.confirmed-headline'),
+          detail: t('tender.sourcing.confirmed-ready-hsh'),
+          testId: 'tender-source-confirmed-success',
+          atStatus: 'CONFIRMED',
+          keptOnStagePage: true,
+        }
     : {
         headline: t('tender.sourcing.confirmed-headline'),
         detail: t('tender.sourcing.confirmed-locked-yourself', {

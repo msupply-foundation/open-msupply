@@ -55,6 +55,7 @@ import {
   type GapStep,
 } from './confirmWindow';
 import { confirmTender, confirmedNotice } from './statusMoves';
+import { deadlinePassed } from './invitedSuppliers';
 import { TenderConfirmWindow } from './tenderStatusMoves.generated';
 import styles from './ConfirmTenderWindow.module.css';
 
@@ -165,7 +166,10 @@ export const ConfirmTenderWindow: Component<{
     setWorking(false);
     if (outcome.kind === 'moved') {
       page.setNotice(
-        confirmedNotice(loaded()?.tender.advertisingRoute ?? null)
+        confirmedNotice(
+          loaded()?.tender.advertisingRoute ?? null,
+          deadlinePassed(loaded()?.tender.responseDeadlineDatetime, new Date())
+        )
       );
       page.refetch();
       props.onClose();

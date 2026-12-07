@@ -53,9 +53,11 @@ export type PageNotice = {
   severity?: 'success' | 'warning';
   /** Lines listed under the text, such as what a download couldn't load. */
   lines?: readonly string[];
-  /** `false` for a message with no Dismiss: one whose next step the page
-   * under it already says, so it carries nothing to keep or put away. */
-  dismissible?: false;
+  /** `true` for a message with no Dismiss on Health Supply Hub's stage page:
+   * one whose next step is the stage page's own step under it, so there it
+   * carries nothing to keep or put away. Every other tab shows it with
+   * Dismiss, as it has no such step. */
+  keptOnStagePage?: true;
 };
 
 /**
