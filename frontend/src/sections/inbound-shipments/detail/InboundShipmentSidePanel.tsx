@@ -26,6 +26,7 @@ import type { InboundFieldEdit } from './inboundShipmentEdit';
 import { updateInboundShipment } from './inboundShipmentUpdate';
 import {
   changeCurrencyReason,
+  currencyChangeOffered,
   deleteRemovesStock,
   sourceLinkOf,
   supplierIsStore,
@@ -98,9 +99,10 @@ export const InboundShipmentSidePanel: Component<
   // Change-currency is offered only when the store allows foreign currency and
   // the supplier isn't itself a store (spec S3 charges → foreign currency).
   const canChangeCurrency = () =>
-    props.foreignCurrencyAllowed &&
-    !supplierIsStore(props.node) &&
-    !props.disabled;
+    currencyChangeOffered({
+      foreignCurrencyAllowed: props.foreignCurrencyAllowed,
+      supplierIsStore: supplierIsStore(props.node),
+    }) && !props.disabled;
 
   // The WHOLE shipment — header + every line, stock-in and service alike,
   // unpaginated — for the copy action (rules § copy to clipboard, case .34).
