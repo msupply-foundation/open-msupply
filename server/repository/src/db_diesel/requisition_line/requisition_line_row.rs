@@ -298,7 +298,7 @@ mod tests {
 
     // A requisition line deleted on another site is deleted here when the delete arrives by
     // sync (legacy or v7), and a changelog row is written so the delete carries on to the
-    // other sites that hold the line (#3058).
+    // other sites that hold the line.
     #[actix_rt::test]
     async fn sync_delete_removes_the_line_and_writes_a_changelog_row() {
         use super::{RequisitionLineRowDelete, RequisitionLineRowRepository};

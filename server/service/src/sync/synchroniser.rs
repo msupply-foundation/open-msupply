@@ -816,7 +816,7 @@ mod tests {
 
     /// A requisition deleted in legacy mSupply arrives with its line deletes in the same sync.
     /// The lines have to be deleted before the requisition, or the requisition delete fails on
-    /// the lines' foreign key and the requisition stays (#3058, #3067).
+    /// the lines' foreign key and the requisition stays.
     #[actix_rt::test]
     async fn legacy_delete_of_a_requisition_and_its_lines_in_one_sync() {
         use repository::{

@@ -22,15 +22,13 @@ const REQUISITION_LINE: LegacyDelete = LegacyDelete {
 
 impl MigrationFragment for Migrate {
     fn identifier(&self) -> &'static str {
-        "requeue_failed_requisition_line_deletes"
+        "requeue_failed_line_deletes"
     }
 
-    /// Move the failed deletes of requisition lines back to pending, so the next integration
-    /// applies them. They failed because the delete was run against a view, and integrated
-    /// rows are never retried.
+    /// Move failed deletes of requisition lines and their parents back to pending, so the
+    /// next integration applies them. Integrated rows are never retried.
     ///
-    /// A v7 delete of a requisition then failed on the lines still there, so those go back
-    /// to pending too. The legacy ones are left to `requeue_failed_legacy_parent_deletes`.
+    /// Legacy requisition deletes are left to `requeue_failed_legacy_parent_deletes`.
     ///
     /// Only a delete that is still the latest buffer row for its record, so a record that
     /// was sent again after its delete failed is left alone.
@@ -126,13 +124,12 @@ mod test {
             .unwrap()
     }
 
-    /// The failed deletes of requisition lines, and the failed v7 deletes of requisitions,
-    /// that are still their record's latest row go back to pending, with no reference id;
-    /// everything else stays integrated.
+    /// Failed deletes go back to pending, with no reference id, if they are still their
+    /// record's latest row. Everything else stays integrated.
     #[actix_rt::test]
-    async fn requeues_failed_requisition_line_deletes() {
+    async fn requeues_failed_line_deletes() {
         let SetupResult { connection, .. } = setup_test(SetupOption {
-            db_name: "migration_requeue_failed_requisition_line_deletes",
+            db_name: "migration_requeue_failed_line_deletes",
             version: Some(V3_03_04.version()),
             ..Default::default()
         })
@@ -194,7 +191,7 @@ mod test {
     #[actix_rt::test]
     async fn rewrites_failed_legacy_line_deletes_as_v7_on_a_v7_remote() {
         let SetupResult { connection, .. } = setup_test(SetupOption {
-            db_name: "migration_requeue_failed_requisition_line_deletes_v7_remote",
+            db_name: "migration_requeue_failed_line_deletes_v7_remote",
             version: Some(V3_03_04.version()),
             ..Default::default()
         })
