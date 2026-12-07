@@ -1,6 +1,10 @@
 import { describe, expect, it } from 'vitest';
 import type { AllocateUnit, IssueWarning } from '../../../../domain/allocation';
-import { activityMismatch, issueWarningMessages } from './allocationWarnings';
+import {
+  activityMismatch,
+  issueWarningMessages,
+  shortfallTakesPlaceholder,
+} from './allocationWarnings';
 
 const short = { met: false, expiredIssuable: true };
 
@@ -197,5 +201,19 @@ describe('activityMismatch — issuing stock not held for the requested activity
         measles
       )
     ).toEqual({ activity: 'Measles 2026', batches: 2 });
+  });
+});
+
+describe('shortfallTakesPlaceholder (OMS-REG-DIST-03.53)', () => {
+  it('lets an active item on a NEW shipment take a placeholder', () => {
+    expect(shortfallTakesPlaceholder(true, true)).toBe(true);
+  });
+
+  it('gives an inactive item no placeholder, though it has stock', () => {
+    expect(shortfallTakesPlaceholder(true, false)).toBe(false);
+  });
+
+  it('gives no placeholder past NEW', () => {
+    expect(shortfallTakesPlaceholder(false, true)).toBe(false);
   });
 });

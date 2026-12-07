@@ -1,9 +1,9 @@
 #[cfg(test)]
 mod tests {
-    use repository::EqualFilter;
     use repository::ancillary_item::AncillaryItemFilter;
     use repository::mock::{MockDataInserts, mock_item_a, mock_item_b, mock_item_c};
     use repository::test_db::setup_all;
+    use repository::{EqualFilter, ItemRow, ItemRowRepository};
 
     use crate::item::ancillary_item::{
         DeleteAncillaryItem, DeleteAncillaryItemError, UpsertAncillaryItem,
@@ -16,7 +16,7 @@ mod tests {
     // function to avoid races with the test runner's parallel execution.
     #[actix_rt::test]
     async fn ancillary_item_service() {
-        let (_, _, connection_manager, _) =
+        let (_, connection, connection_manager, _) =
             setup_all("ancillary_item_service", MockDataInserts::none().items()).await;
 
         let service_provider = ServiceProvider::new(connection_manager);
@@ -242,6 +242,43 @@ mod tests {
             )
             .unwrap();
         assert_eq!(after_delete.count, 0);
+
+        // An inactive ancillary takes no new link; the link already to it stays editable
+        // covers: OMS-REG-CAT-08.23
+        let items = ItemRowRepository::new(&connection);
+        items
+            .upsert_one(&ItemRow {
+                is_active: false,
+                ..items.find_one_by_id(&mock_item_c().id).unwrap().unwrap()
+            })
+            .unwrap();
+        let err = service
+            .upsert_ancillary_item(
+                &context,
+                UpsertAncillaryItem {
+                    id: "bc".to_string(),
+                    item_id: mock_item_b().id,
+                    ancillary_item_id: mock_item_c().id,
+                    item_quantity: 1.0,
+                    ancillary_quantity: 1.0,
+                    exclude_principal_wastage: None,
+                },
+            )
+            .unwrap_err();
+        assert_eq!(err, UpsertAncillaryItemError::AncillaryItemDoesNotExist);
+        service
+            .upsert_ancillary_item(
+                &context,
+                UpsertAncillaryItem {
+                    id: "ac".to_string(),
+                    item_id: mock_item_a().id,
+                    ancillary_item_id: mock_item_c().id,
+                    item_quantity: 1.0,
+                    ancillary_quantity: 2.0,
+                    exclude_principal_wastage: None,
+                },
+            )
+            .unwrap();
     }
 
     #[actix_rt::test]

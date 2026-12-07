@@ -1,5 +1,5 @@
 use crate::{
-    item::check_item_exists,
+    invoice_line::validate::check_active_item_exists,
     requisition::common::check_requisition_row_exists,
     requisition_line::{
         common::{check_item_exists_in_requisition, check_requisition_line_exists},
@@ -47,7 +47,7 @@ pub fn validate(
         return Err(OutError::ItemAlreadyExistInRequisition);
     }
 
-    if !check_item_exists(connection, store_id.to_string(), &input.item_id)? {
+    if check_active_item_exists(connection, &input.item_id)?.is_none() {
         return Err(OutError::ItemDoesNotExist);
     }
 

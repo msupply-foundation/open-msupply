@@ -71,6 +71,9 @@ export {
   localisedDate,
   localisedTime,
   localisedDateTime,
+  localisedMonthYear,
+  localisedMonthYearShort,
+  localisedDayMonth,
 } from '../intl';
 export type { SupportedLocale } from '../intl';
 

@@ -27,6 +27,7 @@ mod reintegrate_transaction_categories_for_tender_category;
 mod reintegrate_user_store_for_tender_permissions;
 mod requeue_failed_v7_central_data_deletes;
 mod seed_sync_request_v7_only_tables;
+mod set_no_term_on_confirmed_tenders;
 
 pub(crate) struct V3_05_00;
 
@@ -67,6 +68,7 @@ impl Migration for V3_05_00 {
             Box::new(reintegrate_transaction_categories_for_tender_category::Migrate),
             Box::new(seed_sync_request_v7_only_tables::Migrate),
             Box::new(add_label_printer_settings_activity_log_type::Migrate),
+            Box::new(set_no_term_on_confirmed_tenders::Migrate),
         ]
     }
 }

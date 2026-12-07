@@ -86,7 +86,7 @@ where
 mod test {
 
     use repository::{
-        InvoiceLineRow, InvoiceLineRowRepository,
+        InvoiceLineRow, InvoiceLineRowRepository, ItemRow, ItemRowRepository,
         mock::{
             MockDataInserts, mock_default_service_item, mock_draft_inbound_service_line,
             mock_draft_outbound_service_line, mock_draft_outbound_shipped_service_line,
@@ -283,6 +283,55 @@ mod test {
                 note: Some("note".to_string()),
                 ..line.clone()
             }
+        );
+    }
+
+    // covers: OMS-REG-DIST-02.37
+    #[actix_rt::test]
+    async fn an_inactive_service_items_line_stays_editable() {
+        let (_, connection, connection_manager, _) = setup_all(
+            "update_outbound_service_line_inactive_item",
+            MockDataInserts::all(),
+        )
+        .await;
+        let items = ItemRowRepository::new(&connection);
+        for item in [mock_default_service_item(), mock_item_service_item()] {
+            items
+                .upsert_one(&ItemRow {
+                    is_active: false,
+                    ..items.find_one_by_id(&item.id).unwrap().unwrap()
+                })
+                .unwrap();
+        }
+        let service_provider = ServiceProvider::new(connection_manager);
+        let context = service_provider
+            .context(mock_store_a().id, "".to_string())
+            .unwrap();
+        let service = service_provider.invoice_line_service;
+
+        // The editor resends the line's own item with every save.
+        service
+            .update_outbound_shipment_service_line(
+                &context,
+                UpdateOutboundShipmentServiceLine {
+                    id: mock_draft_outbound_service_line().id,
+                    item_id: Some(mock_default_service_item().id),
+                    note: Some("edited".to_string()),
+                    ..Default::default()
+                },
+            )
+            .unwrap();
+
+        assert_eq!(
+            service.update_outbound_shipment_service_line(
+                &context,
+                UpdateOutboundShipmentServiceLine {
+                    id: mock_draft_outbound_service_line().id,
+                    item_id: Some(mock_item_service_item().id),
+                    ..Default::default()
+                },
+            ),
+            Err(ServiceError::ItemNotFound)
         );
     }
 }

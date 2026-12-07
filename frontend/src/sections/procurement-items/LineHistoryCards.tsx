@@ -1,5 +1,11 @@
 import { For, Match, Show, Switch, type Component } from 'solid-js';
-import { customDate, formatNumber, roundedText, t, tPlural } from '@/intl';
+import {
+  formatNumber,
+  localisedMonthYearShort,
+  roundedText,
+  t,
+  tPlural,
+} from '@/intl';
 import {
   Accordion,
   AccordionContent,
@@ -35,8 +41,8 @@ const monthRange = (start: string) => {
   const [year, month] = start.split('-').map(Number);
   const end = new Date(year!, month! - 1 + 11, 1);
   return t('tender.items.month-range', {
-    start: customDate(start, 'MMM yyyy'),
-    end: customDate(end, 'MMM yyyy'),
+    start: localisedMonthYearShort(start),
+    end: localisedMonthYearShort(end),
   });
 };
 

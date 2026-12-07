@@ -210,7 +210,7 @@ export interface DialogProps {
   /**
    * Overall size. `'auto'` (default): the dialog sizes to its content (bounded
    * by widthRem + the viewport cap). The two WORKBENCH sizes are for
-   * content-heavy modals like the line-edit table. Both start at a ~60vh FLOOR
+   * content-heavy modals like the line-edit table. Both start at a ~60dvh FLOOR
    * — #771's win: a two-batch item is a short modal, not an empty full-screen
    * box — and both flex the body so a scrolling child (a DataTable) fills the
    * tall space once content passes the ceiling, and both go full-screen below
@@ -219,7 +219,7 @@ export interface DialogProps {
    * › shortViewport). They differ in how far they may GROW:
    *  - `'large'` — a centred CARD: 56rem wide by default, or a `width`
    *    measure (the internal-order line editor takes `wide`), or `widthRem`
-   *    for a bespoke width such as a wider table; ceiling ~80vh
+   *    for a bespoke width such as a wider table; ceiling ~80dvh
    *    so the scrim still frames it top and bottom. Mind that height cap when
    *    picking a card over the sheet: tall content scrolls sooner (the
    *    requisition editor tried a card and lost its stats tabs below the fold

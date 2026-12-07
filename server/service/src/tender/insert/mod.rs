@@ -94,7 +94,8 @@ fn generate(
         method,
     }: InsertTenderInput,
 ) -> Result<TenderRow, RepositoryError> {
-    // A direct-contracting tender starts as a one-off purchase; a competitive one has no term.
+    // A direct-contracting tender starts as a one-off purchase; a competitive one has no term
+    // chosen yet.
     let term = match sourcing_type {
         TenderSourcingType::DirectContracting => Some(TenderTerm::OneOff),
         TenderSourcingType::Competitive => None,
