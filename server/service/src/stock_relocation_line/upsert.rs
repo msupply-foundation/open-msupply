@@ -239,13 +239,6 @@ mod test {
             ))
         );
         assert_eq!(
-            upsert(1.0, Some(mock_location_on_hold().id)),
-            Err(UpsertStockRelocationLineError::ValidateMovement(
-                ValidateMovementError::DestinationLocationOnHold(mock_location_on_hold().id)
-            ))
-        );
-
-        assert_eq!(
             upsert_stock_relocation_line(
                 &ctx,
                 "store_a",
@@ -369,6 +362,59 @@ mod test {
                 .find_many_by_stock_relocation_id(&movement_id)
                 .unwrap()
                 .is_empty()
+        );
+    }
+
+    // On hold stops issuing, not relocation: a held location is accepted as a line's
+    // destination (moving stock into quarantine) and as its source (releasing it).
+    #[actix_rt::test]
+    async fn upsert_line_into_and_out_of_held_location() {
+        let (service_provider, ctx) = setup("upsert_line_into_and_out_of_held_location").await;
+        let repo = StockLineRowRepository::new(&ctx.connection);
+        repo.upsert_one(&stock_line("bulk_sl", false)).unwrap();
+        repo.upsert_one(&StockLineRow {
+            location_id: Some(mock_location_on_hold().id),
+            ..stock_line("quarantined_sl", false)
+        })
+        .unwrap();
+        let movement_id = new_movement(&service_provider, &ctx);
+
+        let into_held = upsert_stock_relocation_line(
+            &ctx,
+            "store_a",
+            UpsertStockRelocationLine {
+                id: uuid(),
+                stock_relocation_id: movement_id.clone(),
+                stock_line_id: "bulk_sl".to_string(),
+                number_of_packs: 10.0,
+                destination_location_id: Some(mock_location_on_hold().id),
+            },
+        )
+        .unwrap();
+        assert_eq!(
+            into_held.destination_location_id,
+            Some(mock_location_on_hold().id)
+        );
+
+        let out_of_held = upsert_stock_relocation_line(
+            &ctx,
+            "store_a",
+            UpsertStockRelocationLine {
+                id: uuid(),
+                stock_relocation_id: movement_id,
+                stock_line_id: "quarantined_sl".to_string(),
+                number_of_packs: 10.0,
+                destination_location_id: Some(mock_location_1().id),
+            },
+        )
+        .unwrap();
+        assert_eq!(
+            out_of_held.source_location_id,
+            Some(mock_location_on_hold().id)
+        );
+        assert_eq!(
+            out_of_held.destination_location_id,
+            Some(mock_location_1().id)
         );
     }
 }
