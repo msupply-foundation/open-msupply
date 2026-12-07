@@ -629,6 +629,23 @@ describe('buildPreferencesInput (SET-05.37)', () => {
     });
   });
 
+  it('writes the show-activity and show-forecasting switches, including turning them off', () => {
+    // Both on unless set (OMS-REG-REPL-04.113, OMS-REG-REPL-17.33), so the
+    // edit a store makes is an explicit false.
+    expect(
+      buildPreferencesInput(
+        {
+          showActivityInInternalOrders: false,
+          showForecastingInInternalOrders: false,
+        },
+        'store-a'
+      )
+    ).toEqual({
+      showActivityInInternalOrders: [{ storeId: 'store-a', value: false }],
+      showForecastingInInternalOrders: [{ storeId: 'store-a', value: false }],
+    });
+  });
+
   it('returns undefined when nothing is staged, so the save skips the call', () => {
     expect(buildPreferencesInput({}, 'store-a')).toBeUndefined();
   });

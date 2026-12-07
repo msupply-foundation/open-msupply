@@ -14,8 +14,11 @@ export interface FieldRowProps {
    * line up across stacked sibling rows in a form. `auto` reserves nothing —
    * the label takes its natural width and the control sits right after it —
    * for a lone row with no siblings to align to (e.g. a card header field).
+   * `fill` gives the label the free space and the value only its own width —
+   * for a read-only figure (a short number) in a narrow panel, where the
+   * control column's working minimum would otherwise wrap a long label.
    */
-  labelWidth?: 'fixed' | 'auto';
+  labelWidth?: 'fixed' | 'auto' | 'fill';
   /**
    * Marks the field required — the asterisk goes on THIS row's label, since the
    * wrapped control hides its own (see the note below). Indication only: the

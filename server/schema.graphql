@@ -8504,6 +8504,8 @@ enum PreferenceKey {
 	canCreateInternalOrderFromARequisition
 	selectDestinationStoreForAnInternalOrder
 	canChangeTargetMonthsOfStock
+	showActivityInInternalOrders
+	showForecastingInInternalOrders
 	externalInboundShipmentLinesMustBeAuthorised
 	numberOfMonthsToCheckForConsumptionWhenCalculatingOutOfStockProducts
 	numberOfMonthsThresholdToShowLowStockAlertsForProducts
@@ -8604,6 +8606,8 @@ type PreferencesNode {
 	canCreateInternalOrderFromARequisition: Boolean!
 	selectDestinationStoreForAnInternalOrder: Boolean!
 	canChangeTargetMonthsOfStock: Boolean!
+	showActivityInInternalOrders: Boolean!
+	showForecastingInInternalOrders: Boolean!
 	externalInboundShipmentLinesMustBeAuthorised: Boolean!
 	numberOfMonthsToCheckForConsumptionWhenCalculatingOutOfStockProducts: Int!
 	numberOfMonthsThresholdToShowLowStockAlertsForProducts: Float!
@@ -15562,6 +15566,8 @@ input UpsertPreferencesInput {
 	canCreateInternalOrderFromARequisition: [BoolStorePrefInput!]
 	selectDestinationStoreForAnInternalOrder: [BoolStorePrefInput!]
 	canChangeTargetMonthsOfStock: [BoolStorePrefInput!]
+	showActivityInInternalOrders: [BoolStorePrefInput!]
+	showForecastingInInternalOrders: [BoolStorePrefInput!]
 	externalInboundShipmentLinesMustBeAuthorised: [BoolStorePrefInput!]
 	numberOfMonthsToCheckForConsumptionWhenCalculatingOutOfStockProducts: [IntegerStorePrefInput!]
 	numberOfMonthsThresholdToShowLowStockAlertsForProducts: [FloatStorePrefInput!]

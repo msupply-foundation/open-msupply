@@ -129,6 +129,8 @@ pub struct UpsertPreferencesInput {
     pub can_create_internal_order_from_a_requisition: Option<Vec<BoolStorePrefInput>>,
     pub select_destination_store_for_an_internal_order: Option<Vec<BoolStorePrefInput>>,
     pub can_change_target_months_of_stock: Option<Vec<BoolStorePrefInput>>,
+    pub show_activity_in_internal_orders: Option<Vec<BoolStorePrefInput>>,
+    pub show_forecasting_in_internal_orders: Option<Vec<BoolStorePrefInput>>,
     pub external_inbound_shipment_lines_must_be_authorised: Option<Vec<BoolStorePrefInput>>,
     pub number_of_months_to_check_for_consumption_when_calculating_out_of_stock_products:
         Option<Vec<IntegerStorePrefInput>>,
@@ -228,6 +230,8 @@ impl UpsertPreferencesInput {
             can_create_internal_order_from_a_requisition,
             select_destination_store_for_an_internal_order,
             can_change_target_months_of_stock,
+            show_activity_in_internal_orders,
+            show_forecasting_in_internal_orders,
             number_of_months_to_check_for_consumption_when_calculating_out_of_stock_products,
             number_of_months_threshold_to_show_low_stock_alerts_for_products,
             number_of_months_threshold_to_show_over_stock_alerts_for_products,
@@ -330,6 +334,12 @@ impl UpsertPreferencesInput {
                     .as_ref()
                     .map(|i| i.iter().map(|i| i.to_domain()).collect()),
             can_change_target_months_of_stock: can_change_target_months_of_stock
+                .as_ref()
+                .map(|i| i.iter().map(|i| i.to_domain()).collect()),
+            show_activity_in_internal_orders: show_activity_in_internal_orders
+                .as_ref()
+                .map(|i| i.iter().map(|i| i.to_domain()).collect()),
+            show_forecasting_in_internal_orders: show_forecasting_in_internal_orders
                 .as_ref()
                 .map(|i| i.iter().map(|i| i.to_domain()).collect()),
             number_of_months_to_check_for_consumption_when_calculating_out_of_stock_products:

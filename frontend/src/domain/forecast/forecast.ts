@@ -73,6 +73,25 @@ export const unavailableReasonMessage = (
 /**
  * A course group's title: the course name, and its demographic in parentheses.
  */
+/**
+ * Whether a forecast has working to show behind its monthly demand: a
+ * Population forecast's courses (or the population they start from), an
+ * Ancillary-ratio forecast's principals. An AMC forecast's demand IS the
+ * measured AMC, so it has none.
+ */
+export const hasForecastCalculation = (
+  breakdown: ForecastBreakdown
+): boolean => {
+  switch (breakdown.__typename) {
+    case 'PopulationForecastNode':
+      return breakdown.courses.length > 0 || breakdown.populationServed != null;
+    case 'AncillaryRatioForecastNode':
+      return breakdown.principals.length > 0;
+    default:
+      return false;
+  }
+};
+
 export const courseTitle = (course: PopulationCourse): string =>
   course.demographicName
     ? `${course.courseName} (${course.demographicName})`

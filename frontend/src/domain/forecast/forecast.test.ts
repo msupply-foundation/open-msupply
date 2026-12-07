@@ -6,6 +6,7 @@ import {
   ancillaryRatio,
   courseTitle,
   forecastMethodLabel,
+  hasForecastCalculation,
   isOperator,
   populationSteps,
   principalItemLabel,
@@ -322,5 +323,67 @@ describe('OMS-REG-REPL-17.5 — the method select names each method and why one 
     expect(unavailableReasonMessage('NO_PRINCIPAL_ON_ORDER')).toBe(
       commonEn['messages.forecast-method-unavailable-no-principal']
     );
+  });
+});
+
+describe('OMS-REG-REPL-17.32 — Forecast calculation is offered only where the forecast has working', () => {
+  const principal: AncillaryRatioPrincipal = {
+    itemId: 'vaccine',
+    item: { code: 'VAC1', name: 'Vaccine', unitName: 'Vial' },
+    principalMonthlyConsumption: 100,
+    itemQuantity: 100,
+    ancillaryQuantity: 1.1,
+    wastageRate: 0,
+    ownWastageRate: 0,
+    principalUsableConsumption: 100,
+    monthlyConsumption: 1.1,
+  };
+
+  it('has none for an AMC forecast — its monthly demand is the AMC', () => {
+    expect(
+      hasForecastCalculation({
+        __typename: 'AmcForecastNode',
+        averageMonthlyConsumption: 12,
+      })
+    ).toBe(false);
+  });
+
+  it('has working for a Population forecast with a course or a population', () => {
+    expect(
+      hasForecastCalculation({
+        __typename: 'PopulationForecastNode',
+        populationServed: 10000,
+        courses: [measles],
+      })
+    ).toBe(true);
+    expect(
+      hasForecastCalculation({
+        __typename: 'PopulationForecastNode',
+        populationServed: 10000,
+        courses: [],
+      })
+    ).toBe(true);
+    expect(
+      hasForecastCalculation({
+        __typename: 'PopulationForecastNode',
+        populationServed: null,
+        courses: [],
+      })
+    ).toBe(false);
+  });
+
+  it('has working for an Ancillary-ratio forecast with a principal', () => {
+    expect(
+      hasForecastCalculation({
+        __typename: 'AncillaryRatioForecastNode',
+        principals: [principal],
+      })
+    ).toBe(true);
+    expect(
+      hasForecastCalculation({
+        __typename: 'AncillaryRatioForecastNode',
+        principals: [],
+      })
+    ).toBe(false);
   });
 });
