@@ -16,6 +16,10 @@ pub use line::{
 };
 pub use update::{UpdateInput, UpdateResponse, update_stock_relocation};
 
+// Not raised: a held location doesn't block a stock relocation, since on hold stops
+// stock being issued, not moved. It stays a member of the line-upsert and update error
+// interfaces so that clients selecting `... on LocationOnHold` keep validating.
+// TO-DO: remove from both interfaces, and from the clients' documents, in a schema change.
 pub struct LocationOnHold {
     pub location_id: String,
 }

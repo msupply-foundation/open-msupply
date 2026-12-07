@@ -371,10 +371,10 @@ export const DialogShowcase = () => {
           <Lead>
             <code>size="large"</code> is a centred card at its working width —
             56rem by default, or <code>widthRem</code> for a bigger card — whose
-            height is elastic between ~60vh and ~80vh, for content-heavy modals
+            height is elastic between ~60dvh and ~80dvh, for content-heavy modals
             like the stock line editor. Its sibling <code>size="full"</code> is
             the same box with no width cap, filling the viewport in both axes (
-            <code>100vw - 4rem</code> / <code>100vh - 4rem</code>), for content
+            <code>100vw - 4rem</code> / <code>100dvh - 4rem</code>), for content
             no card fits: the shipment and stocktake line editors run to ~20
             columns, and the internal-order and requisition editors hold regions
             (a charts row, a three-column figure grid) that cap themselves wider
