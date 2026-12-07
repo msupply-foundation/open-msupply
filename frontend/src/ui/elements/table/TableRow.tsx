@@ -11,7 +11,11 @@ import { isKeyboardFocus } from './createRowFocus';
 import { BareCheckbox } from '../inputs/BareCheckbox';
 import { ChevronDownIcon } from '../../icons';
 import { RowLink, leftToBrowser } from './RowLink';
-import { groupLabelColumnId, type GroupPosition } from './rowGroups';
+import {
+  groupLabelColumnId,
+  isGroupSelected,
+  type GroupPosition,
+} from './rowGroups';
 import styles from './DataTable.module.css';
 
 // The alignment convention carried on a column's meta (set by the cell
@@ -206,6 +210,11 @@ export function TableRow<T>(props: {
     );
   const groupedCell = () =>
     props.row.getAllCells().find(cell => cell.getIsGrouped());
+  // The row is drawn under a group row. A group of one row is drawn as that
+  // row alone (displayedRows), so although it is still its group's child it
+  // stands at the top level, and isn't indented.
+  const underGroupRow = () =>
+    (props.row.getParentRow()?.subRows.length ?? 0) > 1;
   // A cell's rendered content (renderTemplate, not flexRender — see the For
   // body below). Shared so the group label can render the grouped column's
   // value from a DIFFERENT cell than the one it lands in.
@@ -228,7 +237,7 @@ export function TableRow<T>(props: {
   const href = () =>
     clickable() && !isGroup() ? props.rowHref?.(props.row.original) : undefined;
   const selected = () =>
-    isGroup() ? props.row.getIsAllSubRowsSelected() : props.row.getIsSelected();
+    isGroup() ? isGroupSelected(props.row) : props.row.getIsSelected();
   return (
     <tr
       // A group row is not a record, so it does not answer to `table-row`
@@ -408,6 +417,15 @@ export function TableRow<T>(props: {
                     : undefined
                 }
                 data-divider-end={cellDividerEnd(cell) ? '' : undefined}
+                // A group's row (rowGroup) indents the cell under its group
+                // row's label, so the rows read as belonging to it. The label
+                // column depends only on which columns aggregate, so it is the
+                // same column on the group row and on each of its rows.
+                data-group-child={
+                  underGroupRow() && cell.column.id === labelColumnId()
+                    ? ''
+                    : undefined
+                }
                 // data-wrap + --wrap-lines: when a column sets meta.wrapLines
                 // > 1, the cell clamps to that many lines then ellipsises (CSS
                 // line-clamp); otherwise the default single-line nowrap
