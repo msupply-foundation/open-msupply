@@ -119,9 +119,8 @@ pub(crate) fn seed_sync_request(
     Ok(())
 }
 
-/// Seed a `sync_request` that pushes the rows matching `push_filter`, shown to the user
-/// under `table_name`. The sync only pushes rows stamped with this site's id, whatever
-/// the filter. See [`seed_sync_request_for_table`] for how the request is run.
+/// Seed a `sync_request` that pushes this site's rows matching `push_filter`, shown under
+/// `table_name`.
 pub(crate) fn seed_sync_push_request(
     connection: &StorageConnection,
     table_name: ChangelogTableName,

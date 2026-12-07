@@ -427,9 +427,8 @@ pub(crate) fn switch_to_v7(
     // may still read v7 until it restarts.
     connection
         .transaction_sync(|connection| {
-            // Rows in v7-only tables behind the carried-over cursors were never sent over
-            // v6, in either direction; pull and push those tables once the site is on v7
-            // (see `catch_up`).
+            // v7-only rows behind the carried-over cursors never went over v6 either way;
+            // pull and push them once on v7 (see `catch_up`).
             let kv = KeyValueStoreRepository::new(connection);
             let now = chrono::Utc::now().naive_utc();
             let sync_request_repo = SyncRequestRepository::new(connection);

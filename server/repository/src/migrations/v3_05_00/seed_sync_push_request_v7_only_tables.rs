@@ -1,27 +1,10 @@
-// Seeds sync_request rows on remote sites that have already switched from sync v6 to v7,
-// so the rows they wrote to v7-only tables before switching get pushed to central.
+// On sites that switched from sync v6 to v7 before 3.5.0, pushes the rows they wrote to
+// v7-only tables before switching, which the v6 push cursor skipped. From 3.5.0 the
+// switch queues this itself (`service::sync_v7::catch_up`).
 //
-// The v6 push cursor moves past rows in v7-only tables without sending them, and the
-// switch copies it to v7, so those rows were never sent: rows written while legacy
-// central refused the switch, barcode proposals from the 3.4.0 migration, and stock
-// relocations from 2.x (stamped by `stamp_stock_relocations_written_on_2x`). From 3.5.0
-// the switch queues the same push itself (see `service::sync_v7::catch_up`); this covers
-// the sites that switched before that.
-//
-// Only rows at or behind the push cursor the site switched at are pushed: everything
-// after it went through the normal v7 push. The v6 push cursor is still in
-// key_value_store, since nothing writes it once a site is on v7. The sync only pushes
-// rows stamped with this site's id, so rows it received from central aren't sent back.
-//
-// Except the line tables, pushed whole: since switching, these sites' normal v7 push has
-// sent every line added after the switch to a parent from before it ahead of its
-// parent, so the line failed its foreign key on central and isn't retried. Pushed whole,
-// it comes again in the same run as its parent. Central can't edit these tables, so
-// re-sending a row overwrites nothing.
-//
-// Skipped on sites still on v6 (the switch will queue it), on sites with no v6 pull
-// cursor (sites set up fresh on v7, and central), and on sites with no v6 push cursor,
-// whose v7 push started from the beginning and so already sent everything.
+// Stops at the v6 push cursor (nothing writes it after the switch), except line tables,
+// which go whole so a line written after the switch comes with its parent. Skips sites
+// still on v6, fresh v7 sites, central, and sites with no v6 push cursor.
 
 use crate::{
     ChangelogCondition, ChangelogTableName, FilterBuilder,
@@ -72,11 +55,8 @@ impl MigrationFragment for Migrate {
     }
 }
 
-/// The v7-only tables sites write, as of 3.5.0, hard-coded rather than read off
-/// `sync_style()` so later changes there don't alter what this migration does. Left out:
-/// - `consumption_estimate`: only central writes it.
-/// - `common_medicine`: new in 3.5.0, so these sites only wrote it after switching, and
-///   the normal v7 push sends it.
+/// Fixed as of 3.5.0, not read off `sync_style()`. Leaves out `consumption_estimate`
+/// (only central writes it) and `common_medicine` (new in 3.5.0).
 const SITE_WRITTEN_V7_TABLES: [ChangelogTableName; 6] = [
     ChangelogTableName::StockRelocation,
     ChangelogTableName::StockRelocationLine,
@@ -86,16 +66,13 @@ const SITE_WRITTEN_V7_TABLES: [ChangelogTableName; 6] = [
     ChangelogTableName::TemperatureSummary,
 ];
 
-/// Child tables whose parent can be from before the switch: pushed whole, see the
-/// comment at the top.
+/// Pushed whole (see the top of the file).
 const PUSHED_WHOLE: [ChangelogTableName; 2] = [
     ChangelogTableName::StockRelocationLine,
     ChangelogTableName::PrescriptionRequestLine,
 ];
 
-// Keys are inline literals because on Postgres the id column is the `key_type` enum,
-// which does not compare with a text bind parameter. A scalar subquery so a missing row
-// reads as null rather than NotFound.
+// Inline keys: on Postgres the id column is an enum. A subquery so a missing row is null.
 fn sync_version(connection: &StorageConnection) -> anyhow::Result<Option<String>> {
     Ok(diesel::select(sql::<Nullable<Text>>(
         "(SELECT value_string FROM key_value_store WHERE id = 'SETTINGS_SYNC_VERSION')",
@@ -194,8 +171,7 @@ mod tests {
                 .find(|s| s.description.contains(&format!("\"{table}\"")))
                 .unwrap_or_else(|| panic!("no push request for {table}"));
             assert_eq!(request.pull_filter, None);
-            // Up to the push cursor the site switched at, one before the v6 push cursor,
-            // and line tables whole so a line comes with its parent
+            // Up to one before the v6 push cursor, line tables whole
             let pushed = match table {
                 ChangelogTableName::StockRelocationLine
                 | ChangelogTableName::PrescriptionRequestLine => {

@@ -13,19 +13,9 @@
 // catch-up runs on the very next sync. The table list is read off `sync_style()`, so a
 // table added as v7-only later is covered too.
 //
-// The same request also pushes the rows this site wrote to the table before the move:
-// the v6 push cursor moves past them without sending them, and is then copied to v7.
-// That covers rows written while legacy central refused the move, which can last weeks
-// while the site's stores are migrated, and rows a migration wrote before the first
-// sync (barcode proposals in 3.4.0, stock relocations from 2.x stamped in 3.5.0). The
-// push stops at the push cursor the site moved at: everything after it goes through the
-// normal v7 push, so it isn't sent twice.
-//
-// Except child tables, pushed whole for the same reason as the pull: the normal v7 push
-// runs before the catch-up, so a line added after the move to a parent from before it
-// reaches central first, fails its foreign key and isn't retried. Pushed whole, the line
-// comes again in the same run as its parent. Central can't edit these tables, so
-// re-sending a row overwrites nothing.
+// The same request also pushes the site's own rows from before the move, which the v6
+// push cursor skipped. It stops at the push cursor the site moved at, except child
+// tables, which go whole so a line written after the move comes with its parent.
 
 use chrono::NaiveDateTime;
 use repository::{
@@ -61,20 +51,14 @@ fn site_writes(table: &ChangelogTableName) -> bool {
     })
 }
 
-/// Child tables a site writes whose parent can be from before the move: pushed whole,
-/// see the module comment. A new v7-only child table a site writes belongs here too.
+/// Child tables a site writes, pushed whole (see the module comment).
 const PUSHED_WHOLE: [ChangelogTableName; 2] = [
     ChangelogTableName::StockRelocationLine,
     ChangelogTableName::PrescriptionRequestLine,
 ];
 
-/// One sync_request per v7-only table central sends to sites or sites write.
-/// - Pull: the whole table. For tables the site writes too, its own rows are left out:
-///   it already has them.
-/// - Push, for tables the site writes: its rows up to `push_cursor`, the v7 push cursor
-///   the move sets, or the whole table for `PUSHED_WHOLE`. The sync only pushes rows
-///   stamped with this site's id.
-///
+/// One sync_request per v7-only table: pull the whole table if central sends it (less the
+/// site's own rows), push up to `push_cursor` if the site writes it.
 /// `site_id` is this site's, if it has one.
 pub(crate) fn v7_only_catch_up_requests(
     site_id: Option<i32>,
@@ -182,8 +166,7 @@ mod test {
                 ]))
                 .unwrap()
             );
-            // The site's own rows from before the move are pushed, up to the push cursor,
-            // and child tables whole so a line comes with its parent
+            // Pushed up to the push cursor, child tables whole
             let pushed = match table {
                 ChangelogTableName::StockRelocationLine
                 | ChangelogTableName::PrescriptionRequestLine => {
@@ -451,12 +434,8 @@ mod test {
         );
     }
 
-    /// Run the queued push filters through the sync's own filter for what this site
-    /// pushes, and check which rows they send: the site's rows from before the move, and
-    /// every stock relocation line, including one added after the move to a relocation
-    /// from before it (the normal v7 push sent it ahead of its parent). Not other rows
-    /// written after the move (the normal v7 push sends those) or rows the site received
-    /// from central.
+    /// The queued push sends the site's rows from before the move and every stock
+    /// relocation line, but not later rows or rows received from central.
     #[actix_rt::test]
     async fn catch_up_pushes_what_the_move_missed() {
         use repository::{

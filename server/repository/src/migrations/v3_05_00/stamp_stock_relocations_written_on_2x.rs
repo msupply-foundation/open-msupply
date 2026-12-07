@@ -1,18 +1,6 @@
-// Stamps the site's id on the stock relocation changelog rows it wrote on 2.x, so the
-// catch-up push that runs once the site is on sync v7 sends them to central (#1192).
-//
-// 2.x wrote these rows with no source_site_id, and the v7 push only sends rows whose
-// source_site_id is this site. Stock relocations were pushed over v6 on 2.x, but their
-// lines didn't integrate on central: they point at stock lines and locations central
-// doesn't have yet. From 3.0 central has no v6 translator, so none of them integrate.
-// So all of them are stamped, including those already pushed, not only the ones ahead
-// of the push cursor.
-//
-// The push comes from `service::sync_v7::catch_up` and `seed_sync_push_request_v7_only_tables`,
-// which only run once central has the site's stores.
-//
-// Only runs on sites with a v6 push cursor: every 2.x remote has one, central and
-// sites set up fresh on v7 don't. Rows 3.x wrote already have a source_site_id.
+// Stamps the site's id on its stock relocation changelog rows from 2.x, which have none,
+// so the push after the switch to v7 sends them (#1192). All of them, since lines pushed
+// over v6 never integrated on central. Only on sites with a v6 push cursor (2.x remotes).
 
 use crate::{StorageConnection, migrations::*};
 
@@ -24,9 +12,7 @@ impl MigrationFragment for Migrate {
     }
 
     fn migrate(&self, connection: &StorageConnection) -> anyhow::Result<()> {
-        // Inline table names and keys: on Postgres `changelog.table_name` and
-        // `key_value_store.id` are enums. With no site id, no store matches, so nothing
-        // is stamped.
+        // Inline names: on Postgres these columns are enums. No site id stamps nothing.
         sql!(
             connection,
             r#"
