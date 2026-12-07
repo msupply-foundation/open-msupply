@@ -55,8 +55,8 @@ impl MigrationFragment for Migrate {
     }
 }
 
-/// Fixed as of 3.5.0, not read off `sync_style()`. Leaves out `consumption_estimate`
-/// (only central writes it) and `common_medicine` (new in 3.5.0).
+/// Fixed as of 3.5.0, not read off `sync_style()`. Leaves out `consumption_estimate` and
+/// `common_medicine`: new in 3.5.0, so these sites only wrote them after switching.
 const SITE_WRITTEN_V7_TABLES: [ChangelogTableName; 6] = [
     ChangelogTableName::StockRelocation,
     ChangelogTableName::StockRelocationLine,

@@ -432,7 +432,7 @@ pub(crate) fn switch_to_v7(
             let kv = KeyValueStoreRepository::new(connection);
             let now = chrono::Utc::now().naive_utc();
             let sync_request_repo = SyncRequestRepository::new(connection);
-            for request in v7_only_catch_up_requests(kv.get_current_site_id()?, v7_push, now) {
+            for request in v7_only_catch_up_requests(kv.get_current_site_id()?, now) {
                 sync_request_repo.upsert_one(&request)?;
             }
 
