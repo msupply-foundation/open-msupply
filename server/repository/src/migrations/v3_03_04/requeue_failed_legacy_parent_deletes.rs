@@ -61,11 +61,16 @@ impl MigrationFragment for Migrate {
                         SELECT MAX(cursor) FROM sync_buffer
                             WHERE table_name IN (
                                 'transact',
+                                'invoice',
                                 'purchase_order',
                                 'purchase_order_line',
                                 'requisition'
                             )
-                            GROUP BY table_name, record_id
+                            -- An invoice is `transact` on a legacy row and `invoice` on a
+                            -- v7 one: count both as the same record
+                            GROUP BY
+                                CASE WHEN table_name = 'invoice' THEN 'transact' ELSE table_name END,
+                                record_id
                             HAVING MAX(cursor) = MAX(
                                 CASE WHEN action = 'DELETE'
                                         AND sync_version = 'V5_V6'
@@ -174,6 +179,9 @@ mod test {
             "V5_V6",
             "ERROR",
         );
+        // Sent again over v7 after its delete failed: the delete stays put
+        insert_row(&connection, 13, delete("transact", "h"), "V5_V6", "ERROR");
+        insert_row(&connection, 14, ("invoice", "h", "UPSERT"), "V7", "SUCCESS");
 
         // Run on its own, as other migrations of this version requeue rows too
         super::Migrate.migrate(&connection).unwrap();
