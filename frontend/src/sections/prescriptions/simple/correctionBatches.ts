@@ -25,10 +25,11 @@ export const readCorrectionBatches = async (
 type Key = readonly [storeId: string, itemId: string] | false;
 
 /**
- * A medicine's batches, read once while `wanted`, without suspending: it
- * shows on an open screen. Undefined until read. The key is compared by
- * value, so a recompute that gives the same store and medicine (a keystroke
- * in a line's amount, a refresh of the cards) doesn't read them again.
+ * A medicine's batches, read each time `wanted` turns on, without
+ * suspending: it shows on an open screen. Undefined while being read. The
+ * key is compared by value, so a recompute that gives the same store and
+ * medicine (a keystroke in a line's amount, a refresh of the cards) doesn't
+ * read them again.
  */
 export const createCorrectionBatches = (props: {
   storeId: string;
@@ -46,5 +47,7 @@ export const createCorrectionBatches = (props: {
   const [batches] = createResource(key, ([storeId, itemId]) =>
     readCorrectionBatches(storeId, itemId)
   );
-  return () => gated(batches);
+  // Not the earlier read while reading again: the stock may have changed.
+  const read = createMemo(() => (batches.loading ? undefined : gated(batches)));
+  return read;
 };

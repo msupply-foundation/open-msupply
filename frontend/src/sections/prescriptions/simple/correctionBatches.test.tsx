@@ -65,6 +65,31 @@ describe('reading the batches for Correct the stock', () => {
     dispose();
   });
 
+  // OMS-REG-DIS-12.429
+  it('while reading them again, gives nothing rather than the earlier read', async () => {
+    const { setUnits, read, dispose } = watch(0);
+    await settle();
+    expect(read()).toEqual([]);
+    // Stock arrives, then is dispensed back to none: read again.
+    setUnits(5);
+    let answer: (value: unknown) => void = () => undefined;
+    graphqlFetch.mockReturnValueOnce(
+      new Promise(resolve => (answer = resolve))
+    );
+    setUnits(0);
+    await settle();
+    expect(graphqlFetch).toHaveBeenCalledTimes(2);
+    expect(read()).toBeUndefined();
+    const fresh = [{ id: 'batch' }];
+    answer({
+      kind: 'success',
+      data: { stockLines: { __typename: 'StockLineConnector', nodes: fresh } },
+    });
+    await settle();
+    expect(read()).toEqual(fresh);
+    dispose();
+  });
+
   it('reads them again for another medicine', async () => {
     const { setItem, dispose } = watch(0);
     await settle();
