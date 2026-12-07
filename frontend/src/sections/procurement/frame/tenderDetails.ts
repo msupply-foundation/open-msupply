@@ -300,13 +300,13 @@ export const termLine = (
 };
 
 /**
- * The tender's crumb, the page title: its number, then its description when it
- * has one (S1 § header).
+ * The tender's crumb, the page title: its number, a middle dot, then its
+ * description, or "Untitled tender" while it has none (S1 § header).
  */
 export const tenderCrumbLabel = (
   tender: Pick<Tender, 'number' | 'description'>
 ): string =>
-  [String(tender.number), tender.description].filter(Boolean).join(' ');
+  `${String(tender.number)} · ${tender.description || t('tender.untitled')}`;
 
 /**
  * The tender the page shows: the one read, when it belongs to the route's

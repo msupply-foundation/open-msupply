@@ -370,15 +370,25 @@ describe('OMS-REG-PRCM-01.1 a new tender belongs to the store it was created in'
 });
 
 describe('OMS-REG-PRCM-01.2 a new tender gets the next number in its store', () => {
-  it('titles the page with the number the server gave it, then its description', () => {
+  beforeAll(() => {
+    setDictionaries({ en: commonEn });
+    setLocale('en');
+  });
+  afterAll(() => setDictionaries({}));
+
+  it('titles the page with the number the server gave it, a middle dot, then its description', () => {
     expect(tenderCrumbLabel({ number: 12, description: 'Antibiotics' })).toBe(
-      '12 Antibiotics'
+      '12 · Antibiotics'
     );
   });
 
-  it('titles a tender with no description by its number alone', () => {
-    expect(tenderCrumbLabel({ number: 13, description: null })).toBe('13');
-    expect(tenderCrumbLabel({ number: 13, description: '' })).toBe('13');
+  it('titles a tender with no description by its number and "Untitled tender"', () => {
+    expect(tenderCrumbLabel({ number: 13, description: null })).toBe(
+      '13 · Untitled tender'
+    );
+    expect(tenderCrumbLabel({ number: 13, description: '' })).toBe(
+      '13 · Untitled tender'
+    );
   });
 });
 
