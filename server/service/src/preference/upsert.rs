@@ -626,7 +626,7 @@ mod tests {
 
     // spec internal-orders rules › store-context gates: show activity and show
     // forecasting are on unless set, and a store turns its own off
-    // (OMS-REG-REPL-04.113, OMS-REG-REPL-17.33).
+    // (OMS-REG-REPL-04.116, OMS-REG-REPL-17.33).
     #[actix_rt::test]
     async fn internal_order_display_preferences_are_on_until_a_store_turns_them_off() {
         use crate::preference::{ShowActivityInInternalOrders, ShowForecastingInInternalOrders};

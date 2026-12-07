@@ -630,7 +630,7 @@ describe('buildPreferencesInput (SET-05.37)', () => {
   });
 
   it('writes the show-activity and show-forecasting switches, including turning them off', () => {
-    // Both on unless set (OMS-REG-REPL-04.113, OMS-REG-REPL-17.33), so the
+    // Both on unless set (OMS-REG-REPL-04.116, OMS-REG-REPL-17.33), so the
     // edit a store makes is an explicit false.
     expect(
       buildPreferencesInput(

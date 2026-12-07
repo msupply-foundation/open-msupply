@@ -125,7 +125,7 @@ export interface InternalOrderLineEditModalProps {
   showExtended: boolean;
   /**
    * The line's Activity picker — off where the store doesn't order for
-   * activities (OMS-REG-REPL-04.113).
+   * activities (OMS-REG-REPL-04.116).
    */
   showActivity: boolean;
   /**
@@ -1028,7 +1028,7 @@ const LineEditContent = (
                     internal order, program-based or standard: what the stock
                     is ordered for is a property of the line, not of the
                     order's kind. A store that doesn't order for activities
-                    hides it (OMS-REG-REPL-04.113); the line keeps any activity
+                    hides it (OMS-REG-REPL-04.116); the line keeps any activity
                     it already has, since the draft starts from the line's. */}
                   <Show when={props.showActivity}>
                     <FieldRow label={t('label.activity')}>
