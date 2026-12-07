@@ -4,6 +4,7 @@ import {
   buildAddPreview,
   figureInMode,
   myStoreFigures,
+  statsForLine,
   statsTabState,
   targetFigures,
   type LineStats,
@@ -127,8 +128,36 @@ describe('statsTabState', () => {
     expect(statsTabState(false, 'errored', undefined)).toBe('failed');
   });
 
-  it('draws the charts once there are stats, including while they refresh', () => {
+  it('draws the charts once there are stats, including while the same line re-reads them', () => {
     expect(statsTabState(false, 'ready', stats)).toBe('ready');
     expect(statsTabState(false, 'refreshing', stats)).toBe('ready');
+  });
+});
+
+describe('statsForLine', () => {
+  const readForA = { lineId: 'line-a', stats };
+
+  it("gives the stats read for the line that's showing", () => {
+    expect(statsForLine(readForA, 'line-a')).toBe(stats);
+  });
+
+  it("never gives the previous line's stats while the next line's read is under way", () => {
+    // Save & next moves from line A to line B: until B's read comes back the
+    // resource still holds A's answer, which must not be drawn under B.
+    const shown = statsForLine(readForA, 'line-b');
+    expect(shown).toBeUndefined();
+    expect(statsTabState(false, 'refreshing', shown)).toBe('loading');
+  });
+
+  it('gives nothing before any read has answered', () => {
+    expect(statsForLine(undefined, 'line-a')).toBeUndefined();
+  });
+
+  it("passes on a failed read for the line that's showing", () => {
+    const shown = statsForLine(
+      { lineId: 'line-a', stats: undefined },
+      'line-a'
+    );
+    expect(statsTabState(false, 'ready', shown)).toBe('failed');
   });
 });

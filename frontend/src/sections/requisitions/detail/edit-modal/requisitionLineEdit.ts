@@ -310,6 +310,23 @@ export const statsTabState = (
   return 'loading';
 };
 
+// A stats read tagged with the line it was made for. While the read is
+// re-run for a different line (Save & next, or picking another item that has
+// a line), the resource still holds the previous line's answer. statsForLine
+// drops that answer, so the tabs say they are loading instead of drawing the
+// previous item's stock under this one. A re-read of the same line (after a
+// save) keeps its figures until the new ones arrive.
+export type LineStatsRead = {
+  lineId: string;
+  stats: LineStats | undefined;
+};
+
+export const statsForLine = (
+  read: LineStatsRead | undefined,
+  lineId: string | undefined
+): LineStats | undefined =>
+  read && read.lineId === lineId ? read.stats : undefined;
+
 // The My store tab's figures, re-expressed in the active mode at the figure
 // rows' rounding, so a bar never disagrees with its figure or the table.
 export const myStoreFigures = (
