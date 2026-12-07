@@ -25,8 +25,8 @@ impl MigrationFragment for Migrate {
         "requeue_failed_line_deletes"
     }
 
-    /// Move failed deletes of requisition lines and their parents back to pending, so the
-    /// next integration applies them. Integrated rows are never retried.
+    /// Move failed deletes of requisition lines, R&R form lines and their parents back to
+    /// pending, so the next integration applies them. Integrated rows are never retried.
     ///
     /// Legacy requisition deletes are left to `requeue_failed_legacy_parent_deletes`.
     ///
@@ -44,7 +44,7 @@ impl MigrationFragment for Migrate {
             rewrite_failed_legacy_deletes_as_v7(connection, &REQUISITION_LINE)?;
             "sync_version = 'V7'"
         } else {
-            "(table_name = 'requisition_line' OR sync_version = 'V7')"
+            "(table_name IN ('requisition_line', 'rnr_form_line', 'rnr_form') OR sync_version = 'V7')"
         };
 
         sql!(
@@ -59,7 +59,12 @@ impl MigrationFragment for Migrate {
                         reference_id = NULL
                     WHERE cursor IN (
                         SELECT MAX(cursor) FROM sync_buffer
-                            WHERE table_name IN ('requisition_line', 'requisition')
+                            WHERE table_name IN (
+                                'requisition_line',
+                                'requisition',
+                                'rnr_form_line',
+                                'rnr_form'
+                            )
                             GROUP BY table_name, record_id
                             HAVING MAX(cursor) = MAX(
                                 CASE WHEN action = 'DELETE'
@@ -178,11 +183,55 @@ mod test {
             "ERROR",
             None,
         );
+        // R&R form lines and forms, legacy and v7
+        insert_row(
+            &connection,
+            11,
+            delete("rnr_form_line", "j"),
+            "V5_V6",
+            "ERROR",
+            None,
+        );
+        insert_row(
+            &connection,
+            12,
+            delete("rnr_form_line", "k"),
+            "V7",
+            "ERROR",
+            None,
+        );
+        insert_row(
+            &connection,
+            13,
+            delete("rnr_form", "l"),
+            "V7",
+            "ERROR",
+            None,
+        );
+        insert_row(
+            &connection,
+            14,
+            delete("rnr_form", "m"),
+            "V5_V6",
+            "ERROR",
+            None,
+        );
 
         // Run on its own, as other migrations of this version requeue rows too
         super::Migrate.migrate(&connection).unwrap();
 
-        assert_eq!(pending(&connection), vec![(1, None), (2, None), (3, None)]);
+        assert_eq!(
+            pending(&connection),
+            vec![
+                (1, None),
+                (2, None),
+                (3, None),
+                (11, None),
+                (12, None),
+                (13, None),
+                (14, None)
+            ]
+        );
     }
 
     /// On a remote site already on v7, the failed legacy delete of a requisition line
@@ -256,10 +305,30 @@ mod test {
             "ERROR",
             None,
         );
+        // A failed v7 delete of an R&R form line goes back to pending; a legacy one stays
+        insert_row(
+            &connection,
+            6,
+            delete("rnr_form_line", "f"),
+            "V7",
+            "ERROR",
+            None,
+        );
+        insert_row(
+            &connection,
+            7,
+            delete("rnr_form_line", "g"),
+            "V5_V6",
+            "ERROR",
+            None,
+        );
 
         super::Migrate.migrate(&connection).unwrap();
 
-        assert_eq!(pending(&connection), vec![(1, None), (3, None), (4, None)]);
+        assert_eq!(
+            pending(&connection),
+            vec![(1, None), (3, None), (4, None), (6, None)]
+        );
 
         let rewritten: (String, i32, Option<String>, Option<String>) = sync_buffer::table
             .filter(sync_buffer::cursor.eq(1))
