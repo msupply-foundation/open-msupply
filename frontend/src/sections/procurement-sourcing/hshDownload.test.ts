@@ -21,6 +21,7 @@ import type { DownloadTenderQuotesFromHshResult } from './tenderHsh.generated';
 const noticeText = (notice: { headline: string; detail?: string }) =>
   [notice.headline, notice.detail].filter(Boolean).join(' ');
 import { documentRows } from '../procurement/documents/tenderDocuments';
+import type { PageNotice } from '../procurement/frame/TenderPageContext';
 
 // Downloading bids from Health Supply Hub (spec/procurement/hsh rules
 // § downloading quotes, § what HSH locks; ui-surface H2), as the tenders
@@ -589,11 +590,15 @@ describe("OMS-REG-PRCM-HSH-06.28 what the last download couldn't load stays list
 
   it("isn't listed twice while the download's own notice lists it", () => {
     const notice = downloadNotice(node({ notLoaded: [reef] }));
+    expect(notice.kind).toBe('hshDownload');
     expect(notLoadedLines(tender(), notice)).toEqual([]);
+    // Known by what it is, not by its test id, which is the e2e suites' hook
+    const renamed: PageNotice = { ...notice, testId: 'renamed-for-a-test' };
+    expect(notLoadedLines(tender(), renamed)).toEqual([]);
     // Another notice, such as after uploading, leaves the list shown
-    expect(
-      notLoadedLines(tender(), { testId: 'tender-source-uploaded-success' })
-    ).toEqual(['tender.sourcing.hsh-not-linked']);
+    expect(notLoadedLines(tender(), { kind: undefined })).toEqual([
+      'tender.sourcing.hsh-not-linked',
+    ]);
   });
 
   it('lists nothing off the HSH route, or once the tender is finalised', () => {
