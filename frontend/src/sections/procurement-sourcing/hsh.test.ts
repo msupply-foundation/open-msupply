@@ -25,6 +25,7 @@ import {
   uploadSummary,
   uploadOutcome,
   uploadResult,
+  uploadStoppedByDeadline,
   type HshFailureKind,
   type HshCheck,
   type HshUploadStep,
@@ -306,7 +307,7 @@ describe('OMS-REG-PRCM-HSH-03.26 an upload that stopped after part of it reached
 
   it('offers no Return to Planning and no route change, and says to upload again', () => {
     expect(showsReturnToPlanning('CONFIRMED', true, true)).toBe(false);
-    expect(routeChange('HSH', 'CONFIRMED', true, true, true)).toBe('none');
+    expect(routeChange('HSH', 'CONFIRMED', true, true)).toBe('none');
     expect(hshStage('CONFIRMED', false, 'started')).toBe('resume');
     expect(stageUploads('resume')).toBe(true);
     expect(catalogue[HSH_STAGE_TEXT.resume.line]).toBe(
@@ -334,14 +335,13 @@ describe("OMS-REG-PRCM-HSH-03.29 uploading again after an upload stopped part wa
 });
 
 describe('OMS-REG-PRCM-HSH-03.27 an upload that reached nothing leaves the tender free to change', () => {
-  it('keeps Return to Planning and Change', () => {
+  it('keeps Return to Planning', () => {
     const untouched = {
       hshUploadStartedDatetime: null,
       hshUploadedDatetime: null,
     };
     expect(hshUploadProgress(untouched)).toBe('none');
     expect(showsReturnToPlanning('CONFIRMED', true, false)).toBe(true);
-    expect(routeChange('HSH', 'CONFIRMED', true, true, false)).toBe('change');
   });
 });
 
@@ -957,14 +957,46 @@ describe('hsh ui-surface H2: the band at the top of the tab', () => {
   });
 });
 
-describe('OMS-REG-PRCM-HSH-03.15 on the HSH route, confirming says only what changed', () => {
-  it('says the tender is confirmed and the plan and items are locked, not to send the quote template', () => {
+describe('OMS-REG-PRCM-HSH-03.37 on the HSH route, confirming says the tender is ready to upload, with no Dismiss', () => {
+  it('says the tender is confirmed and ready to upload, not to send the quote template', () => {
     expect(confirmedNotice('HSH')).toMatchObject({
       headline: 'tender.sourcing.confirmed-headline',
-      detail: 'tender.sourcing.confirmed-locked',
+      detail: 'tender.sourcing.confirmed-ready-hsh',
+      atStatus: 'CONFIRMED',
     });
-    expect(catalogue['tender.sourcing.confirmed-locked']).not.toMatch(
+    expect(catalogue['tender.sourcing.confirmed-headline']).toBe(
+      'Tender confirmed.'
+    );
+    expect(catalogue['tender.sourcing.confirmed-ready-hsh']).toBe(
+      'Ready to upload to Health Supply Hub.'
+    );
+    expect(catalogue['tender.sourcing.confirmed-ready-hsh']).not.toMatch(
       /template/i
+    );
+  });
+
+  it('has no Dismiss on Health Supply Hub, and keeps it sending it yourself', () => {
+    expect(confirmedNotice('HSH').dismissible).toBe(false);
+    expect(confirmedNotice('OTHER').dismissible).toBeUndefined();
+  });
+});
+
+describe('OMS-REG-PRCM-HSH-03.38 at Confirmed, a passed deadline greys out Upload and says how to go on', () => {
+  it('stops Upload at Confirmed once the deadline has passed, before anything is sent', () => {
+    expect(uploadStoppedByDeadline('confirmed', true)).toBe(true);
+    expect(uploadStoppedByDeadline('confirmed', false)).toBe(false);
+  });
+
+  it('leaves an upload that has started to carry on', () => {
+    expect(uploadStoppedByDeadline('resume', true)).toBe(false);
+  });
+
+  it('says to return the tender to Planning and change the deadline, in bid wording on an RFT', () => {
+    expect(catalogue['tender.sourcing.upload-deadline-passed']).toBe(
+      "The quote deadline has passed, so the tender can't be uploaded. Return it to Planning, change the quote deadline, then confirm it again."
+    );
+    expect(catalogue['tender.sourcing.upload-deadline-passed_bid']).toBe(
+      "The bid deadline has passed, so the tender can't be uploaded. Return it to Planning, change the bid deadline, then confirm it again."
     );
   });
 });

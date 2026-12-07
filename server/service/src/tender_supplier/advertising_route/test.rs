@@ -218,18 +218,32 @@ async fn advertising_route_changes() {
         Some(TenderAdvertisingRoute::Other)
     );
 
-    // covers: OMS-REG-PRCM-SRC-01.21
-    // Confirmed and not yet sent: the route still changes.
-    let updated = service
-        .update_tender_advertising_route(
+    // covers: OMS-REG-PRCM-SRC-01.24
+    // Confirmed: the route is part of what was confirmed, so it is refused and nothing is logged,
+    // whether or not anything has been sent.
+    assert_eq!(
+        service.update_tender_advertising_route(
             &context,
             &store_id,
             route("confirmed", TenderAdvertisingRoute::Other),
-        )
-        .unwrap();
+        ),
+        Err(Error::RouteLocked)
+    );
     assert_eq!(
-        updated.advertising_route,
-        Some(TenderAdvertisingRoute::Other)
+        tenders
+            .find_one_by_id_any_store("confirmed")
+            .unwrap()
+            .unwrap()
+            .advertising_route,
+        Some(TenderAdvertisingRoute::Hsh)
+    );
+    assert!(
+        tender_logs(
+            &connection,
+            "confirmed",
+            ActivityLogType::TenderAdvertisingRouteChanged
+        )
+        .is_empty()
     );
 
     // covers: OMS-REG-PRCM-SRC-01.22
@@ -509,7 +523,7 @@ async fn a_tender_sent_to_a_supplier_stays_off_hsh() {
     let service = &service_provider.tender_supplier_service;
     let store_id = mock_store_a().id;
     TenderRowRepository::new(&connection)
-        .upsert_one(&tender_row("sent_one", 1, TenderStatus::Confirmed))
+        .upsert_one(&tender_row("sent_one", 1, TenderStatus::Planning))
         .unwrap();
     let suppliers = TenderSupplierRowRepository::new(&connection);
     let invited = |id: &str, name_id: String, date_sent| repository::TenderSupplierRow {
@@ -532,7 +546,7 @@ async fn a_tender_sent_to_a_supplier_stays_off_hsh() {
         .unwrap();
 
     // covers: OMS-REG-PRCM-SRC-01.23
-    // Confirmed, with one supplier already sent the tender: moving onto HSH is refused, and both
+    // In Planning, with one supplier already sent the tender: moving onto HSH is refused, and both
     // suppliers stay with their dates
     assert_eq!(
         service.update_tender_advertising_route(

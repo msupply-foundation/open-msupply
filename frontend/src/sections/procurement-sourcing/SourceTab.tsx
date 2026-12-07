@@ -108,6 +108,7 @@ import {
   isUploadedToHsh,
   lostDownloadLanded,
   showsUploadAction,
+  uploadStoppedByDeadline,
 } from './hsh';
 import {
   CheckTenderOnHsh,
@@ -158,6 +159,7 @@ const REMOVE_REASON_ID = 'tender-suppliers-remove-reason';
 const ADD_REASON_ID = 'tender-suppliers-add-reason';
 const ROW_TEMPLATE_REASON_ID = 'tender-supplier-template-reason';
 const DOWNLOAD_REASON_ID = 'tender-source-download-reason';
+const UPLOAD_REASON_ID = 'tender-source-upload-reason';
 
 // The tab's own changes, for the header's save status (saveTracker.ts): the
 // route chosen on the tab, and Remove. The Change route window keeps its own
@@ -478,13 +480,7 @@ export const SourceTab: Component = () => {
       status()
     );
   const change = () =>
-    routeChange(
-      sendRoute(),
-      status(),
-      canMutate(),
-      canConfirm(),
-      uploadStarted()
-    );
+    routeChange(sendRoute(), status(), canMutate(), canConfirm());
   const [routeWindowOpen, setRouteWindowOpen] = createSignal(false);
   const [choosing, setChoosing] = createSignal(false);
 
@@ -740,6 +736,8 @@ export const SourceTab: Component = () => {
       hshCheck()?.state === 'CLOSED',
       onHsh()
     );
+  const deadlineStopsUpload = () =>
+    uploadStoppedByDeadline(stage(), deadlinePassed(closing(), now()));
   const card = () => {
     const node = page.tender();
     return node && status() !== 'PLANNING'
@@ -921,14 +919,21 @@ export const SourceTab: Component = () => {
           {row => (
             <>
               <Show when={row().kind === 'confirmed'}>
-                <Text data-testid="tender-source-confirmed-line">
-                  {confirmedLine(
-                    confirmedTender()?.confirmedBy?.username ?? '',
-                    confirmedTender()?.confirmedDatetime
-                      ? localisedDateTime(confirmedTender()!.confirmedDatetime!)
-                      : ''
-                  )}
-                </Text>
+                {/* Who confirmed it, sending it yourself. On HSH the stage
+                    page says what comes next, and Plan and the log say who
+                    confirmed it. */}
+                <Show when={sendRoute() !== 'HSH'}>
+                  <Text data-testid="tender-source-confirmed-line">
+                    {confirmedLine(
+                      confirmedTender()?.confirmedBy?.username ?? '',
+                      confirmedTender()?.confirmedDatetime
+                        ? localisedDateTime(
+                            confirmedTender()!.confirmedDatetime!
+                          )
+                        : ''
+                    )}
+                  </Text>
+                </Show>
                 <Show
                   when={showsReturnToPlanning(
                     status(),
@@ -1088,13 +1093,16 @@ export const SourceTab: Component = () => {
             filters={
               <>
                 {routeLine()}
-                <SearchField
-                  label={t('placeholder.search-by-name-or-code')}
-                  placeholder={t('placeholder.search-by-name-or-code')}
-                  debounceMs={0}
-                  value={search()}
-                  onSearch={setSearch}
-                />
+                {/* Nothing to search until a supplier is listed. */}
+                <Show when={suppliers().length > 0}>
+                  <SearchField
+                    label={t('placeholder.search-by-name-or-code')}
+                    placeholder={t('placeholder.search-by-name-or-code')}
+                    debounceMs={0}
+                    value={search()}
+                    onSearch={setSearch}
+                  />
+                </Show>
                 {toolbarActions()}
               </>
             }
@@ -1128,7 +1136,7 @@ export const SourceTab: Component = () => {
                       )}
                     </Show>
                     <Text
-                      variant="heading"
+                      variant="leadHeading"
                       level={2}
                       ref={stageHeading}
                       tabIndex={-1}
@@ -1139,6 +1147,16 @@ export const SourceTab: Component = () => {
                     <Text>{pageText().line}</Text>
                     <Show when={hshPage() && card()}>
                       {shown => <DatesCardView card={shown()} />}
+                    </Show>
+                    <Show when={hshPage() && deadlineStopsUpload()}>
+                      <div class={styles.stageNote} id={UPLOAD_REASON_ID}>
+                        <Alert
+                          severity="warning"
+                          testId="tender-source-deadline-passed"
+                        >
+                          {t('tender.sourcing.upload-deadline-passed')}
+                        </Alert>
+                      </div>
                     </Show>
                     <Show
                       when={
@@ -1173,6 +1191,10 @@ export const SourceTab: Component = () => {
                         <Button
                           variant="primary"
                           icon={<UploadIcon />}
+                          disabled={deadlineStopsUpload()}
+                          aria-describedby={
+                            deadlineStopsUpload() ? UPLOAD_REASON_ID : undefined
+                          }
                           data-testid="tender-source-upload"
                           onClick={() => setUploadOpen(true)}
                         >

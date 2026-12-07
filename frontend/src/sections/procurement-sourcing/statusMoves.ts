@@ -165,22 +165,29 @@ export const markTenderAsSent = async (
 // ── The success messages ────────────────────────────────────────────────────
 
 /**
- * After confirming, what changed: Plan and Items are locked. Sending it
- * yourself, it goes on to what comes next, naming the reminder banner's Mark
- * as sent from its own label; on HSH the stage page under it says to upload.
+ * After confirming. Sending it yourself: what changed (Plan and Items are
+ * locked) and what comes next, naming the reminder banner's Mark as sent from
+ * its own label, with Dismiss, as the steps are worth keeping. On HSH: that it
+ * is ready to upload, with no Dismiss, as the stage page under it says how.
  * Shown while the tender is Confirmed.
  */
-export const confirmedNotice = (route: AdvertisingRoute): PageNotice => ({
-  headline: t('tender.sourcing.confirmed-headline'),
-  detail:
-    route === 'HSH'
-      ? t('tender.sourcing.confirmed-locked')
-      : t('tender.sourcing.confirmed-locked-yourself', {
+export const confirmedNotice = (route: AdvertisingRoute): PageNotice =>
+  route === 'HSH'
+    ? {
+        headline: t('tender.sourcing.confirmed-headline'),
+        detail: t('tender.sourcing.confirmed-ready-hsh'),
+        testId: 'tender-source-confirmed-success',
+        atStatus: 'CONFIRMED',
+        dismissible: false,
+      }
+    : {
+        headline: t('tender.sourcing.confirmed-headline'),
+        detail: t('tender.sourcing.confirmed-locked-yourself', {
           markAsSent: t('tender.sourcing.mark-as-sent'),
         }),
-  testId: 'tender-source-confirmed-success',
-  atStatus: 'CONFIRMED',
-});
+        testId: 'tender-source-confirmed-success',
+        atStatus: 'CONFIRMED',
+      };
 
 /**
  * After marking as sent, only what changed. Shown at the top of the page

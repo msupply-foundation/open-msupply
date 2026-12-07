@@ -27,8 +27,7 @@ pub struct UpdateTenderAdvertisingRouteInput {
 #[derive(PartialEq, Debug)]
 pub enum UpdateTenderAdvertisingRouteError {
     TenderDoesNotExist,
-    /// The route changes only until the tender is sent: in Planning, or Confirmed and not yet
-    /// uploaded to HSH.
+    /// The route changes only in Planning: it is part of what is confirmed.
     RouteLocked,
     /// HSH can be chosen only when the central server is connected to HSH.
     NotConnectedToHsh,
@@ -68,14 +67,11 @@ impl From<&TenderRow> for AdvertisingRouteLog {
     }
 }
 
-/// Whether the route can still change: until the tender is sent. Once an upload to HSH has
-/// started the tender is held there, as part of it may be on HSH, even while it is still
-/// Confirmed because the upload or publishing it hasn't finished.
+/// Whether the route can still change: only in Planning, as the route is part of what is
+/// confirmed. A confirmed tender returned to Planning can change it again; an upload to HSH only
+/// starts at Confirmed, and a tender whose upload has started can't return to Planning.
 pub fn route_can_change(tender: &TenderRow) -> bool {
-    matches!(
-        tender.status,
-        TenderStatus::Planning | TenderStatus::Confirmed
-    ) && !tender.hsh_upload_started()
+    tender.status == TenderStatus::Planning
 }
 
 /// Chooses or changes how suppliers are reached (spec/procurement/sourcing/rules.md,

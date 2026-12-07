@@ -213,17 +213,21 @@ describe('OMS-REG-PRCM-SRC-01.12 Change offers both routes while planning', () =
     expect(routeChange('OTHER', 'PLANNING', false, true)).toBe('none');
   });
 
-  it('is not offered once sent, or once an upload to HSH has started', () => {
+  it('is not offered once sent', () => {
     expect(routeChange('OTHER', 'ADVERTISED', true, true)).toBe('none');
-    expect(routeChange('HSH', 'CONFIRMED', true, true, true)).toBe('none');
   });
 });
 
-describe('OMS-REG-PRCM-SRC-01.21 the route of a Confirmed tender not yet sent can be changed', () => {
-  it('offers Change at Confirmed until the upload starts', () => {
-    expect(routeChange('OTHER', 'CONFIRMED', true, true)).toBe('change');
-    expect(routeChange('HSH', 'CONFIRMED', true, true, false)).toBe('change');
-    expect(routeChange('HSH', 'CONFIRMED', true, false)).toBe('approver-only');
+describe('OMS-REG-PRCM-SRC-01.24 a Confirmed tender’s route line has no Change', () => {
+  it('offers no Change at Confirmed, on either route, to anyone', () => {
+    expect(routeChange('OTHER', 'CONFIRMED', true, true)).toBe('none');
+    expect(routeChange('HSH', 'CONFIRMED', true, true)).toBe('none');
+    // Not "only an approver" either: an approver can't change it now.
+    expect(routeChange('HSH', 'CONFIRMED', true, false)).toBe('none');
+  });
+
+  it('still shows the route line at Confirmed', () => {
+    expect(showsRouteLine('HSH', 'COMPETITIVE', true, 'CONFIRMED')).toBe(true);
   });
 });
 
@@ -933,15 +937,6 @@ describe('OMS-REG-PRCM-SRC-04.10 after confirming, a message says what changed a
     );
     expect(en['tender.sourcing.confirmed-locked-yourself_bid']).toBe(
       'Plan and Items are now locked. Next, send each supplier their bid template, then press {{markAsSent}}.'
-    );
-  });
-
-  it('says only that Plan and Items are locked on Health Supply Hub', () => {
-    expect(confirmedNotice('HSH').detail).toBe(
-      'tender.sourcing.confirmed-locked'
-    );
-    expect(en['tender.sourcing.confirmed-locked']).toBe(
-      'Plan and Items are now locked.'
     );
   });
 

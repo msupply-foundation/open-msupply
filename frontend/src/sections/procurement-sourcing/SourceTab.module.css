@@ -74,10 +74,12 @@
 
 /* A route's page in place of the table (DataTable's emptyPage): the heading,
    the line and anything under them, centred at the top of the table's
-   room. */
+   room, on the shaded page body so the dates card stands out. */
 .emptyPage {
+  flex: 1;
   align-items: center;
   padding: var(--space-6) var(--space-5);
+  background: var(--page-body-shade);
   text-align: center;
 }
 
@@ -85,7 +87,7 @@
    width of the dates card under it, its text at the start. */
 .pageNotice {
   inline-size: min(100%, 40rem);
-  margin-block-end: var(--space-4);
+  margin-block-end: var(--space-2);
   text-align: start;
 }
 
@@ -96,14 +98,42 @@
   padding-block-start: calc(4rem + var(--space-1) + var(--space-4));
 }
 
-/* The dates card: a white card of label-beside-value rows. */
+/* The dates card: a raised card of label-beside-value rows, grey labels and
+   semibold values, set apart from the line above and the button below. */
 .datesCard {
-  margin-block-start: var(--space-2);
-  padding: var(--space-3) var(--space-4);
-  border: 1px solid var(--bg-group-dark);
-  border-radius: var(--radius-md);
-  background: var(--bg-white);
+  display: grid;
+  grid-template-columns: auto minmax(0, auto);
+  gap: var(--space-2) var(--space-4);
+  max-inline-size: 100%;
+  margin-block: var(--space-3);
+  padding: var(--space-4) var(--space-5);
+  border: 1px solid var(--color-border-value);
+  border-radius: var(--radius-lg);
+  background: var(--surface-raised);
   text-align: start;
+}
+
+.datesCard dt {
+  color: var(--text-secondary);
+}
+
+.datesCard dd {
+  margin: 0;
+  font-weight: var(--weight-semibold);
+  font-variant-numeric: tabular-nums;
+}
+
+/* What stops the stage's step, under the dates card: about the card's width,
+   its text at the start. */
+.stageNote {
+  inline-size: min(100%, 40rem);
+  margin-block-end: var(--space-3);
+  text-align: start;
+}
+
+/* The countdown after the date, "(in 51 days)", in regular weight. */
+.countdown {
+  font-weight: var(--weight-regular);
 }
 
 /* Add suppliers, holding the arrow that points at it. */

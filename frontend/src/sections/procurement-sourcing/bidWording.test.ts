@@ -3,7 +3,7 @@ import commonEn from '@/intl/locales/en/common.json';
 import { type LocaleKey } from '@/intl';
 import { setDictionaries, setLocale, setWordingContext, t } from '@/intl/intl';
 import { sentLine } from './invitedSuppliers';
-import { closesValue, HSH_STAGE_TEXT } from './routeChoice';
+import { closesParts, closesValue, HSH_STAGE_TEXT } from './routeChoice';
 import { genericFileName, templateFileName } from './quoteTemplate';
 
 // An RFT's Source tab says "bid" wherever an RFQ's says "quote"
@@ -84,5 +84,35 @@ describe('OMS-REG-PRCM-10.11 an RFT tender’s Source tab says bid where an RFQ�
     setDictionaries({ en: commonEn } as never);
     setLocale('en');
     expect(genericFileName(42, false)).toBe('42 quote template.xlsx');
+  });
+});
+
+describe('OMS-REG-PRCM-SRC-01.18 the dates card sets the closing date apart from its countdown', () => {
+  it('splits the language’s own string around the date, keeping its brackets', () => {
+    setDictionaries({ en: commonEn } as never);
+    setLocale('en');
+    expect(closesParts('18/12/2026 14:00', 51)).toEqual({
+      before: '',
+      datetime: '18/12/2026 14:00',
+      after: ' (in 51 days)',
+    });
+    expect(closesParts('18/12/2026 14:00', 1).after).toBe(' (tomorrow)');
+  });
+
+  it('keeps a language’s order when it puts the countdown first', () => {
+    setDictionaries({
+      en: {
+        ...commonEn,
+        'tender.sourcing.dates-quotes-close-value':
+          '({{countdown}}) {{datetime}}',
+      },
+    } as never);
+    setLocale('en');
+    expect(closesParts('18/12/2026 14:00', 51)).toEqual({
+      before: '(in 51 days) ',
+      datetime: '18/12/2026 14:00',
+      after: '',
+    });
+    setDictionaries({ en: commonEn } as never);
   });
 });

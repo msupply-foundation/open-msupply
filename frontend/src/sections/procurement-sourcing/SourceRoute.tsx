@@ -8,14 +8,13 @@ import {
 import { Alert } from '@/ui/elements/feedback/Alert';
 import { Dialog } from '@/ui/elements/feedback/Dialog';
 import { RadioGroup } from '@/ui/elements/inputs/RadioGroup';
-import { LabelledValue } from '@/ui/elements/typography/LabelledValue';
 import { Text } from '@/ui/elements/typography/Text';
 import { CardGrid } from '@/ui/layout/CardGrid/CardGrid';
 import { HStack } from '@/ui/layout/Stack/HStack';
 import { Stack } from '@/ui/layout/Stack/Stack';
 import type { InvitedSupplier } from './invitedSuppliers';
 import {
-  closesValue,
+  closesParts,
   removedWarning,
   routeLineKey,
   suppliersRemovedByMove,
@@ -121,8 +120,8 @@ export const RouteQuestion = (props: {
 
 /**
  * "Sending through **Health Supply Hub** · Change", at the start of the
- * toolbar until the tender is sent. Off HSH only for a procurement approver:
- * anyone else reads why there is no Change.
+ * toolbar until the tender is sent, with Change only in Planning. Off HSH only
+ * for a procurement approver: anyone else reads why there is no Change.
  */
 export const RouteLine = (props: {
   route: Route;
@@ -247,11 +246,16 @@ export const ChangeRouteWindow = (props: {
 };
 
 /**
- * The dates card, from confirming on: label beside value, Advertised from and
- * Quotes close with a countdown, or Quotes closed alone after the deadline.
+ * The dates card, from confirming on: Advertised from and Quotes close with a
+ * countdown, or Quotes closed alone after the deadline. A description list,
+ * grey labels beside semibold values, the countdown in regular weight.
  */
 export const DatesCardView = (props: { card: DatesCard }) => {
-  const rows = (): { label: string; value: string }[] => {
+  const rows = (): {
+    label: string;
+    value: string;
+    countdown?: { before: string; after: string };
+  }[] => {
     const card = props.card;
     if (card.kind === 'closed')
       return [
@@ -260,6 +264,9 @@ export const DatesCardView = (props: { card: DatesCard }) => {
           value: card.closed ? localisedDateTime(card.closed) : '',
         },
       ];
+    const closes = card.closes
+      ? closesParts(localisedDateTime(card.closes), card.days ?? 0)
+      : undefined;
     return [
       {
         label: t('tender.sourcing.dates-advertised-from'),
@@ -269,22 +276,30 @@ export const DatesCardView = (props: { card: DatesCard }) => {
       },
       {
         label: t('tender.sourcing.dates-quotes-close'),
-        value: card.closes
-          ? closesValue(localisedDateTime(card.closes), card.days ?? 0)
-          : '',
+        value: closes?.datetime ?? '',
+        countdown: closes && { before: closes.before, after: closes.after },
       },
     ];
   };
   return (
-    <Stack gap="sm" class={styles.datesCard} data-testid="tender-source-dates">
+    <dl class={styles.datesCard} data-testid="tender-source-dates">
       <For each={rows()}>
         {row => (
-          <LabelledValue layout="inline" label={row.label}>
-            {row.value}
-          </LabelledValue>
+          <>
+            <dt>{row.label}</dt>
+            <dd>
+              <Show when={row.countdown?.before}>
+                {before => <span class={styles.countdown}>{before()}</span>}
+              </Show>
+              {row.value}
+              <Show when={row.countdown?.after}>
+                {after => <span class={styles.countdown}>{after()}</span>}
+              </Show>
+            </dd>
+          </>
         )}
       </For>
-    </Stack>
+    </dl>
   );
 };
 
