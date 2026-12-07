@@ -55,6 +55,7 @@ import { browserTimezoneOffsetHours } from '../procurement-overview/tenderOvervi
 import { AddSuppliersWindow } from './AddSuppliersWindow';
 import { ConfirmTenderWindow } from './ConfirmTenderWindow';
 import { PageNoticeAlert } from '../procurement/frame/PageNoticeAlert';
+import { createDeadlineClock } from './deadlineClock';
 import {
   downloadQuoteTemplate,
   QuoteTemplateWindow,
@@ -729,10 +730,13 @@ export const SourceTab: Component = () => {
     noSuppliers() &&
     sendRoute() === 'OTHER' &&
     addAction().shown;
-  const now = () => new Date();
   // HSH's closing date once a check has read it, as it can be changed there.
   const closing = () =>
     hshCheck()?.closingDatetime ?? page.tender()?.responseDeadlineDatetime;
+  // The time, read again the moment the deadline passes, so the stage, the
+  // passed-deadline warning, Download bids and the dates card change while
+  // the tab is open.
+  const now = createDeadlineClock(closing);
   const stage = () =>
     hshStage(
       status(),
@@ -1183,7 +1187,7 @@ export const SourceTab: Component = () => {
                         : '',
                       deadlinePassed(
                         page.tender()?.responseDeadlineDatetime,
-                        new Date()
+                        now()
                       )
                     )}
                   </Text>
