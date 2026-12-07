@@ -25,6 +25,8 @@ pub(super) struct LegacyDelete {
     pub(super) store_id: &'static str,
     /// Query for the store of the other party on that record
     pub(super) transfer_store_id: &'static str,
+    /// Query for the patient on that record, if it has one
+    pub(super) patient_id: &'static str,
 }
 
 /// For a remote site already on v7. It no longer runs the legacy integration, so a legacy
@@ -45,6 +47,7 @@ pub(super) fn rewrite_failed_legacy_deletes_as_v7(
         table,
         store_id,
         transfer_store_id,
+        patient_id,
     }: &LegacyDelete,
 ) -> anyhow::Result<()> {
     sql!(
@@ -55,6 +58,7 @@ pub(super) fn rewrite_failed_legacy_deletes_as_v7(
                     table_name = '{table}',
                     store_id = ({store_id}),
                     transfer_store_id = ({transfer_store_id}),
+                    patient_id = ({patient_id}),
                     source_site_id = COALESCE(
                         (SELECT value_int FROM key_value_store
                             WHERE id = 'SETTINGS_SYNC_CENTRAL_SERVER_SITE_ID'),
