@@ -1992,3 +1992,16 @@ async fn hsh_download_against_real_hsh() {
     let third = download().await.unwrap();
     assert_eq!(third.quote_count, 0);
 }
+
+#[test]
+fn hsh_download_not_loaded_reads_text_it_cant_read_as_nothing() {
+    // Only a download writes the list, and the next one replaces it, so text that can't be read
+    // lists nothing rather than failing the tender's query
+    let unreadable = |text: &str| TenderRow {
+        hsh_download_not_loaded: Some(text.to_string()),
+        ..tender_row(TENDER, 1, TenderStatus::ResponsesReceived)
+    };
+    assert!(hsh_download_not_loaded(&unreadable("not json")).is_empty());
+    assert!(hsh_download_not_loaded(&unreadable(r#"[{"type":"something-new"}]"#)).is_empty());
+    assert!(hsh_download_not_loaded(&unreadable("{}")).is_empty());
+}
