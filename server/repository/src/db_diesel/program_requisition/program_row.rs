@@ -102,6 +102,16 @@ impl<'a> ProgramRowRepository<'a> {
         Ok(program::table.load(self.connection.lock().connection())?)
     }
 
+    /// The programs whose permission context it is, deleted ones included.
+    pub fn find_many_by_context_id_including_deleted(
+        &self,
+        context_id: &str,
+    ) -> Result<Vec<ProgramRow>, RepositoryError> {
+        Ok(program::table
+            .filter(program::context_id.eq(context_id))
+            .load(self.connection.lock().connection())?)
+    }
+
     pub fn find_many_by_id(&self, ids: &[String]) -> Result<Vec<ProgramRow>, RepositoryError> {
         Ok(program::table
             .filter(program::id.eq_any(ids))

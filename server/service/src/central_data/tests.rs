@@ -8417,6 +8417,64 @@ async fn user_permission_rows_add_and_delete_by_user_store_permission_and_contex
     );
 }
 
+// covers: OMS-REG-CDIO-01.249
+
+#[actix_rt::test]
+async fn a_new_permission_cant_be_within_a_deleted_programs_context_but_a_saved_one_stays() {
+    let (connection, service_provider, dir) =
+        permission_setup("central_data_permission_deleted_program").await;
+    let ctx = as_user(&service_provider, IMPORTER);
+    // Immunisation's master list made inactive or not a program: its program is deleted.
+    let program = repository::ProgramRow {
+        id: "immunisation".to_string(),
+        master_list_id: None,
+        name: "Immunisation".to_string(),
+        context_id: "immunisation".to_string(),
+        is_immunisation: true,
+        elmis_code: None,
+        deleted_datetime: NaiveDate::from_ymd_opt(2026, 1, 1)
+            .unwrap()
+            .and_hms_opt(0, 0, 0),
+    };
+    repository::ProgramRowRepository::new(&connection)
+        .upsert_one(&program)
+        .unwrap();
+    let in_immunisation = |username| {
+        permission_row(&[
+            ("username", username),
+            ("store_code", "MS"),
+            ("permission", "DOCUMENT_QUERY"),
+            ("context_name", "Immunisation"),
+        ])
+    };
+    let preview = |rows| {
+        let path = write_file(dir.path(), permission_sheet(rows));
+        CentralDataService.preview_import(&ctx, &path).unwrap()
+    };
+
+    // Anna's saved one is found and left as it is; Ben's would be new.
+    let summary = preview(vec![in_immunisation("anna"), in_immunisation("ben")]);
+    assert_eq!(
+        row_errors(&summary),
+        vec![(
+            3,
+            Some("context_name"),
+            "Immunisation isn't an active program, so a permission within it would do nothing. Make its master list active and a program first"
+        )]
+    );
+
+    // Back again, it can be given.
+    repository::ProgramRowRepository::new(&connection)
+        .upsert_one(&repository::ProgramRow {
+            deleted_datetime: None,
+            ..program
+        })
+        .unwrap();
+    let summary = preview(vec![in_immunisation("ben")]);
+    assert_eq!(summary.errors, vec![]);
+    assert_eq!(summary.tables[0].inserted, 1);
+}
+
 // covers: OMS-REG-CDIO-01.23, .24, .156
 
 #[actix_rt::test]
