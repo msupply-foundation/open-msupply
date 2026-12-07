@@ -1,5 +1,5 @@
 use repository::{
-    Requisition, StorageConnection,
+    ItemRowRepository, Requisition, StorageConnection,
     requisition_row::{RequisitionStatus, RequisitionType},
 };
 
@@ -40,6 +40,21 @@ pub fn validate(
 
     let remaining_to_supply =
         RequisitionLineSupplyStatus::lines_remaining_to_supply(supply_statuses);
+    // An inactive item takes no placeholder, so it's left out; with only those remaining,
+    // there's nothing to raise.
+    let item_ids = remaining_to_supply
+        .iter()
+        .map(|line| line.item_id().to_string())
+        .collect();
+    let active_item_ids: Vec<String> = ItemRowRepository::new(connection)
+        .find_many_active_by_id(&item_ids)?
+        .into_iter()
+        .map(|item| item.id)
+        .collect();
+    let remaining_to_supply: Vec<_> = remaining_to_supply
+        .into_iter()
+        .filter(|line| active_item_ids.iter().any(|id| id == line.item_id()))
+        .collect();
 
     if remaining_to_supply.is_empty() {
         return Err(OutError::NothingRemainingToSupply);

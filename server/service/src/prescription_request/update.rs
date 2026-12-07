@@ -1,6 +1,6 @@
 use chrono::{NaiveDateTime, Utc};
 use repository::{
-    ActivityLogType, CustomFieldValueType, PrescriptionRequest,
+    ActivityLogType, CustomFieldValueType, ItemRowRepository, PrescriptionRequest,
     PrescriptionRequestLineRowRepository, PrescriptionRequestRow, PrescriptionRequestRowRepository,
     PrescriptionRequestStatus, RepositoryError, TransactionError,
 };
@@ -69,6 +69,9 @@ pub enum UpdatePrescriptionRequestError {
     },
     /// Ready to dispense with no lines would generate an empty dispensation.
     NoLines,
+    /// Ready to dispense while these lines' items (by name) are inactive: an inactive item takes
+    /// no placeholder, so the prescriber replaces or removes them first.
+    InactiveItems(Vec<String>),
     /// The generated dispensing invoice could not be created.
     CreatedDispensationError(String),
     /// The row was written but could not be read back — internal.
@@ -187,6 +190,17 @@ pub fn update_prescription_request(
                 if lines.is_empty() {
                     return Err(NoLines);
                 }
+                let item_ids = lines.iter().map(|line| line.item_id.clone()).collect();
+                let mut inactive: Vec<String> = ItemRowRepository::new(connection)
+                    .find_many_by_id(&item_ids)?
+                    .into_iter()
+                    .filter(|item| !item.is_active)
+                    .map(|item| item.name)
+                    .collect();
+                if !inactive.is_empty() {
+                    inactive.sort();
+                    return Err(InactiveItems(inactive));
+                }
 
                 updated.status = PrescriptionRequestStatus::ReadyToDispense;
                 updated.ready_datetime = Some(Utc::now().naive_utc());
@@ -226,7 +240,7 @@ mod test {
     use repository::{
         ActivityLogRowRepository, ActivityLogType, EqualFilter, InvoiceFilter,
         InvoiceLineRowRepository, InvoiceLineType, InvoiceRepository, InvoiceStatus, InvoiceType,
-        PrescriptionRequestStatus,
+        ItemRow, ItemRowRepository, PrescriptionRequestStatus,
         mock::{
             MockDataInserts, clinician_a, mock_item_a, mock_item_b, mock_patient, mock_patient_b,
             mock_stock_line_a,
@@ -342,7 +356,9 @@ mod test {
         // assertion below has something to bite on: a date equal to the
         // creation moment would still backdate (it precedes the dispensation's
         // own creation), but only by milliseconds.
-        let prescribed_three_days_ago = Utc::now().naive_utc() - chrono::Duration::days(3);
+        use chrono::SubsecRound;
+        let prescribed_three_days_ago =
+            Utc::now().naive_utc().trunc_subsecs(6) - chrono::Duration::days(3);
         service_provider
             .prescription_request_service
             .update_prescription_request(
@@ -501,6 +517,58 @@ mod test {
     /// The generated dispensation is the request's only route to being
     /// dispensed, so the dispensary cannot delete it out from under the
     /// prescriber — otherwise the request sits on Ready to dispense forever.
+    // covers: OMS-REG-DIS-09.28
+    #[actix_rt::test]
+    async fn handover_is_refused_while_an_item_is_inactive() {
+        let (service_provider, ctx) = setup("handover_is_refused_while_an_item_is_inactive").await;
+        let request = new_request(&service_provider, &ctx);
+        add_line(&service_provider, &ctx, &request.id, 15.0, None);
+        let items = ItemRowRepository::new(&ctx.connection);
+        let item = ItemRow {
+            is_active: false,
+            ..items.find_one_by_id(&mock_item_a().id).unwrap().unwrap()
+        };
+        items.upsert_one(&item).unwrap();
+
+        assert_eq!(
+            service_provider
+                .prescription_request_service
+                .update_prescription_request(
+                    &ctx,
+                    "store_a",
+                    UpdatePrescriptionRequest {
+                        id: request.id.clone(),
+                        status: Some(UpdatePrescriptionRequestStatus::ReadyToDispense),
+                        ..Default::default()
+                    },
+                ),
+            Err(UpdatePrescriptionRequestError::InactiveItems(vec![
+                item.name
+            ]))
+        );
+
+        // Still New, and no dispensation was generated.
+        assert_eq!(
+            service_provider
+                .prescription_request_service
+                .get_prescription_request(&ctx, Some("store_a"), &request.id)
+                .unwrap()
+                .unwrap()
+                .prescription_request_row
+                .status,
+            PrescriptionRequestStatus::New
+        );
+        assert!(
+            InvoiceRepository::new(&ctx.connection)
+                .query_one(
+                    InvoiceFilter::new()
+                        .prescription_request_id(EqualFilter::equal_to(request.id.to_string())),
+                )
+                .unwrap()
+                .is_none()
+        );
+    }
+
     #[actix_rt::test]
     async fn generated_dispensation_cannot_be_deleted() {
         let (service_provider, ctx) = setup("generated_dispensation_cannot_be_deleted").await;

@@ -1,7 +1,7 @@
 use repository::{InvoiceType, StorageConnection};
 
 use crate::invoice::{
-    check_invoice_exists, check_invoice_is_editable, check_invoice_type, check_store,
+    check_invoice_exists, check_invoice_is_editable, check_invoice_store, check_invoice_type,
 };
 use crate::validate::check_other_party_store_is_disabled;
 
@@ -16,8 +16,8 @@ pub fn validate(
 
     let return_row = check_invoice_exists(id, connection)?.ok_or(ReturnDoesNotExist)?;
 
-    if !check_store(&return_row, store_id) {
-        return Err(ReturnDoesNotBelongToCurrentStore);
+    if !check_invoice_store(&return_row, store_id) {
+        return Err(NotThisStoreInvoice);
     }
     if !check_invoice_is_editable(&return_row) {
         return Err(ReturnIsNotEditable);

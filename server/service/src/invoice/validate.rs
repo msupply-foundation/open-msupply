@@ -10,7 +10,7 @@ pub fn check_invoice_type(invoice: &InvoiceRow, r#type: InvoiceType) -> bool {
     false
 }
 
-pub fn check_store(invoice: &InvoiceRow, store_id: &str) -> bool {
+pub fn check_invoice_store(invoice: &InvoiceRow, store_id: &str) -> bool {
     if invoice.store_id == store_id {
         return true;
     }

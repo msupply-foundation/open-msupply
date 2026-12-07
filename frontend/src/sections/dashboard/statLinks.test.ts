@@ -212,14 +212,14 @@ describe('inventory links', () => {
   });
 
   // OMS-REG-DB-01.55, OMS-REG-DB-01.42 — expiring soon: exactly the count's
-  // window, [today, today + 30d] — a batch expiring today is still usable
-  // (D71, #1786).
-  it('OMS-REG-DB-01.55: expiring soon spans today … today + 30 days', () => {
+  // window, [today, today + 29d] — a batch expiring today is still usable
+  // (D71, #1786); day 30 is next-three-months (.43).
+  it('OMS-REG-DB-01.55/.43: expiring soon spans today … today + 29 days', () => {
     expect(DAYS_TILL_EXPIRED).toBe(30);
     expect(filterOf(expiringSoonHref('s1', wednesday))).toEqual({
       expiryDate: {
         afterOrEqualTo: '2026-07-22', // today — not yet expired
-        beforeOrEqualTo: '2026-08-21', // +30d
+        beforeOrEqualTo: '2026-08-20', // +29d — NOT +30, that's next-three-months
       },
     });
   });

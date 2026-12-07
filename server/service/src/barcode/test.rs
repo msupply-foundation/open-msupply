@@ -1,10 +1,11 @@
 use chrono::Utc;
 use repository::{
-    BarcodeProposalRow, BarcodeProposalRowRepository, StockLineRow, StoreRow,
+    BarcodeProposalRow, BarcodeProposalRowRepository, ItemRow, MasterListLineRow,
+    MasterListNameJoinRow, MasterListRow, StockLineRow, StockLineRowRepository, StoreRow,
     mock::{
-        MockData, MockDataInserts, mock_customer_return_a, mock_item_a, mock_item_a_variant_1,
-        mock_item_b, mock_item_b_variant_1, mock_name_c, mock_store_a, mock_store_b,
-        mock_user_account_a,
+        MockData, MockDataInserts, common::FullMockMasterList, mock_customer_return_a, mock_item_a,
+        mock_item_a_variant_1, mock_item_b, mock_item_b_variant_1, mock_name_c, mock_store_a,
+        mock_store_b, mock_user_account_a,
     },
     test_db::setup_all_with_data,
 };
@@ -768,4 +769,81 @@ async fn stock_in_takes_the_scanned_item_variant() {
         line.invoice_line_row.barcode.as_deref(),
         Some("plain:ABC-1")
     );
+}
+
+/// A scan matches an inactive item only while the store holds stock of it
+// covers: OMS-REG-BAC-01.249
+#[actix_rt::test]
+async fn an_inactive_item_matches_only_with_stock() {
+    let item = |id: &str| ItemRow {
+        id: id.to_string(),
+        code: id.to_string(),
+        name: id.to_string(),
+        is_active: false,
+        ..Default::default()
+    };
+    let list = "barcode_inactive_items";
+    let (connection, service_provider) = setup(
+        "barcode_an_inactive_item_matches_only_with_stock",
+        MockData {
+            items: vec![item("inactive_no_stock"), item("inactive_with_stock")],
+            full_master_lists: vec![FullMockMasterList {
+                master_list: MasterListRow {
+                    id: list.to_string(),
+                    is_active: true,
+                    ..Default::default()
+                },
+                joins: vec![MasterListNameJoinRow {
+                    id: list.to_string(),
+                    master_list_id: list.to_string(),
+                    name_id: mock_store_a().name_id,
+                }],
+                lines: ["inactive_no_stock", "inactive_with_stock"]
+                    .map(|item_id| MasterListLineRow {
+                        id: format!("{list}_{item_id}"),
+                        master_list_id: list.to_string(),
+                        item_id: item_id.to_string(),
+                        ..Default::default()
+                    })
+                    .to_vec(),
+            }],
+            barcode_proposals: vec![
+                proposal(
+                    "proposal_no_stock",
+                    &mock_store_a().id,
+                    "inactive_no_stock",
+                    None,
+                ),
+                proposal(
+                    "proposal_with_stock",
+                    &mock_store_a().id,
+                    "inactive_with_stock",
+                    None,
+                ),
+            ],
+            ..Default::default()
+        },
+    )
+    .await;
+    StockLineRowRepository::new(&connection)
+        .upsert_one(&StockLineRow {
+            id: "inactive_with_stock_line".to_string(),
+            item_id: "inactive_with_stock".to_string(),
+            store_id: mock_store_a().id,
+            pack_size: 1.0,
+            available_number_of_packs: 1.0,
+            total_number_of_packs: 1.0,
+            ..Default::default()
+        })
+        .unwrap();
+    let ctx = service_provider
+        .context(mock_store_a().id, mock_user_account_a().id)
+        .unwrap();
+
+    let matches = service_provider
+        .barcode_service
+        .barcode_matches(&ctx, SCANNED)
+        .unwrap();
+    let items: Vec<&str> = matches.iter().map(|m| m.item_id.as_str()).collect();
+    assert_eq!(items, vec!["inactive_with_stock"]);
 }

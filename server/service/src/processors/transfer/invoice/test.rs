@@ -990,21 +990,35 @@ impl InvoiceTransferTester {
             ..Default::default()
         };
 
+        // The returning store's own stock of stock_line1's batch
+        let return_location = LocationRow {
+            id: uuid(),
+            store_id: inbound_store.id.clone(),
+            ..Default::default()
+        };
+
+        let return_stock_line = StockLineRow {
+            id: uuid(),
+            store_id: inbound_store.id.clone(),
+            location_id: Some(return_location.id.clone()),
+            ..stock_line1.clone()
+        };
+
         let supplier_return_line = InvoiceLineRow {
             id: uuid(),
             invoice_id: supplier_return.id.clone(),
             r#type: InvoiceLineType::StockOut,
-            pack_size: stock_line1.pack_size,
+            pack_size: return_stock_line.pack_size,
             number_of_packs: 2.0,
             item_id: item1.id.clone(),
             item_name: item1.name.clone(),
             item_code: item1.code.clone(),
             cost_price_per_pack: 20.0,
             sell_price_per_pack: 10.0,
-            batch: stock_line1.batch.clone(),
-            expiry_date: stock_line1.expiry_date,
-            stock_line_id: Some(stock_line1.id.clone()),
-            location_id: Some(location.id.clone()),
+            batch: return_stock_line.batch.clone(),
+            expiry_date: return_stock_line.expiry_date,
+            stock_line_id: Some(return_stock_line.id.clone()),
+            location_id: Some(return_location.id.clone()),
             tax_percentage: Some(0.0),
             ..Default::default()
         };
@@ -1026,8 +1040,8 @@ impl InvoiceTransferTester {
             inbound_shipment: None,
             response_requisition: None,
             extra_mock_data: MockData {
-                stock_lines: vec![stock_line1, stock_line2, stock_line3],
-                locations: vec![location],
+                stock_lines: vec![stock_line1, stock_line2, stock_line3, return_stock_line],
+                locations: vec![location, return_location],
                 ..Default::default()
             },
         }

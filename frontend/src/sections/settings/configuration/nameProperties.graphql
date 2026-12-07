@@ -43,7 +43,7 @@ mutation configureNameProperties($input: [ConfigureNamePropertyInput!]!) {
 # contract § Configuration (source-traced from the reference client; its
 # ⚠️ VERIFY — not yet confirmed against a running server — still stands there).
 query storeProperties($storeId: String!) {
-  names(storeId: $storeId, filter: { isStore: true }, page: { first: 5000 }) {
+  names(storeId: $storeId, filter: { isStore: true }) {
     ... on NameConnector {
       __typename
       nodes {

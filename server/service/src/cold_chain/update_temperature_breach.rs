@@ -1,17 +1,17 @@
-use super::{
-    query_temperature_breach::get_temperature_breach, validate::check_temperature_breach_exists,
-};
+use super::query_temperature_breach::get_temperature_breach;
 use crate::{SingleRecordError, service_provider::ServiceContext};
 use chrono::NaiveDateTime;
 use repository::{
-    RepositoryError, StorageConnection, TemperatureBreachRow, TemperatureBreachRowRepository,
-    TemperatureBreachType, temperature_breach::TemperatureBreach,
+    LocationRowRepository, RepositoryError, SensorRowRepository, StorageConnection,
+    TemperatureBreachRow, TemperatureBreachRowRepository, TemperatureBreachType,
+    temperature_breach::TemperatureBreach,
 };
 
 #[derive(PartialEq, Debug)]
 pub enum UpdateTemperatureBreachError {
     TemperatureBreachDoesNotExist,
-    TemperatureBreachDoesNotBelongToCurrentStore,
+    SensorDoesNotExist,
+    LocationDoesNotExist,
     UpdatedRecordNotFound,
     LocationIsOnHold,
     CommentNotProvided,
@@ -88,6 +88,14 @@ pub fn update_temperature_breach(
         .connection
         .transaction_sync(|connection| {
             let temperature_breach_row = validate(connection, &ctx.store_id, &input.id)?;
+            SensorRowRepository::new(connection)
+                .find_one_by_id(&ctx.store_id, &input.sensor_id)?
+                .ok_or(UpdateTemperatureBreachError::SensorDoesNotExist)?;
+            if let Some(location_id) = &input.location_id {
+                LocationRowRepository::new(connection)
+                    .find_one_by_id(&ctx.store_id, location_id)?
+                    .ok_or(UpdateTemperatureBreachError::LocationDoesNotExist)?;
+            }
             let updated_temperature_breach_row = generate(input, temperature_breach_row);
             TemperatureBreachRowRepository::new(connection)
                 .upsert_one(&updated_temperature_breach_row)?;
@@ -104,13 +112,9 @@ pub fn validate(
     store_id: &str,
     id: &str,
 ) -> Result<TemperatureBreachRow, UpdateTemperatureBreachError> {
-    let temperature_breach_row = match check_temperature_breach_exists(id, connection)? {
-        Some(temperature_breach_row) => temperature_breach_row,
-        None => return Err(UpdateTemperatureBreachError::TemperatureBreachDoesNotExist),
-    };
-    if temperature_breach_row.store_id != *store_id {
-        return Err(UpdateTemperatureBreachError::TemperatureBreachDoesNotBelongToCurrentStore);
-    }
+    let temperature_breach_row = TemperatureBreachRowRepository::new(connection)
+        .find_one_by_id(store_id, id)?
+        .ok_or(UpdateTemperatureBreachError::TemperatureBreachDoesNotExist)?;
 
     Ok(temperature_breach_row)
 }

@@ -19,7 +19,7 @@
 // we resolve ONE level of local $ref. Property shapes seen: `{ type: 'string' |
 // ['string','null'] }`, `{ type: 'boolean' | ['boolean','null'], default? }`,
 // `{ enum: [...], type: [...] }`, `{ format: 'SortToggle', enum: [...] }`,
-// `{ type: 'number', readOnly? }` (the preference thresholds), and strings
+// `{ type: 'number' | 'integer', readOnly?, minimum?, maximum? }`, and strings
 // with `format: 'date' | 'date-time'`. A `required: [keys]` list may sit at
 // the top level or inside a definition. That is the CLOSED vocabulary the
 // form honours (spec/reports rules "Arguments", OMS-REG-RPT-10.6–.16) —
@@ -68,6 +68,11 @@ export type ParsedField =
       readOnly: boolean;
       required: boolean;
       default?: unknown;
+      /** A fraction blocks OK (OMS-REG-RPT-10.47). */
+      integer: boolean;
+      /** Outside the bounds blocks OK (OMS-REG-RPT-10.48). */
+      minimum?: number;
+      maximum?: number;
     }
   | {
       kind: 'boolean';
@@ -139,9 +144,28 @@ export type ParsedField =
       nullable: boolean;
       default?: unknown;
     }
-  | { kind: 'dateRange'; key: string; label: string; nullable: boolean }
-  | { kind: 'masterList'; key: string; label: string; nullable: boolean }
-  | { kind: 'location'; key: string; label: string; nullable: boolean }
+  | {
+      kind: 'dateRange';
+      key: string;
+      label: string;
+      nullable: boolean;
+      required: boolean;
+      /** uiSchema `options.requiredBothDates` — one end alone blocks OK. */
+      requiredBothDates: boolean;
+      /** uiSchema `options.disableFuture` — no days after today. */
+      disableFuture: boolean;
+    }
+  /**
+   * The master-list and location pickers. `default` is the schema's, so a
+   * `default: null` picker left empty is sent as null (OMS-REG-RPT-10.16).
+   */
+  | {
+      kind: 'masterList' | 'location';
+      key: string;
+      label: string;
+      nullable: boolean;
+      default?: unknown;
+    }
   /**
    * The patient-program picker: options are the store's program-enrolment
    * registries; the submitted value is the program's CONTEXT id
@@ -342,6 +366,9 @@ const typeList = (prop: Record<string, unknown>): string[] => {
 const isNullable = (prop: Record<string, unknown>): boolean =>
   typeList(prop).includes('null');
 
+const finiteNumber = (value: unknown): number | undefined =>
+  typeof value === 'number' && Number.isFinite(value) ? value : undefined;
+
 const hasType = (prop: Record<string, unknown>, name: string): boolean =>
   typeList(prop).includes(name);
 
@@ -445,6 +472,9 @@ export const parseArgumentSchema = (raw: {
             readOnly,
             required: isRequired,
             default: prop.default,
+            integer: hasType(prop, 'integer'),
+            minimum: finiteNumber(prop.minimum),
+            maximum: finiteNumber(prop.maximum),
           });
         } else if (
           hasType(prop, 'string') &&
@@ -491,13 +521,33 @@ export const parseArgumentSchema = (raw: {
         });
         break;
       case 'DateRange':
-        fields.push({ kind: 'dateRange', key, label, nullable });
+        fields.push({
+          kind: 'dateRange',
+          key,
+          label,
+          nullable,
+          required: isRequired,
+          requiredBothDates: options?.requiredBothDates === true,
+          disableFuture: options?.disableFuture === true,
+        });
         break;
       case 'MasterListSearch':
-        fields.push({ kind: 'masterList', key, label, nullable });
+        fields.push({
+          kind: 'masterList',
+          key,
+          label,
+          nullable,
+          default: prop?.default,
+        });
         break;
       case 'LocationSearch':
-        fields.push({ kind: 'location', key, label, nullable });
+        fields.push({
+          kind: 'location',
+          key,
+          label,
+          nullable,
+          default: prop?.default,
+        });
         break;
       case 'PatientProgramSearch':
         fields.push({
@@ -763,6 +813,34 @@ export const dateFieldViolation = (
   const max = field.maxKey ? dateArgumentDay(values[field.maxKey]) : '';
   if (max && comparableDay(field, day) > comparableDay(field, max))
     return 'max';
+  return undefined;
+};
+
+/** The schema bound a value breaks, as typed: never rounded or clamped. */
+export const numberFieldViolation = (
+  field: Extract<ParsedField, { kind: 'number' }>,
+  value: unknown
+): 'integer' | 'min' | 'max' | undefined => {
+  if (typeof value !== 'number') return undefined;
+  if (field.integer && !Number.isInteger(value)) return 'integer';
+  if (field.minimum !== undefined && value < field.minimum) return 'min';
+  if (field.maximum !== undefined && value > field.maximum) return 'max';
+  return undefined;
+};
+
+/** Why a date range blocks OK; `value` is `{ start, end }` or undefined. */
+export const dateRangeViolation = (
+  field: Extract<ParsedField, { kind: 'dateRange' }>,
+  value: unknown
+): 'required' | 'bothDates' | undefined => {
+  const range =
+    value && typeof value === 'object'
+      ? (value as { start?: unknown; end?: unknown })
+      : {};
+  const hasStart = typeof range.start === 'string' && range.start !== '';
+  const hasEnd = typeof range.end === 'string' && range.end !== '';
+  if (!hasStart && !hasEnd) return field.required ? 'required' : undefined;
+  if (field.requiredBothDates && !(hasStart && hasEnd)) return 'bothDates';
   return undefined;
 };
 

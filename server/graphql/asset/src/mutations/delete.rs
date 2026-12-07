@@ -65,7 +65,6 @@ fn map_error(error: ServiceError) -> Result<DeleteAssetErrorInterface> {
     let graphql_error = match error {
         // Standard Graphql Errors
         ServiceError::AssetDoesNotExist => BadUserInput(formatted_error),
-        ServiceError::AssetDoesNotBelongToCurrentStore => BadUserInput(formatted_error),
         ServiceError::DatabaseError(_) => InternalError(formatted_error),
     };
 

@@ -186,3 +186,104 @@ fn generate_ancillary_lines(
     }
     Ok(out)
 }
+
+#[cfg(test)]
+mod test {
+    use repository::{
+        EqualFilter, ItemRow, ItemRowRepository, RequisitionLineFilter, RequisitionLineRepository,
+        RequisitionLineRow, RequisitionRow,
+        ancillary_item_row::{AncillaryItemRow, AncillaryItemRowRepository},
+        mock::{
+            MockData, MockDataInserts, mock_item_a, mock_item_b, mock_item_c,
+            mock_request_draft_requisition, mock_store_a,
+        },
+        test_db::setup_all_with_data,
+    };
+
+    use super::{RefreshAncillaryAction, RefreshAncillaryItems};
+    use crate::service_provider::ServiceProvider;
+
+    fn link(ancillary: &str) -> AncillaryItemRow {
+        AncillaryItemRow {
+            id: format!("link_{ancillary}"),
+            item_id: mock_item_a().id,
+            ancillary_item_id: ancillary.to_string(),
+            item_quantity: 1.0,
+            ancillary_quantity: 1.0,
+            deleted_datetime: None,
+            exclude_principal_wastage: false,
+            wastage_rate: 0.0,
+        }
+    }
+
+    // covers: OMS-REG-REPL-04.114
+    #[actix_rt::test]
+    async fn adding_ancillary_items_leaves_out_an_inactive_one() {
+        let requisition = RequisitionRow {
+            id: "ancillary_requisition".to_string(),
+            requisition_number: 998,
+            ..mock_request_draft_requisition()
+        };
+        let principal = RequisitionLineRow {
+            id: "principal_line".to_string(),
+            requisition_id: requisition.id.clone(),
+            item_id: mock_item_a().id,
+            item_name: mock_item_a().name,
+            requested_quantity: 10.0,
+            ..Default::default()
+        };
+        let (_, connection, connection_manager, _) = setup_all_with_data(
+            "adding_ancillary_items_leaves_out_an_inactive_one",
+            MockDataInserts::all(),
+            MockData {
+                requisitions: vec![requisition.clone()],
+                requisition_lines: vec![principal],
+                ..Default::default()
+            },
+        )
+        .await;
+        let links = AncillaryItemRowRepository::new(&connection);
+        links.upsert_one(&link(&mock_item_b().id)).unwrap();
+        links.upsert_one(&link(&mock_item_c().id)).unwrap();
+        let items = ItemRowRepository::new(&connection);
+        items
+            .upsert_one(&ItemRow {
+                is_active: false,
+                ..items.find_one_by_id(&mock_item_b().id).unwrap().unwrap()
+            })
+            .unwrap();
+        let service_provider = ServiceProvider::new(connection_manager);
+        let ctx = service_provider
+            .context(mock_store_a().id, "".to_string())
+            .unwrap();
+        let service = &service_provider.requisition_line_service;
+
+        // The plan doesn't offer it, so the banner doesn't either.
+        let plan = service.get_ancillary_plan(&ctx, &requisition.id).unwrap();
+        let to_add: Vec<_> = plan.to_add.iter().map(|d| d.item_id.clone()).collect();
+        assert_eq!(to_add, vec![mock_item_c().id]);
+
+        // Add still adds the active one.
+        let added = service
+            .refresh_ancillary_items(
+                &ctx,
+                RefreshAncillaryItems {
+                    requisition_id: requisition.id.clone(),
+                    action: RefreshAncillaryAction::Add,
+                },
+            )
+            .unwrap();
+        let added: Vec<_> = added.into_iter().map(|line| line.item_id).collect();
+        assert_eq!(added, vec![mock_item_c().id]);
+        let item_ids: Vec<_> = RequisitionLineRepository::new(&connection)
+            .query_by_filter(
+                RequisitionLineFilter::new()
+                    .requisition_id(EqualFilter::equal_to(requisition.id.clone())),
+            )
+            .unwrap()
+            .into_iter()
+            .map(|line| line.requisition_line_row.item_id)
+            .collect();
+        assert!(!item_ids.contains(&mock_item_b().id));
+    }
+}

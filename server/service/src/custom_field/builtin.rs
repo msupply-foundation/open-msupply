@@ -674,10 +674,10 @@ mod tests {
         seed_builtin_custom_fields(&connection).unwrap();
 
         // No legacy definition is deleted by the builtin sweep, and no key is
-        // shared between the families: 28 legacy + 4 builtin rows, each with the
+        // shared between the families: 29 legacy + 4 builtin rows, each with the
         // kind its own seeder gave it.
         let all = field_repo.find_all().unwrap();
-        assert_eq!(all.len(), 32, "a key collided between the two families");
+        assert_eq!(all.len(), 33, "a key collided between the two families");
         assert!(
             all.iter()
                 .filter(|row| row.kind == CustomFieldKind::Legacy)
@@ -728,5 +728,55 @@ mod tests {
                 .iter()
                 .all(|row| row.custom_field.kind == CustomFieldKind::Builtin)
         );
+    }
+
+    /// The e2e datafile's custom-field rows are hand-authored, and a central
+    /// runs both seeders at the start of every sync. A scope or option row the
+    /// datafile names differently from the seeder holds the same natural key
+    /// under another id, so the seeder's insert hits the UNIQUE
+    /// (custom_field_id, scope) constraint and every sync from a database
+    /// restored from it fails with "row already exists".
+    #[actix_rt::test]
+    async fn e2e_datafile_custom_fields_survive_the_central_seeders() {
+        let (_, connection, _, _) =
+            setup_all("e2e_datafile_custom_fields_seed", MockDataInserts::none()).await;
+
+        let path = concat!(env!("CARGO_MANIFEST_DIR"), "/../data/e2e/export.json");
+        let export: serde_json::Value =
+            serde_json::from_str(&std::fs::read_to_string(path).unwrap()).unwrap();
+        let rows = export["sync_buffer_rows"].as_array().unwrap();
+        let data_for = |table: &str| -> Vec<serde_json::Value> {
+            rows.iter()
+                .filter(|row| row["table_name"] == table)
+                .map(|row| row["data"].clone())
+                .collect()
+        };
+
+        // Parents before children, as v7 integrates them.
+        for data in data_for("custom_field") {
+            let row: CustomFieldRow = serde_json::from_value(data).unwrap();
+            CustomFieldRowRepository::new(&connection)
+                .upsert_one(&row)
+                .unwrap();
+        }
+        let scope_rows = data_for("custom_field_scope");
+        assert!(!scope_rows.is_empty(), "the datafile has no scope rows");
+        for data in scope_rows {
+            let row: CustomFieldScopeRow = serde_json::from_value(data).unwrap();
+            CustomFieldScopeRowRepository::new(&connection)
+                .upsert_one(&row)
+                .unwrap();
+        }
+        for data in data_for("custom_field_option") {
+            let row: CustomFieldOptionRow = serde_json::from_value(data).unwrap();
+            CustomFieldOptionRowRepository::new(&connection)
+                .upsert_one(&row)
+                .unwrap();
+        }
+
+        seed_central_mapping_custom_fields(&connection)
+            .expect("the legacy mapping seeder clashed with the e2e datafile");
+        seed_builtin_custom_fields(&connection)
+            .expect("the builtin seeder clashed with the e2e datafile");
     }
 }

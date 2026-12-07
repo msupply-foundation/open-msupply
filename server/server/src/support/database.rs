@@ -4,6 +4,7 @@ use service::service_provider::ServiceProvider;
 use service::settings::Settings;
 
 use crate::authentication::validate_server_admin;
+use crate::download_name::content_disposition;
 
 pub async fn get_database(
     request: HttpRequest,
@@ -12,8 +13,6 @@ pub async fn get_database(
     settings: Data<Settings>,
 ) -> Result<HttpResponse, Error> {
     use actix_files as fs;
-    use actix_web::http::header::ContentDisposition;
-    use actix_web::http::header::DispositionParam;
     use actix_web::http::header::DispositionType;
     use std::path::Path;
 
@@ -32,16 +31,14 @@ pub async fn get_database(
     let path = Path::new(&db_path);
 
     let response = fs::NamedFile::open(path)?
-        .set_content_disposition(ContentDisposition {
-            disposition: DispositionType::Inline,
-            parameters: vec![DispositionParam::Filename(
-                Path::new(&settings.database.connection_string())
-                    .file_name()
-                    .unwrap_or_default()
-                    .to_string_lossy()
-                    .to_string(),
-            )],
-        })
+        .set_content_disposition(content_disposition(
+            DispositionType::Inline,
+            &Path::new(&settings.database.connection_string())
+                .file_name()
+                .unwrap_or_default()
+                .to_string_lossy()
+                .to_string(),
+        ))
         .into_response(&request);
 
     Ok(response)
@@ -52,8 +49,6 @@ fn get_postgres_database(
     settings: &Settings,
 ) -> Result<HttpResponse, Error> {
     use actix_files as fs;
-    use actix_web::http::header::ContentDisposition;
-    use actix_web::http::header::DispositionParam;
     use actix_web::http::header::DispositionType;
     use std::io;
     use std::path::PathBuf;
@@ -103,13 +98,10 @@ fn get_postgres_database(
     }
 
     let response = fs::NamedFile::open(&export_path)?
-        .set_content_disposition(ContentDisposition {
-            disposition: DispositionType::Attachment,
-            parameters: vec![DispositionParam::Filename(format!(
-                "{}.dump",
-                settings.database.database_name
-            ))],
-        })
+        .set_content_disposition(content_disposition(
+            DispositionType::Attachment,
+            &format!("{}.dump", settings.database.database_name),
+        ))
         .into_response(request);
 
     Ok(response)

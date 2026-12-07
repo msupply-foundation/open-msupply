@@ -1,9 +1,15 @@
 import { reasonName } from '@/domain/asset';
-import { createResource, createSignal, For, Show } from 'solid-js';
+import {
+  createResource,
+  createSignal,
+  createUniqueId,
+  For,
+  Show,
+} from 'solid-js';
 import type { Component } from 'solid-js';
 import { graphqlFetch } from '@/api/graphql';
 import { gated } from '@/api/gated';
-import { formatFileSize, t } from '@/intl';
+import { t } from '@/intl';
 import { generateUUID } from '@/uuid';
 import { Dialog } from '@/ui/elements/feedback/Dialog';
 import { CancelButton, OkButton } from '@/ui/elements/buttons/StandardButtons';
@@ -23,10 +29,14 @@ import { uploadSyncFiles } from '@/domain/syncFiles';
 import {
   ACCEPT,
   batchTooLarge,
-  describeRejections,
-  MAX_BATCH_BYTES,
+  batchTooLargeMessage,
   MAX_FILE_BYTES,
 } from '@/domain/syncFiles';
+import { acceptedFilesText } from '@/ui/elements/display/documentUploadRefusals';
+import {
+  AcceptedFilesDescription,
+  RefusedFilesDialog,
+} from '@/ui/elements/display/RefusedFilesDialog';
 import { ASSET_STATUSES, statusLabelKey, type AssetStatus } from '../equipment';
 import { AssetLogReasonsList, InsertAssetLog } from '../equipment.generated';
 import {
@@ -56,9 +66,15 @@ export interface UpdateStatusModalProps {
 
 export const UpdateStatusModal: Component<UpdateStatusModalProps> = props => {
   const [form, setForm] = createSignal<StatusFormState>(emptyStatusForm());
-  // A file the user picked that this vertical will not take, and — separately —
+  // A pick that takes the entry over the per-request cap, and — separately —
   // an upload that failed after the entry had already saved.
   const [fileError, setFileError] = createSignal<string>();
+  // The files the last pick or drop refused (not an accepted type, or over
+  // the per-file cap), while their dialog is open over this one.
+  const [refused, setRefused] = createSignal<FileRejection<File>[]>();
+  const acceptsId = createUniqueId();
+  const accepts = () =>
+    acceptedFilesText({ accept: ACCEPT, maxSize: MAX_FILE_BYTES });
   const [uploadError, setUploadError] = createSignal<string>();
   // The entry reached the server. Nothing may submit twice after that.
   const [recorded, setRecorded] = createSignal(false);
@@ -98,11 +114,7 @@ export const UpdateStatusModal: Component<UpdateStatusModalProps> = props => {
     setFileError(undefined);
     const next = [...form().files, ...picked];
     if (batchTooLarge(next)) {
-      setFileError(
-        t('error.upload-too-large', {
-          maxSize: formatFileSize(MAX_BATCH_BYTES),
-        })
-      );
+      setFileError(batchTooLargeMessage());
       return;
     }
     setForm({ ...form(), files: next });
@@ -252,10 +264,26 @@ export const UpdateStatusModal: Component<UpdateStatusModalProps> = props => {
           accept={ACCEPT}
           maxSize={MAX_FILE_BYTES}
           onFiles={addFiles}
-          onRejected={(rejections: FileRejection<File>[]) =>
-            setFileError(describeRejections(rejections))
-          }
+          // Reported in the refused-files dialog, on top of this one, as on
+          // every Documents tab (ui-standards › controls § action feedback).
+          onRejected={rejections => setRefused(rejections)}
+          describedBy={accepts() ? acceptsId : undefined}
         />
+        <AcceptedFilesDescription
+          id={acceptsId}
+          accept={ACCEPT}
+          maxSize={MAX_FILE_BYTES}
+        />
+        <Show when={refused()}>
+          {files => (
+            <RefusedFilesDialog
+              refused={files()}
+              accept={ACCEPT}
+              maxSize={MAX_FILE_BYTES}
+              onClose={() => setRefused(undefined)}
+            />
+          )}
+        </Show>
         {/* Each pick listed and removable: a user attaching two photos one at
             a time must keep both, and be able to drop the wrong one without
             starting the entry over (ui-surface S5). */}

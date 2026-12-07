@@ -44,6 +44,7 @@ pub enum NumberRowType {
     PurchaseOrderLine(String),
     StockRelocation,
     PrescriptionRequest,
+    Tender,
 }
 
 impl fmt::Display for NumberRowType {
@@ -67,6 +68,7 @@ impl fmt::Display for NumberRowType {
             }
             NumberRowType::StockRelocation => write!(f, "STOCK_RELOCATION"),
             NumberRowType::PrescriptionRequest => write!(f, "PRESCRIPTION_REQUEST"),
+            NumberRowType::Tender => write!(f, "TENDER"),
         }
     }
 }
@@ -89,6 +91,7 @@ impl TryFrom<String> for NumberRowType {
             "PURCHASE_ORDER" => Ok(NumberRowType::PurchaseOrder),
             "STOCK_RELOCATION" => Ok(NumberRowType::StockRelocation),
             "PRESCRIPTION_REQUEST" => Ok(NumberRowType::PrescriptionRequest),
+            "TENDER" => Ok(NumberRowType::Tender),
             _ => match s.split_once('_') {
                 Some((prefix, custom_string)) => match prefix {
                     "PROGRAM" => Ok(NumberRowType::Program(custom_string.to_string())),
@@ -278,6 +281,7 @@ mod number_row_mapping_test {
             NumberRowType::CustomerReturn,
             NumberRowType::StockRelocation,
             NumberRowType::PrescriptionRequest,
+            NumberRowType::Tender,
         ] {
             match number_row_type {
                 NumberRowType::InboundShipment => {
@@ -382,6 +386,12 @@ mod number_row_mapping_test {
                         NumberRowType::try_from(NumberRowType::PrescriptionRequest.to_string())
                             .unwrap()
                             == NumberRowType::PrescriptionRequest
+                    )
+                }
+                NumberRowType::Tender => {
+                    assert!(
+                        NumberRowType::try_from(NumberRowType::Tender.to_string()).unwrap()
+                            == NumberRowType::Tender
                     )
                 }
             }

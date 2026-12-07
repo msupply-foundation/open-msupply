@@ -10,9 +10,11 @@ import type {
   UpsertStorePreferencesVariables,
 } from './storeEditor.generated';
 import {
+  asDispensingScreen,
   groupCatalogue,
   PREFERENCE_GROUPS,
   type CatalogueGroup,
+  type DispensingScreen,
   type PreferenceGroupDef,
   type PreferenceGroupLabelKey,
 } from '@/domain/preferences';
@@ -149,67 +151,58 @@ export const roundCoordinate = (value: number): number =>
   Number.parseFloat(value.toFixed(6));
 
 /*
- * The degrees-minutes-seconds rendering shown beside the decimal value, e.g.
- * `S 41° 17' 12.360"`. The hemisphere letter carries the sign, so the degrees
- * are absolute.
+ * Where "Show on map" goes. A link out of the app rather than a map drawn in
+ * it, because the app may load nothing from another host (the server's content
+ * security policy) and many sites are offline. Opening it is the user's choice,
+ * and only then does the position leave the app.
+ *
+ *  - On Android, a `geo:` link, which Android hands to the user's default maps
+ *    app (the shell passes any address it doesn't serve to Android as "view
+ *    this"). `q` is what drops a pin there; the bare `geo:lat,lon` only centres.
+ *  - Elsewhere, OpenStreetMap in a browser tab: `geo:` does nothing in a
+ *    desktop browser or the Windows app.
  */
-export const formatDms = (
-  value: number,
-  axis: 'latitude' | 'longitude'
-): string => {
-  const direction =
-    axis === 'latitude' ? (value >= 0 ? 'N' : 'S') : value >= 0 ? 'E' : 'W';
-  const absolute = Math.abs(value);
-  const degrees = Math.floor(absolute);
-  const minutes = Math.floor((absolute - degrees) * 60);
-  const seconds = ((absolute * 3600) % 60).toFixed(3);
-  return `${direction} ${degrees}° ${minutes}' ${seconds}"`;
-};
-
-/** The read-only coordinate display: decimal value beside its DMS form. */
-export const formatCoordinate = (
-  value: number,
-  axis: 'latitude' | 'longitude'
-): string => `${value} / ${formatDms(value, axis)}`;
-
-/*
- * Great-circle distance in kilometres (haversine) between the recorded
- * coordinates and this device's position — "Your distance (km)".
- */
-export const haversineKm = (
-  from: { latitude: number; longitude: number },
-  to: { latitude: number; longitude: number }
-): number => {
-  const EARTH_RADIUS_KM = 6371;
-  const toRadians = (degrees: number) => degrees * (Math.PI / 180);
-  const lat1 = toRadians(from.latitude);
-  const lat2 = toRadians(to.latitude);
-  const deltaLat = toRadians(to.latitude - from.latitude);
-  const deltaLng = toRadians(to.longitude - from.longitude);
-  const a =
-    Math.sin(deltaLat / 2) ** 2 +
-    Math.cos(lat1) * Math.cos(lat2) * Math.sin(deltaLng / 2) ** 2;
-  const c = 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
-  return Number.parseFloat((EARTH_RADIUS_KM * c).toFixed(6));
-};
+export const mapUrl = (
+  latitude: number,
+  longitude: number,
+  android: boolean
+): string =>
+  android
+    ? `geo:${latitude},${longitude}?q=${latitude},${longitude}`
+    : `https://www.openstreetmap.org/?mlat=${latitude}&mlon=${longitude}#map=17/${latitude}/${longitude}`;
 
 /*
  * The i18n key for a browser geolocation failure. The numeric codes are the
  * GeolocationPositionError constants (1 PERMISSION_DENIED, 2
  * POSITION_UNAVAILABLE, 3 TIMEOUT); anything else is the unknown case.
+ *
+ * Each message says what to do next. The device's location toggle being off
+ * doesn't have a code of its own: Chrome on an Android tablet reports it as
+ * PERMISSION_DENIED ("User denied Geolocation", seen on an SM-X200), and
+ * other engines as POSITION_UNAVAILABLE. So both messages ask for location to
+ * be turned on as well as allowed.
+ *
+ * A page served over plain http from anywhere but localhost is not a secure
+ * context, and the browser refuses it location outright, as PERMISSION_DENIED
+ * ("Only secure origins are allowed"), whatever the device allows. That's the
+ * server connection to fix, not a device setting, so it gets its own message.
  */
 export const geolocationErrorKey = (
-  code: number
+  code: number,
+  isSecureContext: boolean
 ):
-  | 'error.permission-denied'
-  | 'error.position-unavailable'
+  | 'error.location-needs-https'
+  | 'error.location-permission-denied'
+  | 'error.location-unavailable'
   | 'error.timeout'
   | 'error.unknown-geolocation-error' => {
   switch (code) {
     case 1:
-      return 'error.permission-denied';
+      return isSecureContext
+        ? 'error.location-permission-denied'
+        : 'error.location-needs-https';
     case 2:
-      return 'error.position-unavailable';
+      return 'error.location-unavailable';
     case 3:
       return 'error.timeout';
     default:
@@ -303,6 +296,25 @@ export const overrideSelection = (choice: string): boolean | null =>
 
 export const overrideGlobalValue = (preference: StorePreference): boolean =>
   asBool(preference.storeOverride?.globalValue);
+
+/*
+ * The dispensing screen's three choices (rules › The store editor ›
+ * Preferences): follow the global value, or pin this store to Standard or
+ * Simple. Its two values are words, not on/off, so it has its own mapping.
+ */
+export type DispensingScreenChoice = 'global' | DispensingScreen;
+
+export const dispensingScreenChoice = (
+  selection: unknown
+): DispensingScreenChoice =>
+  selection == null ? 'global' : asDispensingScreen(selection);
+
+/** The select's raw string back as what the store records: a pinned screen,
+ *  or null to follow global. Total, so it needs no cast. */
+export const dispensingScreenSelection = (
+  choice: string
+): DispensingScreen | null =>
+  choice === 'SIMPLE' || choice === 'STANDARD' ? choice : null;
 
 // Defensive readers from the untyped value — a wrong-typed value reads as the
 // kind's zero, which is also what the server fabricates for "unset".
@@ -418,10 +430,14 @@ const GROUP_OF: Partial<
 > = {
   authorisePurchaseOrder: PREFERENCE_GROUPS.procurement,
   externalInboundShipmentLinesMustBeAuthorised: PREFERENCE_GROUPS.procurement,
+  dispensingScreen: PREFERENCE_GROUPS.dispensing,
+  useUnnamedPatient: PREFERENCE_GROUPS.dispensing,
+  startWithUnnamedPatient: PREFERENCE_GROUPS.dispensing,
+  askForPatientType: PREFERENCE_GROUPS.dispensing,
 };
 
-/** The served catalogue split into the ungrouped rows and the Procurement
- *  group, both in served order (SET-05.61). */
+/** The served catalogue split into the ungrouped rows and the Procurement and
+ *  Dispensing groups, all in served order (SET-05.61, SET-05.78). */
 export const groupStorePreferences = (preferences: StorePreference[]) =>
   groupCatalogue(preferences, GROUP_OF);
 
@@ -453,6 +469,31 @@ type PreferenceKeyOf<V> = {
     : never;
 }[keyof UpsertPreferencesInput];
 
+/** Every store-scoped key of the generated input: a store's own value
+ *  (`{ storeId, value }`), and a store's override of a global value, whose
+ *  `value` is optional (null clears it), so PreferenceKeyOf never matches it. */
+type StoreScopedKey = {
+  [K in keyof UpsertPreferencesInput]-?: NonNullable<
+    UpsertPreferencesInput[K]
+  > extends Array<{ storeId: string; value?: unknown }>
+    ? K
+    : never;
+}[keyof UpsertPreferencesInput];
+
+/** The preference a `…StoreOverride` field overrides, by its served key. */
+type OverriddenKey<K> = K extends `${infer Key}StoreOverride` ? Key : never;
+
+/** The on/off preferences a store may override, by their served keys. */
+type BoolOverriddenKey = {
+  [K in StoreScopedKey]-?: NonNullable<
+    UpsertPreferencesInput[K]
+  > extends Array<{
+    value?: boolean | null;
+  }>
+    ? OverriddenKey<K>
+    : never;
+}[StoreScopedKey];
+
 /*
  * The uniform preferences, one key list per coercion — each key written once,
  * with `satisfies` refusing any key whose generated wire type isn't a
@@ -477,6 +518,7 @@ const BOOL_PREFERENCE_KEYS = [
   'doNotPrintPlaceholderLineLabels',
   'canChangeTargetMonthsOfStock',
   'promptForBatchAndExpiryOnInboundShipments',
+  'canConfirmOwnTender',
 ] as const satisfies readonly PreferenceKeyOf<boolean>[];
 const NUMBER_PREFERENCE_KEYS = [
   'numberOfMonthsToCheckForConsumptionWhenCalculatingOutOfStockProducts',
@@ -496,13 +538,17 @@ const NUMBER_PREFERENCE_KEYS = [
  */
 export type EveryStorePreferenceHandled<
   Unhandled extends never = Exclude<
-    PreferenceKeyOf<unknown>,
+    StoreScopedKey,
     | (typeof BOOL_PREFERENCE_KEYS)[number]
     | (typeof NUMBER_PREFERENCE_KEYS)[number]
     | 'storeCustomColour'
     | 'warnWhenMissingRecentStocktake'
     | 'invoiceStatusOptions'
     | 'authorisePurchaseOrderStoreOverride'
+    | 'dispensingScreenStoreOverride'
+    | 'useUnnamedPatientStoreOverride'
+    | 'startWithUnnamedPatientStoreOverride'
+    | 'askForPatientTypeStoreOverride'
   >,
 > = Unhandled;
 
@@ -533,18 +579,33 @@ export const buildPreferencesInput = (
     input.invoiceStatusOptions = [
       { storeId, value: asStatusList(draft.invoiceStatusOptions) },
     ];
-  // The one global preference a store may override (rules § The store editor
-  // › Preferences): served under its own key, written through the
-  // override field so the global value is left alone. A null value CLEARS the
-  // store's row, handing the store back to the global value.
+  // The global preferences a store may override (rules § The store editor
+  // › Preferences): served under their own keys, written through the
+  // override fields so the global values are left alone. A null value CLEARS
+  // the store's row, handing the store back to the global value.
+  const boolOverride = (key: BoolOverriddenKey) => [
+    { storeId, value: draft[key] === null ? null : asBool(draft[key]) },
+  ];
   if ('authorisePurchaseOrder' in draft)
-    input.authorisePurchaseOrderStoreOverride = [
+    input.authorisePurchaseOrderStoreOverride = boolOverride(
+      'authorisePurchaseOrder'
+    );
+  if ('useUnnamedPatient' in draft)
+    input.useUnnamedPatientStoreOverride = boolOverride('useUnnamedPatient');
+  if ('startWithUnnamedPatient' in draft)
+    input.startWithUnnamedPatientStoreOverride = boolOverride(
+      'startWithUnnamedPatient'
+    );
+  if ('askForPatientType' in draft)
+    input.askForPatientTypeStoreOverride = boolOverride('askForPatientType');
+  if ('dispensingScreen' in draft)
+    input.dispensingScreenStoreOverride = [
       {
         storeId,
         value:
-          draft.authorisePurchaseOrder === null
+          draft.dispensingScreen === null
             ? null
-            : asBool(draft.authorisePurchaseOrder),
+            : asDispensingScreen(draft.dispensingScreen),
       },
     ];
 

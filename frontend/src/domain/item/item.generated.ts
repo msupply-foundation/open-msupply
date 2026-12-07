@@ -15,6 +15,7 @@ export type ItemsWithStockVariables = {
     name?: {
     equalTo?: string | null;
     like?: string | null;
+    startsWith?: string | null;
   } | null;
     type?: {
     equalTo?: "SERVICE" | "STOCK" | "NON_STOCK" | null;
@@ -25,6 +26,7 @@ export type ItemsWithStockVariables = {
     code?: {
     equalTo?: string | null;
     like?: string | null;
+    startsWith?: string | null;
   } | null;
     categoryId?: string | null;
     categoryName?: string | null;
@@ -34,8 +36,10 @@ export type ItemsWithStockVariables = {
     codeOrName?: {
     equalTo?: string | null;
     like?: string | null;
+    startsWith?: string | null;
   } | null;
     isActive?: boolean | null;
+    isActiveOrOnHand?: boolean | null;
     isVaccine?: boolean | null;
     masterListId?: {
     equalTo?: string | null;
@@ -53,7 +57,13 @@ export type ItemsWithStockVariables = {
     universalCode?: {
     equalTo?: string | null;
     like?: string | null;
+    startsWith?: string | null;
   } | null;
+    notInRecord?: {
+    record: "stocktake" | "requisition" | "invoice";
+    id: string;
+  } | null;
+    notCountedSince?: string | null;
     dynamicFilter?: unknown | null;
   } | null;
   page?: {
@@ -99,3 +109,23 @@ export type ItemsWithStockResult = {
 export const ItemsWithStock = {
   query: "query itemsWithStock($storeId: String!, $filter: ItemFilterInput, $page: PaginationInput, $sort: [ItemSortInput!]) {\n  items(storeId: $storeId, filter: $filter, page: $page, sort: $sort) {\n    ... on ItemConnector {\n      __typename\n      totalCount\n      nodes {\n        id\n        code\n        name\n        unitName\n        type\n        isVaccine\n        doses\n        defaultPackSize\n        itemStoreProperties(storeId: $storeId) {\n          defaultSellPricePerPack\n        }\n        volumePerPack\n        availableBatches(storeId: $storeId) {\n          ... on StockLineConnector {\n            __typename\n            nodes {\n              id\n              availableNumberOfPacks\n              packSize\n            }\n          }\n        }\n      }\n    }\n  }\n}",
 } as TypedDocument<ItemsWithStockResult, ItemsWithStockVariables>;
+
+export type InactiveItemsVariables = {
+  storeId: string;
+  itemIds: Array<string>;
+};
+
+export type InactiveItemsResult = {
+  items: ({
+  __typename: "ItemConnector";
+} & {
+  nodes: Array<{
+  id: string;
+  name: string;
+}>;
+});
+};
+
+export const InactiveItems = {
+  query: "query inactiveItems($storeId: String!, $itemIds: [String!]!) {\n  items(storeId: $storeId, filter: {id: {equalAny: $itemIds}, isActive: false}) {\n    ... on ItemConnector {\n      __typename\n      nodes {\n        id\n        name\n      }\n    }\n  }\n}",
+} as TypedDocument<InactiveItemsResult, InactiveItemsVariables>;
