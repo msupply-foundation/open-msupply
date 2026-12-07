@@ -228,7 +228,6 @@ export const PlanDetailsCard: Component<PlanDetailsCardProps> = props => {
                   ? localisedDateTime(props.plan.responseDeadlineDatetime)
                   : EMPTY_FIELD_VALUE}
               </LabelledValue>
-              {/* Once uploaded, HSH owns the closing date. */}
               <Show when={closingDateOnHshNote(props.plan)}>
                 {note => (
                   <Text
