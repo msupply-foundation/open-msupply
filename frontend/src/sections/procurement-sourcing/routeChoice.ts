@@ -331,6 +331,9 @@ export const closesParts = (
     datetime: `${start}${datetime}${end}`,
     countdown: countdown(days),
   });
+  // A translation that lost `{{datetime}}` has no marker to split at: the
+  // date leads, with the translation after it, so the card never loses it.
+  if (!text.includes(start)) return { before: '', datetime, after: ` ${text}` };
   const [before = '', rest = ''] = text.split(start);
   const [marked = '', after = ''] = rest.split(end);
   return { before, datetime: marked, after };

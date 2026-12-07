@@ -115,4 +115,20 @@ describe('OMS-REG-PRCM-SRC-01.18 the dates card sets the closing date apart from
     });
     setDictionaries({ en: commonEn } as never);
   });
+
+  it('keeps the date when a translation has lost it', () => {
+    setDictionaries({
+      en: {
+        ...commonEn,
+        'tender.sourcing.dates-quotes-close-value': '({{countdown}})',
+      },
+    } as never);
+    setLocale('en');
+    expect(closesParts('18/12/2026 14:00', 51)).toEqual({
+      before: '',
+      datetime: '18/12/2026 14:00',
+      after: ' (in 51 days)',
+    });
+    setDictionaries({ en: commonEn } as never);
+  });
 });
