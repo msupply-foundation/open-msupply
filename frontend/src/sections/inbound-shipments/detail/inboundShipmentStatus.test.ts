@@ -464,7 +464,7 @@ describe('hasSourceLink', () => {
   });
 });
 
-describe('changeCurrencyReason (spec S3 charges → foreign currency; validation § permission gating)', () => {
+describe('changeCurrencyReason (OMS-REG-REPL-09.50 — the Currency ✎ shows the edit reason only where it is offered)', () => {
   const reason = "You don't have permission to edit inbound shipments";
 
   it('gives the edit reason where the action is offered and the user may not edit', () => {
