@@ -237,7 +237,8 @@ mod test {
                     ('requisition', 'our_name', 'their_store', 1, 'REQUEST', 'DRAFT', '2026-01-01 00:00:00', 3.0, 1.0);
                 INSERT INTO invoice (id, name_link_id, name_store_id, store_id, invoice_number, type, status, created_datetime, currency_rate, on_hold, is_cancellation, charges_local_currency, charges_foreign_currency) VALUES
                     ('invoice', 'our_name', 'our_store', 'their_store', 1, 'OUTBOUND_SHIPMENT', 'PICKED', '2026-01-01 00:00:00', 1.0, false, false, 0, 0),
-                    ('prescription', 'patient', NULL, 'their_store', 2, 'PRESCRIPTION', 'PICKED', '2026-01-01 00:00:00', 1.0, false, false, 0, 0);
+                    ('prescription', 'patient', NULL, 'their_store', 2, 'PRESCRIPTION', 'PICKED', '2026-01-01 00:00:00', 1.0, false, false, 0, 0),
+                    ('edited', 'our_name', 'our_store', 'their_store', 3, 'OUTBOUND_SHIPMENT', 'PICKED', '2026-01-01 00:00:00', 1.0, false, false, 0, 0);
                 "#,
             )
             .unwrap();
@@ -268,6 +269,21 @@ mod test {
             delete("transact", "prescription"),
             "V5_V6",
             "ERROR",
+        );
+        // Sent again over v7 after its delete failed: the delete stays put
+        insert_row(
+            &connection,
+            7,
+            delete("transact", "edited"),
+            "V5_V6",
+            "ERROR",
+        );
+        insert_row(
+            &connection,
+            8,
+            ("invoice", "edited", "UPSERT"),
+            "V7",
+            "SUCCESS",
         );
 
         super::Migrate.migrate(&connection).unwrap();
