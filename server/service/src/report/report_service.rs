@@ -16,7 +16,7 @@ use thiserror::Error;
 use util::{format_error, sanitize_filename, uuid::uuid};
 
 use crate::{
-    ListError, ListResult, UploadedFile, UploadedFileConversionError, UploadedFileJsonError,
+    ListError, ListResult, UploadedFile,
     boajs::{BoaJsError, call_method_in_timezone},
     get_pagination_or_default, i64_to_u32,
     localisations::{Localisations, TranslationError},
@@ -260,16 +260,9 @@ pub trait ReportServiceTrait: Sync + Send {
         uploaded_file: UploadedFile,
     ) -> Result<Vec<String>, InstallReportError> {
         // TODO generalise plugin errors to be compatible with reports also
-        let report_json: ReportsData =
-            uploaded_file
-                .as_json_file(settings)
-                .map_err(|error| match error {
-                    // Expired, or another user's
-                    UploadedFileJsonError::UploadedFileConversionError(
-                        UploadedFileConversionError::FileNotFound,
-                    ) => InstallReportError::FileNotFound,
-                    _ => InstallReportError::InvalidFile,
-                })?;
+        let report_json: ReportsData = uploaded_file
+            .as_json_file(settings)
+            .map_err(|_| InstallReportError::InvalidFile)?;
 
         // default overwrite as true
         // TODO add user input to customise overwrite
@@ -465,7 +458,10 @@ mod install_uploaded_reports_test {
         test_helpers::{ServiceTestContext, setup_all_with_data_and_service_provider},
     };
 
-    /// Another user's upload isn't found, so it installs nothing; the uploader's own is found.
+    // covers: OMS-REG-MNG-06.15
+
+    /// Another user's upload is refused as any file that can't be read as a bundle is, so it
+    /// installs nothing; the uploader's own is found.
     #[actix_rt::test]
     async fn another_users_upload_is_not_found() {
         let ServiceTestContext {
@@ -501,7 +497,7 @@ mod install_uploaded_reports_test {
 
         let refused = install("someone_else");
         assert!(
-            matches!(refused, Err(InstallReportError::FileNotFound)),
+            matches!(refused, Err(InstallReportError::InvalidFile)),
             "{refused:?}"
         );
         assert_eq!(install("uploader").unwrap(), Vec::<String>::new());
