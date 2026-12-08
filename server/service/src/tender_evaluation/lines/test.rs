@@ -89,7 +89,7 @@ async fn tender_evaluation_lines_states_and_counts() {
     assert_eq!(preferred.quote.offered_pack_size, 25.0);
     assert_eq!(preferred.figures.offered_quantity, 300.0);
 
-    // covers: OMS-REG-PRCM-EVL-07.8
+    // covers: OMS-REG-PRCM-EVL-07.26
     // How many quotes are evaluated, out of how many, and whether all are.
     let counts: Vec<(u32, u32, bool)> = lines
         .iter()

@@ -242,7 +242,7 @@ describe('OMS-REG-PRCM-EVL-07.7 quotes none judged read "Not evaluated"', () => 
   });
 });
 
-describe('OMS-REG-PRCM-EVL-07.8 some quotes marked, none preferred, reads how many', () => {
+describe('OMS-REG-PRCM-EVL-07.26 some quotes marked, none preferred, reads how many', () => {
   it('reads "n of m marked", muted', () => {
     expect(
       preferredQuoteCell(
