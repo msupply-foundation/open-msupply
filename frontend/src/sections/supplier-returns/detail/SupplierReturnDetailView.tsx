@@ -565,7 +565,8 @@ const SupplierReturnDetailView: Component = () => {
                           icon={<PlusCircleIcon />}
                           shortcut={ALT_N}
                           data-testid="add-item-button"
-                          disabled={!!editReason()} disabledReason={editReason()}
+                          disabled={!!editReason()}
+                          disabledReason={editReason()}
                           onClick={openAdd}
                         >
                           {t('button.add-item')}
@@ -696,7 +697,8 @@ const SupplierReturnDetailView: Component = () => {
                           variant="ghost"
                           shortcut={ALT_N}
                           data-testid="nothing-here-create-button"
-                          disabled={!!editReason()} disabledReason={editReason()}
+                          disabled={!!editReason()}
+                          disabledReason={editReason()}
                           onClick={openAdd}
                         >
                           {t('button.add-item')}

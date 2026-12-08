@@ -115,7 +115,8 @@ export const InternalOrderAncillaryBanner: Component<
               <Button
                 variant="secondary"
                 loading={busy()}
-                disabled={!!props.disabledReason} disabledReason={props.disabledReason}
+                disabled={!!props.disabledReason}
+                disabledReason={props.disabledReason}
                 data-testid="ancillary-refresh-button"
                 onClick={() => void run()}
               >

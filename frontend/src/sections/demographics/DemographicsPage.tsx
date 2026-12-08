@@ -242,7 +242,11 @@ const DemographicsPage: Component = () => {
               <Button
                 icon={<PlusCircleIcon />}
                 data-testid="new-indicator-button"
-                disabled={(editor.saving() || editor.loadFailed()) || !!editor.editReason()}
+                disabled={
+                  editor.saving() ||
+                  editor.loadFailed() ||
+                  !!editor.editReason()
+                }
                 disabledReason={editor.editReason()}
                 onClick={editor.addIndicator}
               >
@@ -284,7 +288,12 @@ const DemographicsPage: Component = () => {
                 icon={<SaveIcon />}
                 data-testid="save-button"
                 loading={editor.saving()}
-                disabled={(!editor.dirty() || editor.saving() || editor.loadFailed()) || !!editor.editReason()}
+                disabled={
+                  !editor.dirty() ||
+                  editor.saving() ||
+                  editor.loadFailed() ||
+                  !!editor.editReason()
+                }
                 disabledReason={editor.editReason()}
                 onClick={() => void editor.save()}
               >

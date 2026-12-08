@@ -558,7 +558,8 @@ const StockList: Component = () => {
       variant="ghost"
       shortcut={ALT_N}
       data-testid="nothing-here-create-button"
-      disabled={!!adjustReason()} disabledReason={adjustReason()}
+      disabled={!!adjustReason()}
+      disabledReason={adjustReason()}
       onClick={() => setCreateOpen(true)}
     >
       {t('button.add-new-stock')}
@@ -576,7 +577,8 @@ const StockList: Component = () => {
               icon={<PlusCircleIcon />}
               shortcut={ALT_N}
               data-testid="new-stock-button"
-              disabled={!!adjustReason()} disabledReason={adjustReason()}
+              disabled={!!adjustReason()}
+              disabledReason={adjustReason()}
               onClick={() => setCreateOpen(true)}
             >
               {t('button.new-stock')}

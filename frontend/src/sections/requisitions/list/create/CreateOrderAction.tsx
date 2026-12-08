@@ -161,7 +161,8 @@ export const CreateOrderAction: Component<CreateOrderActionProps> = props => {
     <>
       <Button
         icon={<PlusCircleIcon />}
-        disabled={!!props.disabledReason} disabledReason={props.disabledReason}
+        disabled={!!props.disabledReason}
+        disabledReason={props.disabledReason}
         data-testid="create-order-button"
         onClick={open}
       >

@@ -441,7 +441,7 @@ const InternalOrdersList: Component = () => {
               data-testid="new-internal-order-button"
               // Disabled until the store context (and so the stocktake-warning
               // gate) is known; busy while the on-click stocktake check runs.
-              disabled={(context.loading || checking()) || !!editReason()}
+              disabled={context.loading || checking() || !!editReason()}
               disabledReason={editReason()}
               loading={checking()}
               onClick={() => void startCreate()}
@@ -510,7 +510,7 @@ const InternalOrdersList: Component = () => {
             variant="ghost"
             shortcut={ALT_N}
             data-testid="nothing-here-create-button"
-            disabled={(context.loading || checking()) || !!editReason()}
+            disabled={context.loading || checking() || !!editReason()}
             disabledReason={editReason()}
             onClick={() => void startCreate()}
           >

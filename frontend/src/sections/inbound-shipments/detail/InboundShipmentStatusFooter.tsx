@@ -207,7 +207,8 @@ export const InboundShipmentStatusFooter: Component<
             value={reachable()[0]}
             testId="status-change-button"
             menuLabel={t('label.status')}
-            disabled={!!buttonReason()} disabledReason={buttonReason()}
+            disabled={!!buttonReason()}
+            disabledReason={buttonReason()}
             onAction={status => void advance(status)}
           />
         </Show>

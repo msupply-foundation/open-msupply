@@ -50,7 +50,8 @@ export const StatusActions: Component<StatusActionsProps> = props => {
             variant="primary"
             icon={<PlusCircleIcon />}
             data-testid="update-status-button"
-            disabled={!!reason()} disabledReason={reason()}
+            disabled={!!reason()}
+            disabledReason={reason()}
             onClick={() => setOpen('update-status')}
           >
             {t('button.update-status')}
@@ -61,7 +62,8 @@ export const StatusActions: Component<StatusActionsProps> = props => {
           variant="primary"
           icon={<PlusCircleIcon />}
           testId="status-split-button"
-          disabled={!!reason()} disabledReason={reason()}
+          disabled={!!reason()}
+          disabledReason={reason()}
           defaultValue="update-status"
           options={[
             { value: 'update-status', label: t('button.update-status') },

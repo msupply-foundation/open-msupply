@@ -1152,7 +1152,9 @@ const OutboundDetailView: Component = () => {
                         icon={<PlusCircleIcon />}
                         collapsible="narrow"
                         title={t('label.add-charge')}
-                        disabled={(serviceConfigured() !== true) || !!editReason()}
+                        disabled={
+                          serviceConfigured() !== true || !!editReason()
+                        }
                         disabledReason={editReason()}
                         onClick={() => setServiceEditor('add')}
                       >
@@ -1166,7 +1168,8 @@ const OutboundDetailView: Component = () => {
                         collapsible="narrow"
                         title={t('button.add-item')}
                         data-testid="add-item-button"
-                        disabled={!!editReason()} disabledReason={editReason()}
+                        disabled={!!editReason()}
+                        disabledReason={editReason()}
                         onClick={openAdd}
                       >
                         {t('button.add-item')}
@@ -1336,7 +1339,8 @@ const OutboundDetailView: Component = () => {
                       <Button
                         variant="secondary"
                         data-testid="return-lines-button"
-                        disabled={!!returnReason()} disabledReason={returnReason()}
+                        disabled={!!returnReason()}
+                        disabledReason={returnReason()}
                         onClick={() =>
                           canReturnLines(current().status)
                             ? setReturnModalOpen(true)
@@ -1402,7 +1406,8 @@ const OutboundDetailView: Component = () => {
                         variant="ghost"
                         shortcut={ALT_N}
                         data-testid="nothing-here-create-button"
-                        disabled={!!editReason()} disabledReason={editReason()}
+                        disabled={!!editReason()}
+                        disabledReason={editReason()}
                         onClick={openAdd}
                       >
                         {t('button.add-item')}

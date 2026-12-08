@@ -266,7 +266,8 @@ const StockMovementsList: Component = () => {
               shortcut={ALT_N}
               data-testid="new-stock-movement-button"
               loading={creating()}
-              disabled={!!editReason()} disabledReason={editReason()}
+              disabled={!!editReason()}
+              disabledReason={editReason()}
               onClick={() => void create()}
             >
               {t('label.new-stock-movement')}
@@ -321,7 +322,8 @@ const StockMovementsList: Component = () => {
             variant="ghost"
             shortcut={ALT_N}
             data-testid="nothing-here-create-button"
-            disabled={!!editReason()} disabledReason={editReason()}
+            disabled={!!editReason()}
+            disabledReason={editReason()}
             onClick={() => void create()}
           >
             {t('label.new-stock-movement')}

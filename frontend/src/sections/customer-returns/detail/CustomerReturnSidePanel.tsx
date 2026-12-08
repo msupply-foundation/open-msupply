@@ -227,7 +227,7 @@ export const CustomerReturnSidePanel: Component<
             variant="danger"
             icon={<TrashIcon />}
             data-testid="delete-return-button"
-            disabled={(!canDelete()) || !!props.editReason}
+            disabled={!canDelete() || !!props.editReason}
             disabledReason={props.editReason}
             onClick={() => setDeleteConfirm(true)}
           >

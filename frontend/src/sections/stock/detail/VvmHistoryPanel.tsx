@@ -103,7 +103,10 @@ export const VvmHistoryPanel: Component<{
           // advertises it (ui-surface S2).
           shortcut={ALT_N}
           data-testid="new-vvm-status-button"
-          disabled={!!(canEdit() ? undefined : t('messages.vvm-status-not-allowed'))} disabledReason={
+          disabled={
+            !!(canEdit() ? undefined : t('messages.vvm-status-not-allowed'))
+          }
+          disabledReason={
             canEdit() ? undefined : t('messages.vvm-status-not-allowed')
           }
           onClick={props.onNewEntry}

@@ -235,7 +235,8 @@ export const StatusChangeAction: Component<StatusChangeActionProps> = props => {
               onValueChange={value => setPicked(value as SettableStatus)}
               onAction={status => void openConfirm(status)}
               menuLabel={t('button.confirm')}
-              disabled={!!props.disabledReason} disabledReason={props.disabledReason}
+              disabled={!!props.disabledReason}
+              disabledReason={props.disabledReason}
             />
           )}
         </Show>
