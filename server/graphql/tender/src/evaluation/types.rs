@@ -40,6 +40,9 @@ pub enum TenderEvaluationLineView {
     LinesWithNoQuotes,
     /// The lines with at least one quote not evaluated
     QuotesStillToEvaluate,
+    /// The lines with quotes the evaluators aren't done with: no preferred quote, and not every
+    /// quote disqualified
+    NotReviewed,
     /// The lines with quotes and no preferred quote
     NoPreferredQuoteYet,
     /// The lines with a preferred quote and another quote, not disqualified, with a lower unit
@@ -102,6 +105,16 @@ impl TenderEvaluationSummaryNode {
     /// counts these in place of the lines with a preferred quote
     pub async fn lines_with_acceptable_quote(&self) -> u32 {
         self.summary.lines_with_acceptable_quote
+    }
+
+    /// The lines the NOT_REVIEWED view lists
+    pub async fn lines_not_reviewed(&self) -> u32 {
+        self.summary.lines_not_reviewed
+    }
+
+    /// The lines the CHEAPEST_QUOTE_NOT_PREFERRED view lists
+    pub async fn lines_cheapest_not_preferred(&self) -> u32 {
+        self.summary.lines_cheapest_not_preferred
     }
 }
 

@@ -12792,6 +12792,11 @@ enum TenderEvaluationLineView {
 	"""
 	QUOTES_STILL_TO_EVALUATE
 	"""
+	The lines with quotes the evaluators aren't done with: no preferred quote, and not every
+	quote disqualified
+	"""
+	NOT_REVIEWED
+	"""
 	The lines with quotes and no preferred quote
 	"""
 	NO_PREFERRED_QUOTE_YET
@@ -12979,6 +12984,14 @@ type TenderEvaluationSummaryNode {
 	counts these in place of the lines with a preferred quote
 	"""
 	linesWithAcceptableQuote: Int!
+	"""
+	The lines the NOT_REVIEWED view lists
+	"""
+	linesNotReviewed: Int!
+	"""
+	The lines the CHEAPEST_QUOTE_NOT_PREFERRED view lists
+	"""
+	linesCheapestNotPreferred: Int!
 }
 
 input TenderExchangeRateInput {
