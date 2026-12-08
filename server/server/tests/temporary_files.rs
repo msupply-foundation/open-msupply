@@ -193,18 +193,22 @@ async fn files_download_only_for_who_asked() {
     };
     let store_id = mock_store_a().id;
 
-    // A printed report
-    let printed = graphql(
-        &owner,
-        "query($storeId: String!, $reportId: String!, $dataId: String) {
-            generateReport(storeId: $storeId, reportId: $reportId, dataId: $dataId, format: HTML) {
-                ... on PrintReportNode { fileId }
-            }
-        }",
-        json!({ "storeId": store_id, "reportId": report_id, "dataId": TENDER }),
-    )
-    .await;
-    downloads_only_for_owner(&printed["generateReport"]).await;
+    // A printed report, in each format but PDF, which needs a Chrome that CI doesn't have
+    for format in ["HTML", "EXCEL"] {
+        let printed = graphql(
+            &owner,
+            "query($storeId: String!, $reportId: String!, $dataId: String, $format: PrintFormat) {
+                generateReport(
+                    storeId: $storeId, reportId: $reportId, dataId: $dataId, format: $format
+                ) {
+                    ... on PrintReportNode { fileId }
+                }
+            }",
+            json!({ "storeId": store_id, "reportId": report_id, "dataId": TENDER, "format": format }),
+        )
+        .await;
+        downloads_only_for_owner(&printed["generateReport"]).await;
+    }
 
     // A list exported to a workbook
     let converted = graphql(

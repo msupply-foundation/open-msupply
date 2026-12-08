@@ -567,7 +567,7 @@ impl PluginServiceTrait for PluginService {}
 #[cfg(test)]
 mod test {
     use crate::{
-        UploadedFile,
+        UploadedFile, UploadedFileConversionError, UploadedFileJsonError,
         backend_plugin::plugin_provider::PluginBundle,
         static_files::{StaticFileCategory, StaticFileService},
         test_helpers::{ServiceTestContext, setup_all_with_data_and_service_provider},
@@ -582,8 +582,8 @@ mod test {
     use repository::{DocumentRegistryRowRepository, FormSchemaRowRepository};
 
     use super::{
-        FrontendPluginFileRequest, FrontendPluginFileRequestError, InstallUploadedPluginError,
-        InstalledPluginKind, UninstallPluginError,
+        FrontendPluginFileRequest, FrontendPluginFileRequestError, GetUploadedPluginInfoError,
+        InstallUploadedPluginError, InstalledPluginKind, UninstallPluginError,
         form_plugin::{FormInstallOptions, FormPluginInstallError},
     };
 
@@ -776,6 +776,86 @@ mod test {
                 }
             ]
         )
+    }
+
+    /// Another user's upload isn't found, so it can't be previewed or installed and writes
+    /// nothing; the uploader's own is found.
+    #[actix_rt::test]
+    async fn another_users_upload_is_not_found() {
+        let ServiceTestContext {
+            service_provider,
+            service_context,
+            settings,
+            connection,
+            ..
+        } = setup_all_with_data_and_service_provider(
+            "plugin_another_users_upload",
+            MockDataInserts::none(),
+            MockData::default(),
+        )
+        .await;
+        let bundle = PluginBundle {
+            backend_plugins: vec![BackendPluginRow {
+                id: "uploaded".to_string(),
+                // Encoded "nothing here"
+                bundle_base64: "bm90aGluZyBoZXJl".to_string(),
+                ..Default::default()
+            }],
+            ..Default::default()
+        };
+        let file = StaticFileService::new(&settings.server.base_dir)
+            .unwrap()
+            .store_file(
+                "bundle.json",
+                StaticFileCategory::Temporary("uploader".to_string()),
+                serde_json::to_string(&bundle).unwrap().as_bytes(),
+            )
+            .unwrap();
+        let upload = |user_id: &str| UploadedFile {
+            file_id: file.id.clone(),
+            user_id: user_id.to_string(),
+        };
+        let not_found = |error: &UploadedFileJsonError| {
+            matches!(
+                error,
+                UploadedFileJsonError::UploadedFileConversionError(
+                    UploadedFileConversionError::FileNotFound
+                )
+            )
+        };
+        let plugins = &service_provider.plugin_service;
+
+        let previewed = plugins
+            .get_uploaded_plugin_info(&service_context, &settings, upload("someone_else"))
+            .err();
+        assert!(
+            matches!(&previewed, Some(GetUploadedPluginInfoError::UploadedFileJsonError(error)) if not_found(error)),
+            "{previewed:?}"
+        );
+        let installed = plugins
+            .install_uploaded_plugin(
+                &service_context,
+                &settings,
+                upload("someone_else"),
+                FormInstallOptions::default(),
+            )
+            .err();
+        assert!(
+            matches!(&installed, Some(InstallUploadedPluginError::UploadedFileJsonError(error)) if not_found(error)),
+            "{installed:?}"
+        );
+        assert!(
+            BackendPluginRowRepository::new(&connection)
+                .all()
+                .unwrap()
+                .is_empty()
+        );
+
+        assert!(
+            plugins
+                .get_uploaded_plugin_info(&service_context, &settings, upload("uploader"))
+                .is_ok()
+        );
     }
 
     /// A bundle in the format frontend/scripts/build-plugins.mjs packs, through

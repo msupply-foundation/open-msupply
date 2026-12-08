@@ -16,7 +16,7 @@ use thiserror::Error;
 use util::{format_error, sanitize_filename, uuid::uuid};
 
 use crate::{
-    ListError, ListResult, UploadedFile,
+    ListError, ListResult, UploadedFile, UploadedFileConversionError, UploadedFileJsonError,
     boajs::{BoaJsError, call_method_in_timezone},
     get_pagination_or_default, i64_to_u32,
     localisations::{Localisations, TranslationError},
@@ -260,9 +260,16 @@ pub trait ReportServiceTrait: Sync + Send {
         uploaded_file: UploadedFile,
     ) -> Result<Vec<String>, InstallReportError> {
         // TODO generalise plugin errors to be compatible with reports also
-        let report_json: ReportsData = uploaded_file
-            .as_json_file(settings)
-            .map_err(|_| InstallReportError::InvalidFile)?;
+        let report_json: ReportsData =
+            uploaded_file
+                .as_json_file(settings)
+                .map_err(|error| match error {
+                    // Expired, or another user's
+                    UploadedFileJsonError::UploadedFileConversionError(
+                        UploadedFileConversionError::FileNotFound,
+                    ) => InstallReportError::FileNotFound,
+                    _ => InstallReportError::InvalidFile,
+                })?;
 
         // default overwrite as true
         // TODO add user input to customise overwrite
@@ -444,6 +451,61 @@ fn format_html_document(document: GeneratedReport, language: &Option<String>) ->
         document.document,
         document.footer.unwrap_or("".to_string())
     )
+}
+
+#[cfg(test)]
+mod install_uploaded_reports_test {
+    use repository::mock::{MockData, MockDataInserts};
+
+    use super::InstallReportError;
+    use crate::{
+        UploadedFile,
+        standard_reports::ReportsData,
+        static_files::{StaticFileCategory, StaticFileService},
+        test_helpers::{ServiceTestContext, setup_all_with_data_and_service_provider},
+    };
+
+    /// Another user's upload isn't found, so it installs nothing; the uploader's own is found.
+    #[actix_rt::test]
+    async fn another_users_upload_is_not_found() {
+        let ServiceTestContext {
+            service_provider,
+            service_context,
+            settings,
+            ..
+        } = setup_all_with_data_and_service_provider(
+            "install_uploaded_reports_another_users_upload",
+            MockDataInserts::none(),
+            MockData::default(),
+        )
+        .await;
+        let bundle = serde_json::to_vec(&ReportsData { reports: vec![] }).unwrap();
+        let file = StaticFileService::new(&settings.server.base_dir)
+            .unwrap()
+            .store_file(
+                "reports.json",
+                StaticFileCategory::Temporary("uploader".to_string()),
+                &bundle,
+            )
+            .unwrap();
+        let install = |user_id: &str| {
+            service_provider.report_service.install_uploaded_reports(
+                &service_context,
+                &settings,
+                UploadedFile {
+                    file_id: file.id.clone(),
+                    user_id: user_id.to_string(),
+                },
+            )
+        };
+
+        let refused = install("someone_else");
+        assert!(
+            matches!(refused, Err(InstallReportError::FileNotFound)),
+            "{refused:?}"
+        );
+        assert_eq!(install("uploader").unwrap(), Vec::<String>::new());
+    }
 }
 
 #[cfg(test)]

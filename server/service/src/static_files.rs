@@ -935,4 +935,56 @@ mod test {
         assert!(!claim_sweep(&last_sweep, 1_299, 300));
         assert!(claim_sweep(&last_sweep, 1_300, 300));
     }
+
+    /// A file stored before files were named for their user, as `<id>_<name>`, isn't found
+    /// for anyone, and the sweep deletes it once its hour is up.
+    #[test]
+    fn a_file_from_before_the_upgrade_is_found_for_no_one() {
+        let temp_dir = tempfile::tempdir().unwrap();
+        let mut service = service_in(&temp_dir);
+        service.max_lifetime_millis = 100;
+        let temporary = |user_id: &str| StaticFileCategory::Temporary(user_id.to_string());
+        let tmp = service.dir.join(TEMPORARY_DIR);
+        fs::create_dir_all(&tmp).unwrap();
+        let id = "01a2b3c4-d5e6-7f80-9a0b-c1d2e3f4a5b6";
+        let old = tmp.join(format!("{id}_users.xlsx"));
+        fs::write(&old, b"x").unwrap();
+
+        for user in ["", "admin", "user"] {
+            assert!(service.find_file(id, temporary(user)).unwrap().is_none());
+        }
+        assert!(old.exists(), "kept until its hour is up");
+
+        std::thread::sleep(Duration::from_millis(service.max_lifetime_millis + 1));
+        service.find_file("any_id", temporary("user")).unwrap();
+        assert!(!old.exists());
+    }
+
+    /// A folder in the temporary folder that can't be read, such as one left by hand, fails
+    /// neither the lookup that runs the sweep nor the sweep's work on the files beside it.
+    #[cfg(unix)]
+    #[test]
+    fn an_unreadable_folder_fails_neither_the_lookup_nor_the_sweep() {
+        use std::os::unix::fs::PermissionsExt;
+        let temp_dir = tempfile::tempdir().unwrap();
+        let mut service = service_in(&temp_dir);
+        service.max_lifetime_millis = 100;
+        let temporary = |user_id: &str| StaticFileCategory::Temporary(user_id.to_string());
+        let old = service
+            .store_file("old.xlsx", temporary("other_user"), b"x")
+            .unwrap();
+        std::thread::sleep(Duration::from_millis(service.max_lifetime_millis + 1));
+        let file = service
+            .store_file("new.xlsx", temporary("user"), b"x")
+            .unwrap();
+        let unreadable = service.dir.join(TEMPORARY_DIR).join("unreadable");
+        fs::create_dir(&unreadable).unwrap();
+        fs::set_permissions(&unreadable, fs::Permissions::from_mode(0o000)).unwrap();
+
+        let found = service.find_file(&file.id, temporary("user"));
+
+        fs::set_permissions(&unreadable, fs::Permissions::from_mode(0o755)).unwrap();
+        assert!(found.unwrap().is_some());
+        assert!(!Path::new(&old.path).exists());
+    }
 }
