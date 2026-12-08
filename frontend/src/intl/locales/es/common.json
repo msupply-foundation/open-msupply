@@ -1405,6 +1405,7 @@
   "label.units-plural_other": "unidades",
   "label.universal-code": "Código universal",
   "label.universal-name": "Nombre universal",
+  "label.unknown": "Desconocido",
   "label.until-date": "Hasta el {{date}}",
   "label.update-transactions": "Actualizar transacciones de inventario",
   "label.upload": "Cargar",

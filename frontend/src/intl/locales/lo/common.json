@@ -2602,6 +2602,7 @@
   "label.units-short": "ຂາດ {{quantity}} {{unit}}",
   "label.universal-code": "ລະຫັດສາກົນ",
   "label.universal-name": "ຊື່ສາກົນ",
+  "label.unknown": "ບໍ່ຮູ້",
   "label.unnamed-patient": "ຄົນເຈັບບໍ່ລະບຸຊື່",
   "label.until-date": "ຈົນຮອດ {{date}}",
   "label.unusable-vvm-status": "ສະຖານະ VVM ທີ່ໃຊ້ບໍ່ໄດ້",

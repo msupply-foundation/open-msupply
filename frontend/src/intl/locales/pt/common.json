@@ -2075,6 +2075,7 @@
   "label.units-received": "{{unit}} recebido",
   "label.universal-code": "Código universal",
   "label.universal-name": "Nome universal",
+  "label.unknown": "Desconhecido",
   "label.until-date": "Até {{date}}",
   "label.unusable-vvm-status": "Estado de VVM inutilizável",
   "label.update-expected-delivery-date": "Atualizar data esperada de entrega",

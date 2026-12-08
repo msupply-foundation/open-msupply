@@ -2767,6 +2767,7 @@
   "label.units-short": "{{quantity}} {{unit}} en moins",
   "label.universal-code": "Code universel",
   "label.universal-name": "Nom universel",
+  "label.unknown": "Inconnu",
   "label.unnamed-patient": "Patient anonyme",
   "label.until-date": "Jusqu'au {{date}}",
   "label.unusable-vvm-status": "Statut PCV inutilisable",

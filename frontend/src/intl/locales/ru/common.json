@@ -1740,6 +1740,7 @@
   "label.units-received": "{{unit}} получено",
   "label.universal-code": "Универсальный код",
   "label.universal-name": "Универсальное наименование",
+  "label.unknown": "Неизвестно",
   "label.until-date": "До {{date}}",
   "label.unusable-vvm-status": "Непригодный к использованию статус ИКВ",
   "label.update-expected-delivery-date": "Обновить ожидаемую дату доставки",

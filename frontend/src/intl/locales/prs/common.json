@@ -2694,6 +2694,7 @@
   "label.units-short": "{{quantity}} {{unit}} کم",
   "label.universal-code": "کد جهانی",
   "label.universal-name": "نام جهانی",
+  "label.unknown": "نامشخص",
   "label.unnamed-patient": "مراجعه کننده بی‌نام",
   "label.until-date": "تا {{date}}",
   "label.unusable-vvm-status": "وضعیت VVM غیرقابل استفاده",

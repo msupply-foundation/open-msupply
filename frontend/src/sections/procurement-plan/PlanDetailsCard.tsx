@@ -3,8 +3,8 @@ import { localisedDateTime, t } from '@/intl';
 import {
   customFieldDefinitions,
   EMPTY_FIELD_VALUE,
-  orderOptionsHierarchically,
-  resolveOptionName,
+  optionDisplayName,
+  pickerOptions,
   shownCustomFields,
   customFieldValue,
   type OrderedOption,
@@ -390,13 +390,12 @@ const CategoryField = (
     const value = customFieldValue(props.plan.customFields, CATEGORY_KEY);
     return typeof value === 'string' ? value : '';
   };
-  // A deleted option already stored stays listed, so its name still shows.
-  const items = (): OrderedOption[] =>
-    orderOptionsHierarchically(
-      (def()?.options ?? []).filter(
-        option => !option.deletedDatetime || option.id === current()
-      )
-    );
+  // A deleted option already stored stays listed, so its name still shows; an
+  // id no option resolves is listed as "Unknown" (pickerOptions).
+  const items = (): OrderedOption[] => {
+    const definition = def();
+    return definition ? pickerOptions(definition, [current()]) : [];
+  };
   return (
     <Show when={def()}>
       {definition => (
@@ -411,7 +410,7 @@ const CategoryField = (
               }
             >
               {current()
-                ? resolveOptionName(definition(), current())
+                ? optionDisplayName(definition(), current())
                 : EMPTY_FIELD_VALUE}
             </LabelledValue>
           }

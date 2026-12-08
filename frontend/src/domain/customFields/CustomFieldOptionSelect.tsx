@@ -1,9 +1,6 @@
 import { Combobox } from '../../ui/elements/selectors/Combobox';
-import {
-  orderOptionsHierarchically,
-  type CustomFieldDef,
-  type OrderedOption,
-} from './parse';
+import { pickerOptions } from './display';
+import { type CustomFieldDef, type OrderedOption } from './parse';
 
 // The editable OPTION control (spec/ui-standards/custom-fields › option
 // fields): a searchable picker over the field's options, hierarchical — a
@@ -27,15 +24,10 @@ export const CustomFieldOptionSelect = (props: {
   size?: 'default' | 'small';
   testId?: string;
 }) => {
-  // Deleted options are never offered, but one already stored stays listed so
-  // it still renders its name and can be changed away from — dropping it would
-  // show the picker as empty over a value that is really there.
-  const items = (): OrderedOption[] =>
-    orderOptionsHierarchically(
-      props.def.options.filter(
-        option => !option.deletedDatetime || option.id === props.value
-      )
-    );
+  // Deleted options are never offered, but one already stored stays listed —
+  // by its name, or as "Unknown" when no option resolves it (display ›
+  // pickerOptions) — so the picker never shows empty over a real value.
+  const items = (): OrderedOption[] => pickerOptions(props.def, [props.value]);
   const selected = () => items().find(o => o.option.id === props.value);
   return (
     <Combobox<OrderedOption>

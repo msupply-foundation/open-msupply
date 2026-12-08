@@ -2093,6 +2093,7 @@
   "label.no-unallocated-rows-selected": "All of the selected rows are already allocated",
   "label.non-catalogue": "Non-catalogue",
   "label.none": "None",
+  "label.unknown": "Unknown",
   "label.none-of-these": "None of these?",
   "label.not-a-date": "not a date",
   "label.not-counted": "Not counted",

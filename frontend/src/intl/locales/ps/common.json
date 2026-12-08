@@ -2694,6 +2694,7 @@
   "label.units-short": "{{quantity}} {{unit}} کم",
   "label.universal-code": "یونیورسل کوډ",
   "label.universal-name": "نړیوال نوم",
+  "label.unknown": "نامعلوم",
   "label.unnamed-patient": "بې نومه ناروغ",
   "label.until-date": "تر {{date}} پورې",
   "label.unusable-vvm-status": "د نه کارولو وړ VVM حالت",

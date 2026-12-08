@@ -13,7 +13,7 @@ import { t, tPlural } from '@/intl';
 import {
   customFieldDefinitions,
   customFieldValue,
-  resolveOptionName,
+  optionDisplayName,
   shownCustomFields,
 } from '@/domain/customFields';
 import { graphqlFetch } from '@/api/graphql';
@@ -136,7 +136,7 @@ export const ConfirmTenderWindow: Component<{
     if (!definition) return undefined;
     const value = customFieldValue(loaded()?.tender.customFields, CATEGORY_KEY);
     return typeof value === 'string' && value
-      ? resolveOptionName(definition, value)
+      ? optionDisplayName(definition, value)
       : '';
   };
   const summary = () => {
