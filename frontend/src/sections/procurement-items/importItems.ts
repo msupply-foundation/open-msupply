@@ -473,7 +473,9 @@ export type RejectedLineError = Extract<
  * The Check column (ui-surface I3): each problem, each flag, that a row of an
  * item with no pack size may be quoted in any pack, and any refusal from the
  * server, or OK when there is none. The pack note is information only: it
- * neither tints the row nor goes in the issues file.
+ * neither tints the row nor goes in the issues file. It shows only on a row
+ * with no problems, as a row that can't be imported (one with no total, say)
+ * would read as fine beside it.
  */
 export const checkTexts = (
   row: ReviewRow,
@@ -482,7 +484,7 @@ export const checkTexts = (
   const texts = [
     ...row.problems.map(problem => t(PROBLEM_CHECKS[problem])),
     ...row.flags.map(flagCheck),
-    ...(row.item && row.totalOnly
+    ...(row.item && row.totalOnly && row.problems.length === 0
       ? [t('tender.items.check-total-only-any-pack')]
       : []),
     ...(refusal ? [t(refusalKey(refusal))] : []),
