@@ -209,17 +209,17 @@ export const itemFinder = (
 
 /**
  * Why a row can't be imported (OMS-REG-PRCM-ITM-08.1, .2, .4, .5). A pack size
- * is optional, so `noPackSize` is a pack size given that isn't a number
+ * is optional, so `invalidPackSize` is a pack size given that isn't a number
  * greater than zero; a row with none is a total-quantity-only line.
  */
 export type Problem =
-  'noItemCode' | 'noItemFound' | 'noPackSize' | 'noTotalUnits';
+  'noItemCode' | 'noItemFound' | 'invalidPackSize' | 'noTotalUnits';
 
 /** The order problems are listed and counted in. */
 export const PROBLEMS: readonly Problem[] = [
   'noItemCode',
   'noItemFound',
-  'noPackSize',
+  'invalidPackSize',
   'noTotalUnits',
 ];
 
@@ -298,7 +298,7 @@ export const reviewRows = (
     const totalOnly = values.packSize === '';
     const packSize = positive(values.packSize, decimalComma);
     const total = positive(values.totalQuantity, decimalComma);
-    if (!totalOnly && packSize === undefined) problems.push('noPackSize');
+    if (!totalOnly && packSize === undefined) problems.push('invalidPackSize');
     if (total === undefined) problems.push('noTotalUnits');
     const numberOfPacks =
       packSize !== undefined && total !== undefined
@@ -411,14 +411,14 @@ export const canAdd = (
 const PROBLEM_CHECKS: Record<Problem, LocaleKey> = {
   noItemCode: 'tender.items.check-no-item-code',
   noItemFound: 'tender.items.check-no-item-found',
-  noPackSize: 'tender.items.check-no-pack-size',
+  invalidPackSize: 'tender.items.check-invalid-pack-size',
   noTotalUnits: 'tender.items.no-total-units',
 };
 
 const PROBLEM_COUNTS: Record<Problem, LocaleKey> = {
   noItemCode: 'tender.items.import-count-no-item-code',
   noItemFound: 'tender.items.import-count-no-item-found',
-  noPackSize: 'tender.items.import-count-no-pack-size',
+  invalidPackSize: 'tender.items.import-count-invalid-pack-size',
   noTotalUnits: 'tender.items.import-count-no-total-units',
 };
 
@@ -541,7 +541,7 @@ export const issueRows = (rows: readonly ReviewRow[]): IssueRow[] =>
             return issue(text, '', '');
           case 'noItemFound':
             return issue(text, row.itemCode, '');
-          case 'noPackSize':
+          case 'invalidPackSize':
             return issue(text, row.filePackSize, '');
           case 'noTotalUnits':
             return issue(text, row.fileTotal, '');

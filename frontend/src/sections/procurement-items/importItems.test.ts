@@ -694,9 +694,9 @@ describe('OMS-REG-PRCM-ITM-08.4 a row with no total reads "No total units"', () 
 
 describe('OMS-REG-PRCM-ITM-08.5 a pack size or total that isn’t a number above zero can’t be imported', () => {
   it.each([
-    ['0', '1000', 'noPackSize'],
-    ['-5', '1000', 'noPackSize'],
-    ['ten', '1000', 'noPackSize'],
+    ['0', '1000', 'invalidPackSize'],
+    ['-5', '1000', 'invalidPackSize'],
+    ['ten', '1000', 'invalidPackSize'],
     ['10', '0', 'noTotalUnits'],
     ['10', '-1', 'noTotalUnits'],
     ['10', 'lots', 'noTotalUnits'],
@@ -711,7 +711,7 @@ describe('OMS-REG-PRCM-ITM-08.5 a pack size or total that isn’t a number above
   it('puts the file’s value in the issues file', () => {
     const [row] = review([HEADINGS, 'PAR500,,,,ten,1000,,'].join('\n'));
     expect(issueRows([row!])).toEqual([
-      [2, 'PAR500', 'No pack size', 'ten', ''],
+      [2, 'PAR500', 'Pack size must be a number above 0', 'ten', ''],
     ]);
   });
 });
@@ -726,7 +726,7 @@ describe('OMS-REG-PRCM-ITM-08.7 while a row can’t be imported, the notice coun
     expect(summary.problems).toEqual([
       { problem: 'noItemCode', count: 1 },
       { problem: 'noItemFound', count: 2 },
-      { problem: 'noPackSize', count: 1 },
+      { problem: 'invalidPackSize', count: 1 },
       { problem: 'noTotalUnits', count: 2 },
     ]);
     expect(canAdd(rows, undefined)).toBe(false);
@@ -780,7 +780,7 @@ describe('OMS-REG-PRCM-ITM-08.7 while a row can’t be imported, the notice coun
     expect(reviewSummary(rows).problems.map(problemCount)).toEqual([
       '1 with no item code',
       '3 with no item found',
-      '2 with no pack size',
+      "2 with a pack size that isn't a number above 0",
       '1 with no total units',
     ]);
   });
@@ -932,7 +932,7 @@ describe('OMS-REG-PRCM-ITM-08.12 Export issues lists each problem and flag besid
     expect(issueRows(rows)).toEqual([
       [2, '', 'No item code', '', ''],
       [3, 'NOPE', 'No item found', 'NOPE', ''],
-      [4, 'PAR500', 'No pack size', 'ten', ''],
+      [4, 'PAR500', 'Pack size must be a number above 0', 'ten', ''],
       [5, 'ORS01', 'No total units', '', ''],
       [
         6,
