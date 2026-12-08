@@ -18,6 +18,7 @@ const REQUISITION_LINE: LegacyDelete = LegacyDelete {
         JOIN store s ON s.name_link_id = store_name_link.id
         WHERE rl.id = sync_buffer.record_id
         LIMIT 1",
+    patient_id: "NULL",
 };
 
 impl MigrationFragment for Migrate {
@@ -254,7 +255,9 @@ mod test {
             .batch_execute(
                 r#"
                 DELETE FROM key_value_store WHERE id = 'SETTINGS_SYNC_VERSION';
-                INSERT INTO key_value_store (id, value_string) VALUES ('SETTINGS_SYNC_VERSION', 'V7');
+                INSERT INTO key_value_store (id, value_string) VALUES
+                    ('SETTINGS_SYNC_VERSION', 'V7'),
+                    ('SETTINGS_SYNC_V7_TOKEN', 'token');
                 INSERT INTO key_value_store (id, value_int) VALUES
                     ('SYNC_PUSH_CURSOR_V7', 10),
                     ('SETTINGS_SYNC_CENTRAL_SERVER_SITE_ID', 2);
