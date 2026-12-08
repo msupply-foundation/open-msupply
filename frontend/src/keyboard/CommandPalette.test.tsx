@@ -32,7 +32,7 @@ afterEach(() => {
 });
 
 describe('an action withheld for want of a permission (KB-P6)', () => {
-  it('is listed with its reason (OMS-REG-KBD-01.32)', () => {
+  it('is listed with its reason (OMS-REG-KBD-01.35)', () => {
     createAction({
       name: () => 'New patient',
       run: () => {},

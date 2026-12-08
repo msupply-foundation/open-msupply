@@ -93,7 +93,7 @@ Two routed screens — the list and one asset's detail — serving **both** dest
 | **navigation gate:** read permission withheld | `access` — nav entry absent, route `denied`; the server refusal is _server-owned_ |
 | **OMS-REG-CCE-05.25, OMS-REG-CCE-07.23** change permission withheld | `CreateAssetAction` / `ImportEquipmentAction` / `DeleteAssetsAction` / the detail's Delete each stay on screen, disabled with the reason beside them; **live** (e2e, as the limited user) |
 | **OMS-REG-CCE-05.26** Alt+N opens New asset | the list registers Alt+N with the same disabled reason as the button, so the palette lists it as unavailable without the permission; **live** (e2e) |
-| **OMS-REG-CCE-06.52** fields and Save closed without the change permission | `EquipmentDetailView` (`editReason`) closes the Summary and Details fields, Location included, and disables Save with the reason beside it; **live** (e2e) |
+| **OMS-REG-CCE-06.53** fields and Save closed without the change permission | `EquipmentDetailView` (`editReason`) closes the Summary and Details fields, Location included, and disables Save with the reason beside it; **live** (e2e) |
 | **OMS-REG-CCE-06.49** status permission withheld | `StatusActions` accepts either permission; holding neither, Update status (or both halves of the split button) is disabled with the reason beside it. `StatusActions.test.tsx`, **live** (e2e) |
 | **startup gate:** unauthenticated | _owned by [`startup/`](../../../../spec/startup/)_ |
 | **precondition:** both permissions held | `access`; **live** (the whole screen) |
