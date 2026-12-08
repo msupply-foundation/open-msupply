@@ -94973,7 +94973,10 @@
     "strength": null,
     "universal_code": null,
     "restricted_location_type_id": null,
-    "legacy_record": "{}"
+    "legacy_record": "{}",
+    "custom_fields": {
+     "e2e_item_class": "e2e_cfo_never_synced"
+    }
    },
    "sync_version": "V7",
    "app_version": null,
