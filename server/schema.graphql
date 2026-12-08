@@ -12992,6 +12992,14 @@ type TenderEvaluationSummaryNode {
 	The lines the CHEAPEST_QUOTE_NOT_PREFERRED view lists
 	"""
 	linesCheapestNotPreferred: Int!
+	"""
+	The lines the NO_PREFERRED_QUOTE_YET view lists
+	"""
+	linesNoPreferredQuoteYet: Int!
+	"""
+	The lines the QUOTES_STILL_TO_EVALUATE view lists
+	"""
+	linesQuotesStillToEvaluate: Int!
 }
 
 input TenderExchangeRateInput {

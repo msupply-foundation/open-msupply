@@ -140,6 +140,8 @@ async fn tender_evaluation_lines_states_and_counts() {
             lines_with_acceptable_quote: 3,
             lines_not_reviewed: 2,
             lines_cheapest_not_preferred: 1,
+            lines_no_preferred_quote_yet: 2,
+            lines_quotes_still_to_evaluate: 3,
         }
     );
 
@@ -201,6 +203,7 @@ async fn tender_evaluation_lines_every_quote_disqualified_is_reviewed() {
     );
     // covers: OMS-REG-PRCM-EVL-07.24
     assert_eq!(all.summary.lines_not_reviewed, 1);
+    assert_eq!(all.summary.lines_no_preferred_quote_yet, 2);
 }
 
 #[actix_rt::test]
@@ -289,6 +292,38 @@ async fn tender_evaluation_lines_views_and_search() {
     );
     // The summary counts the whole tender whatever the search.
     assert_eq!(by_code.summary.line_count, 5);
+
+    // covers: OMS-REG-PRCM-EVL-07.24
+    // Each view's count in the summary is how many lines that view lists, whatever the search.
+    let summary = &by_code.summary;
+    for (view, counted) in [
+        (
+            TenderEvaluationLineView::LinesWithNoQuotes,
+            summary.lines_with_no_quotes,
+        ),
+        (
+            TenderEvaluationLineView::NotReviewed,
+            summary.lines_not_reviewed,
+        ),
+        (
+            TenderEvaluationLineView::NoPreferredQuoteYet,
+            summary.lines_no_preferred_quote_yet,
+        ),
+        (
+            TenderEvaluationLineView::CheapestQuoteNotPreferred,
+            summary.lines_cheapest_not_preferred,
+        ),
+        (
+            TenderEvaluationLineView::QuotesStillToEvaluate,
+            summary.lines_quotes_still_to_evaluate,
+        ),
+    ] {
+        assert_eq!(
+            list(Some(view), None).lines.len() as u32,
+            counted,
+            "{view:?}"
+        );
+    }
     // A blank search lists every line.
     assert_eq!(line_ids(&list(None, Some("  "))), ids(&[1, 2, 3, 4, 5]));
 }

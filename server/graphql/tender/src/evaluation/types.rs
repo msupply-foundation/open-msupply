@@ -116,6 +116,16 @@ impl TenderEvaluationSummaryNode {
     pub async fn lines_cheapest_not_preferred(&self) -> u32 {
         self.summary.lines_cheapest_not_preferred
     }
+
+    /// The lines the NO_PREFERRED_QUOTE_YET view lists
+    pub async fn lines_no_preferred_quote_yet(&self) -> u32 {
+        self.summary.lines_no_preferred_quote_yet
+    }
+
+    /// The lines the QUOTES_STILL_TO_EVALUATE view lists
+    pub async fn lines_quotes_still_to_evaluate(&self) -> u32 {
+        self.summary.lines_quotes_still_to_evaluate
+    }
 }
 
 pub struct TenderEvaluationLineDetailNode {
