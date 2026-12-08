@@ -16,11 +16,13 @@ use graphql_types::types::{
 };
 use repository::{
     DateFilter, DatetimeFilter, EqualFilter, InvoiceLineFilter, InvoiceLineSort,
-    InvoiceLineSortField, InvoiceLineType, InvoiceRowRepository, InvoiceStatus, InvoiceType,
-    PaginationOption, StringFilter,
+    InvoiceLineSortField, InvoiceLineType, InvoiceStatus, InvoiceType, PaginationOption,
+    StringFilter,
 };
 use service::{
-    auth::{Resource, ResourceAccessRequest, invoice_lines_resources},
+    auth::{
+        Resource, ResourceAccessRequest, invoice_lines_resources, store_invoice_view_resources,
+    },
     invoice_line::query::GetInvoiceLinesError,
 };
 
@@ -226,15 +228,29 @@ pub fn draft_outbound_lines(
     item_id: &str,
     invoice_id: &str,
 ) -> Result<DraftStockOutItemData> {
-    // Only reads the line's batches, so it needs the permission to view the invoice, not to
-    // edit it: a view-only user opens a line read-only. Saving checks the edit permission.
-    let invoice_type = InvoiceRowRepository::new(&ctx.service_provider().connection()?)
-        .find_one_by_id(invoice_id)?
-        .map(|invoice| invoice.r#type);
-    let resource = match invoice_type {
-        Some(InvoiceType::Prescription) => Resource::QueryPrescription,
-        _ => Resource::QueryOutboundShipment,
-    };
+    // Store access first: the permission below is worked out by looking the invoice up, and
+    // the refusal names it, so it would tell someone without access what kind of record an ID
+    // is (see `store_invoice_view_resources`).
+    validate_auth(
+        ctx,
+        &ResourceAccessRequest {
+            resource: Resource::StoreAccess,
+            store_id: Some(store_id.to_string()),
+            require_central_standalone: false,
+        },
+    )?;
+
+    // Only reads the line's batches, so it needs the permission to view the invoice, by the
+    // invoice's own kind, not to edit it: a view-only user opens a line read-only (#2454).
+    // Saving checks the edit permission. An ID that isn't an invoice in this store falls back
+    // to the outbound permission, and the service then returns not found.
+    let resource = {
+        let connection = ctx.service_provider().connection()?;
+        store_invoice_view_resources(&connection, store_id, &[invoice_id.to_string()])?
+    }
+    .into_iter()
+    .next()
+    .unwrap_or(Resource::QueryOutboundShipment);
 
     let user = validate_auth(
         ctx,

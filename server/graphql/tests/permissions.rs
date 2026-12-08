@@ -1511,55 +1511,6 @@ async fn test_graphql_permissions_resource_mapping() {
     }
 }
 
-/// draftStockOutLines only reads a line's batches, so it asks for the permission to view the
-/// invoice it is given, by the invoice's type, not the permission to edit outbound shipments (#2454)
-#[actix_rt::test]
-async fn test_graphql_permissions_draft_stock_out_lines() {
-    use graphql_invoice_line::InvoiceLineQueries;
-
-    let (_, _, connection_manager, settings) = setup_graphql_test(
-        InvoiceLineQueries,
-        InvoiceLineMutations,
-        "test_graphql_permissions_draft_stock_out_lines",
-        MockDataInserts::all(),
-    )
-    .await;
-
-    for (invoice_id, resource) in [
-        ("outbound_shipment_a", Resource::QueryOutboundShipment),
-        ("prescription_a", Resource::QueryPrescription),
-    ] {
-        let test_service = TestService::new(ResourceAccessRequest {
-            resource,
-            store_id: Some("store_a".to_string()),
-            require_central_standalone: false,
-        });
-        let query = format!(
-            r#"query Query {{
-                  draftStockOutLines(storeId: \"store_a\", itemId: \"item_a\", invoiceId: \"{invoice_id}\") {{
-                    draftLines {{ id }}
-                  }}
-                }}"#
-        );
-        let result = graphql_core::test_helpers::run_test_gql_query(
-            &settings,
-            &query,
-            &None,
-            Some(service_provider(&test_service, &connection_manager)),
-        )
-        .await;
-
-        if !format!("{result}").contains("Just abort the request") {
-            panic!("Unexpected error for {invoice_id}: {result}");
-        }
-        assert_eq!(
-            None,
-            test_service.error(),
-            "Permission error for {invoice_id}"
-        );
-    }
-}
-
 /// The real permission check, as `dummy_user` with access control on. Test requests run with
 /// access control off, which lets a missing permission through.
 #[derive(Clone)]
@@ -1605,6 +1556,13 @@ async fn test_graphql_permissions_by_invoice() {
         purchase_order_id: Some(mock_purchase_order_a().id),
         ..Default::default()
     };
+    let outbound_a = InvoiceRow {
+        id: "outbound_store_a".to_string(),
+        store_id: mock_store_a().id,
+        name_id: mock_name_a().id,
+        r#type: InvoiceType::OutboundShipment,
+        ..Default::default()
+    };
     let repack = InvoiceRow {
         id: "repack_a".to_string(),
         store_id: mock_store_a().id,
@@ -1628,7 +1586,7 @@ async fn test_graphql_permissions_by_invoice() {
         "test_graphql_permissions_by_invoice",
         MockDataInserts::all(),
         MockData {
-            invoices: vec![po_inbound, repack],
+            invoices: vec![po_inbound, repack, outbound_a],
             user_permissions: vec![
                 permission(PermissionType::StoreAccess),
                 permission(PermissionType::InboundShipmentQuery),
@@ -1772,4 +1730,64 @@ async fn test_graphql_permissions_by_invoice() {
         assert_eq!(existing["errors"][0]["message"], "Forbidden", "{existing}");
         assert_eq!(existing["errors"], missing["errors"]);
     }
+
+    // draftStockOutLines only reads a line's batches, so it needs the permission to view the
+    // invoice it's given, by the invoice's own kind, not to edit outbound shipments (#2454).
+    let draft = |store_id: &str, invoice_id: &str| {
+        format!(
+            r#"query Query {{
+                  draftStockOutLines(storeId: "{store_id}", itemId: "item_a", invoiceId: "{invoice_id}") {{
+                    draftLines {{ id }}
+                  }}
+                }}"#
+        )
+    };
+    let refused_for = |result: &serde_json::Value| {
+        assert_eq!(result["errors"][0]["message"], "Forbidden", "{result}");
+        result["errors"][0]["extensions"]["details"]
+            .as_str()
+            .unwrap_or_default()
+            .to_string()
+    };
+
+    // A supplier return needs View supplier returns, which the user has, not the outbound
+    // permission, which they don't.
+    let result = run(draft("store_a", &mock_supplier_return_a().id)).await;
+    assert_ne!(
+        result["errors"][0]["message"], "Forbidden",
+        "a supplier return's batches were refused: {result}"
+    );
+
+    for (name, invoice_id, permission) in [
+        (
+            "an outbound shipment",
+            "outbound_store_a",
+            "OutboundShipmentQuery",
+        ),
+        (
+            "a prescription",
+            mock_prescription_a().id.as_str(),
+            "PrescriptionQuery",
+        ),
+    ] {
+        let details = refused_for(&run(draft("store_a", invoice_id)).await);
+        assert!(
+            details.contains(permission) && !details.contains("Mutate"),
+            "{name} should need {permission}: {details}"
+        );
+    }
+
+    // An invoice from another store is treated as an ID that doesn't exist here, so the
+    // refusal doesn't show what kind of record it is.
+    let other_store = run(draft("store_a", &mock_outbound_shipment_a().id)).await;
+    let missing = run(draft("store_a", "no_such_invoice")).await;
+    refused_for(&other_store);
+    assert_eq!(other_store["errors"], missing["errors"]);
+
+    // Without access to the store, store access is checked first, so the refusal is the same
+    // whether the invoice exists there or not.
+    let existing = run(draft("store_b", &mock_outbound_shipment_a().id)).await;
+    let missing = run(draft("store_b", "no_such_invoice")).await;
+    refused_for(&existing);
+    assert_eq!(existing["errors"], missing["errors"]);
 }
