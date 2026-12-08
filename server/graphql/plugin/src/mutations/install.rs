@@ -1,12 +1,10 @@
 use crate::queries::uploaded_info::PluginInfoNode;
 use std::collections::HashMap;
 
+use actix_web::web::Data;
 use async_graphql::Context;
 use async_graphql::*;
-use graphql_core::{
-    ContextExt,
-    standard_graphql_error::{StandardGraphqlError, validate_auth},
-};
+use graphql_core::standard_graphql_error::{StandardGraphqlError, validate_auth};
 use service::{
     UploadedFile,
     auth::{Resource, ResourceAccessRequest},
@@ -14,6 +12,8 @@ use service::{
         InstallUploadedPluginError,
         form_plugin::{FormInstallOptions, FormPluginInstallError},
     },
+    service_provider::ServiceProvider,
+    settings::Settings,
 };
 use util::format_error;
 
@@ -43,7 +43,7 @@ fn program_choices(programs: Vec<PluginProgramInput>) -> Result<HashMap<String, 
     Ok(chosen)
 }
 
-pub fn install_uploaded_plugin(
+pub async fn install_uploaded_plugin(
     ctx: &Context<'_>,
     file_id: String,
     programs: Option<Vec<PluginProgramInput>>,
@@ -59,10 +59,6 @@ pub fn install_uploaded_plugin(
         },
     )?;
 
-    let service_provider = ctx.service_provider();
-    let context = service_provider.basic_context()?;
-    let settings = ctx.get_settings();
-
     let chosen = program_choices(programs.unwrap_or_default())
         .map_err(|message| StandardGraphqlError::BadUserInput(message).extend())?;
     let form_options = FormInstallOptions {
@@ -71,17 +67,28 @@ pub fn install_uploaded_plugin(
         blank_old_ui: blank_old_ui.unwrap_or_default().into_iter().collect(),
     };
 
-    service_provider
-        .plugin_service
-        .install_uploaded_plugin(
+    let service_provider = ctx.data_unchecked::<Data<ServiceProvider>>().clone();
+    let settings = ctx.data_unchecked::<Data<Settings>>().clone();
+    let upload = UploadedFile {
+        file_id,
+        user_id: user.user_id,
+    };
+
+    // Reads the upload from disk and writes the plugin, so on the blocking pool rather than
+    // this worker
+    let installed = tokio::task::spawn_blocking(move || -> Result<_> {
+        let context = service_provider.basic_context()?;
+        Ok(service_provider.plugin_service.install_uploaded_plugin(
             &context,
-            settings,
-            UploadedFile {
-                file_id,
-                user_id: user.user_id,
-            },
+            &settings,
+            upload,
             form_options,
-        )
+        ))
+    })
+    .await
+    .map_err(StandardGraphqlError::from_join_error)??;
+
+    installed
         .map_err(|e| {
             let formatted = format_error(&e);
             match e {

@@ -1,10 +1,8 @@
 use std::collections::HashSet;
 
+use actix_web::web::Data;
 use async_graphql::*;
-use graphql_core::{
-    ContextExt,
-    standard_graphql_error::{StandardGraphqlError, validate_auth},
-};
+use graphql_core::standard_graphql_error::{StandardGraphqlError, validate_auth};
 
 use async_graphql::{Context, Enum, Object, SimpleObject, Union};
 use graphql_types::types::program::{
@@ -22,6 +20,8 @@ use service::{
             InstalledDocumentType, ProgramKeyPreview,
         },
     },
+    service_provider::ServiceProvider,
+    settings::Settings,
 };
 use util::format_error;
 
@@ -31,7 +31,7 @@ pub enum UploadedPluginInfoResponse {
     Error(UploadedPluginError),
 }
 
-pub fn uploaded_plugin_info(
+pub async fn uploaded_plugin_info(
     ctx: &Context<'_>,
     file_id: String,
 ) -> Result<UploadedPluginInfoResponse> {
@@ -44,18 +44,24 @@ pub fn uploaded_plugin_info(
         },
     )?;
 
-    let service_provider = ctx.service_provider();
-    let context = service_provider.basic_context()?;
-    let settings = ctx.get_settings();
+    let service_provider = ctx.data_unchecked::<Data<ServiceProvider>>().clone();
+    let settings = ctx.data_unchecked::<Data<Settings>>().clone();
+    let upload = UploadedFile {
+        file_id,
+        user_id: user.user_id,
+    };
 
-    map_response(service_provider.plugin_service.get_uploaded_plugin_info(
-        &context,
-        settings,
-        UploadedFile {
-            file_id,
-            user_id: user.user_id,
-        },
-    ))
+    // Reads the upload from disk, so on the blocking pool rather than this worker
+    let info = tokio::task::spawn_blocking(move || -> Result<_> {
+        let context = service_provider.basic_context()?;
+        Ok(service_provider
+            .plugin_service
+            .get_uploaded_plugin_info(&context, &settings, upload))
+    })
+    .await
+    .map_err(StandardGraphqlError::from_join_error)??;
+
+    map_response(info)
 }
 
 pub fn map_response(
