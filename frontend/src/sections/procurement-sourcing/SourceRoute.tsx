@@ -263,7 +263,11 @@ export const ChangeRouteWindow = (props: {
  * gives every row one label column, so the dates line up across rows, and
  * the bold value, which `spread` doesn't.
  */
-export const DatesCardView = (props: { card: DatesCard }) => {
+export const DatesCardView = (props: {
+  card: DatesCard;
+  /** Under the dates: where they are changed, once HSH owns them. */
+  note?: string;
+}) => {
   const rows = (): {
     label: string;
     value: string;
@@ -294,25 +298,36 @@ export const DatesCardView = (props: { card: DatesCard }) => {
       },
     ];
   };
+  // The note sits under the card: a list of dates holds only its labels and
+  // values.
   return (
-    <dl class={styles.datesCard} data-testid="tender-source-dates">
-      <For each={rows()}>
-        {row => (
-          <>
-            <dt class={styles.datesLabel}>{row.label}</dt>
-            <dd class={styles.datesValue}>
-              <Show when={row.countdown?.before}>
-                {before => <span class={styles.countdown}>{before()}</span>}
-              </Show>
-              {row.value}
-              <Show when={row.countdown?.after}>
-                {after => <span class={styles.countdown}>{after()}</span>}
-              </Show>
-            </dd>
-          </>
+    <>
+      <dl class={styles.datesCard} data-testid="tender-source-dates">
+        <For each={rows()}>
+          {row => (
+            <>
+              <dt class={styles.datesLabel}>{row.label}</dt>
+              <dd class={styles.datesValue}>
+                <Show when={row.countdown?.before}>
+                  {before => <span class={styles.countdown}>{before()}</span>}
+                </Show>
+                {row.value}
+                <Show when={row.countdown?.after}>
+                  {after => <span class={styles.countdown}>{after()}</span>}
+                </Show>
+              </dd>
+            </>
+          )}
+        </For>
+      </dl>
+      <Show when={props.note}>
+        {note => (
+          <Text variant="bodySmall" data-testid="tender-source-dates-on-hsh">
+            {note()}
+          </Text>
         )}
-      </For>
-    </dl>
+      </Show>
+    </>
   );
 };
 

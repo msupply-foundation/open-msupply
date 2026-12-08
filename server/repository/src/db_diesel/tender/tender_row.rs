@@ -150,6 +150,7 @@ table! {
         hsh_uploaded_datetime -> Nullable<Timestamp>,
         hsh_uploaded_by -> Nullable<Text>,
         hsh_upload_started_datetime -> Nullable<Timestamp>,
+        hsh_download_not_loaded -> Nullable<Text>,
     }
 }
 
@@ -207,6 +208,10 @@ pub struct TenderRow {
     /// When the tender's upload to Health Supply Hub started: set before the first part is sent,
     /// and kept, so from then on part of it may be on HSH and the tender is held as it is.
     pub hsh_upload_started_datetime: Option<NaiveDateTime>,
+    /// What the latest download from Health Supply Hub couldn't load, or loaded without a
+    /// detail, as JSON. Each download replaces it; blank when it found nothing to list, and
+    /// before the first download.
+    pub hsh_download_not_loaded: Option<String>,
 }
 
 impl TenderRow {

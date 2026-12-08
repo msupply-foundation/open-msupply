@@ -213,6 +213,7 @@ export enum ActivityLogNodeType {
   StockSellPriceChange = 'STOCK_SELL_PRICE_CHANGE',
   TenderAdvertised = 'TENDER_ADVERTISED',
   TenderAdvertisingRouteChanged = 'TENDER_ADVERTISING_ROUTE_CHANGED',
+  TenderClosingDateChangedOnHsh = 'TENDER_CLOSING_DATE_CHANGED_ON_HSH',
   TenderConfirmed = 'TENDER_CONFIRMED',
   TenderCreated = 'TENDER_CREATED',
   TenderDeleted = 'TENDER_DELETED',
@@ -15542,6 +15543,12 @@ export type TenderNode = {
   /** The reasons the tender can be finalised with at its status; none once finalised */
   finaliseReasons: Array<TenderFinaliseReason>;
   finalisedDatetime?: Maybe<Scalars['DateTime']['output']>;
+  /**
+   * What the latest download from Health Supply Hub couldn't load, or loaded without a
+   * detail. Each download replaces it, so it lists what is still missing until a later
+   * download loads it; empty before the first download
+   */
+  hshDownloadNotLoaded: Array<HshNotLoadedNode>;
   /**
    * When the tender's upload to Health Supply Hub started; blank until it has. From then on
    * part of it may be on HSH, so the tender is held as it is

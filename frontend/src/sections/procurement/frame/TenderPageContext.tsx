@@ -53,6 +53,12 @@ export type PageNotice = {
   severity?: 'success' | 'warning';
   /** Lines listed under the text, such as what a download couldn't load. */
   lines?: readonly string[];
+  /**
+   * Which notice this is, when a tab needs to know: `hshDownload` for a
+   * download from Health Supply Hub, whose lines the Source tab's standing
+   * warning would otherwise list again.
+   */
+  kind?: 'hshDownload';
   /** `true` for a message with no Dismiss on Health Supply Hub's stage page:
    * one whose next step is the stage page's own step under it, so there it
    * carries nothing to keep or put away. Every other tab shows it with

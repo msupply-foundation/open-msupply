@@ -23,8 +23,10 @@ import { Text } from '@/ui/elements/typography/Text';
 import { EditIcon, LockIcon } from '@/ui/icons';
 import { DetailCard } from '@/ui/layout/Detail/DetailCard';
 import { HStack } from '@/ui/layout/Stack/HStack';
+import { Stack } from '@/ui/layout/Stack/Stack';
 import type { FocusTarget } from '@/ui/utils/createFocusTarget';
 import {
+  closingDateOnHshNote,
   contractPeriodMonths,
   contractPeriodText,
   dateText,
@@ -213,18 +215,30 @@ export const PlanDetailsCard: Component<PlanDetailsCardProps> = props => {
         <Show
           when={editable('quoteDeadline')}
           fallback={
-            <LabelledValue
-              label={
-                <>
-                  {t('tender.plan.quote-deadline')}{' '}
-                  {hint('tender.plan.quote-deadline-hint')}
-                </>
-              }
-            >
-              {props.plan.responseDeadlineDatetime
-                ? localisedDateTime(props.plan.responseDeadlineDatetime)
-                : EMPTY_FIELD_VALUE}
-            </LabelledValue>
+            <Stack gap="sm">
+              <LabelledValue
+                label={
+                  <>
+                    {t('tender.plan.quote-deadline')}{' '}
+                    {hint('tender.plan.quote-deadline-hint')}
+                  </>
+                }
+              >
+                {props.plan.responseDeadlineDatetime
+                  ? localisedDateTime(props.plan.responseDeadlineDatetime)
+                  : EMPTY_FIELD_VALUE}
+              </LabelledValue>
+              <Show when={closingDateOnHshNote(props.plan)}>
+                {note => (
+                  <Text
+                    variant="bodySmall"
+                    data-testid="tender-plan-deadline-on-hsh"
+                  >
+                    {note()}
+                  </Text>
+                )}
+              </Show>
+            </Stack>
           }
         >
           <DateTimeField

@@ -890,6 +890,7 @@ describe('OMS-REG-PRCM-10.26 a field shows the latest choice at once (the plan a
     confirmedDatetime: null,
     confirmedBy: null,
     confirmGaps: [],
+    hshUploadedDatetime: null,
   };
 
   it('returns the plan as it came while nothing is saving', () => {

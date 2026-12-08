@@ -3,6 +3,7 @@ import {
   createMemo,
   createResource,
   createSignal,
+  For,
   on,
   onCleanup,
   Match,
@@ -52,6 +53,7 @@ import { notCounted, type TrackSave } from '../procurement/frame/saveTracker';
 import { useTenderPage } from '../procurement/frame/TenderPageContext';
 import { ToConfirmNotice } from '../procurement/frame/ToConfirmNotice';
 import { browserTimezoneOffsetHours } from '../procurement-overview/tenderOverview';
+import { closingDateOnHshNote } from '../procurement/frame/tenderDetails';
 import { AddSuppliersWindow } from './AddSuppliersWindow';
 import { ConfirmTenderWindow } from './ConfirmTenderWindow';
 import { PageNoticeAlert } from '../procurement/frame/PageNoticeAlert';
@@ -94,7 +96,7 @@ import { ReturnToPlanningWindow } from './StatusMoveWindows';
 import { UploadToHshWindow } from './UploadToHshWindow';
 import { UploadedToHshButton } from './UploadedToHshButton';
 import {
-  checkMovedTender,
+  checkChangedTender,
   checksAgainOnReturn,
   hshPublication,
   publishedNotice,
@@ -112,6 +114,7 @@ import {
   hshUploadProgress,
   isUploadedToHsh,
   lostDownloadLanded,
+  notLoadedLines,
   showsUploadAction,
   uploadStoppedByDeadline,
   showsDeadlineWarning,
@@ -266,7 +269,8 @@ export const SourceTab: Component = () => {
   // checked each time the tab opens, as the tab mounts on opening, once an
   // upload completes, and while the tender is a draft on HSH, each time the
   // user comes back to the tab. Read without suspending: the tab is open. A
-  // check that finds the tender published moves it to Advertised, so the
+  // check that finds the tender published moves it to Advertised, and one
+  // that finds HSH's closing date changed saves it as the deadline, so the
   // page's tender is read again.
   // When the last check started, so coming back to the tab doesn't check
   // again within a short gap of it.
@@ -353,9 +357,9 @@ export const SourceTab: Component = () => {
   createEffect(
     on(hshCheck, check => {
       if (
-        checkMovedTender(
+        checkChangedTender(
           check,
-          untrack(() => page.tender()?.status)
+          untrack(() => page.tender())
         )
       )
         page.refetch();
@@ -764,6 +768,11 @@ export const SourceTab: Component = () => {
       ? undefined
       : hshClosesOn(hshCheck(), page.tender()?.responseDeadlineDatetime);
   const hshUrl = () => page.tender()?.hshUrl ?? undefined;
+  // What the latest download couldn't load (hsh ui-surface H4), but while the
+  // download's own notice lists it.
+  const notLoaded = createMemo(() =>
+    notLoadedLines(page.tender(), page.notice())
+  );
 
   // Download bids (hsh rules § downloading quotes), at once, as the tenders
   // prototype has it. A refusal shows in the band, with Health Supply Hub's
@@ -971,7 +980,12 @@ export const SourceTab: Component = () => {
           </Text>
           <Text data-testid="tender-source-stage-line">{pageText().line}</Text>
           <Show when={hshPage() && card()}>
-            {shown => <DatesCardView card={shown()} />}
+            {shown => (
+              <DatesCardView
+                card={shown()}
+                note={closingDateOnHshNote(page.tender())}
+              />
+            )}
           </Show>
           <Show
             when={
@@ -1209,6 +1223,28 @@ export const SourceTab: Component = () => {
               />
             </div>
           )}
+        </Show>
+        {/* What the latest download couldn't load, until a later download
+            loads it: kept on the tender, so it shows each time the tab
+            opens. */}
+        <Show when={notLoaded().length > 0}>
+          {/* A standing condition, so not announced (`announce={false}`,
+              no live region): it is quiet page content that a screen reader
+              reads when the user reaches it, not on every visit. The
+              download's own notice is the alert when it happens. */}
+          <div class={styles.note}>
+            {/* Drawn as the download's notice is, which it outlasts. */}
+            <Alert
+              severity="warning"
+              testId="tender-source-not-loaded"
+              announce={false}
+            >
+              <strong>{t('tender.sourcing.hsh-not-loaded-heading')}</strong>
+              <ul data-testid="tender-source-not-loaded-details">
+                <For each={notLoaded()}>{line => <li>{line}</li>}</For>
+              </ul>
+            </Alert>
+          </div>
         </Show>
         {/* The step note, the page's "To confirm" notice as Plan's and
             Items' are. */}
