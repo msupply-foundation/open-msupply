@@ -569,9 +569,8 @@ describe('OMS-REG-PRCM-EVL-07.14 Cheapest quote not preferred isn’t offered un
     ).toEqual({});
   });
 
-  it('opens on every line, with the search and Show chips on the bar and nothing chosen', () => {
-    expect(DEFAULT_FILTER).toEqual({ search: null, show: null });
-    expect(linesFilter(DEFAULT_FILTER, true)).toEqual({});
+  it('opens on every line, with no filter on the bar', () => {
+    expect(DEFAULT_FILTER).toEqual({});
     expect(linesFilter({ show: null }, true)).toEqual({});
     expect(linesFilter({}, true)).toEqual({});
   });

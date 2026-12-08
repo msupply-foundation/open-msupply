@@ -372,13 +372,13 @@ export const defaultColumnVisibility = (): Record<ExtraColumnId, false> =>
 // ── Views and search ────────────────────────────────────────────────────────
 
 /** The list's filters, as the filter bar holds them: Code or name
- *  (`filter-input-search`) and Show (`filter-input-show`). Present as null
- *  when its chip is on the bar with nothing chosen. */
+ *  (`filter-input-search`) and Show (`filter-input-show`), each added from
+ *  Add filter, as the prototype has them. Present as null when its chip is on
+ *  the bar with nothing chosen. */
 export type ListFilter = { show?: LineView | null; search?: string | null };
 
-/** The tab opens on every line, with both chips on the bar from the start,
- *  as the search field before them was (ui-surface EV1 › tender lines). */
-export const DEFAULT_FILTER: ListFilter = { search: null, show: null };
+/** The tab opens on every line, with no filter on the bar. */
+export const DEFAULT_FILTER: ListFilter = {};
 
 type OfferedView = Exclude<LineView, 'ALL_LINES'>;
 
