@@ -8,10 +8,14 @@ import {
 } from 'solid-js';
 import type { FocusTarget } from '../../utils/createFocusTarget';
 import { PortalMountContext } from '../../utils/portalMount';
+import {
+  followAnchor,
+  placeAnchored,
+  type PopoverPlacement,
+} from '../../utils/anchorPlacement';
 import styles from './Popover.module.css';
 
-export type PopoverPlacement =
-  'bottom' | 'bottom-start' | 'bottom-end' | 'top' | 'top-start' | 'top-end';
+export type { PopoverPlacement };
 
 export interface PopoverProps {
   /**
@@ -73,12 +77,6 @@ export interface PopoverProps {
   children: JSX.Element | ((close: () => void) => JSX.Element);
 }
 
-/* Gap between trigger and panel, and the viewport edge the panel never
-   crosses. Pixel values because this is measured geometry (like the tab
-   underline), not layout spacing. */
-const GAP = 4;
-const EDGE = 8;
-
 /*
  * Popover — native Popover API (`popover="auto"`), NO library (the RnD
  * prototype bought Radix Popover — see kdd/own-simple-buy-hard). The platform
@@ -88,7 +86,8 @@ const EDGE = 8;
  * we also set it explicitly for older engines). What the platform does NOT
  * cover yet is anchoring: CSS anchor positioning is too newly Baseline to
  * rely on (Firefox 147 / Safari 26), so placement is our own measured
- * geometry below — flip on the main axis, clamp on the cross axis — and can
+ * geometry (ui/utils/anchorPlacement, shared with a disabled control's reason
+ * bubble) — flip on the main axis, clamp on the cross axis — and can
  * migrate to pure CSS once support matures, with no API change.
  *
  * For content bubbles (a table row's comment, help text) — NOT a menu: a menu
@@ -111,76 +110,15 @@ export const Popover = (props: PopoverProps) => {
   // can't be read reactively by the popups that mount into it.
   const [panelEl, setPanelEl] = createSignal<HTMLElement>();
 
+  // No box yet = the engine hasn't finished displaying the popover — retry
+  // pre-paint, so no wrong frame shows (ui/utils/anchorPlacement).
   const place = () => {
-    // No box yet = the engine hasn't finished displaying the popover (the
-    // exact interleaving varies) — retry pre-paint, so no wrong frame shows.
-    if (panel.offsetHeight === 0) {
+    if (!placeAnchored(trigger, panel, props.placement ?? 'bottom'))
       requestAnimationFrame(place);
-      return;
-    }
-    const t = trigger.getBoundingClientRect();
-    // Layout size, not getBoundingClientRect — the entry animation's scale()
-    // shrinks the rect while it plays, which would mis-place by a few px.
-    const p = { width: panel.offsetWidth, height: panel.offsetHeight };
-    const [side = 'bottom', align = 'center'] = (
-      props.placement ?? 'bottom'
-    ).split('-');
-
-    // Logical → physical alignment against the trigger's writing direction.
-    const rtl = getComputedStyle(trigger).direction === 'rtl';
-    const alignLeft = align === 'center' ? null : (align === 'start') !== rtl;
-    let left =
-      alignLeft === null
-        ? t.left + t.width / 2 - p.width / 2
-        : alignLeft
-          ? t.left
-          : t.right - p.width;
-    left = Math.max(EDGE, Math.min(left, window.innerWidth - p.width - EDGE));
-
-    const below = t.bottom + GAP;
-    const above = t.top - p.height - GAP;
-    let top = side === 'top' ? above : below;
-    // Flip rather than overflow — only when the other side actually fits.
-    if (
-      side === 'bottom' &&
-      below + p.height > window.innerHeight - EDGE &&
-      above >= EDGE
-    )
-      top = above;
-    else if (
-      side === 'top' &&
-      above < EDGE &&
-      below + p.height <= window.innerHeight - EDGE
-    )
-      top = below;
-
-    // Final cross-viewport clamp: a panel too tall for either side (CSS caps
-    // its height at 100dvh - 2*EDGE, then it scrolls) would still be placed
-    // off the bottom/top edge by the below/above math above. Pin it inside the
-    // viewport so every row is reachable. max() beats min() when the panel is
-    // exactly viewport-tall, keeping the top edge visible.
-    top = Math.max(EDGE, Math.min(top, window.innerHeight - p.height - EDGE));
-
-    panel.style.top = `${Math.round(top)}px`;
-    panel.style.left = `${Math.round(left)}px`;
   };
 
-  // rAF-throttled re-place while open (scroll of any ancestor, resize).
-  let raf = 0;
-  const replace = () => {
-    if (raf) return;
-    raf = requestAnimationFrame(() => {
-      raf = 0;
-      place();
-    });
-  };
-
-  const stopTracking = () => {
-    window.removeEventListener('scroll', replace, true);
-    window.removeEventListener('resize', replace);
-    if (raf) cancelAnimationFrame(raf);
-    raf = 0;
-  };
+  // Re-placed while open (scroll of any ancestor, resize); this stops it.
+  let stopTracking = () => {};
 
   onMount(() => {
     // beforetoggle fires synchronously just before the popover is shown/
@@ -193,18 +131,15 @@ export const Popover = (props: PopoverProps) => {
         props.onOpen?.();
         setEverOpened(true);
         queueMicrotask(place);
-        window.addEventListener('scroll', replace, {
-          capture: true,
-          passive: true,
-        });
-        window.addEventListener('resize', replace);
+        stopTracking();
+        stopTracking = followAnchor(place);
       } else {
         stopTracking();
       }
     });
   });
 
-  onCleanup(stopTracking);
+  onCleanup(() => stopTracking());
 
   // Hover-open: show on pointer-enter / focus of the trigger, hide once the
   // pointer has left BOTH the trigger and the panel (a small delay lets the
@@ -299,7 +234,7 @@ export const Popover = (props: PopoverProps) => {
           <PortalMountContext.Provider value={panelEl}>
             {/* The panel is the mount, so .body scrolls instead — a scroll
                 container on the panel would clip what's mounted into it. */}
-            <div class={styles.body}>
+            <div class={styles.body} data-scroll-rail="">
               {(() => {
                 // Read props.children ONCE into a local: it's a getter compiled
                 // from the caller's JSX, so a second read (e.g. testing its

@@ -50,6 +50,7 @@ export type SaveGlobalTableDefaultConfigsVariables = {
     receivePaymentsFromPrescriptions?: boolean | null;
     globalLogo?: string | null;
     decimalPlacesForNumbers?: number | null;
+    tenderPriceBlindMethods?: Array<"RFQ" | "RFT"> | null;
     blindStocktake?: Array<{
     storeId: string;
     value: boolean;
@@ -149,6 +150,30 @@ export type SaveGlobalTableDefaultConfigsVariables = {
     promptForBatchAndExpiryOnInboundShipments?: Array<{
     storeId: string;
     value: boolean;
+  }> | null;
+    canConfirmOwnTender?: Array<{
+    storeId: string;
+    value: boolean;
+  }> | null;
+    dispensingScreen?: "STANDARD" | "SIMPLE" | null;
+    dispensingScreenStoreOverride?: Array<{
+    storeId: string;
+    value?: "STANDARD" | "SIMPLE" | null;
+  }> | null;
+    useUnnamedPatient?: boolean | null;
+    useUnnamedPatientStoreOverride?: Array<{
+    storeId: string;
+    value?: boolean | null;
+  }> | null;
+    startWithUnnamedPatient?: boolean | null;
+    startWithUnnamedPatientStoreOverride?: Array<{
+    storeId: string;
+    value?: boolean | null;
+  }> | null;
+    askForPatientType?: boolean | null;
+    askForPatientTypeStoreOverride?: Array<{
+    storeId: string;
+    value?: boolean | null;
   }> | null;
   };
 };

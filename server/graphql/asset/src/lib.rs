@@ -49,6 +49,7 @@ impl AssetQueries {
             .asset_service
             .get_assets(
                 &service_context.connection,
+                &store_id,
                 page.map(PaginationOption::from),
                 filter.map(AssetFilter::from),
                 // Currently only one sort option is supported, use the first from the list.
@@ -161,6 +162,7 @@ mod test {
         fn get_assets(
             &self,
             _: &StorageConnection,
+            _: &str,
             pagination: Option<PaginationOption>,
             filter: Option<AssetFilter>,
             sort: Option<AssetSort>,

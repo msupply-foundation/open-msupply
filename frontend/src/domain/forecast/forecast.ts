@@ -312,11 +312,22 @@ export const principalItemLabel = (
     : principal.itemId;
 
 /**
+ * The target months a store sets a general order: its supply interval + safety
+ * buffer + delivery lead time (spec/internal-orders › target months of stock).
+ */
+export const storeTargetMonths = (
+  intervalAndBuffer: SupplyIntervalAndBufferFragment
+): number =>
+  intervalAndBuffer.supplyIntervalMonths +
+  intervalAndBuffer.safetyBufferMonths +
+  intervalAndBuffer.deliveryLeadTimeMonths;
+
+/**
  * The target-stock step's caption: monthly demand × target months. Where the
  * target came from the store's supply interval + safety buffer, the months
  * show the supply interval and safety buffer that make them up (spec S4 › the
  * forecast, OMS-REG-REPL-17.17) — "120 units × 3.5 months (supply interval 3
- * + safety buffer 0.5)".
+ * + safety buffer 0.5)" — and its delivery lead time where it has one.
  */
 export const targetStockCaption = (
   monthlyDemand: string,
@@ -329,9 +340,36 @@ export const targetStockCaption = (
   });
   const step = `${monthlyDemand} × ${months}`;
   if (!intervalAndBuffer) return step;
-  const makeup = t('label.supply-interval-plus-buffer', {
-    supplyInterval: formatNumber(intervalAndBuffer.supplyIntervalMonths),
-    safetyBuffer: formatNumber(intervalAndBuffer.safetyBufferMonths),
-  });
-  return `${step} (${makeup})`;
+  return `${step} (${storeTargetMakeup(intervalAndBuffer)})`;
 };
+
+/** A store's interval, buffer and lead time as message params, to 2 dp. */
+export const intervalAndBufferParams = (
+  intervalAndBuffer: SupplyIntervalAndBufferFragment
+) => ({
+  supplyInterval: formatNumber(intervalAndBuffer.supplyIntervalMonths, {
+    maximumFractionDigits: 2,
+  }),
+  safetyBuffer: formatNumber(intervalAndBuffer.safetyBufferMonths, {
+    maximumFractionDigits: 2,
+  }),
+  leadTime: formatNumber(intervalAndBuffer.deliveryLeadTimeMonths, {
+    maximumFractionDigits: 2,
+  }),
+});
+
+/** Messages name the delivery lead time only where the store has one. */
+export const hasLeadTime = (
+  intervalAndBuffer: SupplyIntervalAndBufferFragment
+): boolean => intervalAndBuffer.deliveryLeadTimeMonths > 0;
+
+/** "supply interval 3 + safety buffer 0.5" (+ lead time where set). */
+export const storeTargetMakeup = (
+  intervalAndBuffer: SupplyIntervalAndBufferFragment
+): string =>
+  t(
+    hasLeadTime(intervalAndBuffer)
+      ? 'label.supply-interval-plus-buffer-plus-lead-time'
+      : 'label.supply-interval-plus-buffer',
+    intervalAndBufferParams(intervalAndBuffer)
+  );

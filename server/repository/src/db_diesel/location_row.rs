@@ -5,7 +5,7 @@ use super::{
 };
 use crate::db_diesel::changelog::changelog::RowOrId;
 use crate::{ChangelogRepository, RowActionType};
-use crate::{ChangelogSyncType, Delete, SourceSiteId, Upsert};
+use crate::{ChangelogSyncType, Delete, SourceSiteId, Upsert, trim, trim_spaces};
 use diesel::prelude::*;
 
 table! {
@@ -75,7 +75,29 @@ impl<'a> LocationRowRepository<'a> {
         )?;
         ChangelogRepository::new(self.connection).insert(&changelog)
     }
-    pub fn find_one_by_id(&self, id: &str) -> Result<Option<LocationRow>, RepositoryError> {
+
+    /// The store's row with this id. `None` when there's no such row or it's another store's:
+    /// a request can't tell those apart.
+    pub fn find_one_by_id(
+        &self,
+        store_id: &str,
+        id: &str,
+    ) -> Result<Option<LocationRow>, RepositoryError> {
+        let result = location::table
+            .filter(location::id.eq(id))
+            .filter(location::store_id.eq(store_id))
+            .first(self.connection.lock().connection())
+            .optional()?;
+        Ok(result)
+    }
+
+    /// Reads any store's row. Request code reads within its store with `find_one_by_id`;
+    /// call this directly only from sync, transfer processors, loaders, migrations, or with
+    /// a comment saying why.
+    pub fn find_one_by_id_any_store(
+        &self,
+        id: &str,
+    ) -> Result<Option<LocationRow>, RepositoryError> {
         match location::table
             .filter(location::id.eq(id))
             .first(self.connection.lock().connection())
@@ -94,9 +116,36 @@ impl<'a> LocationRowRepository<'a> {
         Ok(exists)
     }
 
-    pub fn find_many_by_id(&self, ids: &[String]) -> Result<Vec<LocationRow>, RepositoryError> {
+    /// Reads any store's row. Request code reads within its store with `find_one_by_id`;
+    /// call this directly only from sync, transfer processors, loaders, migrations, or with
+    /// a comment saying why.
+    pub fn find_many_by_id_any_store(
+        &self,
+        ids: &[String],
+    ) -> Result<Vec<LocationRow>, RepositoryError> {
         Ok(location::table
             .filter(location::id.eq_any(ids))
+            .load(self.connection.lock().connection())?)
+    }
+
+    /// The store's locations with the code, in id order. Spaces around either code don't count.
+    pub fn find_by_store_and_trimmed_code(
+        &self,
+        store_id: &str,
+        code: &str,
+    ) -> Result<Vec<LocationRow>, RepositoryError> {
+        Ok(location::table
+            .filter(location::store_id.eq(store_id))
+            .filter(trim(location::code).eq(trim_spaces(code)))
+            .order(location::id.asc())
+            .load(self.connection.lock().connection())?)
+    }
+
+    /// Every store's locations with the code, by store. Spaces around either code don't count.
+    pub fn find_by_trimmed_code(&self, code: &str) -> Result<Vec<LocationRow>, RepositoryError> {
+        Ok(location::table
+            .filter(trim(location::code).eq(trim_spaces(code)))
+            .order((location::store_id.asc(), location::id.asc()))
             .load(self.connection.lock().connection())?)
     }
 
@@ -143,7 +192,7 @@ impl Delete for LocationRowDelete {
     // Test only
     fn assert_deleted(&self, con: &StorageConnection) {
         assert_eq!(
-            LocationRowRepository::new(con).find_one_by_id(&self.0),
+            LocationRowRepository::new(con).find_one_by_id_any_store(&self.0),
             Ok(None)
         )
     }
@@ -174,7 +223,7 @@ impl Upsert for LocationRow {
     // Test only
     fn assert_upserted(&self, con: &StorageConnection) {
         assert_eq!(
-            LocationRowRepository::new(con).find_one_by_id(&self.id),
+            LocationRowRepository::new(con).find_one_by_id_any_store(&self.id),
             Ok(Some(self.clone()))
         )
     }

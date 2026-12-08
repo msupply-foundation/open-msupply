@@ -48,6 +48,8 @@ pub struct AssetFilter {
     pub store: Option<StringFilter>,
     pub store_id: Option<StringFilter>,
     pub functional_status: Option<EqualFilter<AssetLogStatus>>,
+    /// Only assets held by this store or by no store
+    pub in_store_or_unassigned: Option<String>,
 }
 
 impl AssetFilter {
@@ -117,6 +119,11 @@ impl AssetFilter {
 
     pub fn store_id(mut self, filter: StringFilter) -> Self {
         self.store_id = Some(filter);
+        self
+    }
+
+    pub fn in_store_or_unassigned(mut self, store_id: &str) -> Self {
+        self.in_store_or_unassigned = Some(store_id.to_string());
         self
     }
 }
@@ -235,7 +242,16 @@ fn create_filtered_query(filter: Option<AssetFilter>) -> BoxedAssetQuery {
             store,
             store_id,
             functional_status,
+            in_store_or_unassigned,
         } = f;
+
+        if let Some(in_store_or_unassigned) = in_store_or_unassigned {
+            query = query.filter(
+                asset::store_id
+                    .eq(in_store_or_unassigned)
+                    .or(asset::store_id.is_null()),
+            );
+        }
 
         apply_equal_filter!(query, id, asset::id);
         apply_string_filter!(query, notes, asset::notes);

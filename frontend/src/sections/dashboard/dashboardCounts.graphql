@@ -2,7 +2,7 @@
 # read-only count queries, one operation per panel family so each panel owns
 # its own loading / error state, and a family that fails does not touch its
 # siblings. A family the user cannot read is not requested at all
-# (OMS-REG-DB-01.60 — the page pauses its resource); the prescription counts
+# (OMS-REG-DB-01.67 — the page pauses its resource); the prescription counts
 # ride the requests list instead (./prescriptionRequestCounts.graphql). All are
 # store-scoped; none mutate (OMS-REG-DB-01.21/.24).
 #

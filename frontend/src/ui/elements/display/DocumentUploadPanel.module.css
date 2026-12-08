@@ -22,6 +22,14 @@
   padding: 1rem;
 }
 
+/* `fullWidth`: inside a card, whose edges and padding already frame it, the
+   panel fills the card's width and adds no padding of its own, so the upload
+   zone and the list line up with the card's other content. */
+.panel[data-full-width] {
+  max-width: none;
+  padding: 0;
+}
+
 /* Section heading above the upload zone / file list ("Upload documents",
    "Uploaded documents"). Type style comes from <Text variant="heading">; the
    panel owns only the spacing below it and its colour. */
@@ -41,6 +49,12 @@
   flex-direction: column;
 }
 
+/* An empty list with nothing to say (`emptyText={null}`, no heading) takes no
+   room, so no gap opens under the upload area. */
+.list[hidden] {
+  display: none;
+}
+
 /* Versioned list: file name, then who uploaded the row's version and when,
    its version (with the unfold beside it), its size. The fixed tracks claim
    more of the width, so the name is the only flexible one — as in the plain
@@ -48,6 +62,13 @@
    the room runs out. */
 .list[data-versioned] {
   --doc-grid: 1.75rem minmax(0, 1fr) 6.5rem 5.5rem 4.5rem 4.5rem 2rem;
+}
+
+/* A versioned list whose versions carry captions (a returned quote template's
+   "Quotes loaded from this file _date and time_") reads each caption in the
+   Uploaded track, so that track widens to hold one on a line or two. */
+.list[data-versioned][data-captioned] {
+  --doc-grid: 1.75rem minmax(0, 1fr) 6.5rem 11rem 4.5rem 4.5rem 2rem;
 }
 
 .headerRow,
@@ -231,6 +252,52 @@
   }
 
   .list[data-versioned] .rowAction {
+    grid-row: 1 / span 2;
+    grid-column: 3;
+  }
+}
+
+/*
+ * A captioned list's wider Uploaded track claims 5.5rem more, so it stacks
+ * 5.5rem sooner, keeping the name as wide as the plain versioned list does.
+ * The same stacking as the block above.
+ */
+@container (max-width: 43.5rem) {
+  .list[data-versioned][data-captioned] .headerRow {
+    display: none;
+  }
+
+  .list[data-versioned][data-captioned] .row,
+  .list[data-versioned][data-captioned] .versionRow {
+    grid-template-columns: 1.75rem minmax(0, 1fr) 2rem;
+    align-items: start;
+    row-gap: 0.25rem;
+  }
+
+  .list[data-versioned][data-captioned] .fileType {
+    grid-row: 1 / span 2;
+  }
+
+  .list[data-versioned][data-captioned] .name,
+  .list[data-versioned][data-captioned] .nameLink {
+    grid-row: 1;
+    grid-column: 2;
+  }
+
+  .list[data-versioned][data-captioned] .meta {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.25rem 0.75rem;
+    grid-row: 2;
+    grid-column: 2;
+  }
+
+  .list[data-versioned][data-captioned] .meta > [data-label]::before {
+    content: attr(data-label) ': ';
+  }
+
+  .list[data-versioned][data-captioned] .rowAction {
     grid-row: 1 / span 2;
     grid-column: 3;
   }

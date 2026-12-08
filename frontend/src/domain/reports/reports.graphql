@@ -33,6 +33,7 @@ query reports(
         name
         context
         subContext
+        isDisplayed
         argumentSchema {
           id
           type
@@ -79,6 +80,9 @@ query generateReport(
         __typename
         description
         ... on FailedToFetchReportData {
+          errors
+        }
+        ... on NoPermissionForReportData {
           errors
         }
       }

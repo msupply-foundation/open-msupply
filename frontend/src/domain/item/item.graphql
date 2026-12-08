@@ -1,7 +1,7 @@
 # Stock items for the item-search selector (add-item flow), paginated for
 # infinite scroll: one page at a time (first/offset), server-side filtered by
-# codeOrName. type=STOCK + isActive + isVisible (or isVisibleOrOnHand) mirror
-# OMS's stock-item search. `id: { notEqualAll }` drops caller-supplied ids — NOT items the
+# codeOrName. type=STOCK + isActive + isVisible (or isVisibleOrOnHand +
+# isActiveOrOnHand) mirror OMS's stock-item search. `id: { notEqualAll }` drops caller-supplied ids — NOT items the
 # document already holds (a line editor offers those; D60), only structural
 # exclusions such as an item that cannot be its own bundled/ancillary variant.
 #
@@ -52,6 +52,23 @@ query itemsWithStock(
             }
           }
         }
+      }
+    }
+  }
+}
+
+# Which of the given items are no longer active: a document checks before an
+# action that would need them (spec/stock rules › inactive items).
+query inactiveItems($storeId: String!, $itemIds: [String!]!) {
+  items(
+    storeId: $storeId
+    filter: { id: { equalAny: $itemIds }, isActive: false }
+  ) {
+    ... on ItemConnector {
+      __typename
+      nodes {
+        id
+        name
       }
     }
   }

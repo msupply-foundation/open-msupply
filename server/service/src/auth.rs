@@ -133,6 +133,9 @@ pub enum Resource {
     ManualSync,
     QueryReasonOptions,
     QueryStorePreferences,
+    /// A store's common medicines, the Simple dispensing screen's cards (#2188)
+    QueryCommonMedicines,
+    MutateCommonMedicines,
     ColdChainApi,
     // assets
     AddAsset,
@@ -172,6 +175,13 @@ pub enum Resource {
     MutatePurchaseOrder,
     AuthorisePurchaseOrder,
     FinalisePurchaseOrder,
+    // Tenders (procurement)
+    QueryTender,
+    MutateTender,
+    ConfirmTender,
+    QueryTenderQuote,
+    MutateTenderQuote,
+    QueryTenderContract,
     // Inbound Shipment External
     MutateInboundShipmentExternal,
     QueryInboundShipmentExternal,
@@ -182,6 +192,7 @@ pub enum Resource {
     MutateHelpDocuments,
 
     MutateSites,
+    ImportExportCentralData,
 }
 
 impl Resource {
@@ -218,11 +229,16 @@ impl Resource {
             | Resource::MutateCustomerReturn
             | Resource::MutatePrescription
             | Resource::MutatePrescriptionRequest
+            // Written at the store's own site and synced as `RemoteOwned` (#2188)
+            | Resource::MutateCommonMedicines
             | Resource::MutateRnRForms
             | Resource::MutateVvmStatus
             | Resource::MutatePurchaseOrder
             | Resource::AuthorisePurchaseOrder
             | Resource::FinalisePurchaseOrder
+            | Resource::MutateTender
+            | Resource::ConfirmTender
+            | Resource::MutateTenderQuote
             // Synced as `Remote` + `Patient`, but edits from other sites reach the store's site
             // through sync, never through these mutations
             | Resource::MutateEncounter
@@ -273,6 +289,7 @@ impl Resource {
             | Resource::SyncInfo
             | Resource::QueryReasonOptions
             | Resource::QueryStorePreferences
+            | Resource::QueryCommonMedicines
             | Resource::QueryAsset
             | Resource::QueryDemographic
             | Resource::QueryVaccineCourse
@@ -282,6 +299,9 @@ impl Resource {
             | Resource::QueryCampaigns
             | Resource::QueryCustomFieldConfig
             | Resource::QueryPurchaseOrder
+            | Resource::QueryTender
+            | Resource::QueryTenderQuote
+            | Resource::QueryTenderContract
             | Resource::QueryHelpDocuments
             | Resource::NoPermissionRequired => false,
 
@@ -316,7 +336,8 @@ impl Resource {
             | Resource::MutateCampaigns
             | Resource::MutateCustomFieldConfig
             | Resource::MutateHelpDocuments
-            | Resource::MutateSites => false,
+            | Resource::MutateSites
+            | Resource::ImportExportCentralData => false,
         }
     }
 }
@@ -877,6 +898,19 @@ fn all_permissions() -> HashMap<Resource, PermissionDSL> {
         Resource::QueryStorePreferences,
         PermissionDSL::HasStoreAccess,
     );
+    // Whoever works in the store reads its cards; whoever dispenses there sets
+    // them up (#2188)
+    map.insert(
+        Resource::QueryCommonMedicines,
+        PermissionDSL::HasStoreAccess,
+    );
+    map.insert(
+        Resource::MutateCommonMedicines,
+        PermissionDSL::And(vec![
+            PermissionDSL::HasStoreAccess,
+            PermissionDSL::HasPermission(PermissionType::PrescriptionMutate),
+        ]),
+    );
 
     map.insert(
         Resource::AddAsset,
@@ -1057,7 +1091,45 @@ fn all_permissions() -> HashMap<Resource, PermissionDSL> {
     );
 
     map.insert(
+        Resource::QueryTender,
+        PermissionDSL::HasPermission(PermissionType::TenderQuery),
+    );
+    map.insert(
+        Resource::MutateTender,
+        PermissionDSL::And(vec![
+            PermissionDSL::HasStoreAccess,
+            PermissionDSL::HasPermission(PermissionType::TenderMutate),
+        ]),
+    );
+    map.insert(
+        Resource::ConfirmTender,
+        PermissionDSL::And(vec![
+            PermissionDSL::HasStoreAccess,
+            PermissionDSL::HasPermission(PermissionType::TenderConfirm),
+        ]),
+    );
+    map.insert(
+        Resource::QueryTenderQuote,
+        PermissionDSL::HasPermission(PermissionType::TenderQuoteQuery),
+    );
+    map.insert(
+        Resource::MutateTenderQuote,
+        PermissionDSL::And(vec![
+            PermissionDSL::HasStoreAccess,
+            PermissionDSL::HasPermission(PermissionType::TenderQuoteMutate),
+        ]),
+    );
+    map.insert(
+        Resource::QueryTenderContract,
+        PermissionDSL::HasPermission(PermissionType::TenderContractQuery),
+    );
+
+    map.insert(
         Resource::MutateSites,
+        PermissionDSL::HasPermission(PermissionType::EditCentralData),
+    );
+    map.insert(
+        Resource::ImportExportCentralData,
         PermissionDSL::HasPermission(PermissionType::EditCentralData),
     );
 
@@ -1252,19 +1324,30 @@ fn validate_store_active_on_site(
     connection: &StorageConnection,
     store_id: &str,
 ) -> Result<(), AuthError> {
+    if is_store_active_on_site(connection, store_id)? {
+        return Ok(());
+    }
+    Err(AuthError::Denied(AuthDeniedKind::StoreNotActiveOnSite {
+        store_id: store_id.to_string(),
+    }))
+}
+
+/// Whether the store is hosted by this site. A store that doesn't exist isn't.
+pub(crate) fn is_store_active_on_site(
+    connection: &StorageConnection,
+    store_id: &str,
+) -> Result<bool, RepositoryError> {
     // Site id is set on first sync, before any data from other sites arrives. Until then every
     // store on this server is local (also the case for most tests).
     let Some(site_id) =
         KeyValueStoreRepository::new(connection).get_i32(KeyType::SettingsSyncSiteId)?
     else {
-        return Ok(());
+        return Ok(true);
     };
-    match StoreRowRepository::new(connection).find_one_by_id(store_id)? {
-        Some(store) if store.site_id == site_id => Ok(()),
-        _ => Err(AuthError::Denied(AuthDeniedKind::StoreNotActiveOnSite {
-            store_id: store_id.to_string(),
-        })),
-    }
+    Ok(matches!(
+        StoreRowRepository::new(connection).find_one_by_id(store_id)?,
+        Some(store) if store.site_id == site_id
+    ))
 }
 
 pub trait AuthServiceTrait: Send + Sync {
@@ -2228,5 +2311,108 @@ mod mutate_json_schema_test {
             &mut Vec::new(),
         );
         assert!(result.is_ok(), "{result:?}");
+    }
+}
+
+#[cfg(test)]
+mod import_export_central_data_test {
+    use repository::{PermissionType, UserPermissionRow};
+
+    use super::{Resource, ResourceAccessRequest, all_permissions, validate_resource_permissions};
+
+    // covers: OMS-REG-CDIO-01.32
+
+    #[test]
+    fn import_and_export_need_the_central_data_edit_permission() {
+        let required_permissions = all_permissions()
+            .get(&Resource::ImportExportCentralData)
+            .expect("ImportExportCentralData must be mapped")
+            .clone();
+        let validate = |permission: PermissionType| {
+            validate_resource_permissions(
+                "test_user_id",
+                &[UserPermissionRow {
+                    id: "permission".to_string(),
+                    user_id: "test_user_id".to_string(),
+                    permission,
+                    store_id: None,
+                    context_id: None,
+                }],
+                &ResourceAccessRequest {
+                    resource: Resource::ImportExportCentralData,
+                    store_id: None,
+                    require_central_standalone: true,
+                },
+                &required_permissions,
+                &mut Vec::new(),
+            )
+        };
+
+        // Server admin alone only shows the menu entry.
+        assert!(validate(PermissionType::ServerAdmin).is_err());
+        assert!(validate(PermissionType::EditCentralData).is_ok());
+    }
+}
+
+#[cfg(test)]
+mod common_medicines_permission_test {
+    use repository::{PermissionType, UserPermissionRow};
+
+    use super::{Resource, ResourceAccessRequest, all_permissions, validate_resource_permissions};
+
+    fn permission(permission: PermissionType) -> UserPermissionRow {
+        UserPermissionRow {
+            id: format!("{permission:?}"),
+            user_id: "test_user_id".to_string(),
+            permission,
+            store_id: Some("store_a".to_string()),
+            context_id: None,
+        }
+    }
+
+    fn validate(resource: Resource, permissions: Vec<PermissionType>) -> Result<(), String> {
+        let required = all_permissions()
+            .get(&resource)
+            .expect("resource must be mapped")
+            .clone();
+        validate_resource_permissions(
+            "test_user_id",
+            &permissions.into_iter().map(permission).collect::<Vec<_>>(),
+            &ResourceAccessRequest {
+                resource,
+                store_id: Some("store_a".to_string()),
+                require_central_standalone: false,
+            },
+            &required,
+            &mut Vec::new(),
+        )
+    }
+
+    // OMS-REG-DIS-12.237, .238: whoever can change dispensing records at the
+    // store saves its common medicines, and only at the store's own site;
+    // anyone with access to the store reads them
+    #[test]
+    fn common_medicines_permissions() {
+        use PermissionType::*;
+
+        assert!(
+            validate(
+                Resource::MutateCommonMedicines,
+                vec![StoreAccess, PrescriptionMutate]
+            )
+            .is_ok()
+        );
+        assert!(validate(Resource::MutateCommonMedicines, vec![StoreAccess]).is_err());
+        assert!(
+            validate(
+                Resource::MutateCommonMedicines,
+                vec![StoreAccess, EditCentralData]
+            )
+            .is_err()
+        );
+        assert!(Resource::MutateCommonMedicines.requires_store_active_on_site());
+
+        assert!(validate(Resource::QueryCommonMedicines, vec![StoreAccess]).is_ok());
+        assert!(!Resource::QueryCommonMedicines.requires_store_active_on_site());
     }
 }

@@ -1,5 +1,5 @@
 /*
- * The four type styles. Size + line-height + weight only — no `color`, so the
+ * The type styles. Size + line-height + weight only — no `color`, so the
  * container's colour cascades in (see Text.tsx). `margin: 0` because containers
  * own spacing between blocks, not the text itself.
  */
@@ -21,6 +21,16 @@
 .heading {
   margin: 0;
   font-size: var(--text-md);
+  line-height: var(--line-tight);
+  font-weight: var(--weight-bold);
+}
+
+/* leadHeading — the one larger step: the heading a page body leads with when
+   it has no table or form yet (an empty page's call to action). The size and
+   weight of EmptyState's heading, which keeps its own rule as a fixed role. */
+.leadHeading {
+  margin: 0;
+  font-size: var(--text-xl);
   line-height: var(--line-tight);
   font-weight: var(--weight-bold);
 }

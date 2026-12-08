@@ -79,12 +79,14 @@ Pages compose, never style: any `.css` file under `src/pages/` fails the check, 
 
 Four decorative tiers, chosen by what moves:
 
-| Token             | Value   | For                                                                           |
-| ----------------- | ------- | ----------------------------------------------------------------------------- |
-| `--motion-fast`   | `120ms` | In-place state feedback: colour, border, shadow, opacity                      |
-| `--motion-base`   | `150ms` | Small movement or an entry: chevron rotate, dialog/popover in, table row fade |
-| `--motion-slow`   | `200ms` | Real travel: nav drawer, side panel, tab indicator, scrim                     |
-| `--motion-ripple` | `480ms` | The one-shot click ripple (`ui/utils/createRipple`)                           |
+| Token             | Value   | For                                                                                       |
+| ----------------- | ------- | ----------------------------------------------------------------------------------------- |
+| `--motion-fast`   | `120ms` | In-place state feedback: colour, border, shadow, opacity                                  |
+| `--motion-base`   | `150ms` | Small movement or an entry: chevron rotate, dialog/popover in, table row fade (see below) |
+| `--motion-slow`   | `200ms` | Real travel: nav drawer, side panel, tab indicator, scrim                                 |
+| `--motion-ripple` | `480ms` | The one-shot click ripple (`ui/utils/createRipple`)                                       |
+
+The table row fade is on the hovered or keyboard-focused row only, as its tint comes in; leaving the row, and a change to any other row, is instant. A table can hold thousands of rows, and a fade on every cell starts one transition per cell when many rows change together (select all, lines just added), which holds the browser for minutes. This departs from the upstream standard, which fades every row ([DESIGN_STANDARDS › body rows](DESIGN_STANDARDS.md#unit-2--body-rows-base--hover-2026-07-24)).
 
 Plus two that are **not** decorative and so are excluded from the reduce block: `--motion-spin` (700ms) and `--motion-pulse` (2s). A looping indicator is the only sign that work is still in flight, and zeroing an infinite duration doesn't stop it anyway — it pins the element to one keyframe. Each owner decides instead: the Spinner and the button spinners drop to a 2s crawl (a frozen ring reads as a hung app), ProgressList's pulse stops outright in its own reduce block (the active step is also carried by tone and hidden status text).
 
@@ -101,7 +103,7 @@ Plus two that are **not** decorative and so are excluded from the reduce block: 
 - **Colour literals.** Stylelint does not flag `#fff`, `rgb(…)`, `hsl(…)` in component CSS, but they're banned outside `tokens.css` (every colour derives from a token — `var(--token)` or a `color-mix()` tint of one). **Grep new CSS for `#`, `rgb(`, `hsl(` before calling it done**, especially when porting from the RnD prototype, which hard-codes whites and `rgba()` tints.
 - **px sizing.** The rem/em rule (px only for hairline borders, radii, shadow offsets) is convention, not lint.
 - **Looks wrong.** All of this is static analysis — anything with visual surface also needs a render check (dev server / screenshot).
-- **Accessibility.** Keyboard pass, screen-reader smoke test, and contrast checks are manual for now. Step 6 covers reduced motion in CSS only — motion driven from JS (a WAAPI animation, a smooth scroll) is on you to route through [`ui/utils/createMediaQuery`](../utils/createMediaQuery.ts).
+- **Accessibility.** axe-core scans the showcase on every PR and the app nightly ([`e2e/README.md` § Accessibility scans](../../../e2e/README.md#accessibility-scans)), but only what axe can see, in the light theme. A keyboard pass, a screen-reader smoke test and dark-theme contrast are still manual. Step 6 covers reduced motion in CSS only — motion driven from JS (a WAAPI animation, a smooth scroll) is on you to route through [`ui/utils/createMediaQuery`](../utils/createMediaQuery.ts).
 
 ## Day-to-day flow
 

@@ -91,15 +91,16 @@ impl SyncTranslation for GoodsReceivedTranslation {
             }
         };
 
-        let po = match PurchaseOrderRowRepository::new(connection).find_one_by_id(po_id)? {
-            Some(po) => po,
-            None => {
-                return Ok(PullTranslateResult::Ignored(format!(
-                    "purchase_order {po_id} not found for goods_received {}",
-                    data.id
-                )));
-            }
-        };
+        let po =
+            match PurchaseOrderRowRepository::new(connection).find_one_by_id_any_store(po_id)? {
+                Some(po) => po,
+                None => {
+                    return Ok(PullTranslateResult::Ignored(format!(
+                        "purchase_order {po_id} not found for goods_received {}",
+                        data.id
+                    )));
+                }
+            };
 
         // Finalised GR: find the invoice that was spawned from this GR via the
         // `legacy_goods_received_id` column the invoice translator populated from

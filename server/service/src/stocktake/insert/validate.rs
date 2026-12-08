@@ -3,7 +3,7 @@ use repository::{
     StocktakeRepository, StorageConnection,
 };
 
-use crate::{check_location_exists, validate::check_store_exists};
+use crate::{check_location_in_store, validate::check_store_exists};
 
 use super::{InsertStocktake, InsertStocktakeError};
 
@@ -29,7 +29,7 @@ pub fn validate(
         return Err(InsertStocktakeError::InvalidMasterList);
     }
     if let Some(location_id) = &input.location_id
-        && !check_location_exists(connection, store_id, location_id)?
+        && !check_location_in_store(connection, store_id, location_id)?
     {
         return Err(InsertStocktakeError::InvalidLocation);
     }

@@ -67,11 +67,10 @@ query doseVaccination($storeId: String!, $id: String!) {
   }
 }
 
+# No isActive filter: an inactive vaccine's stock can still be given
+# (spec/stock rules › inactive items).
 query vaccineBatches($storeId: String!, $itemId: String!) {
-  items(
-    storeId: $storeId
-    filter: { id: { equalTo: $itemId }, isActive: true }
-  ) {
+  items(storeId: $storeId, filter: { id: { equalTo: $itemId } }) {
     __typename
     ... on ItemConnector {
       nodes {

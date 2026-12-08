@@ -64,6 +64,12 @@ body,
     margin-bottom: 15px;
 }
 
+/* Price, quantity and line total: numbers line up on the side the page ends,
+the right, or the left in a right-to-left language */
+.container table td:not(:first-child) {
+    text-align: end;
+}
+
 .container table td.status span {
     padding: 2px;
     border-radius: 10px;

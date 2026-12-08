@@ -1,0 +1,7 @@
+mutation InsertTenderRequest($input: InsertTenderRequestInput!) {
+  insertTenderRequest(input: $input) {
+    ... on TenderRequestNode {
+      ...TenderRequest
+    }
+  }
+}

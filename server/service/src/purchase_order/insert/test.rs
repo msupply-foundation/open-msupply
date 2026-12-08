@@ -102,7 +102,7 @@ mod insert {
             .unwrap();
 
         let purchase_order = PurchaseOrderRowRepository::new(&context.connection)
-            .find_one_by_id("purchase_order_id")
+            .find_one_by_id_any_store("purchase_order_id")
             .unwrap()
             .unwrap();
 

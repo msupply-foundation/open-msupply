@@ -12,6 +12,7 @@ import {
   type SortState,
 } from '../ui/elements/table/DataTable';
 import {
+  CellMessage,
   CommentHeader,
   formatCurrencyCell,
   getCellDefinition,
@@ -60,6 +61,8 @@ import {
   type AnatomyNode,
 } from './common';
 import type { PageMetadata } from './metadata';
+import { createLocalPagination } from '../ui/elements/table/createLocalPagination';
+import { RowDragDemo } from './RowDragDemo';
 
 /*
  * The Table & Card anatomy page (Layout Elements) — the interactive companion
@@ -498,8 +501,6 @@ const WorkingTable = () => {
     desc: false,
   });
   const [selectedIds, setSelectedIds] = createSignal<string[]>([]);
-  const [offset, setOffset] = createSignal(0);
-  const [pageSize, setPageSize] = createSignal(10);
   const [filter, setFilter] = createSignal<DemoFilter>({});
   const { config, setConfig } = createViewConfig('table');
   // Reset is offered only when the user has overridden a column (visibility /
@@ -512,7 +513,7 @@ const WorkingTable = () => {
   // offset may be past the end of the narrowed result set.
   const onFilterChange = (next: DemoFilter) => {
     setFilter(next);
-    setOffset(0);
+    page.reset();
   };
 
   // Client-side stand-in for the server's WHERE: search matches code OR name;
@@ -547,10 +548,15 @@ const WorkingTable = () => {
       return desc ? -cmp : cmp;
     });
   });
-  const rows = () => sorted().slice(offset(), offset() + pageSize());
+  // Pages the FILTERED set, so the page total tracks the active filter.
+  // Changeable page size, with nowhere to keep the choice.
+  const page = createLocalPagination(sorted, {
+    pageSize: 10,
+    onPageSizeChange: () => {},
+  });
   const onSort = (key: SortKey, desc: boolean) => {
     setSort({ key, desc });
-    setOffset(0);
+    page.reset();
   };
 
   const columns = (): Column<StockLine, SortKey>[] => [
@@ -607,7 +613,7 @@ const WorkingTable = () => {
   return (
     <DataTable
       columns={columns()}
-      rows={rows()}
+      rows={page.rows()}
       rowKey={r => r.id}
       // Filters live in the table's own toolbar (ui-standards § tables →
       // filtering); the page owns the filter state, like a real list.
@@ -632,18 +638,7 @@ const WorkingTable = () => {
       setConfig={setConfig}
       configIsDefault={configIsDefault()}
       emptyMessage="No items"
-      pagination={{
-        offset: offset(),
-        pageSize: pageSize(),
-        // The pager counts the FILTERED set, so the page total tracks the
-        // active filter.
-        total: filtered().length,
-        onOffsetChange: setOffset,
-        onPageSizeChange: size => {
-          setPageSize(size);
-          setOffset(0);
-        },
-      }}
+      pagination={page.pagination()}
     />
   );
 };
@@ -769,23 +764,14 @@ const CellErrorsDemo = () => {
           quantityError(row) ? 'error' : undefined,
       }),
       size: remToPx(8),
-      // The number, and the error in words beneath it: the cell's own
-      // alignment places both, at the end in table view (a number column)
-      // and at the start on a card.
+      // The number, and the error in words beneath it (CellMessage): the
+      // cell's own alignment places both, at the end in table view (a number
+      // column) and at the start on a card.
       cell: info => (
         <>
           {info.row.original.quantity}
           <Show when={quantityError(info.row.original)}>
-            <span
-              style={{
-                display: 'block',
-                color: 'var(--error-main)',
-                'font-size': 'var(--text-xs)',
-                'white-space': 'normal',
-              }}
-            >
-              Would take stock below zero
-            </span>
+            <CellMessage>Would take stock below zero</CellMessage>
           </Show>
         </>
       ),
@@ -1645,6 +1631,61 @@ const ConditionalPaginationDemo = () => {
   );
 };
 
+// The pager with no total: a search over a large register can't afford to
+// count every match, so it fetches one row past the page and passes `more`.
+// The face is Previous · the pages so far · Next; Next is live while `more`
+// holds. Here the "server" has 4 pages.
+const NoTotalPaginationDemo = () => {
+  const [offset, setOffset] = createSignal(0);
+  const pageSize = 20;
+  return (
+    <Pagination
+      offset={offset()}
+      pageSize={pageSize}
+      more={offset() < pageSize * 3}
+      onOffsetChange={setOffset}
+    />
+  );
+};
+
+// An empty table two ways: the full empty state (illustration + "Nothing
+// here"), which suits a screen's own list, and `emptyGraphic={false}` — the
+// message alone, at a line's height, for a table among other content such as
+// a dialog's search results.
+const EmptyTablesDemo = () => {
+  const columns: Column<StockLine, SortKey>[] = [
+    { c: { key: 'code' }, header: () => 'Code' },
+    { c: { key: 'name' }, header: () => 'Name' },
+    { c: { key: 'quantity' }, header: () => 'Quantity' },
+  ];
+  return (
+    <Stack gap="md">
+      <div>
+        <Text variant="subtitle">The full empty state</Text>
+        <DataTable
+          columns={columns}
+          rows={[]}
+          rowKey={r => r.id}
+          showFullScreen={false}
+          emptyMessage="No items"
+        />
+      </div>
+      <div>
+        <Text variant="subtitle">emptyGraphic=&#123;false&#125;</Text>
+        <DataTable
+          columns={columns}
+          rows={[]}
+          rowKey={r => r.id}
+          showFullScreen={false}
+          emptyGraphic={false}
+          emptyMessage="No matching items"
+          empty={<Button variant="ghost">Create a new one</Button>}
+        />
+      </div>
+    </Stack>
+  );
+};
+
 // Mask the shell's full-screen context for this teaching page so every demo
 // table's full-screen button falls back to DataTable's standalone path — a
 // fixed, viewport-covering overlay (its `.fullScreen` rule) — instead of the
@@ -1688,6 +1729,16 @@ export const tableCardMetadata: PageMetadata = {
       id: 'table-card-pagination',
       title: 'Pagination',
       searchTerms: ['pager', 'page', 'rows per page', 'offset', 'footer'],
+    },
+    {
+      id: 'table-card-empty',
+      title: 'Empty tables',
+      searchTerms: ['empty state', 'nothing here', 'no results', 'no rows'],
+    },
+    {
+      id: 'table-card-row-drag',
+      title: 'Dragging rows',
+      searchTerms: ['reorder', 'drag', 'grip', 'handle', 'move', 'sort order'],
     },
     {
       id: 'table-card-model',
@@ -1889,6 +1940,47 @@ export const TableCardShowcase = () => (
             width so a crowded bar wraps it whole.
           </Lead>
           <ConditionalPaginationDemo />
+          <Lead>
+            A list too costly to count passes <code>more</code> instead of{' '}
+            <code>total</code>: it fetches one row past the page, and that row
+            says whether there's another. The pager is then Previous · the pages
+            so far · Next, with no last page or jump box, since there's no end
+            to jump to; a DataTable given such a pager shows no row count in its
+            toolbar either.
+          </Lead>
+          <NoTotalPaginationDemo />
+        </DashboardCard>
+
+        <DashboardCard
+          id="table-card-empty"
+          title="Table basics · Empty tables"
+        >
+          <Lead>
+            With no rows the table keeps its headers and frame, with the empty
+            state inside. A screen's own list gets the full one, illustration
+            and all; a table among other content — a dialog's search results —
+            passes <code>emptyGraphic=&#123;false&#125;</code> for the message
+            alone at a line's height. <code>empty</code> adds an action after
+            the message in either: a ghost button, no icon, that reads inline.
+          </Lead>
+          <EmptyTablesDemo />
+        </DashboardCard>
+
+        <DashboardCard
+          id="table-card-row-drag"
+          title="Table basics · Dragging rows"
+        >
+          <Lead>
+            Where a row's place is what's stored, a grip in one of its cells
+            drags it: <code>createRowDrag</code> with a{' '}
+            <code>RowDragHandle</code>. A press drags at once, by mouse or
+            finger; the row in hand follows the pointer and the rows it passes
+            make way. Letting go saves the move once, and the rows hold that
+            order until the save lands. Escape puts the row back. The grip is
+            pointer-only, so the page keeps a keyboard way to move rows of its
+            own.
+          </Lead>
+          <RowDragDemo />
         </DashboardCard>
 
         <Text variant="heading">Cards</Text>

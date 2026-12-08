@@ -36,6 +36,14 @@
   block-size: 1.75rem;
 }
 
+/* Squares with a small field, so a button in a row of small fields (a
+   table's cell controls) lines up with them. On touch it grows with them, to
+   the small field's touch height (below). */
+.iconButton[data-size='small-field'] {
+  inline-size: var(--input-height-sm);
+  block-size: var(--input-height-sm);
+}
+
 /* Squares with a default-size field, so a stepper's buttons and its number
    read as one control. */
 .iconButton[data-size='large'] {
@@ -44,6 +52,11 @@
 }
 
 .iconButton[data-size='medium'] svg {
+  inline-size: 1.125rem;
+  block-size: 1.125rem;
+}
+
+.iconButton[data-size='small-field'] svg {
   inline-size: 1.125rem;
   block-size: 1.125rem;
 }
@@ -64,23 +77,44 @@
   background: var(--bg-white);
 }
 
-.iconButton:hover {
-  background: color-mix(in srgb, var(--text-body) 8%, transparent);
-  color: var(--text-body);
-}
-
-.iconButton[data-bordered]:hover {
-  border-color: var(--gray-main);
-}
-
 /* Danger tone — destructive action (delete). Icon reads error-toned; hover deepens the tint. */
 .iconButton[data-variant='danger'] {
   color: var(--error-main);
 }
 
-.iconButton[data-variant='danger']:hover {
-  background: color-mix(in srgb, var(--error-main) 12%, transparent);
-  color: var(--error-main);
+/* Hover only where the pointer can hover; on touch the same tint shows while
+   the finger is down and goes with it, so the last button tapped doesn't stay
+   tinted (Button.module.css § hover and press, the same latch). */
+@media (hover: hover) {
+  .iconButton:hover {
+    background: color-mix(in srgb, var(--text-body) 8%, transparent);
+    color: var(--text-body);
+  }
+
+  .iconButton[data-bordered]:hover {
+    border-color: var(--gray-main);
+  }
+
+  .iconButton[data-variant='danger']:hover {
+    background: color-mix(in srgb, var(--error-main) 12%, transparent);
+    color: var(--error-main);
+  }
+}
+
+@media (hover: none) {
+  .iconButton:active {
+    background: color-mix(in srgb, var(--text-body) 8%, transparent);
+    color: var(--text-body);
+  }
+
+  .iconButton[data-bordered]:active {
+    border-color: var(--gray-main);
+  }
+
+  .iconButton[data-variant='danger']:active {
+    background: color-mix(in srgb, var(--error-main) 12%, transparent);
+    color: var(--error-main);
+  }
 }
 
 .iconButton:focus-visible {
@@ -93,7 +127,10 @@
   box-shadow: var(--focus-ring-error);
 }
 
-.iconButton:disabled {
+/* `aria-disabled`: disabled WITH a reason, focusable so the reason can show
+   (DisabledReason.tsx) — and looking the same. */
+.iconButton:disabled,
+.iconButton[aria-disabled='true'] {
   opacity: var(--disabled-opacity);
   cursor: not-allowed;
 }
@@ -115,5 +152,12 @@
   .iconButton {
     min-inline-size: var(--touch-target);
     min-block-size: var(--touch-target);
+  }
+
+  /* The small field's touch height, as Select and TextField take, so the
+     button still squares with the fields beside it. */
+  .iconButton[data-size='small-field'] {
+    inline-size: var(--input-height-sm-touch);
+    block-size: var(--input-height-sm-touch);
   }
 }

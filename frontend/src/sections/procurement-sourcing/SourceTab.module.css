@@ -1,0 +1,188 @@
+/* The Source tab's band above its table (spec/procurement/sourcing
+   ui-surface SR1 › Layout): the route row at the top of the tab body. Its
+   main action is in the page's pinned footer. The tab body is white edge to
+   edge. */
+.band {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2) var(--space-3);
+  padding: var(--space-3) var(--space-4);
+  background: var(--bg-white);
+}
+
+.band:empty {
+  display: none;
+}
+
+/* The step note takes its own row under the route row. */
+.note {
+  flex-basis: 100%;
+}
+
+/* The toolbar's actions sit at the filter bar's inline end. */
+.toolbarActions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+  margin-inline-start: auto;
+}
+
+/* The Sent to suppliers chip and its dates, one unit for the test id. */
+.sent {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2) var(--space-3);
+}
+
+/* The route question in place of the table, centred on the grey page: the
+   tender page's own shade, which Plan and Summary sit on. */
+.question {
+  display: flex;
+  flex: 1;
+  justify-content: center;
+  padding: var(--space-6) var(--space-4);
+  background: var(--page-body-shade);
+}
+
+.questionBody {
+  align-items: center;
+  inline-size: 100%;
+  max-inline-size: 48rem;
+  text-align: center;
+}
+
+/* A route's card: its button at the foot, so both line up across the
+   equal-height grid. */
+.routeCard {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  padding: var(--space-4);
+  border: 1px solid var(--bg-group-dark);
+  border-radius: var(--radius-md);
+  background: var(--bg-white);
+  text-align: start;
+}
+
+.routeCardAction {
+  display: flex;
+  margin-block-start: auto;
+  padding-block-start: var(--space-2);
+}
+
+/* A route's page in place of the table (DataTable's emptyPage): the heading,
+   the line and anything under them, centred at the top of the table's
+   room. */
+.emptyPage {
+  align-items: center;
+  padding: var(--space-6) var(--space-5);
+  text-align: center;
+}
+
+/* A success message above the stage page's heading: full size, about the
+   width of the dates card under it, its text at the start. */
+.pageNotice {
+  inline-size: min(100%, 40rem);
+  margin-block-end: var(--space-2);
+  text-align: start;
+}
+
+/* Sending it yourself, the arrow hangs from Add suppliers into the page
+   (4rem tall, a --space-1 below the button), so the heading starts clear of
+   it whatever its width in the user's language. */
+.emptyPage[data-arrow] {
+  padding-block-start: calc(4rem + var(--space-1) + var(--space-4));
+}
+
+/* Health Supply Hub's stage page, as the tenders prototype draws it: grey
+   (the tender page's own shade, which Plan and Summary sit on), filling the
+   table's room, with the dates in a white card. Sending it yourself, the
+   page stays clear: the arrow from Add suppliers hangs down into it, under
+   it in painting order. */
+.emptyPage[data-stage] {
+  flex: 1;
+  background: var(--page-body-shade);
+}
+
+/* The dates card: a white card of rows, each label in grey at the start and
+   its date in bold at the end, the card as wide as its longest row. The
+   panel card's look (DetailCard surface="panel"). The route cards on the
+   same grey page share only its corners: they keep their own border and
+   white ground. */
+.datesCard {
+  display: grid;
+  grid-template-columns: minmax(10rem, auto) minmax(0, 1fr);
+  gap: var(--space-2) var(--space-6);
+  inline-size: max-content;
+  max-inline-size: 100%;
+  margin-block: var(--space-3);
+  padding: var(--space-4) var(--space-5);
+  border: 1px solid var(--color-border-value);
+  border-radius: var(--radius-md);
+  background: var(--surface-raised);
+  text-align: start;
+}
+
+.datesLabel {
+  color: var(--text-secondary);
+}
+
+.datesValue {
+  margin: 0;
+  color: var(--text-body);
+  font-weight: var(--weight-semibold);
+  font-variant-numeric: tabular-nums;
+  text-align: end;
+}
+
+/* The countdown after the date, "(in 51 days)", in regular weight. */
+.countdown {
+  font-weight: var(--weight-regular);
+}
+
+/* What stops the stage's step, under the dates card: about the card's width,
+   its text at the start. */
+.stageNote {
+  inline-size: min(100%, 40rem);
+  margin-block-end: var(--space-3);
+  text-align: start;
+}
+
+/* Add suppliers, holding the arrow that points at it. */
+.addAnchor {
+  position: relative;
+  display: inline-flex;
+}
+
+/* The dotted arrow, hung under Add suppliers from just before its inline
+   start, its head reaching up to the button. It falls into the page in
+   place of the table, which has no header row, so it needs no stacking of
+   its own; out of the way of the pointer. Mirrored right to left, where the
+   button's inline start is on its right. */
+.arrow {
+  position: absolute;
+  inset-block-start: calc(100% + var(--space-1));
+  inset-inline-end: calc(100% - 1.5rem);
+  inline-size: 3rem;
+  block-size: 4rem;
+  color: var(--text-secondary);
+  pointer-events: none;
+}
+
+[dir='rtl'] .arrow {
+  transform: scaleX(-1);
+}
+
+/* Text for screen readers only: whose row a Download is on. As SyncStatus's
+   srOnly. */
+.visuallyHidden {
+  position: absolute;
+  inline-size: 1px;
+  block-size: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
