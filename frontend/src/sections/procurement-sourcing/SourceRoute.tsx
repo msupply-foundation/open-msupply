@@ -14,7 +14,7 @@ import { HStack } from '@/ui/layout/Stack/HStack';
 import { Stack } from '@/ui/layout/Stack/Stack';
 import type { InvitedSupplier } from './invitedSuppliers';
 import {
-  closesValue,
+  closesParts,
   removedWarning,
   routeLineKey,
   suppliersRemovedByMove,
@@ -127,8 +127,8 @@ export const RouteQuestion = (props: {
 
 /**
  * "Sending through **Health Supply Hub** · Change", at the start of the
- * toolbar until the tender is sent. Off HSH only for a procurement approver:
- * anyone else reads why there is no Change.
+ * toolbar until the tender is sent, with Change only in Planning. Off HSH only
+ * for a procurement approver: anyone else reads why there is no Change.
  */
 export const RouteLine = (props: {
   route: Route;
@@ -256,14 +256,19 @@ export const ChangeRouteWindow = (props: {
  * The dates card, from confirming on: Advertised from and Quotes close with a
  * countdown, or Quotes closed alone after the deadline. A white card on the
  * grey stage page, each label in grey at the start and its date in bold at
- * the end, as the tenders prototype has it.
+ * the end, the countdown after it in regular weight, as the tenders
+ * prototype has it.
  *
  * A grid of its own rather than `LabelledValue layout="spread"`: the grid
  * gives every row one label column, so the dates line up across rows, and
  * the bold value, which `spread` doesn't.
  */
 export const DatesCardView = (props: { card: DatesCard }) => {
-  const rows = (): { label: string; value: string }[] => {
+  const rows = (): {
+    label: string;
+    value: string;
+    countdown?: { before: string; after: string };
+  }[] => {
     const card = props.card;
     if (card.kind === 'closed')
       return [
@@ -272,6 +277,9 @@ export const DatesCardView = (props: { card: DatesCard }) => {
           value: card.closed ? localisedDateTime(card.closed) : '',
         },
       ];
+    const closes = card.closes
+      ? closesParts(localisedDateTime(card.closes), card.days ?? 0)
+      : undefined;
     return [
       {
         label: t('tender.sourcing.dates-advertised-from'),
@@ -281,9 +289,8 @@ export const DatesCardView = (props: { card: DatesCard }) => {
       },
       {
         label: t('tender.sourcing.dates-quotes-close'),
-        value: card.closes
-          ? closesValue(localisedDateTime(card.closes), card.days ?? 0)
-          : '',
+        value: closes?.datetime ?? '',
+        countdown: closes && { before: closes.before, after: closes.after },
       },
     ];
   };
@@ -293,7 +300,15 @@ export const DatesCardView = (props: { card: DatesCard }) => {
         {row => (
           <>
             <dt class={styles.datesLabel}>{row.label}</dt>
-            <dd class={styles.datesValue}>{row.value}</dd>
+            <dd class={styles.datesValue}>
+              <Show when={row.countdown?.before}>
+                {before => <span class={styles.countdown}>{before()}</span>}
+              </Show>
+              {row.value}
+              <Show when={row.countdown?.after}>
+                {after => <span class={styles.countdown}>{after()}</span>}
+              </Show>
+            </dd>
           </>
         )}
       </For>

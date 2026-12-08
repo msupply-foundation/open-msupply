@@ -178,11 +178,11 @@ async fn advertising_route() {
         data["updateTenderAdvertisingRoute"]["error"]["__typename"],
         "NotConnectedToHsh"
     );
-    // covers: OMS-REG-PRCM-SRC-01.9
+    // covers: OMS-REG-PRCM-SRC-01.24
     let data = run(&settings, ROUTE, change("confirmed", "OTHER")).await;
     assert_eq!(
-        data["updateTenderAdvertisingRoute"]["__typename"],
-        "TenderNode"
+        data["updateTenderAdvertisingRoute"]["error"]["__typename"],
+        "AdvertisingRouteLocked"
     );
     // covers: OMS-REG-PRCM-SRC-01.10
     let data = run(&settings, ROUTE, change("advertised", "OTHER")).await;
