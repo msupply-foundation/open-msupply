@@ -188,11 +188,19 @@
   display: inline-flex;
 }
 
-.verdict[data-verdict='reject'] {
+/* Hover and press are named here and on the lit rules below, as on the lit
+   star: IconButton's own hover turns the icon grey and the border grey, and
+   with the same weight of selector which one wins would depend on which
+   stylesheet loads last. */
+.verdict[data-verdict='reject'],
+.verdict[data-verdict='reject']:hover,
+.verdict[data-verdict='reject']:active {
   color: var(--error-main);
 }
 
-.verdict[data-verdict='accept'] {
+.verdict[data-verdict='accept'],
+.verdict[data-verdict='accept']:hover,
+.verdict[data-verdict='accept']:active {
   color: var(--success-main);
 }
 
@@ -207,13 +215,17 @@
   margin-inline-start: -1px;
 }
 
-.verdict[data-verdict='reject'][data-lit] {
+.verdict[data-verdict='reject'][data-lit],
+.verdict[data-verdict='reject'][data-lit]:hover,
+.verdict[data-verdict='reject'][data-lit]:active {
   background: var(--error-main);
   border-color: var(--error-main);
   color: var(--primary-contrast);
 }
 
-.verdict[data-verdict='accept'][data-lit] {
+.verdict[data-verdict='accept'][data-lit],
+.verdict[data-verdict='accept'][data-lit]:hover,
+.verdict[data-verdict='accept'][data-lit]:active {
   background: var(--success-main);
   border-color: var(--success-main);
   color: var(--primary-contrast);
