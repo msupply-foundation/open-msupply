@@ -620,7 +620,7 @@ export const CourseEditModal: Component<CourseEditModalProps> = props => {
               on create, only once dirty on edit; busy while saving. */}
             <DialogSaveButton
               data-testid="dialog-button-save"
-              disabled={!canSave() || loading() || notFound()}
+              disabled={(!canSave() || loading() || notFound()) || !!props.readOnlyReason}
               disabledReason={props.readOnlyReason}
               loading={saving()}
               onClick={() => void save()}

@@ -1,0 +1,53 @@
+/* The supplier window's header (spec/procurement/sourcing ui-surface SR3 ›
+   Layout): the facts line under the name is muted, like an identity header's
+   subtitle. */
+.subtitle {
+  color: var(--text-secondary);
+}
+
+/* The quotes table's row-opening button (ui-surface SR3 › the quotes table).
+   DataTable.module.css turns pointer events off on every [data-row-link] (its
+   own cells' link overlay), which also catches the Table shell's row button;
+   this takes them back for ours. */
+.quoteOpen[data-row-link] {
+  pointer-events: auto;
+}
+
+/* The Dates and notes tab (ui-surface SR3): a container, so the four short
+   fields can follow the window's width rather than the viewport's. */
+.details {
+  container-type: inline-size;
+}
+
+/* Date sent, date responded, their reference and valid until on one row of
+   four; on a narrower window two, then one. */
+.dateRow {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: var(--space-3) var(--space-4);
+  align-items: start;
+}
+
+@container (max-width: 44rem) {
+  .dateRow {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@container (max-width: 22rem) {
+  .dateRow {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+/* Notes' label with its "Your team only" tag beside it. */
+.taggedLabel {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+/* The "Your team only" tag in Notes' label row, a gap after the label. */
+.labelTag {
+  margin-inline-start: var(--space-2);
+}

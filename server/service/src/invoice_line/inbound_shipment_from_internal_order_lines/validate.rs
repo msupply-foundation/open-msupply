@@ -1,8 +1,8 @@
 use repository::{InvoiceRow, InvoiceType, ItemRow, RequisitionLineRow, StorageConnection};
 
 use crate::{
-    invoice::{check_invoice_exists, check_invoice_lines_are_editable, check_store},
-    invoice_line::validate::check_item_exists,
+    invoice::{check_invoice_exists, check_invoice_lines_are_editable, check_invoice_store},
+    invoice_line::validate::check_active_item_exists,
     requisition_line::common::check_requisition_line_exists,
     validate::check_other_party_store_is_disabled,
 };
@@ -25,7 +25,7 @@ pub fn validate(
     let invoice =
         check_invoice_exists(&input.invoice_id, connection)?.ok_or(InvoiceDoesNotExist)?;
 
-    if !check_store(&invoice, store_id) {
+    if !check_invoice_store(&invoice, store_id) {
         return Err(NotThisStoreInvoice);
     };
 
@@ -49,8 +49,8 @@ pub fn validate(
         return Err(RequisitionNotLinkedToInvoice);
     }
 
-    let item =
-        check_item_exists(connection, &requisition_line.item_row.id)?.ok_or(ItemDoesNotExist)?;
+    let item = check_active_item_exists(connection, &requisition_line.item_row.id)?
+        .ok_or(ItemDoesNotExist)?;
 
     Ok(ValidateResults {
         invoice,

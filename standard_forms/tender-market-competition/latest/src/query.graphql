@@ -1,0 +1,21 @@
+# The tender and its lines need only "view tenders". The counts come from the
+# lineCompetition SQL query, which shows no price or product.
+query TenderMarketCompetition($dataId: String!, $storeId: String!) {
+  tender(storeId: $storeId, id: $dataId) {
+    ... on TenderNode {
+      id
+      number
+      description
+    }
+  }
+  tenderLines(storeId: $storeId, tenderId: $dataId) {
+    ... on TenderLineConnector {
+      nodes {
+        id
+        lineNumber
+        itemCode
+        itemName
+      }
+    }
+  }
+}

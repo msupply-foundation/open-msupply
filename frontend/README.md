@@ -50,6 +50,8 @@ Two environment variables override the defaults (see `vite.config.ts`):
 | `pnpm translate-locale` | Draft-translate the English catalogs into another locale (see below)                 |
 | `pnpm dev-android`      | One-command Android dev loop (see below)                                             |
 | `pnpm build-android`    | Build the Android APK                                                                |
+| `pnpm electron`         | Build, then open the desktop (Electron) shell on this machine (see below)            |
+| `pnpm electron:package` | Build, then package the desktop shell as a distributable app                         |
 
 Before committing, `pnpm check`, `pnpm lint`, `pnpm format:check`, and
 `pnpm test` should all pass.
@@ -130,6 +132,65 @@ pnpm dev-android    # dev loop: vite + debug APK + USB tunnels + hot reload
 
 `scripts/dev-android.sh` documents the details (device selection, port
 tunnelling); background and design live in `kdd/android/`.
+
+## Desktop (Electron)
+
+The desktop app is an Electron shell ([`desktop/`](desktop/)) that shows the
+server discovery page and nothing else of its own. Once you choose a server,
+the window loads whatever UI **that server** serves. So to test this frontend
+in Electron, run a local debug server that serves your build of it.
+
+1. **Build the frontend** into `frontend/dist`:
+
+   ```sh
+   pnpm build
+   ```
+
+   For the old UI at `/old-ui/` as well, run `yarn build:old-ui` in `client/`.
+
+2. **Start a debug server** from `server/` (port 8000):
+
+   ```sh
+   cargo run
+   ```
+
+3. **Open the shell**:
+
+   ```sh
+   pnpm electron                # client mode: discovery lists the local server
+   pnpm electron --standalone   # standalone: goes straight to the local server
+   ```
+
+   A debug server turns discovery on by default, so it is listed. You can also
+   enter it by hand.
+
+To see a frontend change, run `pnpm build` again and reload the window. The
+server reads `frontend/dist` from disk on every request, so it needs no
+restart.
+
+### Which frontend a debug server serves
+
+From [`server/server/src/serve_frontend.rs`](../server/server/src/serve_frontend.rs):
+
+- If `server.frontend_dir` exists, it is served. It defaults to `frontend`,
+  read from the directory you **launch the server in**, so a `server/frontend`
+  folder left over from the old copy-it-in workflow hides your build. Delete it.
+- Otherwise a debug build serves `frontend/dist` and
+  `client/packages/host/dist` from the checkout it was **compiled in**. The
+  path is fixed at compile time, so a server binary built in another worktree
+  serves that worktree's build, wherever you run it from.
+- A release build has no fallback and serves no UI without `frontend_dir`.
+
+If the window shows an older UI than you expect, check those three things,
+then check that `pnpm build` finished: it runs `tsc -b` before `vite build`,
+so a type error leaves the previous `dist/` in place.
+
+### The discovery page on its own
+
+`pnpm dev` serves `/discovery.html` with a mocked host, so you can work on the
+page without Electron or a server. Add `?mock=none` for the not-found outcome
+or `?mock=fail` for failed choices. See
+[`src/discovery/README.md`](src/discovery/README.md) for the other flags.
 
 ## Where the docs live
 

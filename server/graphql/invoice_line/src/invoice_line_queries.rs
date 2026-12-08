@@ -20,7 +20,7 @@ use repository::{
     StringFilter,
 };
 use service::{
-    auth::{Resource, ResourceAccessRequest},
+    auth::{Resource, ResourceAccessRequest, invoice_lines_resources},
     invoice_line::query::GetInvoiceLinesError,
 };
 
@@ -148,14 +148,40 @@ pub fn invoice_lines(
     sort: Option<Vec<InvoiceLineSortInput>>,
     report_sort: Option<PrintReportSortInput>,
 ) -> Result<InvoiceLinesResponse> {
-    let user = validate_auth(
+    let filter = filter.map(InvoiceLineFilter::from);
+
+    // Store access first: working out the permissions below looks invoices up, and the refusal
+    // names the permission it wanted, so it would tell someone without access whether an ID
+    // exists in the store and what kind of record it is.
+    validate_auth(
         ctx,
         &ResourceAccessRequest {
-            resource: Resource::QueryStocktake,
+            resource: Resource::StoreAccess,
             store_id: Some(store_id.to_string()),
             require_central_standalone: false,
         },
     )?;
+
+    // The view permission for each kind of invoice whose lines the filter can return (#2603)
+    let mut resources = {
+        let connection = ctx.service_provider().connection()?;
+        invoice_lines_resources(&connection, store_id, filter.as_ref())?
+    }
+    .into_iter();
+    let check = |resource| {
+        validate_auth(
+            ctx,
+            &ResourceAccessRequest {
+                resource,
+                store_id: Some(store_id.to_string()),
+                require_central_standalone: false,
+            },
+        )
+    };
+    let user = check(resources.next().unwrap_or(Resource::QueryInvoice))?;
+    for resource in resources {
+        check(resource)?;
+    }
 
     let service_provider = ctx.service_provider();
     let service_ctx = service_provider.context(store_id.to_string(), user.user_id)?;
@@ -169,7 +195,7 @@ pub fn invoice_lines(
         &service_ctx,
         store_id,
         page.map(PaginationOption::from),
-        filter.map(InvoiceLineFilter::from),
+        filter,
         sort.map(|s| s.to_domain()),
     );
 

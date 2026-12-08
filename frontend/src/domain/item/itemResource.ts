@@ -132,6 +132,49 @@ export const presencePatch = (
   return Object.fromEntries(probedIds.map(id => [id, hits.has(id)]));
 };
 
+/** What an item search offers, read on each fetch. */
+export type ItemPageOptions = {
+  storeId: string;
+  /** Items not to offer. Omitted = none. */
+  excludeItemIds?: string[];
+  /**
+   * Narrow to items with stock on hand (the stock-movement line editor's item
+   * search — spec/stock-movements/ui-surface.md S3). Omitted = every item.
+   */
+  hasStockOnHand?: boolean;
+  /**
+   * Restrict to one master list — the program-scoped prescription picker
+   * (issue #928); a program shares its master list's id. Omitted = the whole
+   * visible catalogue.
+   */
+  masterListId?: string;
+  /**
+   * The server's `ignoreForOrders` flag: `false` keeps only items the store
+   * may order — the purchase-order line editor's chooser (spec/purchase-orders
+   * rules › choosing the item). Omitted = no filter.
+   */
+  ignoreForOrders?: boolean;
+  /** Offer service items as well as stock (purchase order line editor). */
+  includeServiceItems?: boolean;
+  /**
+   * Restrict to one item category, by name — a prescription written from a
+   * program form offers the items of the method chosen (the form library's
+   * PrescriptionInput). Omitted = every category.
+   */
+  categoryName?: string;
+  /**
+   * Also offer hidden items that have stock on hand (isVisibleOrOnHand).
+   * Omitted = visible items only. The server then ignores hasStockOnHand.
+   */
+  includeHiddenWithStock?: boolean;
+  /**
+   * Also offer inactive items that have stock on hand (isActiveOrOnHand),
+   * where their stock may still go out (spec/stock rules › inactive items).
+   * Omitted = active items only.
+   */
+  includeInactiveWithStock?: boolean;
+};
+
 /**
  * Fetch one page of stock items for the search selector: server-side filtered
  * by `search` (codeOrName) and excluding `excludeItemIds`. Returns the page's
@@ -144,63 +187,48 @@ export const presencePatch = (
  * the item-catalogue admin modals, whose exclusions are structural rather than
  * already-added — an item cannot be its own bundled/ancillary variant.
  *
- * A curried factory so the selector binds storeId + a live exclusions accessor
- * once and hands createPaginatedSearch a plain (search, offset) => Page
- * fetcher. excludeItemIds is an accessor (not a snapshot) so each fetch uses
- * the current exclusions without recreating the search primitive.
+ * A curried factory that hands createPaginatedSearch a plain
+ * (search, offset) => Page fetcher. `options` is an accessor (not a snapshot),
+ * read on each fetch, so a later prop change is picked up without recreating
+ * the search primitive.
  */
 export const itemPageFetcher =
-  (
-    storeId: string,
-    excludeItemIds: () => string[],
-    pageSize: number,
-    // Narrow to items with stock on hand (the stock-movement line editor's
-    // item search — spec/stock-movements/ui-surface.md S3). Omitted = every
-    // item, today's behaviour for every other caller.
-    hasStockOnHand?: () => boolean | undefined,
-    // Restrict to one master list — the program-scoped prescription picker
-    // (issue #928); a program shares its master list's id. Omitted = the whole
-    // visible catalogue.
-    masterListId?: () => string | undefined,
-    // The server's `ignoreForOrders` flag: `false` keeps only items the store
-    // may order — the purchase-order line editor's chooser
-    // (spec/purchase-orders rules › choosing the item). Omitted = no filter.
-    ignoreForOrders?: () => boolean | undefined,
-    // Offer service items as well as stock (purchase order line editor).
-    includeServiceItems?: () => boolean | undefined,
-    // Restrict to one item category, by name — a prescription written from a
-    // program form offers the items of the method chosen (the form library's
-    // PrescriptionInput). Omitted = every category.
-    categoryName?: () => string | undefined,
-    // Also offer hidden items that have stock on hand (isVisibleOrOnHand).
-    // Omitted = visible items only. The server then ignores hasStockOnHand.
-    includeHiddenWithStock?: () => boolean | undefined
-  ) =>
+  (pageSize: number, options: () => ItemPageOptions) =>
   async (
     search: string,
     offset: number
   ): Promise<Page<ItemOption> | undefined> => {
-    const exclude = excludeItemIds();
-    const stockOnHand = hasStockOnHand?.();
-    const scopedList = masterListId?.();
-    const barred = ignoreForOrders?.();
-    const category = categoryName?.();
+    const {
+      storeId,
+      excludeItemIds = [],
+      hasStockOnHand,
+      masterListId,
+      ignoreForOrders,
+      includeServiceItems,
+      categoryName,
+      includeHiddenWithStock,
+      includeInactiveWithStock,
+    } = options();
     const result = await graphqlFetch(ItemsWithStock, {
       storeId,
       filter: {
-        type: includeServiceItems?.()
+        type: includeServiceItems
           ? { equalAny: ['STOCK', 'SERVICE'] }
           : { equalTo: 'STOCK' },
-        isActive: true,
-        ...(includeHiddenWithStock?.()
+        ...(includeHiddenWithStock
           ? { isVisibleOrOnHand: true }
           : { isVisible: true }),
-        ...(stockOnHand !== undefined ? { hasStockOnHand: stockOnHand } : {}),
+        ...(includeInactiveWithStock
+          ? { isActiveOrOnHand: true }
+          : { isActive: true }),
+        ...(hasStockOnHand !== undefined ? { hasStockOnHand } : {}),
         ...(search ? { codeOrName: { like: search } } : {}),
-        ...(exclude.length ? { id: { notEqualAll: exclude } } : {}),
-        ...(scopedList ? { masterListId: { equalTo: scopedList } } : {}),
-        ...(barred !== undefined ? { ignoreForOrders: barred } : {}),
-        ...(category !== undefined ? { categoryName: category } : {}),
+        ...(excludeItemIds.length
+          ? { id: { notEqualAll: excludeItemIds } }
+          : {}),
+        ...(masterListId ? { masterListId: { equalTo: masterListId } } : {}),
+        ...(ignoreForOrders !== undefined ? { ignoreForOrders } : {}),
+        ...(categoryName !== undefined ? { categoryName } : {}),
       },
       // Sort by item name ascending — stable across pages so infinite scroll
       // doesn't reshuffle rows as new pages append.

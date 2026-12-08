@@ -26,7 +26,7 @@ export const CloseLinesAction: Component<CloseLinesActionProps> = props => {
       <Button
         variant="secondary"
         icon={<LockIcon />}
-        disabled={props.disabled}
+        disabled={props.disabled || !!props.disabledReason}
         disabledReason={props.disabledReason}
         data-testid="close-lines-button"
         onClick={() => setOpen(true)}

@@ -613,7 +613,7 @@ mod test {
             .pop()
             .unwrap();
         let stock_line = StockLineRowRepository::new(&context.connection)
-            .find_one_by_id(&shipment_line.stock_line_id.unwrap())
+            .find_one_by_id_any_store(&shipment_line.stock_line_id.unwrap())
             .unwrap()
             .unwrap();
         let stocktake_line = mock_stocktake_line_new_stock_line();
@@ -688,7 +688,7 @@ mod test {
         assert_eq!(stocktake_line.len(), 0);
 
         let stock_line = StockLineRowRepository::new(&context.connection)
-            .find_one_by_id(&mock_existing_stock_line_b().id)
+            .find_one_by_id_any_store(&mock_existing_stock_line_b().id)
             .unwrap()
             .unwrap();
 
@@ -903,7 +903,7 @@ mod test {
             .pop()
             .unwrap();
         let stock_line = StockLineRowRepository::new(&context.connection)
-            .find_one_by_id(&shipment_line.stock_line_id.unwrap())
+            .find_one_by_id_any_store(&shipment_line.stock_line_id.unwrap())
             .unwrap();
         assert!(
             stock_line.is_some(),
@@ -1001,7 +1001,7 @@ mod test {
             InvoiceLineType::StockIn
         );
         let updated_stock_line = StockLineRowRepository::new(&connection)
-            .find_one_by_id(&stock_line_with_invisible_program.id)
+            .find_one_by_id_any_store(&stock_line_with_invisible_program.id)
             .unwrap()
             .unwrap();
         assert_eq!(updated_stock_line.total_number_of_packs, 10.0);
@@ -1096,7 +1096,7 @@ mod test {
         // visibility).
         assert!(result.inventory_addition_id.is_some());
         let updated_stock_line = StockLineRowRepository::new(&connection)
-            .find_one_by_id(&stock_line_with_invisible_manufacturer.id)
+            .find_one_by_id_any_store(&stock_line_with_invisible_manufacturer.id)
             .unwrap()
             .unwrap();
         assert_eq!(updated_stock_line.total_number_of_packs, 10.0);
@@ -1220,7 +1220,7 @@ mod test {
 
         // Inventory adjustment applied exactly once: 5 -> 10 packs (not 15).
         let adjusted_stock_line = StockLineRowRepository::new(&connection)
-            .find_one_by_id(&stock_line.id)
+            .find_one_by_id_any_store(&stock_line.id)
             .unwrap()
             .unwrap();
         assert_eq!(adjusted_stock_line.total_number_of_packs, 10.0);
@@ -1327,7 +1327,7 @@ mod test {
                 .stock_line_id
                 .unwrap();
             StockLineRowRepository::new(&connection)
-                .find_one_by_id(&stock_line_id)
+                .find_one_by_id_any_store(&stock_line_id)
                 .unwrap()
                 .unwrap()
                 .sell_price_per_pack
@@ -1337,5 +1337,95 @@ mod test {
         assert_eq!(sell_price_of(&no_price_line.id), 25.0);
         assert_eq!(sell_price_of(&zero_price_line.id), 0.0);
         assert_eq!(sell_price_of(&typed_price_line.id), 12.0);
+    }
+
+    // covers: OMS-REG-INV-04.23
+    #[actix_rt::test]
+    async fn finalise_stocktake_adjusts_an_inactive_items_stock() {
+        let item = ItemRow {
+            id: "stocktake_inactive_item".to_string(),
+            name: "Stocktake inactive item".to_string(),
+            code: "stocktake_inactive_item".to_string(),
+            default_pack_size: 1.0,
+            is_active: false,
+            ..Default::default()
+        };
+        let stock = |id: &str| StockLineRow {
+            id: id.to_string(),
+            item_id: item.id.clone(),
+            store_id: mock_store_a().id,
+            pack_size: 1.0,
+            available_number_of_packs: 5.0,
+            total_number_of_packs: 5.0,
+            ..Default::default()
+        };
+        let stocktake = StocktakeRow {
+            id: "stocktake_inactive_item".to_string(),
+            store_id: mock_store_a().id,
+            stocktake_number: 103,
+            status: StocktakeStatus::New,
+            ..Default::default()
+        };
+        let line =
+            |id: &str, stock_line_id: Option<&str>, snapshot: f64, counted: f64| StocktakeLineRow {
+                id: id.to_string(),
+                stocktake_id: stocktake.id.clone(),
+                stock_line_id: stock_line_id.map(str::to_string),
+                item_id: item.id.clone(),
+                item_name: item.name.clone(),
+                pack_size: Some(1.0),
+                snapshot_number_of_packs: snapshot,
+                counted_number_of_packs: Some(counted),
+                ..Default::default()
+            };
+        let (_, connection, connection_manager, _) = setup_all_with_data(
+            "finalise_stocktake_adjusts_an_inactive_items_stock",
+            MockDataInserts::all(),
+            MockData {
+                items: vec![item.clone()],
+                stock_lines: vec![stock("inactive_surplus"), stock("inactive_deficit")],
+                stocktakes: vec![stocktake.clone()],
+                stocktake_lines: vec![
+                    line("surplus_line", Some("inactive_surplus"), 5.0, 8.0),
+                    line("deficit_line", Some("inactive_deficit"), 5.0, 3.0),
+                    line("new_batch_line", None, 0.0, 2.0),
+                ],
+                ..Default::default()
+            },
+        )
+        .await;
+        let service_provider = ServiceProvider::new(connection_manager);
+        let context = service_provider
+            .context(mock_store_a().id, "".to_string())
+            .unwrap();
+
+        service_provider
+            .stocktake_service
+            .update_stocktake(
+                &context,
+                UpdateStocktake {
+                    id: stocktake.id.clone(),
+                    status: Some(UpdateStocktakeStatus::Finalised),
+                    ..Default::default()
+                },
+            )
+            .unwrap();
+
+        let packs = |stock_line_id: &str| {
+            StockLineRowRepository::new(&connection)
+                .find_one_by_id_any_store(stock_line_id)
+                .unwrap()
+                .unwrap()
+                .total_number_of_packs
+        };
+        assert_eq!(packs("inactive_surplus"), 8.0);
+        assert_eq!(packs("inactive_deficit"), 3.0);
+        let new_batch = StocktakeLineRowRepository::new(&connection)
+            .find_one_by_id("new_batch_line")
+            .unwrap()
+            .unwrap()
+            .stock_line_id
+            .unwrap();
+        assert_eq!(packs(&new_batch), 2.0);
     }
 }

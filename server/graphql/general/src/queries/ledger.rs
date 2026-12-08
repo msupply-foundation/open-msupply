@@ -151,6 +151,7 @@ pub fn ledger(
     let connection_manager = ctx.get_connection_manager();
     let ledger = get_ledger(
         connection_manager,
+        &store_id,
         None,
         filter.map(|filter| filter.to_domain(&store_id)),
         // Currently only one sort option is supported, use the first from the list.

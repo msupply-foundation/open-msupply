@@ -1,6 +1,16 @@
 import { describe, expect, it } from 'vitest';
-import type { ColumnDef, ColumnMeta } from '@tanstack/solid-table';
-import { resolveColumnVisibility, visibleOnCard } from './columnTypes';
+import {
+  createTable,
+  getCoreRowModel,
+  type ColumnDef,
+  type ColumnMeta,
+  type SortingState,
+} from '@tanstack/solid-table';
+import {
+  resolveColumnVisibility,
+  SORTING_OPTIONS,
+  visibleOnCard,
+} from './columnTypes';
 
 /*
  * The card view's cell filter (CardView applies it at the one cell source every
@@ -98,5 +108,52 @@ describe('resolveColumnVisibility', () => {
   it('leaves an ordinary hidden column hidden', () => {
     const persisted = { comment: false, onHold: true };
     expect(resolveColumnVisibility(persisted, defs)).toBe(persisted);
+  });
+});
+
+/*
+ * spec/ui-standards/tables.md › Sorting: the first click on a sortable header
+ * sorts ascending and a second click reverses, whatever the top row holds.
+ * TanStack's default picks the first direction from the top row's value
+ * (string → asc, anything else → desc).
+ */
+describe('SORTING_OPTIONS', () => {
+  type Row = { value: string | number | null };
+
+  const clickTwice = (topValue: Row['value'], sortDescFirst?: boolean) => {
+    let sorting: SortingState = [];
+    const directions: boolean[] = [];
+    const table = createTable<Row>({
+      ...SORTING_OPTIONS,
+      data: [{ value: topValue }, { value: 'b' }],
+      columns: [{ accessorKey: 'value', id: 'value', sortDescFirst }],
+      getCoreRowModel: getCoreRowModel(),
+      state: {},
+      onStateChange: () => {},
+      renderFallbackValue: null,
+      onSortingChange: updater => {
+        sorting = typeof updater === 'function' ? updater(sorting) : updater;
+        directions.push(sorting[0]!.desc);
+      },
+    });
+    const sync = () =>
+      table.setOptions(prev => ({ ...prev, state: { sorting } }));
+    sync();
+    table.getColumn('value')!.toggleSorting(undefined, false);
+    sync();
+    table.getColumn('value')!.toggleSorting(undefined, false);
+    return directions;
+  };
+
+  it.each([
+    ['a number', 42],
+    ['null', null],
+    ['a string', 'a'],
+  ])('sorts ascending then descending when the top row holds %s', (_, v) => {
+    expect(clickTwice(v)).toEqual([false, true]);
+  });
+
+  it('lets a column that asks to open descending do so', () => {
+    expect(clickTwice('a', true)).toEqual([true, false]);
   });
 });

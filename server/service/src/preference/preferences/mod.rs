@@ -74,6 +74,8 @@ pub mod display_population_based_forecasting;
 pub use display_population_based_forecasting::*;
 pub mod global_table_configs;
 pub use global_table_configs::*;
+pub mod global_table_default_configs;
+pub use global_table_default_configs::*;
 pub mod backdating;
 pub use backdating::*;
 pub mod receive_payments_from_prescriptions;
@@ -82,8 +84,8 @@ pub mod do_not_print_placeholder_line_labels;
 pub use do_not_print_placeholder_line_labels::*;
 pub mod prompt_for_batch_and_expiry_on_inbound_shipments;
 pub use prompt_for_batch_and_expiry_on_inbound_shipments::*;
-pub mod common_medicines;
-pub use common_medicines::*;
+pub mod can_confirm_own_tender;
+pub use can_confirm_own_tender::*;
 pub mod dispensing_screen;
 pub use dispensing_screen::*;
 pub mod use_unnamed_patient;
@@ -98,6 +100,8 @@ pub mod global_logo;
 pub use global_logo::*;
 pub mod decimal_places_for_numbers;
 pub use decimal_places_for_numbers::*;
+pub mod tender_price_blind_methods;
+pub use tender_price_blind_methods::*;
 pub mod report_store_tags;
 pub use report_store_tags::*;
 
@@ -122,10 +126,12 @@ pub struct PreferenceProvider {
     pub is_gaps: IsGaps,
     pub display_population_based_forecasting: DisplayPopulationBasedForecasting,
     pub global_table_configs: GlobalTableConfigs,
+    pub global_table_default_configs: GlobalTableDefaultConfigs,
     pub backdating: Backdating,
     pub receive_payments_from_prescriptions: ReceivePaymentsFromPrescriptions,
     pub global_logo: GlobalLogo,
     pub decimal_places_for_numbers: DecimalPlacesForNumbers,
+    pub tender_price_blind_methods: TenderPriceBlindMethods,
 
     // Store preferences
     pub blind_stocktake: BlindStocktake,
@@ -156,7 +162,7 @@ pub struct PreferenceProvider {
     pub show_indicative_price_in_requisitions: ShowIndicativePriceInRequisitions,
     pub do_not_print_placeholder_line_labels: DoNotPrintPlaceholderLineLabels,
     pub prompt_for_batch_and_expiry_on_inbound_shipments: PromptForBatchAndExpiryOnInboundShipments,
-    pub common_medicines: CommonMedicines,
+    pub can_confirm_own_tender: CanConfirmOwnTender,
 
     // Dispensing (#2188): global, and a store may have its own value
     pub dispensing_screen: DispensingScreen,
@@ -187,10 +193,12 @@ pub fn get_preference_provider() -> PreferenceProvider {
         is_gaps: IsGaps,
         display_population_based_forecasting: DisplayPopulationBasedForecasting,
         global_table_configs: GlobalTableConfigs,
+        global_table_default_configs: GlobalTableDefaultConfigs,
         backdating: Backdating,
         receive_payments_from_prescriptions: ReceivePaymentsFromPrescriptions,
         global_logo: GlobalLogo,
         decimal_places_for_numbers: DecimalPlacesForNumbers,
+        tender_price_blind_methods: TenderPriceBlindMethods,
 
         // Store preferences
         blind_stocktake: BlindStocktake,
@@ -221,7 +229,7 @@ pub fn get_preference_provider() -> PreferenceProvider {
         show_indicative_price_in_requisitions: ShowIndicativePriceInRequisitions,
         do_not_print_placeholder_line_labels: DoNotPrintPlaceholderLineLabels,
         prompt_for_batch_and_expiry_on_inbound_shipments: PromptForBatchAndExpiryOnInboundShipments,
-        common_medicines: CommonMedicines,
+        can_confirm_own_tender: CanConfirmOwnTender,
         dispensing_screen: DispensingScreen,
         use_unnamed_patient: UseUnnamedPatient,
         start_with_unnamed_patient: StartWithUnnamedPatient,

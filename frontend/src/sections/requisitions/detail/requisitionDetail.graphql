@@ -182,6 +182,12 @@ fragment RequisitionInfo on RequisitionNode {
   # positive remainder — the raise pre-check and the finalise warning count.
   linesRemainingToSupply {
     totalCount
+    # Their items, so raising a shipment can name any that are no longer active.
+    nodes {
+      id
+      itemId
+      itemName
+    }
   }
   shipments {
     totalCount

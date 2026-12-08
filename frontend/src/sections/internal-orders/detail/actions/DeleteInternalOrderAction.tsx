@@ -59,7 +59,7 @@ export const DeleteInternalOrderAction: Component<{
       <Button
         variant="danger"
         icon={<TrashIcon />}
-        disabled={props.disabled}
+        disabled={props.disabled || !!props.disabledReason}
         disabledReason={props.disabledReason}
         data-testid="delete-internal-order-button"
         onClick={() => setOpen(true)}

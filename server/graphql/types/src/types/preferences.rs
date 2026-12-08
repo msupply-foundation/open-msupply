@@ -1,9 +1,8 @@
 use std::collections::BTreeMap;
 
 use crate::types::{
-    backdating::BackdatingNode, common_medicine::CommonMedicineNode,
-    dispensing_screen::DispensingScreenNode, invoice_query::InvoiceNodeStatus,
-    patient::GenderTypeNode,
+    TenderMethod, backdating::BackdatingNode, dispensing_screen::DispensingScreenNode,
+    invoice_query::InvoiceNodeStatus, patient::GenderTypeNode,
     warn_when_missing_recent_stocktake::WarnWhenMissingRecentStocktakeDataNode,
 };
 use async_graphql::*;
@@ -112,6 +111,10 @@ impl PreferencesNode {
         self.load_preference(&self.preferences.global_table_configs)
     }
 
+    pub async fn global_table_default_configs(&self) -> Result<serde_json::Value> {
+        self.load_preference(&self.preferences.global_table_default_configs)
+    }
+
     pub async fn backdating(&self) -> Result<BackdatingNode> {
         Ok(BackdatingNode::from_domain(
             self.load_preference(&self.preferences.backdating)?,
@@ -130,6 +133,12 @@ impl PreferencesNode {
 
     pub async fn decimal_places_for_numbers(&self) -> Result<i32> {
         self.load_preference(&self.preferences.decimal_places_for_numbers)
+    }
+
+    /// The tender methods whose quotes are evaluated price blind.
+    pub async fn tender_price_blind_methods(&self) -> Result<Vec<TenderMethod>> {
+        let methods = self.load_preference(&self.preferences.tender_price_blind_methods)?;
+        Ok(methods.into_iter().map(TenderMethod::from).collect())
     }
 
     // Store preferences
@@ -268,13 +277,8 @@ impl PreferencesNode {
         )
     }
 
-    /// The medicines shown as cards on the Simple dispensing screen, in order.
-    pub async fn common_medicines(&self) -> Result<Vec<CommonMedicineNode>> {
-        let medicines = self.load_preference(&self.preferences.common_medicines)?;
-        Ok(medicines
-            .into_iter()
-            .map(CommonMedicineNode::from_domain)
-            .collect())
+    pub async fn can_confirm_own_tender(&self) -> Result<bool> {
+        self.load_preference(&self.preferences.can_confirm_own_tender)
     }
 
     /// Which screen dispensing opens on: the store's own value where it has
@@ -421,10 +425,12 @@ pub enum PreferenceKey {
     IsGaps,
     DisplayPopulationBasedForecasting,
     GlobalTableConfigs,
+    GlobalTableDefaultConfigs,
     Backdating,
     ReceivePaymentsFromPrescriptions,
     GlobalLogo,
     DecimalPlacesForNumbers,
+    TenderPriceBlindMethods,
     ReportStoreTags,
     // Store preferences
     BlindStocktake,
@@ -453,7 +459,7 @@ pub enum PreferenceKey {
     ShowIndicativePriceInRequisitions,
     DoNotPrintPlaceholderLineLabels,
     PromptForBatchAndExpiryOnInboundShipments,
-    CommonMedicines,
+    CanConfirmOwnTender,
     // Dispensing (#2188)
     DispensingScreen,
     UseUnnamedPatient,
@@ -482,6 +488,5 @@ pub enum PreferenceValueNodeType {
     String,
     Colour,
     Image,
-    CommonMedicines,
     DispensingScreen,
 }

@@ -1,5 +1,12 @@
-import { createEffect, createRoot, createSignal } from 'solid-js';
-import { syncBlocked, syncStatus, triggerSync } from '../../api/syncStore';
+import { createEffect, createRoot, createSignal, onCleanup } from 'solid-js';
+import {
+  pollSyncStatus,
+  syncBlocked,
+  syncStatus,
+  syncWatchActive,
+  triggerSync,
+} from '../../api/syncStore';
+import { SYNC_TRIGGER_BACKSTOP_POLL_MS } from '../../config';
 import {
   advanceTriggerState,
   armTrigger,
@@ -38,6 +45,26 @@ createRoot(() => {
   createEffect(() => {
     const status = syncStatus();
     setTrigger(prev => advanceTriggerState(prev, status));
+  });
+  // Backstop: the armed state releases only on a status that moved on, and
+  // the live channel is the only thing that delivers one unprompted. If its
+  // frames don't arrive — a channel that died unnoticed, a frame the server
+  // dropped — the cell would sit on "Syncing…" with Sync now a no-op until the
+  // app restarts. Reading the status ourselves while armed bounds that.
+  createEffect(() => {
+    if (!trigger().active) return;
+    const id = setInterval(
+      () => void pollSyncStatus(),
+      SYNC_TRIGGER_BACKSTOP_POLL_MS
+    );
+    onCleanup(() => clearInterval(id));
+  });
+  // The armed run belongs to the session it was armed in. Logging out stops
+  // the watch; held past that, the backstop would keep polling from the login
+  // page — each read refused as unauthenticated — and Sync now would start the
+  // next session busy.
+  createEffect(() => {
+    if (!syncWatchActive()) setTrigger(IDLE_TRIGGER);
   });
 });
 

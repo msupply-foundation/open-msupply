@@ -1,4 +1,10 @@
-import { graphqlFetch, type GraphqlFailure } from '../../api/graphql';
+import {
+  graphqlFetch,
+  missingPermissions,
+  reportPermissionDenied,
+  type GraphqlErrorItem,
+  type GraphqlFailure,
+} from '../../api/graphql';
 import { CsvToExcel } from './reportFiles.generated';
 import type {
   CsvToExcelResult,
@@ -17,21 +23,25 @@ export type { CsvToExcelVariables };
 
 // The outcome of a generate / convert call:
 // - `fileId` — success; fetch the document from /files with this handle.
-// - `dataError` — the only reachable typed error (FailedToFetchReportData),
+// - `dataError` — the typed data-fetch failure (FailedToFetchReportData),
 //   carrying the failing data query's raw GraphQL errors (JSON) so the caller
-//   can show why (spec/reports "Generation"). `errors` is opaque JSON.
+//   can show why (spec/reports "Generation"). `errors` is opaque JSON. A data
+//   query refused for a permission (NoPermissionForReportData) is not one: it
+//   goes to the global permission-denied modal and comes back as `failed`.
 // - `error` — an UNtyped generation fault: one of the plain GraphQL errors the
 //   contract says most server-side faults arrive as (a broken definition, a
 //   failed transform, the tablet's missing Chrome binary behind a PDF render).
 //   `message` is the description. Both wrappers opt into handling their own
 //   GraphQL errors (`returnGraphqlErrors`, the opt-in kdd/state-management
 //   sanctions), so nothing global has shown it: the caller MUST show it at the
-// control the user clicked (spec/reports S5, OMS-REG-RPT-09.10) — never the
-// global modal, whose Reload just re-runs the same failing generation. -
-// `failed` — the call could not be made at all (a connection failure or an
-// unusable response), which stays an unexpected error on the app's global
-// surface by default; the caller stays silent — same convention as the
-// stocktakes wrappers.
+//   control the user clicked (spec/reports S5, OMS-REG-RPT-09.10) — never the
+//   global modal, whose Reload just re-runs the same failing generation.
+// - `failed` — nothing for the caller to show: either the call could not be
+//   made at all (a connection failure or an unusable response), which stays an
+//   unexpected error on the app's global surface by default, or the data query
+//   was refused for a permission (NoPermissionForReportData), which the global
+//   permission-denied modal has already shown. The caller stays silent — same
+//   convention as the stocktakes wrappers.
 export type GenerateResult =
   | { kind: 'fileId'; fileId: string }
   | { kind: 'dataError'; errors: unknown }
@@ -47,13 +57,36 @@ export type GenerateResult =
 // structurally assignable here.
 type PrintResponse = CsvToExcelResult['csvToExcel'];
 
+// The JSON `errors` of a typed report error is the data query's GraphQL error
+// list, serialised in the same wire shape the transport reads.
+const isGraphqlErrorItem = (value: unknown): value is GraphqlErrorItem =>
+  typeof value === 'object' &&
+  value !== null &&
+  'message' in value &&
+  typeof value.message === 'string';
+
 export const mapPrintResponse = (response: PrintResponse): GenerateResult => {
   if (response.__typename === 'PrintReportNode') {
     return { kind: 'fileId', fileId: response.fileId };
   }
   if (response.__typename === 'PrintReportError') {
-    // FailedToFetchReportData is the only reachable member; its `errors` is the
-    // raw JSON array of the failing query's GraphQL errors.
+    // A report's data is fetched as the user, so a permission its data needs
+    // and the user lacks refuses it with a Forbidden like any other request,
+    // and that routes to the global permission-denied modal naming the
+    // permission (ui-standards/validation § permission gating), never an
+    // inline "failed to generate". The modal has shown it, so the caller stays
+    // silent, as for any `failed`.
+    if (response.error.__typename === 'NoPermissionForReportData') {
+      const errors: unknown = response.error.errors;
+      reportPermissionDenied(
+        missingPermissions(
+          Array.isArray(errors) ? errors.filter(isGraphqlErrorItem) : []
+        )
+      );
+      return { kind: 'failed' };
+    }
+    // FailedToFetchReportData: its `errors` is the raw JSON array of the
+    // failing query's GraphQL errors.
     return { kind: 'dataError', errors: response.error.errors };
   }
   // An unrecognised union member: unreachable against the current schema, but

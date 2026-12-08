@@ -98,7 +98,11 @@ import {
   type IssueWarning,
 } from '../../../../domain/allocation';
 import { outboundShipmentPreferences } from '@/store/storeContext';
-import { activityMismatch, issueWarningMessages } from './allocationWarnings';
+import {
+  activityMismatch,
+  issueWarningMessages,
+  shortfallTakesPlaceholder,
+} from './allocationWarnings';
 import { Num } from '@/ui/elements/typography/Num';
 import {
   proposeIssuedBarcode,
@@ -527,6 +531,11 @@ const LineEditContent = (props: OutboundLineEditModalProps): JSX.Element => {
   // batch grid); empty for the common variant-less item.
   const [variants, setVariants] = createSignal<ItemVariant[]>([]);
   const [placeholderUnits, setPlaceholderUnits] = createSignal(0);
+  const [itemIsActive, setItemIsActive] = createSignal(true);
+  // Where false, a shortfall is warned about and only what's available is
+  // issued, as past NEW (OMS-REG-DIST-03.53).
+  const takesPlaceholder = () =>
+    shortfallTakesPlaceholder(props.isNew, itemIsActive());
   const [issueValue, setIssueValue] = createSignal<number | undefined>();
   const [allocateIn, setAllocateIn] = createSignal<AllocateUnit>({
     kind: 'units',
@@ -605,19 +614,20 @@ const LineEditContent = (props: OutboundLineEditModalProps): JSX.Element => {
       return;
     }
     const data = result.data.draftStockOutLines;
+    setItemIsActive(result.data.activeItem.totalCount > 0);
     // Display and distribution order (spec/stock-allocation § ordering,
     // OMS-REG-SMV-11.1): the shared comparator — FEFO, or VVM-priority-then-expiry
     // under the sort-by-VVM preference, matching the server-side bulk
     // allocate's ordering — with rows holding nothing allocatable sunk to
     // the bottom (OMS-REG-SMV-11.37). Snapshot the seeded allocation first: the
     // on-hold manual exception and the sinking both judge it (OMS-REG-SMV-11.35/.36).
-    // Each row is COPIED before it reaches the draft store: the store writes
+    // Each row is DEEP-COPIED into the draft store: the store writes
     // edits into the objects it holds, and graphqlFetch hands back the same
     // parsed response when the server's answer is unchanged — so seeding the
     // raw rows would write a cancelled edit into that shared response, and the
     // next open would show it as if it were saved.
     const sorted = data.draftLines
-      .map(line => ({ ...line }))
+      .map(line => structuredClone(line))
       .sort((a, b) => fillOrderCompare(a, b, allocationPrefs()));
     seededPacksById = new Map(
       sorted.map(line => [line.id, line.numberOfPacks])
@@ -709,7 +719,7 @@ const LineEditContent = (props: OutboundLineEditModalProps): JSX.Element => {
       (sum, line) => sum + line.numberOfPacks,
       0
     );
-    if (props.isNew && placeholder > 0 && allocatedPacks === 0) {
+    if (takesPlaceholder() && placeholder > 0 && allocatedPacks === 0) {
       onIssueChange(placeholder);
       const placed = draft.reduce((sum, line) => sum + line.numberOfPacks, 0);
       if (placed > 0)
@@ -1066,14 +1076,16 @@ const LineEditContent = (props: OutboundLineEditModalProps): JSX.Element => {
       const packs = result.packsById.get(draft[index]!.id) ?? 0;
       setDraft(index, 'numberOfPacks', packs);
     }
-    setPlaceholderUnits(props.isNew ? result.shortfallUnits : 0);
+    setPlaceholderUnits(takesPlaceholder() ? result.shortfallUnits : 0);
     // Structured per-category + over-allocation warnings from the shared policy
     // (OMS-REG-SMV-11.7/.11). While NEW the shortfall is surfaced separately as
     // the placeholder notice; past NEW it has no placeholder to land in, so it
     // is reported here instead (OMS-REG-SMV-11.13).
     setWarnings([
       {
-        derived: deriveIssueWarnings(result, { reportShortfall: !props.isNew }),
+        derived: deriveIssueWarnings(result, {
+          reportShortfall: !takesPlaceholder(),
+        }),
         requestedUnits: units,
         outcome: distributionOutcome(result, allocationPrefs()),
       },
@@ -1103,7 +1115,7 @@ const LineEditContent = (props: OutboundLineEditModalProps): JSX.Element => {
     // until blur and only then shows this figure (never mid-typing). The drop
     // can land on the value already held — the line holding everything
     // available — so the field declares `parentAnswersSynchronously`.
-    if (!props.isNew && result.shortfallUnits > 0)
+    if (!takesPlaceholder() && result.shortfallUnits > 0)
       setIssueValue(
         roundedLensValue(units - result.shortfallUnits, allocateIn())
       );
@@ -1181,7 +1193,20 @@ const LineEditContent = (props: OutboundLineEditModalProps): JSX.Element => {
   const setVvmStatus = (id: string, status: VvmStatus | null) => {
     const index = draft.findIndex(line => line.id === id);
     if (index < 0) return;
-    setDraft(index, 'vvmStatus', status);
+    // A copy, not the picker's own option: the store merges a later choice
+    // into the object it holds, which would change the option list.
+    setDraft(
+      index,
+      'vvmStatus',
+      status
+        ? {
+            id: status.id,
+            description: status.description,
+            unusable: status.unusable,
+            priority: status.priority,
+          }
+        : null
+    );
     if (status?.unusable) {
       // The forced zero is a per-batch packs change like any other — the
       // Issue field mirrors it (OMS-REG-SMV-11.24/.25, OMS-REG-DIST-03.40).
@@ -2026,6 +2051,7 @@ const LineEditContent = (props: OutboundLineEditModalProps): JSX.Element => {
               label={t('label.item')}
               storeId={props.storeId}
               includeHiddenWithStock
+              includeInactiveWithStock
               disabled={itemLocked() || saving()}
               focusTarget={itemSearch}
               value={item()?.id}

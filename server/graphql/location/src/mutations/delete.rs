@@ -97,7 +97,6 @@ fn map_error(error: ServiceError) -> Result<DeleteLocationErrorInterface> {
 
         // Standard Graphql Errors
         ServiceError::LocationDoesNotExist => BadUserInput(formatted_error),
-        ServiceError::LocationDoesNotBelongToCurrentStore => BadUserInput(formatted_error),
         ServiceError::DatabaseError(_) => InternalError(formatted_error),
     };
 
@@ -204,21 +203,6 @@ mod test {
         // Record Not Found
         let test_service =
             TestService(Box::new(|_| Err(DeleteLocationError::LocationDoesNotExist)));
-        let expected_message = "Bad user input";
-
-        assert_standard_graphql_error!(
-            &settings,
-            mutation,
-            &variables,
-            &expected_message,
-            None,
-            Some(service_provider(test_service, &connection_manager))
-        );
-
-        // Not current store location
-        let test_service = TestService(Box::new(|_| {
-            Err(DeleteLocationError::LocationDoesNotBelongToCurrentStore)
-        }));
         let expected_message = "Bad user input";
 
         assert_standard_graphql_error!(

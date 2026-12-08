@@ -1,5 +1,9 @@
 import { describe, expect, it } from 'vitest';
-import { whoTheListIsFor } from './listHead';
+import {
+  dispenseDisabled,
+  showsChargesForm,
+  whoTheListIsFor,
+} from './listHead';
 
 // spec/prescriptions ui-surface S9 › the list
 describe('who the list says it is for', () => {
@@ -27,5 +31,55 @@ describe('who the list says it is for', () => {
         forName: 'Weasley, Ron',
       })
     ).toEqual({ key: 'label.for-patient', name: 'Malfoy, Draco · DM1' });
+  });
+});
+
+// spec/prescriptions rules › charges
+describe('Dispense and a plugin’s block', () => {
+  const ready = {
+    hasLines: true,
+    editing: false,
+    canDispense: true,
+    looking: false,
+    blocked: undefined,
+  };
+
+  it('can be pressed with a list and someone chosen', () => {
+    expect(dispenseDisabled(ready)).toBe(false);
+  });
+
+  // OMS-REG-DIS-12.414
+  it('can’t be pressed while a plugin blocks it, new visit or edit', () => {
+    expect(dispenseDisabled({ ...ready, blocked: 'Choose' })).toBe(true);
+    expect(
+      dispenseDisabled({ ...ready, editing: true, blocked: 'Choose' })
+    ).toBe(true);
+  });
+
+  it('still deletes an edited visit with nothing left on it, whatever the block', () => {
+    expect(
+      dispenseDisabled({
+        ...ready,
+        editing: true,
+        hasLines: false,
+        blocked: 'Choose',
+      })
+    ).toBe(false);
+  });
+
+  it('has nothing to dispense with an empty new visit', () => {
+    expect(dispenseDisabled({ ...ready, hasLines: false })).toBe(true);
+  });
+});
+
+describe('where the charges forms show', () => {
+  // OMS-REG-DIS-12.411
+  it('shows once something is on the list, not before', () => {
+    expect(showsChargesForm({ hasLines: true, openVisit: false })).toBe(true);
+    expect(showsChargesForm({ hasLines: false, openVisit: false })).toBe(false);
+  });
+
+  it('never shows over a dispensed visit open in the list’s place', () => {
+    expect(showsChargesForm({ hasLines: true, openVisit: true })).toBe(false);
   });
 });

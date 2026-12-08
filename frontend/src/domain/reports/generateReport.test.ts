@@ -1,5 +1,10 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { clearUnexpectedError, unexpectedError } from '../../api/graphql';
+import {
+  clearForbiddenError,
+  clearUnexpectedError,
+  forbiddenError,
+  unexpectedError,
+} from '../../api/graphql';
 import { generateReport } from './generateReport';
 import { csvToExcel, mapPrintResponse } from '../reportFiles/csvToExcel';
 
@@ -37,6 +42,7 @@ const chromeMissing = {
 afterEach(() => {
   vi.unstubAllGlobals();
   clearUnexpectedError();
+  clearForbiddenError();
 });
 
 describe('generateReport', () => {
@@ -148,5 +154,57 @@ describe('cancelling a generation', () => {
     });
 
     expect(result).toEqual({ kind: 'fileId', fileId: 'file-1' });
+  });
+});
+
+// A report's data is fetched as the user, so a report whose data needs a
+// permission the user lacks is refused (Tender Lines with Supplier Quote
+// without "view suppliers' quotes"). The refusal is a permission message: the
+// global permission-denied modal naming the permission (ui-standards/validation
+// § permission gating), never the selector's "Failed to generate report".
+describe('OMS-REG-PRCM-SRC-10.8 a report refused for a permission its data needs', () => {
+  // The server's answer, as server/graphql/tests/tender_report_permissions.rs
+  // asserts it.
+  const refused = {
+    data: {
+      generateReport: {
+        __typename: 'PrintReportError',
+        error: {
+          __typename: 'NoPermissionForReportData',
+          description:
+            "You don't have permission to see the data this report needs",
+          errors: [
+            {
+              message: 'Forbidden',
+              locations: [{ line: 3, column: 5 }],
+              path: ['tenderQuotes'],
+              extensions: {
+                details:
+                  'Missing permission: TenderQuoteQuery, Required permissions: HasPermission(TenderQuoteQuery), Store: Some("store_a")',
+              },
+            },
+          ],
+        },
+      },
+    },
+  };
+
+  it('shows the permission-denied modal naming the missing permission', async () => {
+    mockFetch(refused);
+    await generateReport({ reportId: 'r1', dataId: 't1', format: 'PDF' });
+    expect(forbiddenError()).toEqual(['TenderQuoteQuery']);
+    expect(unexpectedError()).toBeUndefined();
+  });
+
+  it('leaves the caller nothing to show inline, so no "failed to generate"', async () => {
+    mockFetch(refused);
+    const result = await generateReport({
+      reportId: 'r1',
+      dataId: 't1',
+      format: 'PDF',
+    });
+    // `failed` is the outcome every caller keeps silent on, the global modal
+    // having shown it; `dataError` and `error` are what they print inline.
+    expect(result).toEqual({ kind: 'failed' });
   });
 });

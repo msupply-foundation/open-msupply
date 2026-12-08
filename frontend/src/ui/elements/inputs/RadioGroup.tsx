@@ -1,5 +1,7 @@
-import { createUniqueId, For, Show, type JSX } from 'solid-js';
+import { createEffect, createUniqueId, For, Show, type JSX } from 'solid-js';
 import { AlertTriangleIcon } from '../../icons';
+import type { FocusTarget } from '../../utils/createFocusTarget';
+import { radioFocusIndex } from './radioFocus';
 import styles from './RadioGroup.module.css';
 
 export interface RadioOption {
@@ -39,11 +41,25 @@ export interface RadioGroupProps {
    * icon's own name would be concatenated into the group's. As TextField.
    */
   labelInfo?: JSX.Element;
+  /**
+   * Marks the group required: the red asterisk after the label (TextField's
+   * marker, so a group reads like the fields around it) plus `required` on
+   * each radio, which is how the browser tells assistive tech a radio group
+   * needs a choice. The asterisk sits outside the label text, so the group's
+   * accessible name stays the label alone.
+   */
+  required?: boolean;
   options: RadioOption[];
   value?: string;
   onChange?: (value: string) => void;
   /** Disable the whole group (every option). */
   disabled?: boolean;
+  /**
+   * Puts the cursor in the group on request (ui/utils/createFocusTarget): on
+   * the checked radio, or the first enabled one while nothing is checked — the
+   * radio Tab lands on. Follows the value as it changes. As <Checkbox>.
+   */
+  focusTarget?: FocusTarget;
   /**
    * Error message — presence switches the group to the error state (the
    * unchosen rims go red, each radio `aria-invalid`) and shows the message as
@@ -58,6 +74,14 @@ export interface RadioGroupProps {
   errorTestId?: string;
   /** Lay the options out in a row instead of the default column. */
   orientation?: 'vertical' | 'horizontal';
+  /**
+   * Lay the group out as one field in a row of form fields: the label as a
+   * field's label (the labelInfo adding no height), the field's gap under it,
+   * and a horizontal row of options an input's height tall, centred in it. A
+   * row of fields then lines up, and a field shown or hidden beside the group
+   * doesn't change the row's height.
+   */
+  fieldLayout?: boolean;
   /**
    * How each option is drawn. `plain` (default) is the bare radio beside its
    * label. `card` gives every option its own bordered box — the whole box is
@@ -104,6 +128,26 @@ export const RadioGroup = (props: RadioGroupProps): JSX.Element => {
   const errorId = `${name}-error`;
   const appearance = () => props.appearance ?? 'plain';
   const showLabel = () => Boolean(props.label) && !props.hideLabel;
+  let items!: HTMLDivElement;
+  // The browser checks the clicked radio before `onChange` runs. When the
+  // value prop doesn't follow (a save that fails, or one still in flight),
+  // Solid's `checked` binding never re-runs to undo it, so put every radio
+  // back to what the value prop says: the group shows only what was accepted.
+  const choose = (value: string) => {
+    props.onChange?.(value);
+    for (const input of items.querySelectorAll('input'))
+      input.checked = input.value === props.value;
+  };
+  // Bind the focus target to the radio Tab would land on, and move it when the
+  // value or the options change: the handle's `ref` takes a new element. The
+  // radios are read in DOM order, which is the options' order once <For> has
+  // rendered them (effects run after it).
+  createEffect(() => {
+    const target = props.focusTarget;
+    const index = radioFocusIndex(props.options, props.value, props.disabled);
+    const input = items.querySelectorAll('input')[index];
+    if (target && input) target.ref(input);
+  });
   return (
     <fieldset
       class={props.class ? `${styles.root} ${props.class}` : styles.root}
@@ -114,6 +158,7 @@ export const RadioGroup = (props: RadioGroupProps): JSX.Element => {
       aria-label={props.hideLabel ? props.label : undefined}
       aria-describedby={props.error ? errorId : undefined}
       data-error={props.error ? '' : undefined}
+      data-field-layout={props.fieldLayout ? '' : undefined}
       style={
         props.indentRem
           ? { 'padding-inline-start': `${props.indentRem}rem` }
@@ -123,16 +168,24 @@ export const RadioGroup = (props: RadioGroupProps): JSX.Element => {
       <Show when={showLabel()}>
         <legend class={styles.groupLabel}>
           <span id={labelId}>{props.label}</span>
-          {props.labelInfo}
+          <Show when={props.required}>
+            <span class={styles.required} aria-hidden="true">
+              *
+            </span>
+          </Show>
+          <Show when={props.labelInfo}>
+            <span class={styles.labelInfo}>{props.labelInfo}</span>
+          </Show>
         </legend>
       </Show>
       <div
+        ref={items}
         class={styles.items}
         data-orientation={props.orientation ?? 'vertical'}
         data-appearance={appearance()}
       >
         <For each={props.options}>
-          {option => (
+          {(option, index) => (
             <label
               class={
                 appearance() === 'segmented'
@@ -159,13 +212,28 @@ export const RadioGroup = (props: RadioGroupProps): JSX.Element => {
                 value={option.value}
                 checked={props.value === option.value}
                 disabled={props.disabled || option.disabled}
+                required={props.required}
                 aria-invalid={props.error ? 'true' : undefined}
-                onChange={() => props.onChange?.(option.value)}
+                // The label wraps the description too, so the radio is named
+                // by its label text alone and described by the line under it;
+                // otherwise the two run together as one name.
+                aria-labelledby={
+                  option.description ? `${name}-${index()}-label` : undefined
+                }
+                aria-describedby={
+                  option.description
+                    ? `${name}-${index()}-description`
+                    : undefined
+                }
+                onChange={() => choose(option.value)}
               />
               <div class={styles.text}>
-                <span class={styles.label}>{option.label}</span>
+                <span class={styles.label} id={`${name}-${index()}-label`}>
+                  {option.label}
+                </span>
                 <Show when={option.description}>
                   <span
+                    id={`${name}-${index()}-description`}
                     class={styles.description}
                     data-testid={option.descriptionTestId}
                   >

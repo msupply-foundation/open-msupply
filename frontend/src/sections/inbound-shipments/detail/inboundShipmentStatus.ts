@@ -177,16 +177,16 @@ const EDITABLE: InboundStatus[] = ['NEW', 'DELIVERED', 'RECEIVED'];
 export const isEditable = (status: string): boolean =>
   EDITABLE.includes(status as InboundStatus);
 
-// The statuses at which the server will delete the shipment — its own window
-// (delete/validate.rs → check_invoice_is_editable), wider than EDITABLE by
-// Shipped. Picked and Verified are refused whatever the shipment holds, so the
-// detail's Delete is disabled there rather than offered only to be refused
-// (issue #628). Refusals that depend on the lines (stock issued, counted,
-// transferred) are still submitted and surfaced.
+// The statuses at which the server deletes the shipment
+// (delete/validate.rs → check_invoice_is_editable), plus Picked for a shipment
+// from this store to itself (is_deletable_self_transfer). Refusals that depend
+// on the lines (stock issued, counted, transferred) are still submitted and
+// surfaced.
 const DELETABLE: InboundStatus[] = ['NEW', 'SHIPPED', 'DELIVERED', 'RECEIVED'];
 
-export const isDeletable = (status: string): boolean =>
-  DELETABLE.includes(status as InboundStatus);
+export const isDeletable = (status: string, fromOwnStore = false): boolean =>
+  DELETABLE.includes(status as InboundStatus) ||
+  (fromOwnStore && status === 'PICKED');
 
 // Received closes a PO-linked shipment's line-selection actions (issue #873):
 // the goods are in stock, so a bulk change is too late. Lines are still added,

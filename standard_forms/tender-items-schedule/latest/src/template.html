@@ -1,0 +1,36 @@
+<style>
+  {% include "style.css" %}
+</style>
+
+{% set schedule = data.schedule %}
+
+<table class="lines">
+  <thead>
+    <tr>
+      <th class="number">{{ t(k="label.line-number", f="Line") }}</th>
+      <th>{{ t(k="label.code", f="Code") }}</th>
+      <th class="wide">{{ t(k="label.item", f="Item") }}</th>
+      <th class="wide">{{ t(k="label.specifications", f="Specifications") }}</th>
+      <th class="number">{{ t(k="label.pack-size", f="Pack size") }}</th>
+      <th class="number">{{ t(k="report.packs", f="Packs") }}</th>
+      <th class="number">{{ t(k="label.total-units", f="Total units") }}</th>
+      <th>{{ t(k="label.unit", f="Unit") }}</th>
+      <th class="wide">{{ t(k="label.supply-conditions", f="Supply conditions") }}</th>
+    </tr>
+  </thead>
+  <tbody>
+    {% for row in schedule.rows -%}
+    <tr class="line">
+      <td class="number">{{ row.lineNumber }}</td>
+      <td>{{ row.itemCode }}</td>
+      <td>{{ row.itemName }}</td>
+      <td class="text">{{ row.productSpecifications }}</td>
+      <td class="number">{{ row.packSizeText }}</td>
+      <td class="number">{{ row.numberOfPacksText }}</td>
+      <td class="number">{{ row.totalQuantityText }}</td>
+      <td>{{ row.unitName }}</td>
+      <td class="text">{{ row.supplyConditions }}</td>
+    </tr>
+    {%- endfor %}
+  </tbody>
+</table>

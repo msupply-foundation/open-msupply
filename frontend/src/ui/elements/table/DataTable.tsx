@@ -39,6 +39,7 @@ import { renderTemplate } from './renderTemplate';
 import { hiddenEdges } from './scrollEdges';
 import {
   refetchIndicatorHome,
+  showsFullScreenToggle,
   showsToolbarRow,
   type ToolbarInputs,
 } from './toolbarState';
@@ -46,11 +47,13 @@ import { autoFitWidth } from './autoFitWidth';
 import {
   displayedRows,
   groupPositions,
+  isRowGrouped,
   NO_GROUP_RUNS,
   type GroupPosition,
 } from './rowGroups';
 import {
   resolveColumnVisibility,
+  SORTING_OPTIONS,
   toColumnDef,
   type CardGroup,
   type Column,
@@ -310,12 +313,25 @@ export type DataTableProps<T, K extends string, G extends string = never> = {
   loading?: boolean;
   /** Message shown (as the empty-state body) when there are no rows. */
   emptyMessage?: string;
+  /** Heading over the empty-state message (the shared default when absent). */
+  emptyTitle?: string;
   /**
    * Optional call-to-action rendered BELOW the empty message (inside the
    * "nothing here" empty state), e.g. a "New stocktake" / "Add item" button.
    * Shown in both table and card views when there are no rows.
    */
   empty?: JSX.Element;
+  /**
+   * A page of its own in place of the table, its header row included, while
+   * there are no rows and nothing is loading: for a list whose empty state
+   * explains how to start (the tender's Items tab). The toolbar stays, and its
+   * icon controls keep their room without showing, so an action in the
+   * toolbar's filter slot sits where it will be once there are rows. Pass it
+   * only while the list holds nothing at all; a list filtered to nothing
+   * keeps the table and its empty state. The one exception to the headers-stay
+   * rule (ui-standards › tables § empty & loading).
+   */
+  emptyPage?: JSX.Element;
   /**
    * Show the empty state's illustration and "Nothing here" heading. Default
    * true. Pass false for a table that sits among other content — a dialog's
@@ -324,13 +340,19 @@ export type DataTableProps<T, K extends string, G extends string = never> = {
    */
   emptyGraphic?: boolean;
   /**
-   * Show the full-screen toggle in the control bar. Default true. Pass false
-   * where full
-   *  screen makes no sense — e.g. a table inside a modal (the shell it would
-   *  toggle isn't the host). The card-switch + column-settings controls are
-   *  unaffected.
+   * Show the full-screen toggle in the control bar. Default true, except
+   * inside a `<Dialog>`, where it defaults to false: full screen is a
+   * shell-level mode, so from a dialog it would resize the page behind it, not
+   * the table (#2768). Pass false where else full screen makes no sense. The
+   * card-switch + column-settings controls are unaffected.
    */
   showFullScreen?: boolean;
+  /**
+   * Show the row count a paginated table puts in its toolbar. Default true;
+   * pass false where the surface around the table already gives the count,
+   * so it isn't shown twice.
+   */
+  showRowCount?: boolean;
   /**
    * Where body-cell content sits in the row's block axis. Default `center`,
    * which is right for a table of values: a cell that wraps to two lines
@@ -491,11 +513,15 @@ export type DataTableProps<T, K extends string, G extends string = never> = {
    * every column that names an `aggregationFn` (a column without one stays
    * blank on the group row). A group of one row shows as that row.
    *
-   * Table view only, and only on a table whose rows all arrive together: a
-   * group is built from the rows on screen, so on a paged table it would
-   * total one page. The toggle persists as `groupRows` config (needs
-   * `setConfig`); expansion is the table's own, and starts collapsed.
-   * `label` names the toggle ("Group by item").
+   * Table view only, and only on a table where a page never splits a group:
+   * a group is built from the rows on screen, so a group cut across pages
+   * would total part of itself. Either every row arrives together, or the
+   * server pages by group (a `<entity>Groups` query, e.g. the stock list's
+   * `stockLineGroups`) — that page reads `isRowGrouped` to know when to ask
+   * for groups, and can sort the groups by a total the server worked out.
+   * The toggle persists as `groupRows` config (needs `setConfig`); expansion
+   * is the table's own, and starts collapsed. `label` names the toggle
+   * ("Group by item").
    *
    * Grouping leaves the column ORDER alone (groupedColumnMode: false) — the
    * group row's label leads the first visible column wherever `columnId` sits,
@@ -544,6 +570,8 @@ export function DataTable<T, K extends string, G extends string = never>(
   // signals, focus targets and debounce timers with it
   // (kdd/solid-reactivity-pitfalls §3).
   const filters = children(() => props.filters);
+  // Resolved once for the same reason: it is read to test and to render.
+  const emptyPage = children(() => props.emptyPage);
 
   // --- Sort (manual: the page provides ordered rows and owns the sort state)
   // --- Controlled: the SortingState mirrors the page's props.sort, and a
@@ -651,11 +679,10 @@ export function DataTable<T, K extends string, G extends string = never>(
 
   // --- Row grouping (rowGroup) --- On only in table view, and only when the
   // page offers it AND the persisted toggle says so. Cards never group: a card
-  // is one record. Expansion is ephemeral table state, like row focus.
+  // is one record. Expansion is ephemeral table state, like row focus. The
+  // test is isRowGrouped, which a server-grouped page shares to pick its query.
   const grouped = () =>
-    props.rowGroup !== undefined &&
-    viewMode() === 'table' &&
-    props.config?.groupRows === true;
+    props.rowGroup !== undefined && isRowGrouped(props.config, isCompact());
   // Same reference-keeping as columnOrder above: a fresh `[]` here also makes
   // TanStack rebuild every cell.
   const grouping = createMemo(
@@ -758,8 +785,16 @@ export function DataTable<T, K extends string, G extends string = never>(
   );
   const pxToRemSizing = (px: ColumnSizingState): ColumnSizingState =>
     Object.fromEntries(Object.entries(px).map(([id, p]) => [id, pxToRem(p)]));
+  // A table with no `setConfig` (a dialog's review table) has nowhere to
+  // persist a resize, so it keeps the widths itself for as long as it's on
+  // screen. Without this a dragged column snapped back on release (#2768).
+  const [localSizingPx, setLocalSizingPx] = createSignal<ColumnSizingState>();
+  const commitSizing = (px: ColumnSizingState) => {
+    if (props.setConfig) props.setConfig('columnSizing', pxToRemSizing(px));
+    else setLocalSizingPx(px);
+  };
   const columnSizing = (): ColumnSizingState =>
-    transientSizing() ?? configSizingPx();
+    transientSizing() ?? localSizingPx() ?? configSizingPx();
 
   // Table view shows a column unless it's declared card-only
   // (meta.hideOnTable). TanStack keeps the FULL column set (config/order/sizing
@@ -831,8 +866,7 @@ export function DataTable<T, K extends string, G extends string = never>(
         return expanded();
       },
     },
-    manualSorting: true,
-    enableSortingRemoval: false,
+    ...SORTING_OPTIONS,
     enableColumnResizing: true,
     columnResizeMode: 'onChange',
     // A group row is never selected itself — ticking it selects its rows
@@ -858,7 +892,7 @@ export function DataTable<T, K extends string, G extends string = never>(
       if (table.getState().columnSizingInfo.isResizingColumn) {
         setTransientSizing(nextPx);
       } else {
-        props.setConfig?.('columnSizing', pxToRemSizing(nextPx));
+        commitSizing(nextPx);
       }
     },
     onColumnPinningChange: u =>
@@ -911,8 +945,7 @@ export function DataTable<T, K extends string, G extends string = never>(
     on(isResizing, (resizing, wasResizing) => {
       if (wasResizing && !resizing) {
         const pending = transientSizing();
-        if (pending && resizeMoved(resizeStart, pending))
-          props.setConfig?.('columnSizing', pxToRemSizing(pending));
+        if (pending && resizeMoved(resizeStart, pending)) commitSizing(pending);
         setTransientSizing(null);
         resizeStart = undefined;
       }
@@ -1090,13 +1123,16 @@ export function DataTable<T, K extends string, G extends string = never>(
    * list screens, and one that every page must remember is one that a new page
    * silently lacks — which is the state issue #1006 reports.
    *
-   * Three things it yields to, each a case where the keyboard is already
+   * Four things it yields to, each a case where the keyboard is already
    * claimed: a text field mid-word (the spec's own carve-out, which covers the
    * command palette's search since the palette is still up while the route
    * commits), anything inside a table (a second table on the same screen, or
-   * this table's own filter bar), and a table inside a dialog — there the
-   * dialog's `initialFocus` decides where the keyboard lands, and the surface
-   * context is how a component knows it is in one.
+   * this table's own filter bar), a tab reached by the keyboard (the user
+   * arrowing through a tab strip mounts each tab's table as they pass it, and
+   * the tabs pattern keeps focus on the tab; a tab clicked with the mouse
+   * still hands the keyboard to its table), and a table inside a dialog —
+   * there the dialog's `initialFocus` decides where the keyboard lands, and
+   * the surface context is how a component knows it is in one.
    */
   const inDialogSurface = useSurfaceActive() !== undefined;
   let seeded = false;
@@ -1114,6 +1150,11 @@ export function DataTable<T, K extends string, G extends string = never>(
     const active = document.activeElement;
     if (isTextEntry(active)) return;
     if (active?.closest('[data-datatable]')) return;
+    if (
+      active?.getAttribute('role') === 'tab' &&
+      active.matches(':focus-visible')
+    )
+      return;
     setFocusSeeded(true);
     tableEl?.focus({ preventScroll: true });
   };
@@ -1595,17 +1636,22 @@ export function DataTable<T, K extends string, G extends string = never>(
   // toggle and Columns, which both need setConfig) or full screen. The inline
   // loading spinner is deliberately not counted: it comes and goes, and a row
   // that appeared only while a refetch ran would jump the table about.
+  // Off by default inside a dialog (toolbarState.ts).
+  const showFullScreen = () =>
+    showsFullScreenToggle(props.showFullScreen, inDialogSurface);
   const hasControls = () =>
-    showSortControl() || !!props.setConfig || props.showFullScreen !== false;
+    showSortControl() || !!props.setConfig || showFullScreen();
   // The toolbar row and the refetch indicator's home are decided together in
   // toolbarState.ts (pure, and unit-tested — the two rules have to agree, and
   // reading them apart once put two indicators on screen). Without the row the
   // table loses the hairline it carried; the seam moves to the table area
   // instead (see .root[data-no-toolbar] in the CSS).
+  const showsRowCount = () =>
+    props.pagination?.total !== undefined && props.showRowCount !== false;
   const toolbarInputs = (): ToolbarInputs => ({
     hasFilters: !!filters(),
-    // The toolbar carries the row count, which a pager with no total hasn't got.
-    hasPagination: props.pagination?.total !== undefined,
+    // The toolbar carries the row count, when there's one to show.
+    hasPagination: showsRowCount(),
     controlsLifted: !!props.controlsMount,
     hasControls: hasControls(),
   });
@@ -1634,8 +1680,17 @@ export function DataTable<T, K extends string, G extends string = never>(
   const floatingRefetch = () =>
     refetching() && refetchIndicatorHome(toolbarInputs()) === 'floating';
 
+  // The empty page shows in place of the table (see `emptyPage`).
+  const showsEmptyPage = () =>
+    !!emptyPage() && !props.loading && table.getRowModel().rows.length === 0;
+
   const controls = (): JSX.Element => (
-    <div class={styles.toolbarControls}>
+    <div
+      class={styles.toolbarControls}
+      // Kept for its room while the empty page shows, but neither seen nor
+      // reachable: there is nothing for it to act on.
+      data-placeholder={showsEmptyPage() ? '' : undefined}
+    >
       <Show when={refetching()}>
         <span class={styles.toolbarLoading}>{refetchSpinner()}</span>
       </Show>
@@ -1804,8 +1859,9 @@ export function DataTable<T, K extends string, G extends string = never>(
       </Show>
       {/* Full-screen — a shell-level mode (hides menu/footer). Not every host can host it
             (e.g. a table inside a modal), so a caller opts out with showFullScreen={false};
-            the card-switch + columns/settings controls above still render. */}
-      <Show when={props.showFullScreen !== false}>
+            the card-switch + columns/settings controls above still render. Inside a
+            dialog it's off unless asked for (see showFullScreen above). */}
+      <Show when={showFullScreen()}>
         <button
           type="button"
           class={`${styles.fullScreenButton} ${fullScreen() ? styles.controlButtonActive : ''}`}
@@ -1867,9 +1923,10 @@ export function DataTable<T, K extends string, G extends string = never>(
               data does, and it sits beside the filters that change the number.
               Read from `pagination.total`, so any paginated table shows it
               without the host passing anything extra. */}
-          <Show when={props.pagination?.total !== undefined}>
+          <Show when={showsRowCount()}>
             <span class={styles.toolbarCount} data-testid="table-row-count">
-              {tPlural('pagination.rows-total', props.pagination?.total ?? 0)}
+              {props.pagination?.totalLabel?.(props.pagination.total ?? 0) ??
+                tPlural('pagination.rows-total', props.pagination?.total ?? 0)}
             </span>
           </Show>
           <Show when={!props.controlsMount}>{controls()}</Show>
@@ -1899,9 +1956,15 @@ export function DataTable<T, K extends string, G extends string = never>(
         <Show when={floatingRefetch()}>
           <span class={styles.floatingLoading}>{refetchSpinner()}</span>
         </Show>
+        <Show when={showsEmptyPage()}>
+          <div class={styles.emptyPage}>{emptyPage()}</div>
+        </Show>
         <div
           class={styles.tableScroll}
           ref={scrollBox}
+          // Hidden rather than unmounted, so its measurements and scroll
+          // state carry on once rows arrive.
+          hidden={showsEmptyPage()}
           data-view={viewMode()}
           data-empty={table.getRowModel().rows.length === 0 ? '' : undefined}
           data-hidden-left={hiddenLeft() ? '' : undefined}
@@ -2236,6 +2299,7 @@ export function DataTable<T, K extends string, G extends string = never>(
                 fallback={
                   <EmptyState
                     data-testid="nothing-here"
+                    title={props.emptyTitle}
                     graphic={props.emptyGraphic !== false}
                     message={props.emptyMessage ?? t('table.no-results')}
                   >

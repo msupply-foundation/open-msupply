@@ -8,3 +8,6 @@ pub mod report_service;
 mod string_or_vec;
 pub mod timezone;
 mod utils;
+
+#[cfg(test)]
+mod tender_report_tests;

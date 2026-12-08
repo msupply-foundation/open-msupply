@@ -29,7 +29,7 @@ export const DeletePurchaseOrderAction: Component<
       <Button
         variant="secondary"
         icon={<TrashIcon />}
-        disabled={props.disabled}
+        disabled={props.disabled || !!props.disabledReason}
         disabledReason={props.disabledReason}
         data-testid="delete-purchase-order-button"
         onClick={() => setOpen(true)}

@@ -1,0 +1,21 @@
+# The tender and its items need only "view tenders". How many suppliers quoted
+# comes from the SQL queries, which show no price or product.
+query TenderCompetitionTrends($dataId: String!, $storeId: String!) {
+  tender(storeId: $storeId, id: $dataId) {
+    ... on TenderNode {
+      id
+      number
+      description
+    }
+  }
+  tenderLines(storeId: $storeId, tenderId: $dataId) {
+    ... on TenderLineConnector {
+      nodes {
+        lineNumber
+        itemId
+        itemCode
+        itemName
+      }
+    }
+  }
+}

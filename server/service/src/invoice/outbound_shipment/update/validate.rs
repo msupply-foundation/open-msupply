@@ -5,7 +5,7 @@ use crate::common::check_shipping_method_exists;
 use crate::invoice::common::check_can_issue_in_foreign_currency;
 use crate::invoice::{
     InvoiceRowStatusError, check_invoice_exists, check_invoice_is_editable, check_invoice_status,
-    check_invoice_type, check_status_change, check_store,
+    check_invoice_store, check_invoice_type, check_status_change,
     custom_fields::check_invoice_custom_fields_patch,
 };
 use crate::preference::{Preference, preferences::Backdating};
@@ -25,7 +25,7 @@ pub fn validate(
 
     let invoice = check_invoice_exists(&patch.id, connection)?.ok_or(InvoiceDoesNotExist)?;
 
-    if !check_store(&invoice, store_id) {
+    if !check_invoice_store(&invoice, store_id) {
         return Err(NotThisStoreInvoice);
     }
     if !check_invoice_is_editable(&invoice) {

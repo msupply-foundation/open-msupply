@@ -67,6 +67,11 @@ export const documentUploadMetadata: PageMetadata = {
       title: 'Versioned',
       searchTerms: ['version', 'uploaded by', 'history'],
     },
+    {
+      id: 'document-upload-captioned',
+      title: 'Versioned with captions',
+      searchTerms: ['caption', 'quote template', 'loaded from'],
+    },
   ],
 };
 
@@ -113,6 +118,36 @@ const VERSIONED_DOCUMENTS: DocumentFile[] = [
   },
 ];
 
+// A versioned list whose versions carry the caller's caption in place of the
+// upload date (a supplier's returned quote templates, each version the file
+// its quotes were loaded from).
+const CAPTIONED_DOCUMENTS: DocumentFile[] = [
+  {
+    id: 'template-2',
+    fileName: 'T-104-SUP01 quote template.xlsx',
+    uploadedBy: 'carol',
+    createdDatetime: '2026-09-24T10:42:00',
+    caption: 'Quotes loaded from this file 24/09/2026 10:42',
+    version: 2,
+    totalBytes: 54 * 1024,
+    url: '#',
+    canDelete: false,
+    previousVersions: [
+      {
+        id: 'template-1',
+        fileName: 'T-104-SUP01 quote template.xlsx',
+        uploadedBy: 'bob',
+        createdDatetime: '2026-09-17T15:05:00',
+        caption: 'Quotes loaded from this file 17/09/2026 15:05',
+        version: 1,
+        totalBytes: 52 * 1024,
+        url: '#',
+        canDelete: false,
+      },
+    ],
+  },
+];
+
 export const DocumentUploadShowcase = () => {
   const [documents, setDocuments] = createSignal<DocumentFile[]>([
     ...INITIAL_DOCUMENTS,
@@ -149,13 +184,18 @@ export const DocumentUploadShowcase = () => {
             <code>onDelete</code>); opening the panel owns — the name link
             routes through the <code>openDocument</code> platform capability
             (kdd/capacitor-plugins): a browser tab on web, the OS viewer under
-            the Android shell. Try dropping a file, or delete a row.
+            the Android shell. A file the zone refuses (try an <code>.exe</code>
+            , or anything over 50.0 MB) opens a dialog naming it and what the
+            zone takes, read from <code>accept</code> and <code>maxSize</code>.
+            Try dropping a file, or delete a row.
           </Lead>
           <div class={styles.frame}>
             <DocumentUploadPanel
               documents={documents()}
               onUpload={onUpload}
               onDelete={onDelete}
+              accept=".pdf,.docx,.xlsx,.csv,.png,.jpg,.jpeg"
+              maxSize={50 * 1024 * 1024}
             />
           </div>
         </DashboardCard>
@@ -200,6 +240,27 @@ export const DocumentUploadShowcase = () => {
               documents={VERSIONED_DOCUMENTS}
               versioned
               onDelete={() => {}}
+            />
+          </div>
+        </DashboardCard>
+
+        <DashboardCard
+          id="document-upload-captioned"
+          title="Versioned with captions — the caller's words for each version"
+        >
+          <Lead>
+            A version may carry a <code>caption</code>, read in place of its
+            upload date in the Uploaded column: here a supplier's returned quote
+            templates, where each version is the file its quotes were loaded
+            from. The Uploaded track widens to hold the caption, and the list
+            stacks a little sooner as a result. A version without one shows its
+            date as before.
+          </Lead>
+          <div class={styles.frame}>
+            <DocumentUploadPanel
+              documents={CAPTIONED_DOCUMENTS}
+              versioned
+              listHeading="Returned quote templates"
             />
           </div>
         </DashboardCard>

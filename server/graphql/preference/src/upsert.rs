@@ -6,15 +6,15 @@ use graphql_core::{
     standard_graphql_error::{StandardGraphqlError, validate_auth},
 };
 use graphql_types::types::{
-    InvoiceNodeStatus, dispensing_screen::DispensingScreenNode, patient::GenderTypeNode,
+    InvoiceNodeStatus, TenderMethod, dispensing_screen::DispensingScreenNode,
+    patient::GenderTypeNode,
 };
 use repository::{GenderType, InvoiceStatus};
 use service::{
     auth::{Resource, ResourceAccessRequest},
     preference::{
-        BackdatingData, CommonMedicine, DispensingScreenOption, StoreOverrideUpdate,
-        StorePrefUpdate, UpsertPreferenceError, UpsertPreferences,
-        WarnWhenMissingRecentStocktakeData,
+        BackdatingData, DispensingScreenOption, StoreOverrideUpdate, StorePrefUpdate,
+        UpsertPreferenceError, UpsertPreferences, WarnWhenMissingRecentStocktakeData,
     },
 };
 
@@ -80,18 +80,6 @@ pub struct WarnWhenMissingRecentStocktakeInput {
 }
 
 #[derive(InputObject)]
-pub struct CommonMedicineInput {
-    pub item_id: String,
-    pub amounts: Vec<f64>,
-}
-
-#[derive(InputObject)]
-pub struct CommonMedicinesInput {
-    pub store_id: String,
-    pub value: Vec<CommonMedicineInput>,
-}
-
-#[derive(InputObject)]
 pub struct InvoiceStatusOptionsInput {
     pub store_id: String,
     pub value: Vec<InvoiceNodeStatus>,
@@ -121,10 +109,12 @@ pub struct UpsertPreferencesInput {
     pub is_gaps: Option<bool>,
     pub display_population_based_forecasting: Option<bool>,
     pub global_table_configs: Option<serde_json::Value>,
+    pub global_table_default_configs: Option<serde_json::Value>,
     pub backdating: Option<BackdatingInput>,
     pub receive_payments_from_prescriptions: Option<bool>,
     pub global_logo: Option<String>,
     pub decimal_places_for_numbers: Option<i32>,
+    pub tender_price_blind_methods: Option<Vec<TenderMethod>>,
 
     // Store preferences
     pub blind_stocktake: Option<Vec<BoolStorePrefInput>>,
@@ -154,7 +144,7 @@ pub struct UpsertPreferencesInput {
     pub show_indicative_price_in_requisitions: Option<Vec<BoolStorePrefInput>>,
     pub do_not_print_placeholder_line_labels: Option<Vec<BoolStorePrefInput>>,
     pub prompt_for_batch_and_expiry_on_inbound_shipments: Option<Vec<BoolStorePrefInput>>,
-    pub common_medicines: Option<Vec<CommonMedicinesInput>>,
+    pub can_confirm_own_tender: Option<Vec<BoolStorePrefInput>>,
     // Dispensing (#2188): the global value, and a store's own value
     pub dispensing_screen: Option<DispensingScreenNode>,
     pub dispensing_screen_store_override: Option<Vec<DispensingScreenStoreOverrideInput>>,
@@ -219,10 +209,12 @@ impl UpsertPreferencesInput {
             is_gaps,
             display_population_based_forecasting,
             global_table_configs,
+            global_table_default_configs,
             backdating,
             receive_payments_from_prescriptions,
             global_logo,
             decimal_places_for_numbers,
+            tender_price_blind_methods,
             // Store preferences
             blind_stocktake,
             manage_vaccines_in_doses,
@@ -248,7 +240,7 @@ impl UpsertPreferencesInput {
             show_indicative_price_in_requisitions,
             do_not_print_placeholder_line_labels,
             prompt_for_batch_and_expiry_on_inbound_shipments,
-            common_medicines,
+            can_confirm_own_tender,
             dispensing_screen,
             dispensing_screen_store_override,
             use_unnamed_patient,
@@ -289,6 +281,7 @@ impl UpsertPreferencesInput {
             display_population_based_forecasting: *display_population_based_forecasting,
 
             global_table_configs: global_table_configs.clone(),
+            global_table_default_configs: global_table_default_configs.clone(),
             backdating: backdating.as_ref().map(|b| BackdatingData {
                 shipments_enabled: b.shipments_enabled,
                 inventory_adjustments_enabled: b.inventory_adjustments_enabled,
@@ -297,6 +290,9 @@ impl UpsertPreferencesInput {
             receive_payments_from_prescriptions: *receive_payments_from_prescriptions,
             global_logo: global_logo.clone(),
             decimal_places_for_numbers: *decimal_places_for_numbers,
+            tender_price_blind_methods: tender_price_blind_methods
+                .as_ref()
+                .map(|methods| methods.iter().map(|method| (*method).into()).collect()),
             // Store preferences
             blind_stocktake: blind_stocktake
                 .as_ref()
@@ -377,7 +373,7 @@ impl UpsertPreferencesInput {
                 prompt_for_batch_and_expiry_on_inbound_shipments
                     .as_ref()
                     .map(|i| i.iter().map(|i| i.to_domain()).collect()),
-            common_medicines: common_medicines
+            can_confirm_own_tender: can_confirm_own_tender
                 .as_ref()
                 .map(|i| i.iter().map(|i| i.to_domain()).collect()),
             dispensing_screen: dispensing_screen.map(DispensingScreenOption::from),
@@ -478,22 +474,6 @@ impl InvoiceStatusOptionsInput {
         StorePrefUpdate {
             store_id: self.store_id.clone(),
             value: self.value.iter().map(|s| (*s).into()).collect(),
-        }
-    }
-}
-
-impl CommonMedicinesInput {
-    pub fn to_domain(&self) -> StorePrefUpdate<Vec<CommonMedicine>> {
-        StorePrefUpdate {
-            store_id: self.store_id.clone(),
-            value: self
-                .value
-                .iter()
-                .map(|medicine| CommonMedicine {
-                    item_id: medicine.item_id.clone(),
-                    amounts: medicine.amounts.clone(),
-                })
-                .collect(),
         }
     }
 }

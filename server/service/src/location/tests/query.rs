@@ -243,6 +243,10 @@ mod query {
 
         let service_provider = ServiceProvider::new(connection_manager);
         let context = service_provider.basic_context().unwrap();
+        // Equipment is changed from the store that holds it
+        let store_a_context = service_provider
+            .context(mock_store_a().id, "".to_string())
+            .unwrap();
         let service = service_provider.location_service;
 
         // Check location 1 is not assigned to an asset
@@ -265,7 +269,7 @@ mod query {
         let asset_service = service_provider.asset_service;
         let _result = asset_service
             .update_asset(
-                &context,
+                &store_a_context,
                 UpdateAsset {
                     id: mock_asset_b().id, // Using mock_asset_b as it has the same store as mock_location_1
                     location_ids: Some(vec![mock_location_1().id]),

@@ -70,6 +70,10 @@ pub struct ItemFilter {
     pub code_or_name: Option<StringFilter>,
     #[ts(optional)]
     pub is_active: Option<bool>,
+    /// If true it returns active items, and inactive items with stock on hand. With
+    /// is_visible_or_on_hand, an item with stock is offered whether it's visible or active.
+    #[ts(optional)]
+    pub is_active_or_on_hand: Option<bool>,
     #[ts(optional)]
     pub is_vaccine: Option<bool>,
     #[ts(optional)]
@@ -170,6 +174,11 @@ impl ItemFilter {
 
     pub fn is_active(mut self, value: bool) -> Self {
         self.is_active = Some(value);
+        self
+    }
+
+    pub fn is_active_or_on_hand(mut self, value: bool) -> Self {
+        self.is_active_or_on_hand = Some(value);
         self
     }
 
@@ -313,6 +322,7 @@ impl<'a> ItemRepository<'a> {
                 is_visible,
                 code_or_name,
                 is_active,
+                is_active_or_on_hand,
                 is_vaccine,
                 has_stock_on_hand,
                 is_visible_or_on_hand,
@@ -406,46 +416,46 @@ impl<'a> ItemRepository<'a> {
                 )
                 .group_by(store_stock_on_hand::item_id);
 
-            query = match (is_visible_or_on_hand, has_stock_on_hand) {
-                // visible items AND non-visible items with stock on hand
-                (Some(true), _) => query.filter(
+            // Not handling Some(false) of either: no use case for it
+            let visible_or_on_hand = is_visible_or_on_hand == Some(true);
+            let active_or_on_hand = is_active_or_on_hand == Some(true);
+            let on_hand = item::id.eq_any(item_ids_with_stock_on_hand.clone().into_boxed());
+            query = match (visible_or_on_hand, active_or_on_hand) {
+                (true, true) => query.filter(
                     item::id
                         .eq_any(visible_item_ids.clone().into_boxed())
-                        .or(item::id.eq_any(item_ids_with_stock_on_hand.clone().into_boxed())),
+                        .and(item::is_active.eq(true))
+                        .or(on_hand),
                 ),
-                // Not handling Some(false) of is_visible_or_on_hand here - no use case for returning non-visible items
-                // Items with stock on hand
-                (_, Some(true)) => {
-                    query.filter(item::id.eq_any(item_ids_with_stock_on_hand.clone().into_boxed()))
-                }
-
-                // Items with no stock on hand
-                (_, Some(false)) => query.filter(not(
-                    item::id.eq_any(item_ids_with_stock_on_hand.clone().into_boxed())
-                )),
-
-                // no stock_on_hand filters
-                (_, _) => query,
-            };
-
-            query = match (is_visible_or_on_hand, is_visible) {
-                // visible items AND non-visible items with stock on hand
-                (Some(true), _) => query.filter(
+                (true, false) => query.filter(
                     item::id
-                        .eq_any(visible_item_ids.into_boxed())
-                        .or(item::id.eq_any(item_ids_with_stock_on_hand.into_boxed())),
+                        .eq_any(visible_item_ids.clone().into_boxed())
+                        .or(on_hand),
                 ),
-                // visible items
-                (_, Some(true)) => query.filter(item::id.eq_any(visible_item_ids.into_boxed())),
-
-                // invisible items
-                (_, Some(false)) => {
-                    query.filter(not(item::id.eq_any(visible_item_ids.into_boxed())))
-                }
-
-                // no visibility filters
-                (_, _) => query,
+                (false, true) => query.filter(item::is_active.eq(true).or(on_hand)),
+                (false, false) => query,
             };
+
+            // is_visible_or_on_hand overrides the stock on hand and visibility filters
+            if !visible_or_on_hand {
+                query = match has_stock_on_hand {
+                    Some(true) => {
+                        query.filter(item::id.eq_any(item_ids_with_stock_on_hand.into_boxed()))
+                    }
+                    Some(false) => query.filter(not(
+                        item::id.eq_any(item_ids_with_stock_on_hand.into_boxed())
+                    )),
+                    None => query,
+                };
+
+                query = match is_visible {
+                    Some(true) => query.filter(item::id.eq_any(visible_item_ids.into_boxed())),
+                    Some(false) => {
+                        query.filter(not(item::id.eq_any(visible_item_ids.into_boxed())))
+                    }
+                    None => query,
+                };
+            }
 
             if let Some(is_program_item_filter) = is_program_item {
                 let program_master_list_ids = program::table
@@ -1127,6 +1137,27 @@ mod tests {
                 .map(|r| r.id.clone())
                 .filter(|id| id != "item3")
                 .collect::<Vec<String>>()
+        );
+
+        // An inactive item with stock is offered as a non-visible one with stock is
+        for id in ["item1", "item3"] {
+            let row = item_rows.iter().find(|r| r.id == id).unwrap();
+            ItemRowRepository::new(&storage_connection)
+                .upsert_one(&ItemRow {
+                    is_active: false,
+                    ..row.clone()
+                })
+                .unwrap();
+        }
+        assert_eq!(
+            ids(ItemFilter::new()
+                .visible_or_on_hand(true)
+                .is_active_or_on_hand(true)),
+            vec!["item2", "item3"]
+        );
+        assert_eq!(
+            ids(ItemFilter::new().visible_or_on_hand(true).is_active(true)),
+            vec!["item2"]
         );
     }
 

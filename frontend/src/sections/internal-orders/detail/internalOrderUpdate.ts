@@ -5,6 +5,7 @@ import {
   RefreshAncillaryItems,
   UseSuggestedQuantities,
   type InternalOrderInfoFragment,
+  type UpdateInternalOrderResult,
   type UpdateInternalOrderVariables,
   type RefreshAncillaryItemsVariables,
 } from './internalOrderDetail.generated';
@@ -15,13 +16,16 @@ import { AddInternalOrderFromMasterList } from './edit-modal/masterList.generate
 // handled (the returnUpdate / stocktakeUpdate convention).
 //
 // - saveInternalOrderFields — header saves (reference / comment / colour /
-//   supplier / destination / MOS thresholds). On an editable Draft these don't
-//   produce a domain error the user must act on EXCEPT a supplier change, whose
-//   typed rejections come back for inline display on the lookup (contract ›
-//   header fields), and a target change the store fixes to its supply
-//   interval + safety buffer (CannotChangeTargetMonthsOfStock — reachable only
-//   past the locked select, e.g. the preference turned off while the order was
-//   open). Anything else is promoted to the global unexpected-error modal
+//   supplier / destination / MOS thresholds). Every save is validated against
+//   the WHOLE order, so it can be refused for reasons unrelated to the edited
+//   field. A supplier change's typed rejections come back for inline display
+//   on the lookup (contract › header fields); a target change the store fixes
+//   to its supply interval + safety buffer (CannotChangeTargetMonthsOfStock —
+//   reachable only past the locked select, e.g. the preference turned off
+//   while the order was open) comes back on the target; everything else — the
+//   variance-reason scan (naming the lines, OMS-REG-REPL-04.112), the emergency
+//   cap, cannot-edit — is order-level and comes back for the full-width
+//   banner. Transport failures go through the global unexpected-error modal
 //   (graphqlFetch's default).
 //
 // - sendInternalOrder — the send (status = SENT). Its user-facing refusals are
@@ -47,6 +51,44 @@ const SUPPLIER_ERROR_KEYS: Record<string, LocaleKey> = {
   OtherPartyNotACustomer: 'error.other-party-not-a-customer',
 };
 
+// The typed order-level refusals the client maps to copy (contract parity),
+// shared by the send and every header save. The emergency cap
+// (OMS-REG-REPL-05.21) names the maximum it enforced, interpolated as the
+// pluralised count; the others are fixed strings.
+const mapOrderError = (error: {
+  __typename: string;
+  description: string;
+  maxItemsInEmergencyOrder?: number;
+}): string => {
+  switch (error.__typename) {
+    case 'RequisitionReasonsNotProvided':
+      return t('error.reasons-not-provided-program-requisition');
+    case 'CannotEditRequisition':
+      return t('error.cannot-edit-requisition');
+    case 'OrderingTooManyItems':
+      // Pluralised key (`_one` / `_other`) — tPlural, not t; it interpolates
+      // the count into the copy that names the cap (OMS-REG-REPL-05.21).
+      return tPlural(
+        'error.ordering-too-many-items',
+        error.maxItemsInEmergencyOrder ?? 0
+      );
+    default:
+      return error.description;
+  }
+};
+
+type UpdateError = Extract<
+  UpdateInternalOrderResult['updateRequestRequisition'],
+  { __typename: 'UpdateRequestRequisitionError' }
+>['error'];
+
+// The lines a RequisitionReasonsNotProvided refusal named; empty for any
+// other error.
+const reasonLineIdsOf = (error: UpdateError): string[] =>
+  error.__typename === 'RequisitionReasonsNotProvided'
+    ? error.errors.map(e => e.requisitionLine.id)
+    : [];
+
 export type SaveFieldsResult =
   | { kind: 'saved'; node: InternalOrderInfoFragment }
   | {
@@ -54,6 +96,16 @@ export type SaveFieldsResult =
       /** Which header field the rejection belongs to, for where it shows. */
       field: 'supplier' | 'target';
       message: string;
+    }
+  | {
+      kind: 'error';
+      /** A whole-order refusal, not about any one header field. */
+      field: 'order';
+      message: string;
+      // The lines a RequisitionReasonsNotProvided refusal named, so the
+      // detail can flag their Reason cells (OMS-REG-REPL-04.112); empty for
+      // any other error.
+      reasonLineIds: string[];
     }
   | { kind: 'failed' };
 
@@ -76,10 +128,12 @@ export const saveInternalOrderFields = async (
       message: t('error.cannot-change-target-months'),
     };
   const key = SUPPLIER_ERROR_KEYS[error.__typename];
+  if (key) return { kind: 'error', field: 'supplier', message: t(key) };
   return {
     kind: 'error',
-    field: 'supplier',
-    message: key ? t(key) : error.description,
+    field: 'order',
+    message: mapOrderError(error),
+    reasonLineIds: reasonLineIdsOf(error),
   };
 };
 
@@ -96,31 +150,6 @@ export type SendResult =
       reasonLineIds: string[];
     }
   | { kind: 'failed' };
-
-// The typed send refusals the client maps to copy (contract parity). The
-// emergency cap (OMS-REG-REPL-05.21) names the maximum it enforced,
-// interpolated as the pluralised count; the others are fixed strings.
-const mapSendError = (error: {
-  __typename: string;
-  description: string;
-  maxItemsInEmergencyOrder?: number;
-}): string => {
-  switch (error.__typename) {
-    case 'RequisitionReasonsNotProvided':
-      return t('error.reasons-not-provided-program-requisition');
-    case 'CannotEditRequisition':
-      return t('error.cannot-edit-requisition');
-    case 'OrderingTooManyItems':
-      // Pluralised key (`_one` / `_other`) — tPlural, not t; it interpolates
-      // the count into the copy that names the cap (OMS-REG-REPL-05.21).
-      return tPlural(
-        'error.ordering-too-many-items',
-        error.maxItemsInEmergencyOrder ?? 0
-      );
-    default:
-      return error.description;
-  }
-};
 
 export const sendInternalOrder = async (
   storeId: string,
@@ -139,14 +168,10 @@ export const sendInternalOrder = async (
   if (response.__typename === 'RequisitionNode')
     return { kind: 'saved', node: response };
   const error = response.error;
-  const reasonLineIds =
-    error.__typename === 'RequisitionReasonsNotProvided'
-      ? error.errors.map(e => e.requisitionLine.id)
-      : [];
   return {
     kind: 'error',
-    message: mapSendError(error),
-    reasonLineIds,
+    message: mapOrderError(error),
+    reasonLineIds: reasonLineIdsOf(error),
   };
 };
 

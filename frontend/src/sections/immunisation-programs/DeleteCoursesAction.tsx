@@ -73,7 +73,7 @@ export const DeleteCoursesAction: Component<
         variant="danger"
         icon={<TrashIcon />}
         data-testid="delete-lines-button"
-        disabledReason={props.disabledReason}
+        disabled={!!props.disabledReason} disabledReason={props.disabledReason}
         onClick={() => setOpen(true)}
       >
         {t('button.delete-lines')}

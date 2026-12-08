@@ -1,6 +1,5 @@
 import { describe, expect, it } from 'vitest';
 import { setLocale } from '../../../intl/intl';
-import { loadDateFnsLocale } from '../../../intl/formatDateTime';
 import type { CustomFieldDef } from '../../../domain/customFields';
 import { prescriptionsToCsv } from './prescriptionsToCsv';
 
@@ -9,7 +8,7 @@ const row = {
   invoiceNumber: 2,
   status: 'VERIFIED' as const,
   otherPartyName: 'Malfoy, Draco',
-  isForUnnamedPatient: false,
+  otherPartyId: 'patient_1',
   colour: null,
   comment: 'a comment',
   theirReference: 'ref-1',
@@ -99,7 +98,11 @@ describe('prescriptionsToCsv (OMS-REG-DIS-03.52 — the list columns, in file fo
   // OMS-REG-DIS-12.212: its saved name is English on every site.
   it("names the unnamed patient's records by the translated label", () => {
     const csv = prescriptionsToCsv([
-      { ...row, otherPartyName: 'Unnamed patient', isForUnnamedPatient: true },
+      {
+        ...row,
+        otherPartyName: 'Unnamed patient',
+        otherPartyId: 'unnamed_patient_store_a',
+      },
     ]);
     const line = csv.trim().split(/\r?\n/)[1];
     expect(line.startsWith('label.unnamed-patient,')).toBe(true);
@@ -152,7 +155,6 @@ describe('prescriptionsToCsv (OMS-REG-DIS-03.52 — the list columns, in file fo
 
   // OMS-REG-DIS-12.233
   it('writes the Dispensed and Medicines figures in Latin digits, unrounded, in every language', async () => {
-    await loadDateFnsLocale('ar');
     setLocale('ar');
     try {
       const csv = prescriptionsToCsv(

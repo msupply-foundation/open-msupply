@@ -13,7 +13,6 @@ import {
   TransferHorizontalIcon,
 } from '../../icons';
 import type { Density, TableConfig, TableConfigKey } from './tableConfig';
-import { DisabledReason } from '../feedback/DisabledReason';
 import { saveDefaultControl } from './saveDefaultControl';
 import styles from './TableSettings.module.css';
 
@@ -75,7 +74,7 @@ export function TableSettings<T>(props: {
    */
   onSaveGlobalDefault?: () => Promise<boolean>;
   /** Why the offered save can't be used (a missing permission): the control
-   *  stays, disabled, with this reason beside it. */
+   *  stays, disabled, with this reason. */
   saveGlobalDefaultReason?: string | undefined;
   /**
    * Rows per page. Table-WIDE state, so it belongs in this panel rather than
@@ -211,34 +210,34 @@ export function TableSettings<T>(props: {
 
       {/* Save-as-global-default — offered on the central server (the host gates
           the callback's presence); without the permission it stays here,
-          disabled, with its reason beside it. A raw menu button, not the
-          library Button, so the reason is composed by hand (DisabledReason
-          allows this for a control that can't be a library Button). Own block +
-          divider; feedback is inline. */}
+          disabled, with its reason as text under it — a menu entry's treatment
+          (ui-standards/controls § blocked affordances), since picking a
+          disabled entry does nothing. Own block + divider; feedback is
+          inline. */}
       <Show when={props.onSaveGlobalDefault}>
         <div class={styles.saveDefault}>
-          <div class={styles.saveDefaultRow}>
-            <button
-              type="button"
-              class={styles.popBtn}
-              disabled={saveControl().disabled}
-              aria-describedby={saveControl().reason ? saveReasonId : undefined}
-              data-testid="table-save-global-default"
-              onClick={saveGlobalDefault}
-            >
-              <SaveIcon class={styles.itemIcon} />
-              {t('table.save-global-default')}
-            </button>
-            <Show when={saveControl().reason}>
-              {reason => (
-                <DisabledReason
-                  id={saveReasonId}
-                  text={reason()}
-                  testId="table-save-global-default-disabled-reason"
-                />
-              )}
-            </Show>
-          </div>
+          <button
+            type="button"
+            class={styles.popBtn}
+            disabled={saveControl().disabled}
+            aria-describedby={saveControl().reason ? saveReasonId : undefined}
+            data-testid="table-save-global-default"
+            onClick={saveGlobalDefault}
+          >
+            <SaveIcon class={styles.itemIcon} />
+            {t('table.save-global-default')}
+          </button>
+          <Show when={saveControl().reason}>
+            {reason => (
+              <span
+                id={saveReasonId}
+                class={styles.saveReason}
+                data-testid="table-save-global-default-disabled-reason"
+              >
+                {reason()}
+              </span>
+            )}
+          </Show>
           <Show when={saveStatus() !== 'idle'}>
             <span
               class={styles.saveStatus}

@@ -220,7 +220,7 @@ const CatalogueList: Component = () => {
               <Button
                 icon={<ImportIcon />}
                 data-testid="import-catalogue-button"
-                disabledReason={editReason()}
+                disabled={!!editReason()} disabledReason={editReason()}
                 onClick={openImport}
               >
                 {t('button.import')}
@@ -300,7 +300,7 @@ const CatalogueList: Component = () => {
             <Button
               variant="ghost"
               data-testid="nothing-here-create-button"
-              disabledReason={editReason()}
+              disabled={!!editReason()} disabledReason={editReason()}
               onClick={openImport}
             >
               {t('button.create-a-new-one')}

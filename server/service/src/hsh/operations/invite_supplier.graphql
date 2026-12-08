@@ -1,0 +1,7 @@
+mutation InviteSupplier($tenderRequestId: String!, $invitedOrganisationId: String!) {
+  inviteSupplier(tenderRequestId: $tenderRequestId, invitedOrganisationId: $invitedOrganisationId) {
+    ... on IdResponse {
+      id
+    }
+  }
+}

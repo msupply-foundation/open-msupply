@@ -33,6 +33,12 @@
   --secondary-main: #3e7bfa; /* action blue (dialog primary button, info) */
   --secondary-light: #5b8def;
   --secondary-dark: #3568d4;
+  /* The action blue as text and thin marks on a surface (a stepper's ticks,
+     its open step's label and ring, an action link in a sentence): 4.5:1 on
+     --bg-white, --header-bg and --surface-raised in both themes. Light takes
+     -dark (5.1:1 on white); dark takes -light, as dark's -main is 4.3:1 on a
+     raised card (5.7:1 with -light). */
+  --secondary-text: var(--secondary-dark);
 
   --error-main: #e63535;
   --error-bg: #ffcdce;
@@ -233,6 +239,16 @@
   /* Stocktake terminal "done" status (integration branch) — reuses the
      verified hue. */
   --status-finalised: #38a169;
+
+  /* Tag colours (Tag's tint) — what KIND of record it is, beside its status
+     (a tender's method, its sourcing). Their own tokens, never a --status-*
+     one, so a tag never reads as a second status and a status colour can
+     change without moving the tags. A page gives each kind of tag one of
+     these. The two hues match the first tender tags' look; neutral follows
+     the strong border grey. */
+  --tag-violet: #7c5cff;
+  --tag-teal: #1fb6b6;
+  --tag-neutral: var(--outline-main);
 
   /* Feedback severities (Alert). Error is --error-main above. Info is the
      action blue by definition (theme.ts palette.info = #3e7bfa). Warning and
@@ -492,6 +508,10 @@
   --measure-form: 58rem; /* ~928px — a comfortable two-column form */
   --measure-prose: 40rem; /* ~640px — single-column reading text */
   --measure-wide: 80rem; /* ~1280px — wide dashboards / dense forms */
+  /* A record's detail tab whose cards set fields three to a row. Padded, it
+     leaves 72rem (~1152px) of content: a tender's Plan tab, as its prototype
+     has it. */
+  --measure-detail: 75rem; /* ~1200px */
   /* The full-bleed sheet's ceiling (Dialog size="full"): the width the
      sheet has on a standard 1512px laptop, so a big monitor gets the same box
      rather than one stretched across the screen. */
@@ -587,6 +607,7 @@
   --secondary-main: #5b8def;
   --secondary-light: #7ba5f5;
   --secondary-dark: #4a7ce8;
+  --secondary-text: var(--secondary-light);
 
   /* Feedback */
   --error-main: #ff5f5f;
@@ -710,6 +731,12 @@
   --status-cancelled: var(--error-main);
   --status-overdue: var(--error-main);
   --status-finalised: #48c78e;
+
+  /* Tag colours — the same lift as the status hues; neutral tracks the dark
+     border grey (re-declared to satisfy the contract check). */
+  --tag-violet: #9678ff;
+  --tag-teal: #2ecbcb;
+  --tag-neutral: var(--outline-main);
 
   /* Feedback severities — same lift as the rest of the dark palette */
   --info-main: var(--secondary-main);

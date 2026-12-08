@@ -75,7 +75,29 @@ impl<'a> LocationRowRepository<'a> {
         )?;
         ChangelogRepository::new(self.connection).insert(&changelog)
     }
-    pub fn find_one_by_id(&self, id: &str) -> Result<Option<LocationRow>, RepositoryError> {
+
+    /// The store's row with this id. `None` when there's no such row or it's another store's:
+    /// a request can't tell those apart.
+    pub fn find_one_by_id(
+        &self,
+        store_id: &str,
+        id: &str,
+    ) -> Result<Option<LocationRow>, RepositoryError> {
+        let result = location::table
+            .filter(location::id.eq(id))
+            .filter(location::store_id.eq(store_id))
+            .first(self.connection.lock().connection())
+            .optional()?;
+        Ok(result)
+    }
+
+    /// Reads any store's row. Request code reads within its store with `find_one_by_id`;
+    /// call this directly only from sync, transfer processors, loaders, migrations, or with
+    /// a comment saying why.
+    pub fn find_one_by_id_any_store(
+        &self,
+        id: &str,
+    ) -> Result<Option<LocationRow>, RepositoryError> {
         match location::table
             .filter(location::id.eq(id))
             .first(self.connection.lock().connection())
@@ -94,7 +116,13 @@ impl<'a> LocationRowRepository<'a> {
         Ok(exists)
     }
 
-    pub fn find_many_by_id(&self, ids: &[String]) -> Result<Vec<LocationRow>, RepositoryError> {
+    /// Reads any store's row. Request code reads within its store with `find_one_by_id`;
+    /// call this directly only from sync, transfer processors, loaders, migrations, or with
+    /// a comment saying why.
+    pub fn find_many_by_id_any_store(
+        &self,
+        ids: &[String],
+    ) -> Result<Vec<LocationRow>, RepositoryError> {
         Ok(location::table
             .filter(location::id.eq_any(ids))
             .load(self.connection.lock().connection())?)
@@ -164,7 +192,7 @@ impl Delete for LocationRowDelete {
     // Test only
     fn assert_deleted(&self, con: &StorageConnection) {
         assert_eq!(
-            LocationRowRepository::new(con).find_one_by_id(&self.0),
+            LocationRowRepository::new(con).find_one_by_id_any_store(&self.0),
             Ok(None)
         )
     }
@@ -195,7 +223,7 @@ impl Upsert for LocationRow {
     // Test only
     fn assert_upserted(&self, con: &StorageConnection) {
         assert_eq!(
-            LocationRowRepository::new(con).find_one_by_id(&self.id),
+            LocationRowRepository::new(con).find_one_by_id_any_store(&self.id),
             Ok(Some(self.clone()))
         )
     }

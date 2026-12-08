@@ -137,7 +137,7 @@ const StockLineDetailView: Component = () => {
 
   // The Details form's fields and Save need the stock-edit permission, which
   // the server checks on every save (spec/stock rules § permissions). Without
-  // it the fields are disabled and Save is disabled with this reason beside it
+  // it the fields are disabled and Save is disabled with this reason
   // (ui-standards/validation § permission gating). The read-only notice above
   // the form waits on its wording being settled (#2340).
   const editReason = () =>
@@ -461,7 +461,7 @@ const StockLineDetailView: Component = () => {
                     <Button
                       icon={<BarIcon />}
                       data-testid="adjust-button"
-                      disabledReason={adjustReason()}
+                      disabled={!!adjustReason()} disabledReason={adjustReason()}
                       onClick={() => setAdjustOpen(true)}
                     >
                       {t('button.adjust')}
@@ -494,7 +494,7 @@ const StockLineDetailView: Component = () => {
                       <Button
                         icon={<SaveIcon />}
                         loading={saving()}
-                        disabled={!isDirty() || saving()}
+                        disabled={readOnly() || !isDirty() || saving()}
                         disabledReason={editReason()}
                         data-testid="save-button"
                         onClick={() => setConfirmSaveOpen(true)}

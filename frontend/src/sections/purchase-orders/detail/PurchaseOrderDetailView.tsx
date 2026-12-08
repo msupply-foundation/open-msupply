@@ -477,7 +477,7 @@ const PurchaseOrderDetailView: Component = () => {
   // then travels alone — the agreed requested date is not dragged with it.
   const cascadeDate = async (
     field: DeliveryDateField,
-    date: string
+    date: string | null
   ): Promise<SaveFieldResult> => {
     const fields = cascadedDateFields(lineSet(), field, !isDisabled());
     const orderWrite = fields.includes('requestedDeliveryDate')
@@ -782,7 +782,7 @@ const PurchaseOrderDetailView: Component = () => {
                       menuLabel={t('button.add-item')}
                       value="item"
                       shortcut={ALT_N}
-                      disabled={!canAdd()}
+                      disabled={(!canAdd()) || !!addReason()}
                       disabledReason={addReason()}
                       onAction={onAddAction}
                       options={[
@@ -980,7 +980,7 @@ const PurchaseOrderDetailView: Component = () => {
                       <Button
                         variant="ghost"
                         shortcut={ALT_N}
-                        disabledReason={editReason()}
+                        disabled={!!editReason()} disabledReason={editReason()}
                         data-testid="nothing-here-create-button"
                         onClick={() => setEditor({})}
                       >

@@ -1,0 +1,164 @@
+# A tender advertised through Health Supply Hub (spec/procurement/hsh
+# ui-surface H2, H3; rules § uploading a tender, § publishing on HSH,
+# § checking HSH): uploading a confirmed tender as a draft the user publishes
+# on HSH, checking where an uploaded one has got to on HSH, and downloading the
+# quotes suppliers submitted there once HSH has closed it (rules § downloading
+# quotes).
+#
+# Checking is a mutation because a check moves a tender published on HSH to
+# Advertised, and fills each invited supplier's date sent. It never publishes.
+# `timezoneOffset` is the browser's offset in hours, the day a date sent is
+# counted in.
+
+mutation uploadTenderToHsh($storeId: String!, $input: UploadTenderToHshInput!) {
+  uploadTenderToHsh(storeId: $storeId, input: $input) {
+    __typename
+    ... on UploadTenderToHshError {
+      error {
+        __typename
+        description
+        ... on TenderDocumentFileMissing {
+          fileName
+        }
+        ... on HshUploadFailed {
+          kind
+          failedStep
+          failedDocument
+          hshDescription
+        }
+        # Selected so each is its own member of the generated union.
+        ... on TenderNotAdvertisedThroughHsh {
+          description
+        }
+        ... on HshNotConnected {
+          description
+        }
+        ... on TenderResponseDeadlinePassed {
+          description
+        }
+        ... on TenderAlreadyUploadedToHsh {
+          description
+        }
+        ... on UploadTenderNotConfirmed {
+          description
+        }
+        ... on RecordNotFound {
+          description
+        }
+        ... on RecordBelongsToAnotherStore {
+          description
+        }
+      }
+    }
+    ... on TenderNode {
+      id
+      status
+      hshUploadedDatetime
+      advertisedDatetime
+    }
+  }
+}
+
+mutation checkTenderOnHsh(
+  $storeId: String!
+  $input: CheckTenderOnHshInput!
+  $timezoneOffset: Int
+) {
+  checkTenderOnHsh(
+    storeId: $storeId
+    input: $input
+    timezoneOffset: $timezoneOffset
+  ) {
+    __typename
+    ... on CheckTenderOnHshError {
+      error {
+        __typename
+        description
+      }
+    }
+    ... on TenderHshCheckNode {
+      state
+      failureDescription
+      publishedDatetime
+      closingDatetime
+      tender {
+        id
+        status
+      }
+    }
+  }
+}
+
+mutation downloadTenderQuotesFromHsh(
+  $storeId: String!
+  $input: DownloadTenderQuotesFromHshInput!
+  $timezoneOffset: Int
+) {
+  downloadTenderQuotesFromHsh(
+    storeId: $storeId
+    input: $input
+    timezoneOffset: $timezoneOffset
+  ) {
+    __typename
+    ... on DownloadTenderQuotesFromHshError {
+      error {
+        __typename
+        description
+        ... on HshQuotesNotClosed {
+          state
+          closingDatetime
+        }
+        ... on HshDownloadFailed {
+          kind
+          hshDescription
+        }
+        # Selected so each is its own member of the generated union.
+        ... on HshQuotesNotReleased {
+          description
+        }
+        ... on HshTenderNotFound {
+          description
+        }
+        ... on HshNotConnected {
+          description
+        }
+        ... on TenderNotUploadedToHsh {
+          description
+        }
+        ... on TenderIsFinalised {
+          description
+        }
+        ... on DownloadTenderInPlanning {
+          description
+        }
+        ... on RecordNotFound {
+          description
+        }
+        ... on RecordBelongsToAnotherStore {
+          description
+        }
+      }
+    }
+    ... on TenderHshDownloadNode {
+      submittedSupplierCount
+      supplierCount
+      quoteCount
+      documentCount
+      addedSuppliers
+      notLoaded {
+        reason
+        hshName
+        hshCode
+        supplier
+        suppliers
+        currency
+        quoteCount
+        fileName
+      }
+      tender {
+        id
+        status
+      }
+    }
+  }
+}

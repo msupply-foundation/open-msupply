@@ -1,10 +1,15 @@
-use self::query::{get_items_by_stock_line_filter, get_stock_line, get_stock_lines};
+use self::query::{
+    get_items_by_stock_line_filter, get_stock_line, get_stock_line_groups, get_stock_lines,
+};
 
 use super::{ListError, ListResult};
 use crate::{SingleRecordError, service_provider::ServiceContext};
 use chrono::NaiveDateTime;
 use historical_stock::get_historical_stock_lines;
-use repository::{Item, ItemSort, PaginationOption, StockLine, StockLineFilter, StockLineSort};
+use repository::{
+    Item, ItemSort, PaginationOption, StockLine, StockLineFilter, StockLineGroup,
+    StockLineGroupSort, StockLineSort,
+};
 
 pub mod historical_stock;
 pub mod query;
@@ -21,6 +26,17 @@ pub trait StockLineServiceTrait: Sync + Send {
         store_id: Option<String>,
     ) -> Result<ListResult<StockLine>, ListError> {
         get_stock_lines(ctx, pagination, filter, sort, store_id)
+    }
+
+    fn get_stock_line_groups(
+        &self,
+        ctx: &ServiceContext,
+        pagination: Option<PaginationOption>,
+        filter: Option<StockLineFilter>,
+        sort: Option<StockLineGroupSort>,
+        store_id: Option<String>,
+    ) -> Result<ListResult<StockLineGroup>, ListError> {
+        get_stock_line_groups(ctx, pagination, filter, sort, store_id)
     }
 
     fn get_stock_line(

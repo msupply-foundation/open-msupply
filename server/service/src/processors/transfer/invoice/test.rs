@@ -990,21 +990,35 @@ impl InvoiceTransferTester {
             ..Default::default()
         };
 
+        // The returning store's own stock of stock_line1's batch
+        let return_location = LocationRow {
+            id: uuid(),
+            store_id: inbound_store.id.clone(),
+            ..Default::default()
+        };
+
+        let return_stock_line = StockLineRow {
+            id: uuid(),
+            store_id: inbound_store.id.clone(),
+            location_id: Some(return_location.id.clone()),
+            ..stock_line1.clone()
+        };
+
         let supplier_return_line = InvoiceLineRow {
             id: uuid(),
             invoice_id: supplier_return.id.clone(),
             r#type: InvoiceLineType::StockOut,
-            pack_size: stock_line1.pack_size,
+            pack_size: return_stock_line.pack_size,
             number_of_packs: 2.0,
             item_id: item1.id.clone(),
             item_name: item1.name.clone(),
             item_code: item1.code.clone(),
             cost_price_per_pack: 20.0,
             sell_price_per_pack: 10.0,
-            batch: stock_line1.batch.clone(),
-            expiry_date: stock_line1.expiry_date,
-            stock_line_id: Some(stock_line1.id.clone()),
-            location_id: Some(location.id.clone()),
+            batch: return_stock_line.batch.clone(),
+            expiry_date: return_stock_line.expiry_date,
+            stock_line_id: Some(return_stock_line.id.clone()),
+            location_id: Some(return_location.id.clone()),
             tax_percentage: Some(0.0),
             ..Default::default()
         };
@@ -1026,8 +1040,8 @@ impl InvoiceTransferTester {
             inbound_shipment: None,
             response_requisition: None,
             extra_mock_data: MockData {
-                stock_lines: vec![stock_line1, stock_line2, stock_line3],
-                locations: vec![location],
+                stock_lines: vec![stock_line1, stock_line2, stock_line3, return_stock_line],
+                locations: vec![location, return_location],
                 ..Default::default()
             },
         }
@@ -1937,5 +1951,99 @@ fn check_line_pricing(
             inbound_line.sell_price_per_pack,
             inbound_line.cost_price_per_pack
         )
+    };
+}
+
+/// An outbound shipment addressed to its own store's name produces no inbound shipment
+#[tokio::test(flavor = "multi_thread", worker_threads = 3)]
+async fn invoice_transfer_to_own_store_not_created() {
+    let site_id = 25;
+    let store_name = NameRow {
+        id: uuid(),
+        name: uuid(),
+        ..Default::default()
+    };
+    let store = StoreRow {
+        id: uuid(),
+        name_id: store_name.id.clone(),
+        site_id,
+        ..Default::default()
+    };
+    let item = ItemRow {
+        id: uuid(),
+        ..Default::default()
+    };
+    let site_id_settings = KeyValueStoreRow {
+        id: KeyType::SettingsSyncSiteId,
+        value_int: Some(site_id),
+        ..Default::default()
+    };
+
+    let outbound_shipment = InvoiceRow {
+        id: uuid(),
+        name_id: store_name.id.clone(),
+        name_store_id: Some(store.id.clone()),
+        store_id: store.id.clone(),
+        r#type: InvoiceType::OutboundShipment,
+        status: InvoiceStatus::Shipped,
+        ..Default::default()
+    };
+    let outbound_shipment_line = InvoiceLineRow {
+        id: uuid(),
+        invoice_id: outbound_shipment.id.clone(),
+        item_id: item.id.clone(),
+        r#type: InvoiceLineType::StockOut,
+        pack_size: 1.0,
+        number_of_packs: 2.0,
+        ..Default::default()
+    };
+
+    let ServiceTestContext {
+        service_provider,
+        processors_task,
+        ..
+    } = setup_all_with_data_and_service_provider(
+        "invoice_transfer_to_own_store_not_created",
+        MockDataInserts::none()
+            .stores()
+            .names()
+            .items()
+            .units()
+            .currencies(),
+        MockData {
+            names: vec![store_name],
+            stores: vec![store],
+            items: vec![item],
+            key_value_store_rows: vec![site_id_settings],
+            ..Default::default()
+        },
+    )
+    .await;
+
+    let test_handle = async move {
+        let ctx = service_provider.basic_context().unwrap();
+
+        insert_extra_mock_data(
+            &ctx.connection,
+            MockData {
+                invoices: vec![outbound_shipment.clone()],
+                invoice_lines: vec![outbound_shipment_line],
+                ..Default::default()
+            },
+        );
+        ctx.processors_trigger.trigger_invoice_transfer_processors();
+        ctx.processors_trigger.await_events_processed().await;
+
+        assert_eq!(
+            InvoiceRepository::new(&ctx.connection).query_one(
+                InvoiceFilter::new_match_linked_invoice_id(&outbound_shipment.id)
+            ),
+            Ok(None)
+        );
+    };
+
+    tokio::select! {
+         Err(err) = processors_task => unreachable!("{}", err),
+        _ = test_handle => (),
     };
 }

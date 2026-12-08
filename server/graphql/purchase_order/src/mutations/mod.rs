@@ -43,8 +43,10 @@ pub fn validate_purchase_order_update_authorisation(
         return Ok(());
     };
 
+    // Any store's read: the status only picks which permission to ask for, and the service
+    // refuses another store's order
     let current_status = PurchaseOrderRowRepository::new(connection)
-        .find_one_by_id(purchase_order_id)
+        .find_one_by_id_any_store(purchase_order_id)
         .map_err(StandardGraphqlError::from_repository_error)?
         .map(|p| p.status);
 

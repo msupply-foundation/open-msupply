@@ -1,62 +1,21 @@
-import { LOCALE_META, type SupportedLocale } from './locales';
+import type { SupportedLocale } from './locales';
 import { locale } from './intl';
 import { MAX_FRACTION_DIGITS } from './decimalPlaces';
+import { cldrData, cldrTag } from './cldr';
+import type { NumberOptions } from './cldrFormats';
+import { formatNumberWith } from './numberParts';
 
 export { MAX_FRACTION_DIGITS };
-
-/*
- * Constructed formatters, keyed by locale + options — because `new
- * Intl.NumberFormat(...)` is expensive (it resolves the locale's numbering
- * data), and every caller below builds one per *value formatted*. Measured on
- * a Lenovo tablet (2026-08-04, the location-dropdown trace): 2.24s of a 30s
- * blocked frame was this constructor alone — ~0.45ms × ~5,000 calls, one per
- * option in a single dropdown. Reuse is safe: an Intl.NumberFormat is
- * immutable and `.format()` holds no state.
- *
- * Keyed on the options sorted by name, so callers spreading options in
- * different orders still share an entry. Cardinality is bounded by the code,
- * not the data — option shapes come from call sites (a few fraction-digit and
- * currency combinations), so the map settles at a few dozen entries.
- * `plural.ts` caches Intl.PluralRules the same way.
- */
-const formatCache = new Map<string, Intl.NumberFormat>();
-
-const cacheKey = (
-  numberLocale: string,
-  options?: Intl.NumberFormatOptions
-): string => {
-  if (!options) return numberLocale;
-  // Undefined values are dropped rather than stringified: Intl treats an
-  // explicit `undefined` as absent, so `{minimumFractionDigits: undefined}`
-  // must hit the same entry as `{}` — otherwise `formatNumber`, which always
-  // passes the key through, would miss the cache on every call.
-  const parts = Object.entries(options)
-    .filter(([, value]) => value !== undefined)
-    .sort(([a], [b]) => (a < b ? -1 : 1))
-    .map(([name, value]) => `${name}=${String(value)}`);
-  return `${numberLocale}|${parts.join('|')}`;
-};
-
-// Intl.NumberFormat keyed by the locale's number override (so digit systems —
-// e.g. Arabic-Indic for `ar` — render correctly rather than defaulting to
-// Latin). This is the single place NumberFormat is constructed for the app.
-export const intlNumberFormat = (
-  locale: SupportedLocale,
-  options?: Intl.NumberFormatOptions
-): Intl.NumberFormat => {
-  const numberLocale = LOCALE_META[locale].numberLocale;
-  const key = cacheKey(numberLocale, options);
-  const cached = formatCache.get(key);
-  if (cached) return cached;
-  const format = new Intl.NumberFormat(numberLocale, options);
-  formatCache.set(key, format);
-  return format;
-};
+export type { NumberOptions };
 
 /**
  * Number formatting bound to the current locale (reactive). Returns plain
  * functions rather than a hook object, matching the app's direct-call style;
  * read `locale()` inside each so callers used within an effect stay reactive.
+ *
+ * Written from the language's bundled CLDR data (cldr.ts), not the browser's:
+ * desktop Chrome has no Lao number data and would write Lao staff `1,234.5`
+ * where their tablets write `1.234,5`.
  *
  * A plain formatter: it shows what it is given (float dust capped at
  * MAX_FRACTION_DIGITS) and appends nothing. Display rounding to the configured
@@ -65,35 +24,32 @@ export const intlNumberFormat = (
  */
 export const formatNumber = (
   value: number | undefined | null,
-  options?: Intl.NumberFormatOptions & { locale?: SupportedLocale }
+  options?: NumberOptions & { locale?: SupportedLocale }
 ): string => {
   if (value === undefined || value === null) return '';
   const active = options?.locale ?? locale();
+  const { locale: _ignored, ...rest } = options ?? {};
+  // A currency's own minor units unless told otherwise; anything else at most
+  // MAX_FRACTION_DIGITS, which caps float dust.
+  const min = rest.minimumFractionDigits;
+  const max =
+    rest.maximumFractionDigits ??
+    (rest.style === 'currency' ? undefined : MAX_FRACTION_DIGITS);
 
-  const {
-    maximumFractionDigits = MAX_FRACTION_DIGITS,
-    minimumFractionDigits,
-    locale: _ignored,
-    ...rest
-  } = options ?? {};
-
-  return intlNumberFormat(active, {
+  return formatNumberWith(cldrData(active), cldrTag(active), value, {
     ...rest,
-    minimumFractionDigits,
-    // The browser throws if max < min; raise max to min when needed.
+    minimumFractionDigits: min,
+    // Intl throws if max < min; raise max to min when needed.
     maximumFractionDigits:
-      minimumFractionDigits !== undefined &&
-      maximumFractionDigits < minimumFractionDigits
-        ? minimumFractionDigits
-        : maximumFractionDigits,
-  }).format(value);
+      min !== undefined && max !== undefined && max < min ? min : max,
+  });
 };
 
 export const round = (value: number | undefined | null, dp = 0): string => {
   if (value === undefined || value === null) return '';
-  return intlNumberFormat(locale(), {
+  return formatNumber(value, {
     maximumFractionDigits: Math.max(0, Math.min(dp, MAX_FRACTION_DIGITS)),
-  }).format(value);
+  });
 };
 
 /**
@@ -115,9 +71,9 @@ export const roundTo = (value: number, decimals: number): number => {
 
 /**
  * The characters a locale uses to write a number — what NumberField (and the
- * coming Currency field) needs to gate keystrokes and parse user text. Derived
- * from formatToParts rather than hard-coded per locale, so adding a locale to
- * LOCALE_META can't silently desync the input layer.
+ * coming Currency field) needs to gate keystrokes and parse user text. From
+ * the same CLDR data the numbers are written with, so what a field accepts is
+ * what the cell beside it shows.
  */
 export type NumberSymbols = {
   decimal: string;
@@ -125,24 +81,9 @@ export type NumberSymbols = {
   minusSign: string;
 };
 
-const symbolsCache = new Map<string, NumberSymbols>();
-
 export const getNumberSymbols = (locale: SupportedLocale): NumberSymbols => {
-  const key = LOCALE_META[locale].numberLocale;
-  const cached = symbolsCache.get(key);
-  if (cached) return cached;
-  const parts = intlNumberFormat(locale, {
-    useGrouping: true,
-  }).formatToParts(-12345.6);
-  const part = (type: Intl.NumberFormatPartTypes, fallback: string) =>
-    parts.find(p => p.type === type)?.value ?? fallback;
-  const symbols: NumberSymbols = {
-    decimal: part('decimal', '.'),
-    group: part('group', ','),
-    minusSign: part('minusSign', '-'),
-  };
-  symbolsCache.set(key, symbols);
-  return symbols;
+  const { decimal, group, minusSign } = cldrData(locale).numbers;
+  return { decimal, group, minusSign };
 };
 
 // Parse a locale-formatted number string back to a Number. Strips grouping
@@ -152,7 +93,8 @@ const ARABIC_INDIC = '٠١٢٣٤٥٦٧٨٩';
 // The extended (Eastern) set Dari and Pashto render — a different code block
 // from the Arabic-Indic digits above, so both need converting.
 const EXTENDED_ARABIC_INDIC = '۰۱۲۳۴۵۶۷۸۹';
-const toLatinDigits = (s: string): string =>
+/** Arabic-Indic and extended (Eastern) Arabic digits → Latin; the rest as is */
+export const toLatinDigits = (s: string): string =>
   s
     .replace(/[٠-٩]/g, d => String(ARABIC_INDIC.indexOf(d)))
     .replace(/[۰-۹]/g, d => String(EXTENDED_ARABIC_INDIC.indexOf(d)));

@@ -1,8 +1,9 @@
 # The Simple screen's medicines (spec/prescriptions › the Simple screen): the
 # store's common medicines that it can still dispense, and any medicine chosen
 # from the screen's search (› another amount, and other medicines).
-# isVisibleOrOnHand drops an item that is no longer visible in the store and
-# has none on hand, so it gets no card — the same items the search offers.
+# isVisibleOrOnHand and isActiveOrOnHand drop an item that is no longer
+# visible in the store, or no longer active, and has none on hand, so it gets
+# no card — the same items the search offers.
 # Each batch carries what the shared allocation policy needs to choose batches
 # the way the line editor does — hold, expiry and VVM for the bars, expiry
 # (and VVM priority) for the fill order, the sell price for a line's price
@@ -19,7 +20,7 @@ query simpleDispensingItems(
     filter: {
       id: { equalAny: $ids }
       type: { equalTo: STOCK }
-      isActive: true
+      isActiveOrOnHand: true
       isVisibleOrOnHand: true
     }
     page: $page
@@ -32,6 +33,10 @@ query simpleDispensingItems(
         code
         name
         unitName
+        # A vaccine counts in doses under manage vaccines in doses
+        # (spec/prescriptions › vaccines in doses): doses = units × doses.
+        isVaccine
+        doses
         # The default price list price per unit, null when it is on none
         # (spec/prescriptions contract › the Simple screen): the price the
         # server charges every unit of a saved line, whatever the batch.
@@ -58,5 +63,16 @@ query simpleDispensingItems(
         }
       }
     }
+  }
+}
+
+# The store's common medicines (spec/prescriptions › common medicines): its
+# cards, in order, with their usual amounts. Store data written at the store's
+# own site, so the screen reads it itself rather than with the store's
+# settings.
+query simpleCommonMedicines($storeId: String!) {
+  commonMedicines(storeId: $storeId) {
+    itemId
+    amounts
   }
 }

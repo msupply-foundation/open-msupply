@@ -145,13 +145,16 @@ export const ImportPreviewCard = (props: {
                   surface="bordered"
                   testId={`central-data-preview-${entry?.sheet ?? row.table}`}
                   actions={
-                    <Text variant="bodySmall">
-                      {problems() > 0
-                        ? tPlural('label.count-problems', problems(), {
-                            count: formatNumber(problems()),
-                          })
-                        : t('label.no-problems')}
-                    </Text>
+                    // With one table, the header badge already gives its count.
+                    <Show when={props.preview.summary.tables.length > 1}>
+                      <Text variant="bodySmall">
+                        {problems() > 0
+                          ? tPlural('label.count-problems', problems(), {
+                              count: formatNumber(problems()),
+                            })
+                          : t('label.no-problems')}
+                      </Text>
+                    </Show>
                   }
                 >
                   <HStack gap="sm" wrap>
@@ -201,6 +204,7 @@ export const ImportPreviewCard = (props: {
                       rows={changePage.rows()}
                       rowKey={row => `${row.sheet}:${row.row}`}
                       showFullScreen={false}
+                      showRowCount={false}
                       pagination={changePage.pagination()}
                     />
                     <Show
@@ -242,6 +246,7 @@ export const ImportPreviewCard = (props: {
                 `${error.sheet}:${error.row}:${error.column ?? ''}:${error.message}`
               }
               showFullScreen={false}
+              showRowCount={false}
               pagination={errorPage.pagination()}
             />
             <Show when={errorCount() > props.preview.summary.errors.length}>
@@ -272,9 +277,16 @@ export const ImportPreviewFooter = (props: {
   const changes = () => changeCount(props.preview.summary);
   return (
     <ContentFooter testId="central-data-preview-actions">
-      <Show when={errorCount() > 0}>
-        <Text>{t('messages.central-data-fix-and-retry')}</Text>
-      </Show>
+      {/* Mounted whatever it says, so a screen reader announces the change.
+          A big file takes minutes to import, and Import is pressed here, with
+          the top of the page often scrolled away. */}
+      <Text role="status" aria-live="polite">
+        {errorCount() > 0
+          ? t('messages.central-data-fix-and-retry')
+          : props.busy
+            ? t('messages.central-data-importing')
+            : ''}
+      </Text>
       <ContentFooterActions>
         <Show when={errorCount() > 0}>
           <Button

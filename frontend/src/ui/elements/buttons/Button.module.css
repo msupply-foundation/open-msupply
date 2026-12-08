@@ -95,8 +95,11 @@
 }
 
 /* Disabled — whole button dims to 38% (ui-standards); still visible, not
-   hidden. Only opacity/cursor, so it never fights the tone rules for colour. */
-.button:disabled {
+   hidden. Only opacity/cursor, so it never fights the tone rules for colour.
+   `aria-disabled` is a button disabled WITH a reason: focusable, so its reason
+   can show (DisabledReason.tsx), and looking exactly the same. */
+.button:disabled,
+.button[aria-disabled='true'] {
   opacity: var(--disabled-opacity);
   cursor: not-allowed;
 }
@@ -267,43 +270,58 @@
  * sets, so keyboard users keep it.
  */
 @media (hover: hover) {
-  .button[data-variant='ghost']:hover:not(:disabled)::before {
+  .button[data-variant='ghost']:hover:not(
+      :disabled,
+      [aria-disabled='true']
+    )::before {
     opacity: 0.08;
   }
 
   /* Filled variants darken + lift on hover. box-shadow is painted outside the
      border box, so overflow:hidden (ripple clip) doesn't touch it. */
-  .button[data-variant='primary']:hover:not(:disabled) {
+  .button[data-variant='primary']:hover:not(:disabled, [aria-disabled='true']) {
     background: var(--secondary-dark);
     box-shadow: var(--shadow-2);
   }
 
-  .button[data-variant='danger']:hover:not(:disabled) {
+  .button[data-variant='danger']:hover:not(:disabled, [aria-disabled='true']) {
     background: var(--primary-dark);
     box-shadow: var(--shadow-2);
   }
 
   /* Outlined secondary — edge + text take the action tone on hover. */
-  .button[data-variant='secondary']:hover:not(:disabled) {
+  .button[data-variant='secondary']:hover:not(
+      :disabled,
+      [aria-disabled='true']
+    ) {
     border-color: var(--secondary-main);
     color: var(--secondary-main);
   }
 }
 
 @media (hover: none) {
-  .button[data-variant='ghost']:active:not(:disabled)::before {
+  .button[data-variant='ghost']:active:not(
+      :disabled,
+      [aria-disabled='true']
+    )::before {
     opacity: 0.08;
   }
 
-  .button[data-variant='primary']:active:not(:disabled) {
+  .button[data-variant='primary']:active:not(
+      :disabled,
+      [aria-disabled='true']
+    ) {
     background: var(--secondary-dark);
   }
 
-  .button[data-variant='danger']:active:not(:disabled) {
+  .button[data-variant='danger']:active:not(:disabled, [aria-disabled='true']) {
     background: var(--primary-dark);
   }
 
-  .button[data-variant='secondary']:active:not(:disabled) {
+  .button[data-variant='secondary']:active:not(
+      :disabled,
+      [aria-disabled='true']
+    ) {
     border-color: var(--secondary-main);
     color: var(--secondary-main);
   }

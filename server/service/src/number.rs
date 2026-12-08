@@ -2,6 +2,7 @@ use repository::{
     InvoiceRowRepository, InvoiceType, NumberRowRepository, NumberRowType,
     PurchaseOrderLineRowRepository, PurchaseOrderRowRepository, RepositoryError,
     RequisitionRowRepository, RequisitionType, StocktakeRowRepository, StorageConnection,
+    TenderRowRepository,
 };
 
 /// Get next number for record type and store
@@ -51,6 +52,9 @@ pub fn next_number(
             NumberRowType::PurchaseOrderLine(purchase_order_id) => {
                 PurchaseOrderLineRowRepository::new(connection_tx)
                     .find_max_purchase_order_line_number(purchase_order_id)?
+            }
+            NumberRowType::Tender => {
+                TenderRowRepository::new(connection_tx).find_max_tender_number(store_id)?
             }
             NumberRowType::Program(_) => {
                 let next_number =

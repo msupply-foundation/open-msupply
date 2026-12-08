@@ -1,4 +1,12 @@
-import { batch, createSignal, onCleanup, onMount, Show } from 'solid-js';
+import {
+  batch,
+  createEffect,
+  createMemo,
+  createSignal,
+  onCleanup,
+  onMount,
+  Show,
+} from 'solid-js';
 import type { Component } from 'solid-js';
 import { graphqlFetch, type GraphqlResult } from '../api/graphql';
 import {
@@ -23,9 +31,11 @@ import {
   type SyncOverview,
 } from '../sections/sync-modal/syncStatus';
 import { syncErrorSummary } from '../sections/sync-modal/syncErrors';
+import { todayCalendarDate } from '../intl/calendarDate';
 import { initialiseStep } from './initialiseRetry';
 import { SyncProgress } from './SyncProgress';
 import { TextField } from '../ui/elements/inputs/TextField';
+import { Combobox } from '../ui/elements/selectors/Combobox';
 import { PasswordField } from '../ui/elements/inputs/PasswordField';
 import { NumberField } from '../ui/elements/inputs/NumberField';
 import { Button } from '../ui/elements/buttons/Button';
@@ -41,6 +51,7 @@ import { useIsCompact } from '../ui/utils/createMediaQuery';
 import { FormSection } from '../ui/layout/Form/FormSection';
 import { Tabs, TabList, TabPanel } from '../ui/elements/tabs/Tabs';
 import { isAndroid } from '../platform';
+import { allowSleep, keepAwake } from '@/platform/keepAwake';
 import { AppLogo } from '../ui/branding/AppLogo';
 import { LanguageSelector } from '../ui/layout/AppShell/LanguageSelector';
 import {
@@ -56,8 +67,11 @@ import {
 } from '../ui/layout/Form/formValidation';
 import { SaveServerLogLink } from '../platform/SaveServerLogLink';
 import { ChangeServerAction } from '../ui/layout/ChangeServerAction';
+import { CURRENCY_CODES, currencyCodeLabel } from '../intl/currency';
 import styles from '../ui/styles/LoginInitLayout.module.css';
 import pageStyles from './Initialisation.module.css';
+
+const DEFAULT_HOME_CURRENCY = 'USD';
 
 export const InitialisationPage: Component<{
   onComplete: () => void;
@@ -372,6 +386,16 @@ export const InitialisationPage: Component<{
   const locked = () => submitting() || syncStarted();
   const busy = () => locked() && syncError() == null;
 
+  // OMS-REG-LGN-03.32–.35: keep the device awake while initialisation is
+  // running. Leaving the page (on completion) runs the cleanup, so the device
+  // can sleep.
+  const running = createMemo(() => syncStarted() && syncError() == null);
+  createEffect(() => {
+    if (!running()) return;
+    void keepAwake();
+    onCleanup(() => void allowSleep());
+  });
+
   // Spec (App version, OMS-REG-LGN-03.27–.29): the running build's version on
   // one line at the bottom of the page's left half — a single "Version" while
   // it matches the server's (or the server's is not yet known), split into
@@ -422,6 +446,7 @@ export const InitialisationPage: Component<{
   >['error'];
   const [standaloneValues, setStandaloneValues] = createSignal({
     storeName: '',
+    homeCurrencyCode: DEFAULT_HOME_CURRENCY,
     username: '',
     password: '',
   });
@@ -458,8 +483,11 @@ export const InitialisationPage: Component<{
     const result = await graphqlFetch(InitialiseAsCentralServer, {
       input: {
         storeName: standaloneValues().storeName.trim(),
+        homeCurrencyCode: standaloneValues().homeCurrencyCode,
         adminUsername: standaloneValues().username.trim(),
         adminPassword: standaloneValues().password,
+        // The user's own date, for the home currency's last-changed date.
+        today: todayCalendarDate(),
       },
     });
     if (disposed) return;
@@ -660,6 +688,25 @@ export const InitialisationPage: Component<{
         error={standaloneFieldErrors().storeName || undefined}
         disabled={standaloneSubmitting()}
       />
+      <Combobox<string>
+        label={t('label.currency')}
+        inputTestId="initialise-home-currency-input"
+        items={CURRENCY_CODES}
+        maxVisibleOptions={Infinity}
+        itemToString={code => currencyCodeLabel(code)}
+        itemToValue={code => code}
+        value={standaloneValues().homeCurrencyCode}
+        // Replace-only: a currency is always picked (.33).
+        clearable={false}
+        onChange={code =>
+          code &&
+          setStandaloneValues(previous => ({
+            ...previous,
+            homeCurrencyCode: code,
+          }))
+        }
+        disabled={standaloneSubmitting()}
+      />
       {/* The two credentials are a titled group, not two more loose fields —
           the library FormSection, so the ruled heading (rather than a gap)
           says where the admin user's part of the form starts and its own
@@ -751,12 +798,12 @@ export const InitialisationPage: Component<{
                     tabs={[
                       {
                         value: 'legacy-sync',
-                        label: t('initialise.legacy-sync'),
+                        label: t('initialise.tab-legacy-sync'),
                         disabled: modeLocked(),
                       },
                       {
                         value: 'standalone',
-                        label: t('initialise.central-standalone'),
+                        label: t('initialise.tab-standalone'),
                         disabled: modeLocked(),
                       },
                     ]}

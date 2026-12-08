@@ -1,8 +1,10 @@
 import {
   createEffect,
+  createMemo,
   createRoot,
   createSignal,
   on,
+  untrack,
   type Accessor,
   type Setter,
 } from 'solid-js';
@@ -10,8 +12,10 @@ import { createStore, type SetStoreFunction } from 'solid-js/store';
 import { authUser } from '../../../auth/authContext';
 import type { PatientOption } from '../../../domain/patient';
 import type { EditedVisit } from './editVisit';
+import type { ChargeStates } from '@/plugins/visitChargesHost';
 import type {
   CardItem,
+  CommonMedicine,
   DispensedTo,
   ListLine,
   MedicineCard,
@@ -99,6 +103,13 @@ export interface KeptVisit {
   cardsRead: Accessor<CardItem[] | undefined>;
   setCardsRead: Setter<CardItem[] | undefined>;
   /**
+   * The last read of the store's common medicines that came back, so a visit
+   * kept across a trip shows its cards, and its lines' names, prices and
+   * stock, before the screen reads the list again, and if that read fails.
+   */
+  medicinesRead: Accessor<CommonMedicine[] | undefined>;
+  setMedicinesRead: Setter<CommonMedicine[] | undefined>;
+  /**
    * The list's medicines as Dispense's last check found them: until the visit
    * is dispensed, the stock and prices the screen shows for them.
    */
@@ -132,6 +143,13 @@ export interface KeptVisit {
   editing: Accessor<EditedVisit | undefined>;
   setEditing: Setter<EditedVisit | undefined>;
   /**
+   * Each charges plugin's state for the visit, by contribution (rules ›
+   * charges): kept with the list, so a trip away keeps what staff chose. The
+   * charges themselves are worked out from it, never kept.
+   */
+  chargeStates: Accessor<ChargeStates>;
+  setChargeStates: Setter<ChargeStates>;
+  /**
    * The visit's record: its id from its first save until it is finished or
    * cleared, so a save repeated after a lost reply can never make a second
    * record. Read only by Dispense and Clear, so not a signal.
@@ -148,6 +166,7 @@ const newVisit = (key: string, startsWithUnnamed: boolean): KeptVisit => {
   const [searchedIds, setSearchedIds] = createSignal<string[]>([]);
   const [searchedRead, setSearchedRead] = createSignal<CardItem[]>();
   const [cardsRead, setCardsRead] = createSignal<CardItem[]>();
+  const [medicinesRead, setMedicinesRead] = createSignal<CommonMedicine[]>();
   const [checked, setChecked] = createSignal<MedicineCard[]>([]);
   const [dispensedCount, setDispensedCount] = createSignal(0);
   const [notice, setNotice] = createSignal<Notice | undefined>();
@@ -155,6 +174,7 @@ const newVisit = (key: string, startsWithUnnamed: boolean): KeptVisit => {
   const [unconfirmed, setUnconfirmed] = createSignal(false);
   const [looking, setLooking] = createSignal(false);
   const [editing, setEditing] = createSignal<EditedVisit>();
+  const [chargeStates, setChargeStates] = createSignal<ChargeStates>({});
   return {
     key,
     patient,
@@ -169,6 +189,8 @@ const newVisit = (key: string, startsWithUnnamed: boolean): KeptVisit => {
     setSearchedRead,
     cardsRead,
     setCardsRead,
+    medicinesRead,
+    setMedicinesRead,
     checked,
     setChecked,
     dispensedCount,
@@ -183,6 +205,8 @@ const newVisit = (key: string, startsWithUnnamed: boolean): KeptVisit => {
     setLooking,
     editing,
     setEditing,
+    chargeStates,
+    setChargeStates,
     record: {},
   };
 };
@@ -247,3 +271,29 @@ export const leaveVisit = (visit: KeptVisit): void => {
 
 /** Tests only: start every store afresh. */
 export const forgetKeptVisits = (): void => kept.clear();
+
+/**
+ * A new visit's charges were worked out for whoever it was for: choosing
+ * someone else drops each charges plugin's state, so each starts afresh and
+ * nothing chosen for one person is charged to the next (rules › charges),
+ * whether or not the list is empty. An edit's patient can't change, so an
+ * edit keeps its state. `who` goes through a memo, so a re-read that leaves
+ * who it is for as it was drops nothing; and the first run is deferred, so a
+ * kept visit's screen opening again keeps what staff chose.
+ */
+export const dropChargesOnNewPatient = (options: {
+  who: () => string;
+  editing: () => boolean;
+  drop: () => void;
+}): void => {
+  const who = createMemo(options.who);
+  createEffect(
+    on(
+      who,
+      () => {
+        if (!untrack(options.editing)) options.drop();
+      },
+      { defer: true }
+    )
+  );
+};

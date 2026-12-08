@@ -9,11 +9,18 @@ import type { SplitButtonOption } from '../../ui/elements/buttons/SplitButton';
  * (reports › contract). Without it, Excel stays in the menu greyed out with
  * the reason, instead of failing with the server's Forbidden error.
  */
-export const listExportOptions = (): SplitButtonOption[] => [
-  { value: 'csv', label: t('button.export-csv') },
-  {
-    value: 'excel',
-    label: t('button.export-excel'),
-    disabledReason: viewReportsReason(),
-  },
-];
+export const listExportOptions = (labels?: {
+  csv: string;
+  excel: string;
+}): SplitButtonOption[] => {
+  const reason = viewReportsReason();
+  return [
+    { value: 'csv', label: labels?.csv ?? t('button.export-csv') },
+    {
+      value: 'excel',
+      label: labels?.excel ?? t('button.export-excel'),
+      disabled: reason !== undefined,
+      disabledReason: reason,
+    },
+  ];
+};

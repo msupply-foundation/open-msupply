@@ -1,7 +1,16 @@
 // Public surface of the i18n module. Import from '../intl' everywhere else.
 
 // Core
-export { t, tPlural, hasTranslation, locale, setLocale } from './intl';
+export {
+  t,
+  tAround,
+  tPlural,
+  hasTranslation,
+  locale,
+  setLocale,
+  setWordingContext,
+  wordingContext,
+} from './intl';
 export type { LocaleKey, SupportedLocale, FlatDict } from './locales';
 export {
   SUPPORTED_LOCALES,
@@ -31,12 +40,13 @@ export {
 export type { CurrencyInfo, CurrencyDisplay } from './currency';
 
 // Formatting
+export { formatList, listSeparators } from './listFormat';
 export {
   formatNumber,
   round,
   roundTo,
   parseNumber,
-  intlNumberFormat,
+  toLatinDigits,
   MAX_FRACTION_DIGITS,
 } from './formatNumber';
 export {
@@ -56,15 +66,19 @@ export type { DisplayedNumber } from './numberDisplay';
 export {
   localisedDate,
   localisedMonthYear,
+  localisedMonthYearShort,
+  localisedDayMonth,
+  localisedDayMonthNumeric,
+  localisedMonthShort,
+  monthNames,
+  weekdayName,
   localisedTime,
   localisedDateTime,
   utcDateTime,
-  customDate,
   exportDate,
   localeDateFormat,
   localisedTimeAgo,
   getDisplayAge,
-  DATE_FNS_LOADERS,
 } from './formatDateTime';
 export { formatFileSize } from './formatFileSize';
 export { legacyCodePage } from './legacyCodePage';

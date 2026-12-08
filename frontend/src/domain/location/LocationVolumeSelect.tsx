@@ -61,12 +61,19 @@ export interface LocationVolumeSelectProps {
   originalLocationId?: string;
   /**
    * Disable an option **in place**, labelled with the reason — return the
-   * short reason text ("On hold", "Source location") for a disabled option,
+   * short reason text ("Source location") for a disabled option,
    * undefined for an enabled one. Disabled-in-place beats filtering out where
    * the rule must stay visible (a stock movement's destination picker); the
    * fullness filter still narrows independently of it.
    */
   itemDisabledReason?: (l: LocationWithVolume) => string | undefined;
+  /**
+   * Label an option **without** disabling it — return the short note text
+   * ("On hold") to show in brackets after the name, undefined for none. For a
+   * fact the user should see while the option stays a valid pick. A disabled
+   * option shows its reason instead.
+   */
+  itemNote?: (l: LocationWithVolume) => string | undefined;
   /**
    * Offer the All / Empty / Available fullness filter inside the dropdown.
    * Default true — every stock-placing field wants it.
@@ -183,7 +190,7 @@ export const LocationVolumeSelect = (
       matchTriggerWidth={false}
       listboxHeader={showFullness() ? filterHeader : undefined}
       renderItem={l => {
-        const reason = props.itemDisabledReason?.(l);
+        const reason = props.itemDisabledReason?.(l) ?? props.itemNote?.(l);
         return (
           <span class={styles.option}>
             <span class={styles.optionLabel}>

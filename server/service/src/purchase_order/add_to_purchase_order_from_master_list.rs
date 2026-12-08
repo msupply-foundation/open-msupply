@@ -4,13 +4,13 @@ use crate::activity_log::activity_log_entry_with_diff;
 use crate::invoice::common::check_master_list_for_store;
 use crate::purchase_order::common::get_lines_for_purchase_order;
 use crate::purchase_order::generate::generate_empty_purchase_order_lines;
-use crate::purchase_order::validate::{check_purchase_order_exists, purchase_order_is_editable};
+use crate::purchase_order::validate::purchase_order_is_editable;
 use crate::purchase_order_line::log::{LineLogDetail, line_log_detail};
 use crate::service_provider::ServiceContext;
 use repository::{
     ActivityLogType, EqualFilter, ItemRowRepository, ItemType, PurchaseOrderLine,
     PurchaseOrderLineFilter, PurchaseOrderLineRepository, PurchaseOrderLineRow,
-    PurchaseOrderLineRowRepository, PurchaseOrderRow,
+    PurchaseOrderLineRowRepository, PurchaseOrderRow, PurchaseOrderRowRepository,
 };
 use repository::{
     MasterListLineFilter, MasterListLineRepository, RepositoryError, StorageConnection,
@@ -25,7 +25,6 @@ pub struct AddToPurchaseOrderFromMasterListInput {
 #[derive(Debug, PartialEq)]
 pub enum AddToPurchaseOrderFromMasterListError {
     PurchaseOrderDoesNotExist,
-    NotThisStorePurchaseOrder,
     CannotEditPurchaseOrder,
     MasterListNotFoundForThisStore,
     DatabaseError(RepositoryError),
@@ -102,12 +101,9 @@ fn validate(
     store_id: &str,
     input: &AddToPurchaseOrderFromMasterListInput,
 ) -> Result<PurchaseOrderRow, InError> {
-    let purchase_order_row = check_purchase_order_exists(&input.purchase_order_id, connection)?
+    let purchase_order_row = PurchaseOrderRowRepository::new(connection)
+        .find_one_by_id(store_id, &input.purchase_order_id)?
         .ok_or(InError::PurchaseOrderDoesNotExist)?;
-
-    if purchase_order_row.store_id != store_id {
-        return Err(InError::NotThisStorePurchaseOrder);
-    }
 
     if !purchase_order_is_editable(&purchase_order_row) {
         return Err(InError::CannotEditPurchaseOrder);
@@ -221,7 +217,7 @@ mod test {
             Err(ServiceError::MasterListNotFoundForThisStore)
         );
 
-        // NotThisStore
+        // Another store's order: not found
         context.store_id = mock_store_c().id;
         assert_eq!(
             service.add_to_purchase_order_from_master_list(
@@ -231,7 +227,7 @@ mod test {
                     master_list_id: "n/a".to_string()
                 },
             ),
-            Err(ServiceError::NotThisStorePurchaseOrder)
+            Err(ServiceError::PurchaseOrderDoesNotExist)
         );
     }
 

@@ -238,6 +238,11 @@ describe('isDeletable', () => {
     expect(isDeletable('VERIFIED')).toBe(false);
   });
 
+  it('allows Picked but not Verified for a shipment from this store to itself', () => {
+    expect(isDeletable('PICKED', true)).toBe(true);
+    expect(isDeletable('VERIFIED', true)).toBe(false);
+  });
+
   it('treats an unknown status as not deletable', () => {
     expect(isDeletable('')).toBe(false);
   });
@@ -464,7 +469,7 @@ describe('hasSourceLink', () => {
   });
 });
 
-describe('changeCurrencyReason (OMS-REG-REPL-09.50 — the Currency ✎ shows the edit reason only where it is offered)', () => {
+describe('changeCurrencyReason (OMS-REG-REPL-09.59 — the Currency ✎ shows the edit reason only where it is offered)', () => {
   const reason = "You don't have permission to edit inbound shipments";
 
   it('gives the edit reason where the action is offered and the user may not edit', () => {

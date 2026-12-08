@@ -161,7 +161,7 @@ export const CreateOrderAction: Component<CreateOrderActionProps> = props => {
     <>
       <Button
         icon={<PlusCircleIcon />}
-        disabledReason={props.disabledReason}
+        disabled={!!props.disabledReason} disabledReason={props.disabledReason}
         data-testid="create-order-button"
         onClick={open}
       >
@@ -197,6 +197,7 @@ export const CreateOrderAction: Component<CreateOrderActionProps> = props => {
               hideLabel
               clearable={false}
               inputTestId="create-order-supplier"
+              selected={supplier()}
               onSelect={onSupplier}
             />
           </FieldRow>
@@ -216,7 +217,9 @@ export const CreateOrderAction: Component<CreateOrderActionProps> = props => {
             <Alert severity="error">{error()}</Alert>
           </Show>
         }
-        actions={<CancelButton onClick={close} />}
+        actions={
+          <CancelButton data-testid="dialog-button-cancel" onClick={close} />
+        }
       >
         {/* Render the table only while the modal is open. The Dialog stays
             mounted (open driven reactively — see the note above), but a

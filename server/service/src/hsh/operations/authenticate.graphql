@@ -1,0 +1,14 @@
+query Authenticate($username: String!, $password: String!) {
+  authToken(username: $username, password: $password) {
+    __typename
+    ... on AuthToken {
+      token
+    }
+    ... on AuthTokenError {
+      error {
+        __typename
+        description
+      }
+    }
+  }
+}

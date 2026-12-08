@@ -9,7 +9,10 @@ use graphql_core::{
 };
 use graphql_types::types::*;
 use repository::{EqualFilter, PaginationOption, location::LocationFilter};
-use service::auth::{Resource, ResourceAccessRequest};
+use service::{
+    asset::asset_store_scope,
+    auth::{Resource, ResourceAccessRequest},
+};
 
 #[derive(Default, Clone)]
 pub struct LocationQueries;
@@ -38,11 +41,18 @@ impl LocationQueries {
         let service_provider = ctx.service_provider();
         let service_context = service_provider.context(store_id.clone(), user.user_id)?;
 
-        // always filter by store_id if a store_id filter isn't provided
+        // Only the signed-in store's locations. A central server manages equipment for
+        // every store (the equipment store rule), and its equipment screens show the
+        // locations of the store that holds the equipment, so there the filter may name
+        // another store.
         let mut filter = filter.map(LocationFilter::from).unwrap_or_default();
 
-        if filter.store_id.is_none() {
-            filter = filter.store_id(EqualFilter::equal_to(store_id.to_string()));
+        match asset_store_scope(&store_id) {
+            Some(scope) => filter = filter.store_id(EqualFilter::equal_to(scope.to_string())),
+            None if filter.store_id.is_none() => {
+                filter = filter.store_id(EqualFilter::equal_to(store_id.to_string()))
+            }
+            None => {}
         }
 
         let locations = service_provider
@@ -114,6 +124,7 @@ mod test {
         ListError, ListResult,
         location::LocationServiceTrait,
         service_provider::{ServiceContext, ServiceProvider},
+        sync::test_util_set_is_central_server,
     };
 
     use crate::LocationQueries;
@@ -419,6 +430,25 @@ mod test {
               }
           }
         );
+        assert_graphql_query!(&settings, query, &None, &expected, None);
+
+        // Store A can't list store B's locations through the filter, except on the central
+        // server, whose equipment screens show the locations of the equipment's own store
+        let query = r#"
+        query {
+            locations(storeId: \"store_a\", filter: { storeId: { equalTo: \"store_b\" } }) {
+              ... on LocationConnector {
+                totalCount
+              }
+            }
+        }
+        "#;
+        test_util_set_is_central_server(false);
+        let expected = json!({ "locations": { "totalCount": count_store_a } });
+        assert_graphql_query!(&settings, query, &None, &expected, None);
+
+        test_util_set_is_central_server(true);
+        let expected = json!({ "locations": { "totalCount": count_store_b } });
         assert_graphql_query!(&settings, query, &None, &expected, None);
     }
 }

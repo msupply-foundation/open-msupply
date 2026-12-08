@@ -12,7 +12,7 @@ import type { PageMetadata } from './metadata';
 import styles from './TypographyShowcase.module.css';
 
 /*
- * The three root-relative variants, largest → smallest. `subtitle` is left out
+ * The root-relative variants, largest → smallest. `subtitle` is left out
  * on purpose — it sizes relative to its title, so it gets its own paired demo
  * below rather than a misleading standalone row at the body base.
  */
@@ -21,6 +21,11 @@ const VARIANTS: {
   sample: string;
   meta: string;
 }[] = [
+  {
+    variant: 'leadHeading',
+    sample: 'Add the items for this tender',
+    meta: 'leadHeading · --text-xl (1.5rem) · bold · renders <h2>, rank via level · one per screen, an empty page’s heading',
+  },
   {
     variant: 'heading',
     sample: 'Outbound shipment details',
@@ -137,8 +142,11 @@ export const TypographyShowcase = () => (
           style only: <strong>size + line-height + weight</strong>, and{' '}
           <strong>never colour</strong>. Weights come straight from what the
           showcase already uses — body is regular (400), headings bold (700).
-          The three root-relative variants are below; <code>subtitle</code> is
-          contextual and gets its own demo next.
+          The root-relative variants are below; <code>subtitle</code> is
+          contextual and gets its own demo next. <code>leadHeading</code> is the
+          one larger step, for the heading a page body leads with when it has no
+          table or form yet (the tender Items tab's empty page, at the size of
+          the empty state's "Nothing here"): one per screen at most.
         </Lead>
         <dl class={styles.specimens}>
           <For each={VARIANTS}>

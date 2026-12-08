@@ -8,8 +8,8 @@ export type GlobalPreferencesVariables = {
 
 export type GlobalPreferencesResult = {
   preferenceDescriptions: Array<{
-  key: "allowTrackingOfStockByDonor" | "authorisePurchaseOrder" | "customTranslations" | "customTranslationsV2" | "genderOptions" | "preventTransfersMonthsBeforeInitialisation" | "showContactTracing" | "syncRecordsDisplayThreshold" | "adjustForNumberOfDaysOutOfStock" | "daysInMonth" | "expiredStockPreventIssue" | "expiredStockIssueThreshold" | "itemMarginOverridesSupplierMargin" | "transferStockToInternalCustomersAtCostPrice" | "isGaps" | "displayPopulationBasedForecasting" | "globalTableConfigs" | "backdating" | "receivePaymentsFromPrescriptions" | "globalLogo" | "decimalPlacesForNumbers" | "reportStoreTags" | "blindStocktake" | "manageVaccinesInDoses" | "manageVvmStatusForStock" | "orderInPacks" | "sortByVvmStatusThenExpiry" | "useSimplifiedMobileUi" | "disableManualReturns" | "requisitionAutoFinalise" | "inboundShipmentAutoVerify" | "warningForExcessRequest" | "canCreateInternalOrderFromARequisition" | "selectDestinationStoreForAnInternalOrder" | "canChangeTargetMonthsOfStock" | "externalInboundShipmentLinesMustBeAuthorised" | "numberOfMonthsToCheckForConsumptionWhenCalculatingOutOfStockProducts" | "numberOfMonthsThresholdToShowLowStockAlertsForProducts" | "numberOfMonthsThresholdToShowOverStockAlertsForProducts" | "firstThresholdForExpiringItems" | "secondThresholdForExpiringItems" | "skipIntermediateStatusesInOutbound" | "storeCustomColour" | "warnWhenMissingRecentStocktake" | "invoiceStatusOptions" | "showIndicativePriceInRequisitions" | "doNotPrintPlaceholderLineLabels" | "promptForBatchAndExpiryOnInboundShipments" | "commonMedicines" | "dispensingScreen" | "useUnnamedPatient" | "startWithUnnamedPatient" | "askForPatientType";
-  valueType: "BOOLEAN" | "INTEGER" | "FLOAT" | "MULTI_CHOICE" | "CUSTOM_TRANSLATIONS" | "CUSTOM_TRANSLATIONS_V2" | "WARN_WHEN_MISSING_RECENT_STOCKTAKE_DATA" | "BACKDATING_DATA" | "STRING" | "COLOUR" | "IMAGE" | "COMMON_MEDICINES" | "DISPENSING_SCREEN";
+  key: "allowTrackingOfStockByDonor" | "authorisePurchaseOrder" | "customTranslations" | "customTranslationsV2" | "genderOptions" | "preventTransfersMonthsBeforeInitialisation" | "showContactTracing" | "syncRecordsDisplayThreshold" | "adjustForNumberOfDaysOutOfStock" | "daysInMonth" | "expiredStockPreventIssue" | "expiredStockIssueThreshold" | "itemMarginOverridesSupplierMargin" | "transferStockToInternalCustomersAtCostPrice" | "isGaps" | "displayPopulationBasedForecasting" | "globalTableConfigs" | "globalTableDefaultConfigs" | "backdating" | "receivePaymentsFromPrescriptions" | "globalLogo" | "decimalPlacesForNumbers" | "tenderPriceBlindMethods" | "reportStoreTags" | "blindStocktake" | "manageVaccinesInDoses" | "manageVvmStatusForStock" | "orderInPacks" | "sortByVvmStatusThenExpiry" | "useSimplifiedMobileUi" | "disableManualReturns" | "requisitionAutoFinalise" | "inboundShipmentAutoVerify" | "warningForExcessRequest" | "canCreateInternalOrderFromARequisition" | "selectDestinationStoreForAnInternalOrder" | "canChangeTargetMonthsOfStock" | "externalInboundShipmentLinesMustBeAuthorised" | "numberOfMonthsToCheckForConsumptionWhenCalculatingOutOfStockProducts" | "numberOfMonthsThresholdToShowLowStockAlertsForProducts" | "numberOfMonthsThresholdToShowOverStockAlertsForProducts" | "firstThresholdForExpiringItems" | "secondThresholdForExpiringItems" | "skipIntermediateStatusesInOutbound" | "storeCustomColour" | "warnWhenMissingRecentStocktake" | "invoiceStatusOptions" | "showIndicativePriceInRequisitions" | "doNotPrintPlaceholderLineLabels" | "promptForBatchAndExpiryOnInboundShipments" | "canConfirmOwnTender" | "dispensingScreen" | "useUnnamedPatient" | "startWithUnnamedPatient" | "askForPatientType";
+  valueType: "BOOLEAN" | "INTEGER" | "FLOAT" | "MULTI_CHOICE" | "CUSTOM_TRANSLATIONS" | "CUSTOM_TRANSLATIONS_V2" | "WARN_WHEN_MISSING_RECENT_STOCKTAKE_DATA" | "BACKDATING_DATA" | "STRING" | "COLOUR" | "IMAGE" | "DISPENSING_SCREEN";
   value: unknown;
   overridingStores: Array<{
   storeId: string;
@@ -47,6 +47,7 @@ export type UpsertGlobalPreferencesVariables = {
     isGaps?: boolean | null;
     displayPopulationBasedForecasting?: boolean | null;
     globalTableConfigs?: unknown | null;
+    globalTableDefaultConfigs?: unknown | null;
     backdating?: {
     shipmentsEnabled: boolean;
     inventoryAdjustmentsEnabled: boolean;
@@ -55,6 +56,7 @@ export type UpsertGlobalPreferencesVariables = {
     receivePaymentsFromPrescriptions?: boolean | null;
     globalLogo?: string | null;
     decimalPlacesForNumbers?: number | null;
+    tenderPriceBlindMethods?: Array<"RFQ" | "RFT"> | null;
     blindStocktake?: Array<{
     storeId: string;
     value: boolean;
@@ -155,12 +157,9 @@ export type UpsertGlobalPreferencesVariables = {
     storeId: string;
     value: boolean;
   }> | null;
-    commonMedicines?: Array<{
+    canConfirmOwnTender?: Array<{
     storeId: string;
-    value: Array<{
-    itemId: string;
-    amounts: Array<number>;
-  }>;
+    value: boolean;
   }> | null;
     dispensingScreen?: "STANDARD" | "SIMPLE" | null;
     dispensingScreenStoreOverride?: Array<{

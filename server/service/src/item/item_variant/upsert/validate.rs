@@ -1,7 +1,7 @@
 use super::UpsertItemVariantWithPackaging;
 use crate::{
     NullableUpdate,
-    invoice_line::validate::check_item_exists,
+    invoice_line::validate::check_active_item_exists,
     item::item_variant::UpsertItemVariantError,
     validate::{CheckOtherPartyType, OtherPartyErrors, check_other_party},
 };
@@ -17,7 +17,7 @@ pub fn validate(
 ) -> Result<Option<ItemVariant>, UpsertItemVariantError> {
     use UpsertItemVariantError::*;
 
-    check_item_exists(connection, &input.item_id)?.ok_or(ItemDoesNotExist)?;
+    check_active_item_exists(connection, &input.item_id)?.ok_or(ItemDoesNotExist)?;
 
     let existing_item_variant = ItemVariantRepository::new(connection).query_one(
         ItemVariantFilter::new()

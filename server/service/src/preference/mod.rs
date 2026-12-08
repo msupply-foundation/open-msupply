@@ -46,12 +46,15 @@ pub trait PreferenceServiceTrait: Sync + Send {
             is_gaps,
             display_population_based_forecasting,
             global_table_configs: _, // Not included in preference descriptions UI
+            global_table_default_configs: _, // Not included in preference descriptions UI
             backdating,
             // Hidden from the preferences edit UI until prescription payment
             // functionality is implemented (#6179)
             receive_payments_from_prescriptions: _,
             global_logo,
             decimal_places_for_numbers,
+            // TO-DO: list it for editing once a surface for it is specified
+            tender_price_blind_methods: _,
 
             // Store preferences
             blind_stocktake,
@@ -77,9 +80,7 @@ pub trait PreferenceServiceTrait: Sync + Send {
             invoice_status_options,
             do_not_print_placeholder_line_labels,
             prompt_for_batch_and_expiry_on_inbound_shipments,
-            // Hidden from the preferences edit UI until it has an editor (#2188)
-            common_medicines: _,
-
+            can_confirm_own_tender,
             // Dispensing (#2188)
             dispensing_screen,
             use_unnamed_patient,
@@ -179,6 +180,7 @@ pub trait PreferenceServiceTrait: Sync + Send {
             &mut prefs,
             &input,
         )?;
+        append_if_type(can_confirm_own_tender, &mut prefs, &input)?;
 
         // Dispensing (#2188): global preferences a store may override. Last,
         // so every earlier row keeps its place in both listings.

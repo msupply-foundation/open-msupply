@@ -33,10 +33,12 @@ pub enum PrefKey {
     IsGaps,
     DisplayPopulationBasedForecasting,
     GlobalTableConfigs,
+    GlobalTableDefaultConfigs,
     Backdating,
     ReceivePaymentsFromPrescriptions,
     GlobalLogo,
     DecimalPlacesForNumbers,
+    TenderPriceBlindMethods,
     // Edited through updateReport, not listed with the other preferences (#2033)
     ReportStoreTags,
 
@@ -66,7 +68,7 @@ pub enum PrefKey {
     ShowIndicativePriceInRequisitions,
     DoNotPrintPlaceholderLineLabels,
     PromptForBatchAndExpiryOnInboundShipments,
-    CommonMedicines,
+    CanConfirmOwnTender,
 
     // Dispensing (#2188): global, and a store may have its own value
     DispensingScreen,
@@ -104,8 +106,6 @@ pub enum PreferenceValueType {
     String,
     Colour,
     Image,
-    // Specific type for the CommonMedicines preference
-    CommonMedicines,
     // Specific type for the DispensingScreen preference: STANDARD or SIMPLE
     DispensingScreen,
     // MultilineString,

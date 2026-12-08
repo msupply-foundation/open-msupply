@@ -299,6 +299,12 @@ pub struct LegacyNameRow {
     #[serde(deserialize_with = "empty_str_as_option_string")]
     pub hsh_name: Option<String>,
 
+    /// The HSH organisation the name is linked to
+    #[serde(default)]
+    #[serde(rename = "HSH_ID")]
+    #[serde(deserialize_with = "empty_str_as_option_string")]
+    pub hsh_id: Option<String>,
+
     #[serde(default)]
     pub margin: Option<f64>,
 
@@ -429,6 +435,7 @@ impl SyncTranslation for NameTranslation {
             category6_id: _,
             hsh_code,
             hsh_name,
+            hsh_id,
             margin,
             freight_factor,
             currency_id,
@@ -447,6 +454,13 @@ impl SyncTranslation for NameTranslation {
         } else {
             existing_deleted_datetime
         };
+
+        // A name legacy mSupply has deleted isn't linked to HSH. Its HSH search counts a link
+        // only on a name that isn't deleted, and a name merged into another keeps its `HSH_ID`
+        // there. Without this, a server set up after a merge, which gets no merge message,
+        // would match an HSH organisation to the merged-away supplier. If legacy mSupply
+        // restores the name, its next record brings the link back.
+        let hsh_id = if is_deleted { None } else { hsh_id };
 
         // Custom data for facility or name only (for others, say patient, don't need to have extra overhead or push translation back to json)
         let r#type = legacy_type.to_name_type();
@@ -505,6 +519,7 @@ impl SyncTranslation for NameTranslation {
             custom_data_string,
             hsh_code,
             hsh_name,
+            hsh_id,
             margin,
             freight_factor,
             currency_id,
@@ -572,6 +587,7 @@ impl SyncTranslation for NameTranslation {
             deleted_datetime,
             hsh_code,
             hsh_name,
+            hsh_id,
             margin,
             freight_factor,
             currency_id,
@@ -625,6 +641,7 @@ impl SyncTranslation for NameTranslation {
             date_of_death,
             hsh_code,
             hsh_name,
+            hsh_id,
             margin,
             freight_factor,
             currency_id,
@@ -741,6 +758,7 @@ mod tests {
             category5_id: None,
             category6_id: None,
             hsh_code: None,
+            hsh_id: None,
             hsh_name: None,
             margin: None,
             freight_factor: None,
@@ -1167,6 +1185,96 @@ mod tests {
 
         // Other names don't read the flag
         assert_eq!(integrate("name_a", "facility", OG_SITE_ID, true), None);
+    }
+
+    /// A name's HSH organisation id is read from OG, and sent back with the name. A name OG
+    /// has deleted, such as one merged into another, isn't linked
+    #[actix_rt::test]
+    async fn name_hsh_id_both_ways() {
+        let (_, connection, _, _) =
+            setup_all("name_hsh_id_both_ways", MockDataInserts::none()).await;
+        let translator = NameTranslation {};
+
+        // The upserted row, as its debug output
+        let pulled = |hsh_id: &str, is_deleted: bool| {
+            let sync_record = SyncBufferRow {
+                table_name: "name".to_string(),
+                record_id: "supplier".to_string(),
+                data: SyncRecordData(json!({
+                    "ID": "supplier",
+                    "name": "Supplier",
+                    "code": "SUP",
+                    "type": "facility",
+                    "customer": false,
+                    "supplier": true,
+                    "supplying_store_id": "",
+                    "first": "",
+                    "last": "",
+                    "female": false,
+                    "date_of_birth": "0000-00-00",
+                    "phone": "",
+                    "charge code": "",
+                    "comment": "",
+                    "country": "",
+                    "bill_address1": "",
+                    "bill_address2": "",
+                    "email": "",
+                    "url": "",
+                    "manufacturer": false,
+                    "donor": false,
+                    "hold": false,
+                    "NEXT_OF_KIN_ID": "",
+                    "next_of_kin_relative": "",
+                    "created_date": "0000-00-00",
+                    "national_health_number": "",
+                    "isDeceased": false,
+                    "om_created_datetime": "",
+                    "om_gender": "",
+                    "HSH_ID": hsh_id,
+                    "is_deleted": is_deleted
+                })),
+                action: SyncAction::Upsert,
+                ..Default::default()
+            };
+            let result = translator
+                .try_translate_from_upsert_sync_record(
+                    &connection,
+                    &crate::sync::translations::FkChecker::new(),
+                    &sync_record,
+                )
+                .unwrap();
+            format!("{result:?}")
+        };
+        assert!(pulled("HSH_ORG_1", false).contains(r#"hsh_id: Some("HSH_ORG_1")"#));
+        // OG sends a blank id for a name not linked to HSH
+        assert!(pulled("", false).contains("hsh_id: None"));
+        // A merged-away supplier keeps its HSH_ID in OG, marked deleted. It isn't linked, and
+        // isn't deleted here either: non-patient names don't read the flag
+        let merged_away = pulled("HSH_ORG_1", true);
+        assert!(merged_away.contains("hsh_id: None"));
+        assert!(merged_away.contains("deleted_datetime: None"));
+
+        let patient = NameRow {
+            id: "patient".to_string(),
+            r#type: NameRowType::Patient,
+            hsh_id: Some("HSH_ORG_1".to_string()),
+            ..Default::default()
+        };
+        let PushTranslateResult::PushRecord(pushed) = translator
+            .try_translate_to_upsert_sync_record(
+                &connection,
+                &ChangelogRow {
+                    table_name: ChangelogTableName::Name,
+                    record_id: patient.id.clone(),
+                    ..Default::default()
+                },
+                Row::Name(patient),
+            )
+            .unwrap()
+        else {
+            panic!("expected a push record")
+        };
+        assert_eq!(pushed[0].record.record_data["HSH_ID"], json!("HSH_ORG_1"));
     }
 
     /// A deleted patient's record is pushed with `is_deleted: true`

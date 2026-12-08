@@ -26,6 +26,9 @@ query csvToExcel(
         ... on FailedToFetchReportData {
           errors
         }
+        ... on NoPermissionForReportData {
+          errors
+        }
       }
     }
   }

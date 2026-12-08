@@ -1,0 +1,16 @@
+# Creating a tender (spec/procurement/overview S2). The input carries the
+# description, sourcing type and method; the server fills the rest.
+mutation insertTender($storeId: String!, $input: InsertTenderInput!) {
+  insertTender(storeId: $storeId, input: $input) {
+    __typename
+    ... on TenderNode {
+      id
+    }
+    ... on InsertTenderError {
+      error {
+        __typename
+        description
+      }
+    }
+  }
+}

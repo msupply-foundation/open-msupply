@@ -95,24 +95,14 @@ fn get_item_stats_inner(
         Duration::days((number_of_days).neg() as i64),
     );
 
-    let consumption_filter = ConsumptionFilter {
-        item_id: Some(EqualFilter::equal_any(item_ids.clone())),
-        store_id: Some(EqualFilter::equal_to(store_id.to_string())),
-        date: Some(DateFilter::date_range(&start_date, &end_date)),
-        ..Default::default()
-    };
-
-    let consumption = get_consumption::Input {
-        store_id: store_id.to_string(),
-        item_ids: item_ids.clone(),
-        start_date: start_date.to_string(),
-        end_date: end_date.to_string(),
-    };
-
-    let consumption_map = match PluginInstance::get_one(PluginType::GetConsumption) {
-        Some(plugin) => get_consumption::Trait::call(&(*plugin), consumption)?,
-        None => get_consumption_map(connection, consumption_filter)?,
-    };
+    let consumption_map = consumption_by_item(
+        connection,
+        store_id,
+        &item_ids,
+        start_date,
+        end_date,
+        Estimates::Included,
+    )?;
 
     let adjust_for_days_out_of_stock = AdjustForNumberOfDaysOutOfStock
         .load(connection, None)
@@ -217,11 +207,57 @@ impl amc::Trait for DefaultAmc {
     }
 }
 
+/// Whether consumption counts the store's consumption estimates (`consumption_estimate`) on top
+/// of what it recorded itself.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum Estimates {
+    /// As the AMC counts it: a store without history of its own gets its estimate.
+    Included,
+    /// Only what the store recorded itself: its real use.
+    Excluded,
+}
+
+/// Each item's total consumption in the store over the dates, inclusive, from the consumption
+/// plugin when there is one. An item with no consumption recorded has no entry. `estimates`
+/// applies to the store's own records; a plugin's figures are taken as it gives them.
+pub(crate) fn consumption_by_item(
+    connection: &StorageConnection,
+    store_id: &str,
+    item_ids: &[String],
+    start_date: NaiveDate,
+    end_date: NaiveDate,
+    estimates: Estimates,
+) -> Result<HashMap<String /* item_id */, f64 /* total consumption */>, PluginOrRepositoryError> {
+    let consumption_filter = ConsumptionFilter {
+        item_id: Some(EqualFilter::equal_any(item_ids.to_vec())),
+        store_id: Some(EqualFilter::equal_to(store_id.to_string())),
+        date: Some(DateFilter::date_range(&start_date, &end_date)),
+        ..Default::default()
+    };
+
+    let consumption = get_consumption::Input {
+        store_id: store_id.to_string(),
+        item_ids: item_ids.to_vec(),
+        start_date: start_date.to_string(),
+        end_date: end_date.to_string(),
+    };
+
+    Ok(match PluginInstance::get_one(PluginType::GetConsumption) {
+        Some(plugin) => get_consumption::Trait::call(&(*plugin), consumption)?,
+        None => get_consumption_map(connection, consumption_filter, estimates)?,
+    })
+}
+
 fn get_consumption_map(
     connection: &StorageConnection,
     filter: ConsumptionFilter,
+    estimates: Estimates,
 ) -> Result<HashMap<String /* item_id */, f64 /* total consumption */>, RepositoryError> {
-    let consumption_rows = ConsumptionRepository::new(connection).query(Some(filter))?;
+    let repository = ConsumptionRepository::new(connection);
+    let consumption_rows = match estimates {
+        Estimates::Included => repository.query(Some(filter))?,
+        Estimates::Excluded => repository.query_actual(Some(filter))?,
+    };
 
     let mut consumption_map = HashMap::new();
 

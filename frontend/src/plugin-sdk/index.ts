@@ -130,6 +130,12 @@ export type {
   SaveContext,
   PrescriptionPaymentView,
   PrescriptionPaymentFormProps,
+  SimpleVisitChargesFormProps,
+  SimpleVisitView,
+  VisitCharge,
+  VisitChargesDefinition,
+  VisitChargesEvaluation,
+  VisitChargesStart,
 } from './types';
 
 // ── Slot API — the document form slots ──────────────────────────────────────
@@ -149,6 +155,7 @@ export type {
 // Each slot takes its form through its helper: eager and tiny, since each
 // only returns its argument, and the contribution is read at load.
 export { patientForm, encounterForm, enrolmentForm } from './forms';
+export { visitCharges } from './visitCharges';
 
 // ── Slot API — the patient toolbar trigger slot ─────────────────────────────
 // A button on the patient screen's header: the host draws it from the
@@ -665,6 +672,13 @@ export {
   localisedDate,
   localisedTime,
   localisedDateTime,
+  // A month and year ("November 2026", "ພະຈິກ 2026"), a short one ("Nov
+  // 2026") and a day and month ("5 Nov"): a plugin names a month through
+  // these rather than the browser's toLocaleDateString, which has no Lao on
+  // desktop Chrome (#2940).
+  localisedMonthYear,
+  localisedMonthYearShort,
+  localisedDayMonth,
 } from './intl';
 export type { PluginIntl, SupportedLocale } from './intl';
 
@@ -798,7 +812,16 @@ export type { PrintResult } from './files';
 // a legacy Windows code page decodes, and the separator Excel used for the
 // user's locale (`,`, `;` or tab) is sniffed. From the module, not the
 // reportFiles barrel, which also carries the server-side Excel conversion.
-export { parseCsv, readCsvFile, toCsv } from '../domain/reportFiles/csv';
+export {
+  parseCsv,
+  readCsvFile,
+  sniffSeparator,
+  toCsv,
+} from '../domain/reportFiles/csv';
+// And a number cell read as they read one: a `;` file's comma is its decimal
+// mark (#3042). From the module, as above: the csvImport barrel is the same
+// thing, but named for the host's import screens.
+export { parseImportNumber } from '../domain/csvImport/csvImport';
 export type { SaveFileResult } from './files';
 
 // ── Focus ───────────────────────────────────────────────────────────────────

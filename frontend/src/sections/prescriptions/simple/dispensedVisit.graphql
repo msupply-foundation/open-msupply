@@ -16,7 +16,6 @@ query simpleDispensedRecord($storeId: String!, $id: String!) {
         id
         name
         code
-        isUnnamed
       }
       pricing {
         totalAfterTax
@@ -30,6 +29,8 @@ query simpleDispensedRecord($storeId: String!, $id: String!) {
           packSize
           numberOfPacks
           totalAfterTax
+          # A service line's price is its charge (contract › charges).
+          totalBeforeTax
           # What editing needs (contract › editing a dispensed visit): the
           # price the line was charged, which an update keeps, and its batch,
           # with what the items read selects for one, so the visit's own
@@ -53,6 +54,10 @@ query simpleDispensedRecord($storeId: String!, $id: String!) {
           item {
             id
             unitName
+            # A vaccine's amount reads in doses (spec/prescriptions ›
+            # vaccines in doses).
+            isVaccine
+            doses
           }
         }
       }
@@ -101,6 +106,25 @@ mutation simpleSaveChanges($storeId: String!, $input: BatchPrescriptionInput!) {
       }
     }
     deletePrescriptionLines {
+      id
+      response {
+        __typename
+      }
+    }
+    # The visit's charges (contract › charges).
+    insertPrescriptionServiceLines {
+      id
+      response {
+        __typename
+      }
+    }
+    updatePrescriptionServiceLines {
+      id
+      response {
+        __typename
+      }
+    }
+    deletePrescriptionServiceLines {
       id
       response {
         __typename

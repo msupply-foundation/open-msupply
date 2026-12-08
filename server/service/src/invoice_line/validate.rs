@@ -1,7 +1,7 @@
 use repository::{
     EqualFilter, InvoiceLine, InvoiceLineFilter, InvoiceLineRepository, InvoiceLineRow,
     InvoiceLineRowRepository, InvoiceRow, ItemRow, ItemRowRepository, RepositoryError,
-    StockLineFilter, StockLineRepository, StorageConnection,
+    StocktakeLineFilter, StocktakeLineRepository, StorageConnection,
 };
 
 pub fn check_number_of_packs(number_of_packs_option: Option<f64>) -> bool {
@@ -19,11 +19,19 @@ pub fn check_price_is_not_negative(price_option: Option<f64>) -> bool {
     !matches!(price_option, Some(price) if price < 0.0)
 }
 
-pub fn check_item_exists(
+pub fn check_active_item_exists(
     connection: &StorageConnection,
     id: &str,
 ) -> Result<Option<ItemRow>, RepositoryError> {
     ItemRowRepository::new(connection).find_active_by_id(id)
+}
+
+/// For a movement an inactive item's stock can still make.
+pub fn check_item_exists_including_inactive(
+    connection: &StorageConnection,
+    id: &str,
+) -> Result<Option<ItemRow>, RepositoryError> {
+    ItemRowRepository::new(connection).find_one_by_id(id)
 }
 
 pub fn check_line_row_exists(
@@ -49,20 +57,22 @@ pub fn check_line_belongs_to_invoice(line: &InvoiceLineRow, invoice: &InvoiceRow
     true
 }
 
+/// Whether no stocktake counts the stock a stock-in line brought in. A stocktake line
+/// that names the stock line holds on to it, so the line's stock can't be deleted.
 pub fn check_line_not_associated_with_stocktake(
     connection: &StorageConnection,
-    id: &str,
-    store_id: String,
-) -> bool {
-    let result = StockLineRepository::new(connection).query_by_filter(
-        StockLineFilter::new().item_id(EqualFilter::equal_to(id.to_string())),
-        Some(store_id),
-    );
-    match result {
-        Ok(line) => line.is_empty(),
-        Err(RepositoryError::NotFound) => true,
-        Err(_error) => false,
-    }
+    line: &InvoiceLineRow,
+) -> Result<bool, RepositoryError> {
+    let Some(stock_line_id) = &line.stock_line_id else {
+        return Ok(true);
+    };
+    let count = StocktakeLineRepository::new(connection).count(
+        Some(
+            StocktakeLineFilter::new().stock_line_id(EqualFilter::equal_to(stock_line_id.clone())),
+        ),
+        None,
+    )?;
+    Ok(count == 0)
 }
 
 #[derive(Clone, Debug, PartialEq, Default)]

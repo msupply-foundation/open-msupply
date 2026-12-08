@@ -703,7 +703,7 @@ mod test {
                 .filter_map(|invoice| invoice.stock_line_id.to_owned())
                 .collect();
             StockLineRowRepository::new(&connection)
-                .find_many_by_ids(&stock_line_ids)
+                .find_many_by_id_any_store(&stock_line_ids)
                 .unwrap()
         };
         // calculates the expected stock line total for every invoice line row
@@ -842,7 +842,7 @@ mod test {
         };
         assert_eq!(
             stock_line_repo
-                .find_one_by_id(&new_stock_line.id)
+                .find_one_by_id_any_store(&new_stock_line.id)
                 .unwrap()
                 .unwrap(),
             new_stock_line
@@ -865,7 +865,7 @@ mod test {
         // Stock line should not have changed
         assert_eq!(
             stock_line_repo
-                .find_one_by_id(&new_stock_line.id)
+                .find_one_by_id_any_store(&new_stock_line.id)
                 .unwrap()
                 .unwrap(),
             new_stock_line
@@ -887,7 +887,7 @@ mod test {
         // Stock line should not have changed
         assert_eq!(
             stock_line_repo
-                .find_one_by_id(&new_stock_line.id)
+                .find_one_by_id_any_store(&new_stock_line.id)
                 .unwrap()
                 .unwrap(),
             new_stock_line
@@ -935,7 +935,7 @@ mod test {
         // Stock line total_number_of_packs should have been reduced
         assert_eq!(
             stock_line_repo
-                .find_one_by_id(&stock_line().id)
+                .find_one_by_id_any_store(&stock_line().id)
                 .unwrap()
                 .unwrap(),
             StockLineRow {
@@ -1231,7 +1231,7 @@ mod test {
         );
         assert_eq!(
             StockLineRowRepository::new(&connection)
-                .find_one_by_id(&stock_line().id)
+                .find_one_by_id_any_store(&stock_line().id)
                 .unwrap()
                 .unwrap(),
             stock_line()

@@ -476,9 +476,13 @@ const InboundShipmentDetailView: Component = () => {
   // The add actions are hidden by the store and status locks only.
   const addHidden = () =>
     storeBlocked() || !isEditable(current()?.status ?? '');
-  // Delete keeps the server's own window, which still admits Shipped.
+  // Disables Delete at the statuses the server refuses.
   const deleteDisabled = () =>
-    writeBlocked() || !isDeletable(current()?.status ?? '');
+    writeBlocked() ||
+    !isDeletable(
+      current()?.status ?? '',
+      current()?.otherParty.store?.id === params.storeId
+    );
   // The line-selection actions close earlier on a PO-linked shipment — at
   // Received (issue #873); its lines still open, and items are still added.
   const bulkLocked = () =>
@@ -725,7 +729,7 @@ const InboundShipmentDetailView: Component = () => {
       value: 'masterList',
       label: t('label.add-from-master-list'),
       disabled: !!masterListReason,
-      title: masterListReason,
+      disabledReason: masterListReason,
     });
     // Add-from-internal-order — store allows the manual link, the shipment is
     // still editable, and it carries a MANUALLY linked internal order (spec
@@ -754,7 +758,7 @@ const InboundShipmentDetailView: Component = () => {
         value: 'internalOrder',
         label: t('label.add-from-internal-order'),
         disabled: !!ioReason,
-        title: ioReason,
+        disabledReason: ioReason,
       });
     }
     return opts;
@@ -1216,7 +1220,7 @@ const InboundShipmentDetailView: Component = () => {
                         data-testid="add-service-charge-button"
                         icon={<PlusCircleIcon />}
                         collapsible="narrow"
-                        disabled={serviceConfigured() !== true}
+                        disabled={(serviceConfigured() !== true) || !!editReason()}
                         disabledReason={editReason()}
                         onClick={() => setServiceEditor('add')}
                       >
@@ -1232,7 +1236,7 @@ const InboundShipmentDetailView: Component = () => {
                         testId="add-item-button"
                         menuLabel={t('button.add-item')}
                         shortcut={ALT_N}
-                        disabledReason={editReason()}
+                        disabled={!!editReason()} disabledReason={editReason()}
                         onAction={onAddAction}
                       />
                     </Show>
@@ -1499,7 +1503,7 @@ const InboundShipmentDetailView: Component = () => {
                       <Button
                         variant="ghost"
                         shortcut={ALT_N}
-                        disabledReason={editReason()}
+                        disabled={!!editReason()} disabledReason={editReason()}
                         data-testid="nothing-here-create-button"
                         onClick={openAdd}
                       >

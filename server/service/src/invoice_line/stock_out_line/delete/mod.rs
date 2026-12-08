@@ -41,8 +41,9 @@ pub fn delete_stock_out_line(
                 let invoice_repository = InvoiceRowRepository::new(connection);
                 let stock_line_repository = StockLineRowRepository::new(connection);
 
+                // The deleted line's own stock, on the store's invoice
                 let mut stock_line = stock_line_repository
-                    .find_one_by_id(&stock_line_id)?
+                    .find_one_by_id_any_store(&stock_line_id)?
                     .ok_or(DeleteStockOutLineError::StockLineDoesNotExist)?;
                 stock_line.available_number_of_packs += line.number_of_packs;
 
@@ -226,7 +227,7 @@ mod test {
         let stock_line_for_invoice_line = |invoice_line: &InvoiceLineRow| {
             let stock_line_id = invoice_line.stock_line_id.as_ref().unwrap();
             StockLineRowRepository::new(&connection)
-                .find_one_by_id(stock_line_id)
+                .find_one_by_id_any_store(stock_line_id)
                 .unwrap()
                 .unwrap()
         };
@@ -259,7 +260,7 @@ mod test {
         );
 
         let stock_line = StockLineRowRepository::new(&connection)
-            .find_one_by_id(&invoice_line.stock_line_id.unwrap())
+            .find_one_by_id_any_store(&invoice_line.stock_line_id.unwrap())
             .unwrap()
             .unwrap();
         assert_eq!(expected_stock_line_total, stock_line.total_number_of_packs);
@@ -290,7 +291,7 @@ mod test {
             .unwrap();
 
         let stock_line = StockLineRowRepository::new(&connection)
-            .find_one_by_id(&invoice_line.stock_line_id.unwrap())
+            .find_one_by_id_any_store(&invoice_line.stock_line_id.unwrap())
             .unwrap()
             .unwrap();
         assert_eq!(expected_stock_line_total, stock_line.total_number_of_packs);
@@ -320,7 +321,7 @@ mod test {
             .unwrap();
 
         let stock_line = StockLineRowRepository::new(&connection)
-            .find_one_by_id(&invoice_line.stock_line_id.unwrap())
+            .find_one_by_id_any_store(&invoice_line.stock_line_id.unwrap())
             .unwrap()
             .unwrap();
         assert_eq!(expected_stock_line_total, stock_line.total_number_of_packs);

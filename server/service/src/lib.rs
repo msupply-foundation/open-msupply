@@ -37,6 +37,7 @@ pub mod central_data;
 pub mod clinician;
 pub mod cold_chain;
 mod common;
+pub mod common_medicine;
 pub mod consumption_estimate;
 pub mod contact;
 pub mod contact_form;
@@ -50,6 +51,7 @@ pub mod display_settings_service;
 pub mod document;
 pub mod email;
 pub mod help_document;
+pub mod hsh;
 pub mod insurance;
 pub mod insurance_provider;
 pub mod invoice;
@@ -115,6 +117,13 @@ pub mod sync;
 pub mod sync_message;
 pub mod sync_v7;
 pub mod temperature_excursion;
+pub mod tender;
+pub mod tender_document;
+pub mod tender_evaluation;
+pub mod tender_exchange_rate;
+pub mod tender_line;
+pub mod tender_quote;
+pub mod tender_supplier;
 pub mod unit;
 pub mod user_account;
 pub mod user_on_store;
@@ -332,7 +341,7 @@ pub fn nullable_update<T: Clone>(
     }
 }
 
-fn check_location_exists(
+fn check_location_in_store(
     connection: &StorageConnection,
     store_id: &str,
     location_id: &str,

@@ -20,12 +20,14 @@ export interface DuplicateInboundShipmentActionProps {
   supplierName: () => string;
   disabled?: boolean;
   /**
-   * The reason it's disabled, as the trigger's hover text (ui-standards
-   * controls.md § blocked affordances → "actionable block"). Goes on the Button
-   * itself, not a wrapper element.
+   * Why it's disabled (ui-standards controls.md § blocked affordances →
+   * "actionable block"): the Button's `disabledReason`, shown on press, tap,
+   * focus or hover.
    */
-  title?: string;
-  /** Why the user may not copy — the create permission they lack. */
+  /**
+   * Why the user may not copy: the create permission they lack, or a selection
+   * of more than one shipment. Only read while `disabled`.
+   */
   disabledReason?: string | undefined;
 }
 
@@ -48,7 +50,6 @@ export const DuplicateInboundShipmentAction: Component<
         icon={<CopyIcon />}
         disabled={props.disabled}
         disabledReason={props.disabledReason}
-        title={props.title}
         data-testid="duplicate-shipment-button"
         onClick={() => setOpen(true)}
       >

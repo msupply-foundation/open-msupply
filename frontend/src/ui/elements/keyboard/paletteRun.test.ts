@@ -6,7 +6,7 @@ import { runPaletteEntry } from './paletteRun';
  * The view calls runPaletteEntry for both, so these cover both.
  */
 describe('running a palette row', () => {
-  it('runs nothing and leaves the palette open for an unavailable row (OMS-REG-KBD-01.33)', () => {
+  it('runs nothing and leaves the palette open for an unavailable row (OMS-REG-KBD-01.36)', () => {
     const run = vi.fn();
     const onClose = vi.fn();
 

@@ -116,7 +116,8 @@ fn map_error(error: ServiceError) -> async_graphql::Error {
         | ServiceError::DiagnosisDoesNotExist
         | ServiceError::UnknownCustomFieldKey(_)
         | ServiceError::InvalidCustomFieldValue { .. }
-        | ServiceError::NoLines => BadUserInput(formatted_error),
+        | ServiceError::NoLines
+        | ServiceError::InactiveItems(_) => BadUserInput(formatted_error),
         ServiceError::CreatedDispensationError(_)
         | ServiceError::UpdatedPrescriptionRequestDoesNotExist
         | ServiceError::DatabaseError(_) => InternalError(formatted_error),

@@ -218,10 +218,8 @@ export const getExpiryDateCell = <T,>(meta?: Meta): CellFragment<T> => ({
     // domain/allocation's isExpired, so the cell's tier always agrees with the
     // row's Expired/Near-expiry badge.
     const expired =
-      differenceInCalendarDays(
-        calendarDateOrInstantToDate(value),
-        new Date()
-      ) < 0;
+      differenceInCalendarDays(calendarDateOrInstantToDate(value), new Date()) <
+      0;
     return (
       <span
         class={
@@ -300,6 +298,25 @@ export const getFlagCell = <T,>(
  */
 export const AbsentValue = (props: { label: string }) => (
   <span class={styles.absentValue}>{props.label}</span>
+);
+
+/**
+ * A cell's message in words, stacked beneath the value it is about: a line
+ * error ("A reason is required.", a count that would take stock below zero)
+ * or a note on the value ("Above suggested"). The words are what a sighted
+ * user reads — a ring, a colour or an icon whose meaning only a screen reader
+ * announces never stands alone (spec/ui-standards/tables.md § cell errors).
+ *
+ * It follows its cell's alignment: end in a number column, start in a card
+ * field. `data-cell-message` lets a card's header BADGE slot drop it (a
+ * sentence there would squeeze the card title); a page whose column is a
+ * badge carries the words in a card-only body field instead
+ * (CARD_TABLE_MODEL.md § cellTone).
+ */
+export const CellMessage = (props: { children: JSX.Element }) => (
+  <span class={styles.cellMessage} data-cell-message>
+    {props.children}
+  </span>
 );
 
 /*

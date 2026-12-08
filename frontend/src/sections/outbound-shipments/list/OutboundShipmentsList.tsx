@@ -338,7 +338,7 @@ const OutboundShipmentsList: Component = () => {
               icon={<PlusCircleIcon />}
               shortcut={ALT_N}
               data-testid="new-shipment-button"
-              disabledReason={editReason()}
+              disabled={!!editReason()} disabledReason={editReason()}
               onClick={() => setCreateOpen(true)}
             >
               {t('button.new-shipment')}
@@ -428,7 +428,7 @@ const OutboundShipmentsList: Component = () => {
             variant="ghost"
             shortcut={ALT_N}
             data-testid="nothing-here-create-button"
-            disabledReason={editReason()}
+            disabled={!!editReason()} disabledReason={editReason()}
             onClick={() => setCreateOpen(true)}
           >
             {t('button.create-a-new-one')}

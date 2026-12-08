@@ -79,7 +79,7 @@ export const SupplyRequestedAction: Component<{
             ? t('button.supply-to-approved')
             : t('button.supply-to-requested')
         }
-        disabled={props.disabled}
+        disabled={props.disabled || !!props.disabledReason}
         disabledReason={props.disabledReason}
         data-testid="supply-to-requested-button"
         onClick={() => setOpen(true)}

@@ -104,6 +104,15 @@ export const InboundShipmentSidePanel: Component<
       supplierIsStore: supplierIsStore(props.node),
     }) && !props.disabled;
 
+  // Without the edit permission, where the action is offered, the reason
+  // that disables it (validation § permission gating).
+  const currencyReason = () =>
+    changeCurrencyReason({
+      foreignCurrencyAllowed: props.foreignCurrencyAllowed,
+      supplierIsStore: supplierIsStore(props.node),
+      editReason: props.editReason,
+    });
+
   // The WHOLE shipment — header + every line, stock-in and service alike,
   // unpaginated — for the copy action (rules § copy to clipboard, case .34).
   // The detail's own lines read is server-paged and excludes SERVICE rows, so
@@ -321,12 +330,8 @@ export const InboundShipmentSidePanel: Component<
               size="small"
               icon={<EditIcon />}
               label={t('label.currency')}
-              disabled={!canChangeCurrency()}
-              disabledReason={changeCurrencyReason({
-                foreignCurrencyAllowed: props.foreignCurrencyAllowed,
-                supplierIsStore: supplierIsStore(props.node),
-                editReason: props.editReason,
-              })}
+              disabled={!canChangeCurrency() || currencyReason() !== undefined}
+              disabledReason={currencyReason()}
               data-testid="change-currency-button"
               onClick={() => setCurrencyOpen(true)}
             />
@@ -377,7 +382,8 @@ export const InboundShipmentSidePanel: Component<
       <SidePanelSection value="actions" title={t('heading.actions')}>
         <SidePanelActions>
           {/* Delete — disabled where the server refuses it outright
-              (Picked, Verified, a write block; issue #628); elsewhere it is
+              (Picked, except a transfer from this store to itself, Verified,
+              a write block; issue #628); elsewhere it is
               submitted and the server's own reason surfaced (issue #1134).
               The confirmation warns that the shipment's stock goes with it
               ONLY where the delete would actually take stock: Received, and
@@ -399,6 +405,7 @@ export const InboundShipmentSidePanel: Component<
             invoiceId={props.node.id}
             number={() => props.node.invoiceNumber}
             supplierName={() => props.node.otherPartyName}
+            disabled={!!props.copyReason}
             disabledReason={props.copyReason}
           />
           {/* Copy to clipboard — the shared control (controls § copy to

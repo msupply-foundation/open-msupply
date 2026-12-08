@@ -94,7 +94,7 @@ fn map_error(error: ServiceError) -> Result<DeleteErrorInterface> {
             ));
         }
         // Standard Graphql Errors
-        ServiceError::NotThisStoreShipment => BadUserInput(formatted_error),
+        ServiceError::NotThisStoreInvoice => BadUserInput(formatted_error),
         ServiceError::NotAnOutboundShipment => BadUserInput(formatted_error),
         ServiceError::DatabaseError(_) => InternalError(formatted_error),
     };
@@ -244,7 +244,7 @@ mod test {
         );
 
         // NotThisStoreInvoice
-        let test_service = TestService(Box::new(|_| Err(ServiceError::NotThisStoreShipment)));
+        let test_service = TestService(Box::new(|_| Err(ServiceError::NotThisStoreInvoice)));
         let expected_message = "Bad user input";
         assert_standard_graphql_error!(
             &settings,

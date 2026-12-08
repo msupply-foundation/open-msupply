@@ -40,9 +40,9 @@ export interface StatusChangeActionProps {
 // confirmation (D21/D22); the flipped chip / lifecycle indicator / button
 // label are the visible result.
 //
-// Rejections: the typed finalise pair (NotEnoughStock / LocationOnHold) show
-// their description; everything else is non-typed and mapped to translated
-// copy (stockMovementUpdate.advanceStatus) in the dialog's error phase.
+// Rejections: the typed finalise rejection (NotEnoughStock) shows its
+// description; everything else is non-typed and mapped to translated copy
+// (stockMovementUpdate.advanceStatus) in the dialog's error phase.
 type Phase = 'confirm' | 'working' | 'error';
 
 export const StatusChangeAction: Component<StatusChangeActionProps> = props => {
@@ -92,7 +92,7 @@ export const StatusChangeAction: Component<StatusChangeActionProps> = props => {
             onAction={openConfirm}
             menuLabel={advanceLabel(next())}
             testId="status-change-button"
-            disabledReason={props.disabledReason}
+            disabled={!!props.disabledReason} disabledReason={props.disabledReason}
           />
         )}
       </Show>

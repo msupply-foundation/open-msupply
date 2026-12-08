@@ -26,9 +26,9 @@ import type { MovementFieldEdit } from './stockMovementEdit';
 // src/ui/docs/SIDE_PANEL.md): one Additional-info section — Number, Entered
 // by, Created, then Confirmed / Finalised rows appearing only once their
 // datetime is set, and the Comment (multi-line, saving as the user types,
-// disabled when finalised or without stock edit) — plus the pinned Actions section: Delete
-// (disabled when finalised — rules § deletion) and Copy to clipboard (the
-// shared control's in-place feedback, D21).
+// disabled when finalised or without stock edit) — plus the pinned Actions
+// section: Delete (disabled when finalised — rules § deletion) and Copy to
+// clipboard (the shared control's in-place feedback, D21).
 
 export interface StockMovementSidePanelProps {
   node: StockMovementInfoFragment;
@@ -138,7 +138,7 @@ export const StockMovementSidePanel: Component<
             variant="danger"
             icon={<TrashIcon />}
             data-testid="delete-stock-movement-button"
-            disabled={props.disabled}
+            disabled={props.disabled || !!props.editReason}
             disabledReason={props.editReason}
             onClick={() => setDeleteConfirm(true)}
           >

@@ -203,10 +203,12 @@ fragment InboundLine on InvoiceLineNode {
     id
     name
   }
-  itemVariant {
-    id
-    name
-  }
+  # The line's item variant, picked in the line editor from the item's variants
+  # (@/domain/itemVariant). The raw id, not the itemVariant node: a variant from
+  # a scanned barcode, or one a transfer carried over, may be one the item's
+  # variant list leaves out, and the editor never sends the field back unless
+  # the user changed it, so such a variant survives a save.
+  itemVariantId
   purchaseOrderLine {
     id
     lineNumber

@@ -32,7 +32,7 @@ export const ExportPrintAction: Component<ExportPrintActionProps> = props => {
       <Button
         variant={props.leadingAction ? 'primary' : 'secondary'}
         icon={<PrinterIcon />}
-        disabledReason={viewReportsReason()}
+        disabled={!!viewReportsReason()} disabledReason={viewReportsReason()}
         data-testid="export-or-print-button"
         onClick={() => setOpen(true)}
       >

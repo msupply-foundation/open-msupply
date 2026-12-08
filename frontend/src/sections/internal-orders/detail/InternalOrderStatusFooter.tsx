@@ -188,7 +188,7 @@ export const InternalOrderStatusFooter: Component<
         <Show when={props.editable}>
           <Button
             icon={<CheckIcon />}
-            disabledReason={sendReason()}
+            disabled={!!sendReason()} disabledReason={sendReason()}
             data-testid="save-and-confirm-status-button"
             onClick={onConfirmSend}
           >

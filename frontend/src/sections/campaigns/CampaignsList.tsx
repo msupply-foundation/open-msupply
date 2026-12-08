@@ -236,7 +236,7 @@ const CampaignsList: Component = () => {
               icon={<PlusCircleIcon />}
               shortcut={ALT_N}
               data-testid="new-campaign-button"
-              disabledReason={editReason()}
+              disabled={!!editReason()} disabledReason={editReason()}
               onClick={openCreate}
             >
               {t('button.new-activity')}
@@ -262,7 +262,7 @@ const CampaignsList: Component = () => {
             variant="ghost"
             shortcut={ALT_N}
             data-testid="nothing-here-create-button"
-            disabledReason={editReason()}
+            disabled={!!editReason()} disabledReason={editReason()}
             onClick={openCreate}
           >
             {t('button.create-a-new-one')}

@@ -21,7 +21,6 @@ export type SimpleDispensedRecordResult = {
   id: string;
   name: string;
   code: string;
-  isUnnamed: boolean;
 } | null;
   pricing: {
   totalAfterTax: number;
@@ -35,6 +34,7 @@ export type SimpleDispensedRecordResult = {
   packSize: number;
   numberOfPacks: number;
   totalAfterTax: number;
+  totalBeforeTax: number;
   sellPricePerPack: number;
   stockLine: {
   id: string;
@@ -54,6 +54,8 @@ export type SimpleDispensedRecordResult = {
   item: {
   id: string;
   unitName: string | null;
+  isVaccine: boolean;
+  doses: number;
 };
 }>;
 };
@@ -67,7 +69,7 @@ export type SimpleDispensedRecordResult = {
 };
 
 export const SimpleDispensedRecord = {
-  query: "query simpleDispensedRecord($storeId: String!, $id: String!) {\n  invoice(storeId: $storeId, id: $id, type: PRESCRIPTION) {\n    __typename\n    ... on InvoiceNode {\n      id\n      status\n      isCancellation\n      createdDatetime\n      backdatedDatetime\n      cancelledDatetime\n      patient {\n        id\n        name\n        code\n        isUnnamed\n      }\n      pricing {\n        totalAfterTax\n      }\n      lines {\n        nodes {\n          id\n          type\n          itemId\n          itemName\n          packSize\n          numberOfPacks\n          totalAfterTax\n          sellPricePerPack\n          stockLine {\n            id\n            availableNumberOfPacks\n            packSize\n            sellPricePerPack\n            expiryDate\n            onHold\n            location {\n              onHold\n            }\n            vvmStatus {\n              unusable\n              priority\n            }\n          }\n          item {\n            id\n            unitName\n          }\n        }\n      }\n    }\n    ... on NodeError {\n      error {\n        __typename\n      }\n    }\n  }\n}",
+  query: "query simpleDispensedRecord($storeId: String!, $id: String!) {\n  invoice(storeId: $storeId, id: $id, type: PRESCRIPTION) {\n    __typename\n    ... on InvoiceNode {\n      id\n      status\n      isCancellation\n      createdDatetime\n      backdatedDatetime\n      cancelledDatetime\n      patient {\n        id\n        name\n        code\n      }\n      pricing {\n        totalAfterTax\n      }\n      lines {\n        nodes {\n          id\n          type\n          itemId\n          itemName\n          packSize\n          numberOfPacks\n          totalAfterTax\n          totalBeforeTax\n          sellPricePerPack\n          stockLine {\n            id\n            availableNumberOfPacks\n            packSize\n            sellPricePerPack\n            expiryDate\n            onHold\n            location {\n              onHold\n            }\n            vvmStatus {\n              unusable\n              priority\n            }\n          }\n          item {\n            id\n            unitName\n            isVaccine\n            doses\n          }\n        }\n      }\n    }\n    ... on NodeError {\n      error {\n        __typename\n      }\n    }\n  }\n}",
 } as TypedDocument<SimpleDispensedRecordResult, SimpleDispensedRecordVariables>;
 
 export type SimpleSaveChangesVariables = {
@@ -102,6 +104,28 @@ export type SimpleSaveChangesVariables = {
     invoiceId: string;
     itemId: string;
     prescribedQuantity: number;
+  }> | null;
+    insertPrescriptionServiceLines?: Array<{
+    id: string;
+    invoiceId: string;
+    itemId?: string | null;
+    name?: string | null;
+    totalBeforeTax: number;
+    taxPercentage?: number | null;
+    note?: string | null;
+  }> | null;
+    updatePrescriptionServiceLines?: Array<{
+    id: string;
+    itemId?: string | null;
+    name?: string | null;
+    totalBeforeTax?: number | null;
+    tax?: {
+    percentage?: number | null;
+  } | null;
+    note?: string | null;
+  }> | null;
+    deletePrescriptionServiceLines?: Array<{
+    id: string;
   }> | null;
     updatePrescriptions?: Array<{
     id: string;
@@ -170,11 +194,29 @@ export type SimpleSaveChangesResult = {
   __typename: "DeletePrescriptionLineError" | "DeleteResponse";
 };
 }> | null;
+  insertPrescriptionServiceLines: Array<{
+  id: string;
+  response: {
+  __typename: "InsertPrescriptionServiceLineError" | "InvoiceLineNode";
+};
+}> | null;
+  updatePrescriptionServiceLines: Array<{
+  id: string;
+  response: {
+  __typename: "UpdatePrescriptionServiceLineError" | "InvoiceLineNode";
+};
+}> | null;
+  deletePrescriptionServiceLines: Array<{
+  id: string;
+  response: {
+  __typename: "DeletePrescriptionServiceLineError" | "DeleteResponse";
+};
+}> | null;
 };
 };
 
 export const SimpleSaveChanges = {
-  query: "mutation simpleSaveChanges($storeId: String!, $input: BatchPrescriptionInput!) {\n  batchPrescription(storeId: $storeId, input: $input) {\n    insertPrescriptionLines {\n      id\n      response {\n        __typename\n        ... on InvoiceLineNode {\n          id\n        }\n        ... on InsertPrescriptionLineError {\n          error {\n            __typename\n          }\n        }\n      }\n    }\n    updatePrescriptionLines {\n      id\n      response {\n        __typename\n        ... on InvoiceLineNode {\n          id\n        }\n        ... on UpdatePrescriptionLineError {\n          error {\n            __typename\n          }\n        }\n      }\n    }\n    deletePrescriptionLines {\n      id\n      response {\n        __typename\n      }\n    }\n  }\n}",
+  query: "mutation simpleSaveChanges($storeId: String!, $input: BatchPrescriptionInput!) {\n  batchPrescription(storeId: $storeId, input: $input) {\n    insertPrescriptionLines {\n      id\n      response {\n        __typename\n        ... on InvoiceLineNode {\n          id\n        }\n        ... on InsertPrescriptionLineError {\n          error {\n            __typename\n          }\n        }\n      }\n    }\n    updatePrescriptionLines {\n      id\n      response {\n        __typename\n        ... on InvoiceLineNode {\n          id\n        }\n        ... on UpdatePrescriptionLineError {\n          error {\n            __typename\n          }\n        }\n      }\n    }\n    deletePrescriptionLines {\n      id\n      response {\n        __typename\n      }\n    }\n    insertPrescriptionServiceLines {\n      id\n      response {\n        __typename\n      }\n    }\n    updatePrescriptionServiceLines {\n      id\n      response {\n        __typename\n      }\n    }\n    deletePrescriptionServiceLines {\n      id\n      response {\n        __typename\n      }\n    }\n  }\n}",
 } as TypedDocument<SimpleSaveChangesResult, SimpleSaveChangesVariables>;
 
 export type SimpleDeleteDispenseVariables = {

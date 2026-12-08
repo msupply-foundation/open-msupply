@@ -149,7 +149,7 @@ export const InboundShipmentStatusFooter: Component<
       value: status,
       label: `${t('button.confirm')} ${STATUS_LABELS[status]}`,
       disabled: withheld(status),
-      title: withheld(status) ? props.verifyReason : undefined,
+      disabledReason: withheld(status) ? props.verifyReason : undefined,
     }));
   // The button's own reason: the edit permission first, then — when every
   // stage left is one the user can't reach — the verify permission. Verified
@@ -207,7 +207,7 @@ export const InboundShipmentStatusFooter: Component<
             value={reachable()[0]}
             testId="status-change-button"
             menuLabel={t('label.status')}
-            disabledReason={buttonReason()}
+            disabled={!!buttonReason()} disabledReason={buttonReason()}
             onAction={status => void advance(status)}
           />
         </Show>
