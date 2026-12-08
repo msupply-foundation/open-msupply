@@ -9,7 +9,7 @@ use crate::{
     RequisitionLineRow, RequisitionLineRowRepository, RequisitionRow, RequisitionRowRepository,
     RowActionType, ShippingMethodRow, ShippingMethodRowRepository, StocktakeRow, StorageConnection,
     StoreRow, StoreRowRepository, SyncVersions, Upsert, VaccinationRow, VaccinationRowRepository,
-    WarningRow,
+    WarningRow, WarningRowRepository,
     asset_class_row::{AssetClassRow, AssetClassRowRepository},
     asset_row::AssetRow,
     mock::{
@@ -919,6 +919,50 @@ async fn test_changelog_outgoing_v6_sync_records() {
     assert_eq!(
         outgoing_results,
         vec![asset_class_id, mock_name_store_b().id]
+    );
+}
+
+/// A warning saved on this site is logged as this site's, so it syncs like one from legacy.
+#[actix_rt::test]
+async fn test_changelog_warning_saved_on_site() {
+    let (_, connection, _, _) = test_db::setup_all(
+        "test_changelog_warning_saved_on_site",
+        MockDataInserts::none(),
+    )
+    .await;
+    KeyValueStoreRepository::new(&connection)
+        .set_i32(KeyType::SettingsSyncSiteId, Some(999))
+        .unwrap();
+    let cursor_before = ChangelogRepository::new(&connection).max_cursor().unwrap() as i64;
+
+    WarningRowRepository::new(&connection)
+        .upsert_one(&WarningRow {
+            id: "warning_a".to_string(),
+            warning_text: "Avoid alcohol".to_string(),
+            code: "ALC".to_string(),
+        })
+        .unwrap();
+
+    let logged: Vec<(ChangelogTableName, String, RowActionType, Option<i32>)> =
+        query_all(&connection, cursor_before, 10)
+            .into_iter()
+            .map(|row| {
+                (
+                    row.table_name,
+                    row.record_id,
+                    row.row_action,
+                    row.source_site_id,
+                )
+            })
+            .collect();
+    assert_eq!(
+        logged,
+        vec![(
+            ChangelogTableName::Warning,
+            "warning_a".to_string(),
+            RowActionType::Upsert,
+            Some(999)
+        )]
     );
 }
 
