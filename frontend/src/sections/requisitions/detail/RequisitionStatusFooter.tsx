@@ -141,6 +141,7 @@ export const RequisitionStatusFooter: Component<
       },
     ].map(option => ({
       ...option,
+      disabled: optionReason(option.value) !== undefined,
       disabledReason: optionReason(option.value),
     }));
 
