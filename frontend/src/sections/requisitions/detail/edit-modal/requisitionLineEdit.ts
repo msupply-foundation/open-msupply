@@ -45,6 +45,9 @@ export type EditorLine = {
   /** The customer's volume snapshot on a storage-restricted transferred line
    *  (rules › volume guidance); null on a manual line. */
   availableVolumeAtLocationType: RequisitionDetailLineFragment['availableVolumeAtLocationType'];
+  /** The months of stock on the customer's internal order line; null with no
+   *  linked order line or no customer consumption. */
+  linkedMonthsOfStock: number | null;
   // The editable draft's seed values.
   supplyQuantity: number;
   requestedQuantity: number;
@@ -120,6 +123,7 @@ export const buildAddPreview = async (
     alreadyIssued: 0,
     forecast: null,
     availableVolumeAtLocationType: null,
+    linkedMonthsOfStock: null,
     supplyQuantity: 0,
     requestedQuantity: 0,
     availableStockOnHand: 0,
@@ -156,6 +160,8 @@ export const editorLineFromLine = (
   alreadyIssued: line.alreadyIssued,
   forecast: line,
   availableVolumeAtLocationType: line.availableVolumeAtLocationType,
+  linkedMonthsOfStock:
+    line.linkedRequisitionLine?.itemStats.availableMonthsOfStockOnHand ?? null,
   supplyQuantity: line.supplyQuantity,
   requestedQuantity: line.requestedQuantity,
   availableStockOnHand: line.availableStockOnHand,
