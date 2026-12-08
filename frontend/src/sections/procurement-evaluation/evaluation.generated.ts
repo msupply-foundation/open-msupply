@@ -150,13 +150,15 @@ export type TenderEvaluationLinesResult = {
   linesWithAcceptableQuote: number;
   linesNotReviewed: number;
   linesCheapestNotPreferred: number;
+  linesNoPreferredQuoteYet: number;
+  linesQuotesStillToEvaluate: number;
 };
   lines: Array<TenderEvaluationListLineFragment>;
 });
 };
 
 export const TenderEvaluationLines = {
-  query: "query tenderEvaluationLines($storeId: String!, $tenderId: String!, $filter: TenderEvaluationLineFilterInput) {\n  tenderEvaluationLines(storeId: $storeId, tenderId: $tenderId, filter: $filter) {\n    __typename\n    ... on TenderEvaluationLinesNode {\n      summary {\n        lineCount\n        linesWithNoQuotes\n        linesWithQuotes\n        evaluatedLines\n        linesWithPreferredQuote\n        linesWithAcceptableQuote\n        linesNotReviewed\n        linesCheapestNotPreferred\n      }\n      lines {\n        ...TenderEvaluationListLine\n      }\n    }\n  }\n}\n\nfragment TenderEvaluationListLine on TenderEvaluationLineNode {\n  id\n  lineNumber\n  item {\n    id\n    code\n    name\n  }\n  itemName\n  unitName\n  productSpecifications\n  packSize\n  numberOfPacks\n  totalQuantity\n  supplyConditions\n  internalComment\n  quoteCount\n  supplierCount\n  evaluatedCount\n  acceptableCount\n  disqualifiedCount\n  isEvaluated\n  preferredQuoteState\n  preferredIsNotCheapest\n  preferredQuote {\n    ...TenderEvaluationPreferredQuote\n  }\n}\n\nfragment TenderEvaluationPreferredQuote on TenderEvaluationQuoteNode {\n  id\n  supplierName\n  manufacturerName\n  offeredNumberOfPacks\n  offeredPackSize\n  offeredQuantity\n  pricePerPack\n  currencyCode\n  totalInQuoteCurrency\n  totalInStoreCurrency\n  deliveryTime\n  deliveryMethod\n  shelfLife\n}",
+  query: "query tenderEvaluationLines($storeId: String!, $tenderId: String!, $filter: TenderEvaluationLineFilterInput) {\n  tenderEvaluationLines(storeId: $storeId, tenderId: $tenderId, filter: $filter) {\n    __typename\n    ... on TenderEvaluationLinesNode {\n      summary {\n        lineCount\n        linesWithNoQuotes\n        linesWithQuotes\n        evaluatedLines\n        linesWithPreferredQuote\n        linesWithAcceptableQuote\n        linesNotReviewed\n        linesCheapestNotPreferred\n        linesNoPreferredQuoteYet\n        linesQuotesStillToEvaluate\n      }\n      lines {\n        ...TenderEvaluationListLine\n      }\n    }\n  }\n}\n\nfragment TenderEvaluationListLine on TenderEvaluationLineNode {\n  id\n  lineNumber\n  item {\n    id\n    code\n    name\n  }\n  itemName\n  unitName\n  productSpecifications\n  packSize\n  numberOfPacks\n  totalQuantity\n  supplyConditions\n  internalComment\n  quoteCount\n  supplierCount\n  evaluatedCount\n  acceptableCount\n  disqualifiedCount\n  isEvaluated\n  preferredQuoteState\n  preferredIsNotCheapest\n  preferredQuote {\n    ...TenderEvaluationPreferredQuote\n  }\n}\n\nfragment TenderEvaluationPreferredQuote on TenderEvaluationQuoteNode {\n  id\n  supplierName\n  manufacturerName\n  offeredNumberOfPacks\n  offeredPackSize\n  offeredQuantity\n  pricePerPack\n  currencyCode\n  totalInQuoteCurrency\n  totalInStoreCurrency\n  deliveryTime\n  deliveryMethod\n  shelfLife\n}",
 } as TypedDocument<TenderEvaluationLinesResult, TenderEvaluationLinesVariables>;
 
 export type TenderExchangeRatesVariables = {

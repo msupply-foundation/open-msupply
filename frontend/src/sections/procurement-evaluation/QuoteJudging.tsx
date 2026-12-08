@@ -10,11 +10,12 @@ import {
   type JSX,
 } from 'solid-js';
 import { t } from '@/intl';
-import { Text } from '@/ui/elements/typography/Text';
 import { Button } from '@/ui/elements/buttons/Button';
 import { IconButton } from '@/ui/elements/buttons/IconButton';
 import { Popover } from '@/ui/elements/feedback/Popover';
 import { TextArea } from '@/ui/elements/inputs/TextArea';
+import { HStack } from '@/ui/layout/Stack/HStack';
+import { Stack } from '@/ui/layout/Stack/Stack';
 import { Select } from '@/ui/elements/selectors/Select';
 import {
   CheckIcon,
@@ -333,12 +334,14 @@ export interface QuoteNoteProps {
   onSave: (text: string) => void;
 }
 
-/** The Note's trigger test id: a press on another bid's Note opens its box. */
-const NOTE_TRIGGER_TEST_ID = 'quote-evaluator-comment';
+/** Marks a Note's trigger, so a press on another bid's Note opens its box
+ *  rather than only closing this one. Its own attribute, not the test id, so
+ *  renaming a test id can't change what the screen does. */
+const NOTE_TRIGGER_ATTRIBUTE = 'data-evaluation-note';
+const NOTE_TRIGGER_MARK = { [NOTE_TRIGGER_ATTRIBUTE]: '' };
 
 const isNoteTrigger = (target: EventTarget | null): boolean =>
-  target instanceof Element &&
-  !!target.closest(`[data-testid="${NOTE_TRIGGER_TEST_ID}"]`);
+  target instanceof Element && !!target.closest(`[${NOTE_TRIGGER_ATTRIBUTE}]`);
 
 /**
  * The Note cell (ui-surface EV2 › evaluator comment): an icon button,
@@ -408,30 +411,36 @@ export const QuoteNote = (props: QuoteNoteProps) => {
               ? `${styles.noteTrigger} ${styles.noteFilled}`
               : styles.noteTrigger
           }
-          triggerProps={{ title: noteHoverText(props.quote) }}
-          triggerTestId={NOTE_TRIGGER_TEST_ID}
+          triggerProps={{
+            title: noteHoverText(props.quote),
+            ...NOTE_TRIGGER_MARK,
+          }}
+          triggerTestId="quote-evaluator-comment"
           placement="bottom-end"
           onOpen={opened}
           onClose={closed}
         >
           {close => (
-            <span class={styles.noteBox} ref={el => (box = el)}>
-              <span class={styles.noteHeader}>
-                <Text as="span" variant="bodySmall" class={styles.noteHeading}>
-                  {t('tender.evaluation.evaluator-comment')}
-                </Text>
-                <IconButton
-                  icon={<CloseIcon />}
-                  label={t('button.close')}
-                  size="small"
-                  data-testid="quote-evaluator-comment-close"
-                  onClick={() => close()}
-                />
-              </span>
+            // The box is a div: the Popover's panel already is one, so block
+            // content (Stack, HStack) is valid inside it.
+            <Stack gap="sm" class={styles.noteBox} ref={el => (box = el)}>
+              {/* The field's own label heads the box, with X at the end of
+                  its row, so the box has one label and the field's name is
+                  still "Evaluator comment". */}
               <TextArea
                 ref={el => (field = el)}
                 label={t('tender.evaluation.evaluator-comment')}
-                hideLabel
+                labelInfo={
+                  <span class={styles.noteClose}>
+                    <IconButton
+                      icon={<CloseIcon />}
+                      label={t('button.close')}
+                      size="small"
+                      data-testid="quote-evaluator-comment-close"
+                      onClick={() => close()}
+                    />
+                  </span>
+                }
                 size="small"
                 rows={4}
                 data-testid="quote-evaluator-comment-field"
@@ -454,17 +463,17 @@ export const QuoteNote = (props: QuoteNoteProps) => {
                   )}
                 </For>
               </span>
-              <span class={styles.noteActions}>
+              <HStack justify="end">
                 <Button
                   variant="primary"
                   size="small"
                   data-testid="quote-evaluator-comment-done"
                   onClick={() => done(close)}
                 >
-                  {t('label.done')}
+                  {t('button.done')}
                 </Button>
-              </span>
-            </span>
+              </HStack>
+            </Stack>
           )}
         </Popover>
       </Show>

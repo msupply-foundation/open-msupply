@@ -135,6 +135,8 @@ const SUMMARY: EvaluationSummary = {
   linesWithAcceptableQuote: 3,
   linesNotReviewed: 4,
   linesCheapestNotPreferred: 0,
+  linesNoPreferredQuoteYet: 4,
+  linesQuotesStillToEvaluate: 2,
 };
 
 describe('OMS-REG-PRCM-EVL-09.5 the list offers no views about preferred quotes', () => {

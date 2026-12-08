@@ -129,6 +129,8 @@ const summary = (over: Partial<EvaluationSummary> = {}): EvaluationSummary => ({
   linesWithAcceptableQuote: 4,
   linesNotReviewed: 6,
   linesCheapestNotPreferred: 1,
+  linesNoPreferredQuoteYet: 7,
+  linesQuotesStillToEvaluate: 5,
   ...over,
 });
 
@@ -221,11 +223,11 @@ describe('OMS-REG-PRCM-EVL-07.4 a preferred quote shows its supplier', () => {
 });
 
 describe('OMS-REG-PRCM-EVL-07.5 a line with no quotes reads "No quotes received"', () => {
-  it('reads No quotes received as a problem, and its Quotes cell is blank', () => {
+  it('reads No quotes received in plain text, as the row tint already marks it, and its Quotes cell is blank', () => {
     const noQuotes = line();
     expect(preferredQuoteCell(noQuotes)).toEqual({
       text: 'No quotes received',
-      tone: 'problem',
+      tone: 'plain',
       tick: false,
     });
     expect(quotesText(noQuotes)).toBe('');
@@ -594,7 +596,39 @@ describe('OMS-REG-PRCM-EVL-07.24 each view Show offers says how many lines it li
     ).toEqual(['All items', 'No quotes (2)', 'Quotes still to evaluate (5)']);
   });
 
+  it('takes every count from the server, not from other counts', () => {
+    expect(
+      viewOptions(true, false, summary({ linesNoPreferredQuoteYet: 4 })).map(
+        option => option.label
+      )[3]
+    ).toBe('No preferred quote (4)');
+    expect(
+      viewOptions(true, true, summary({ linesQuotesStillToEvaluate: 9 })).map(
+        option => option.label
+      )[2]
+    ).toBe('Quotes still to evaluate (9)');
+  });
+
+  it('names no count until the counts are read, rather than "(0)"', () => {
+    expect(viewOptions(true, false, undefined)).toEqual([
+      { value: '', label: 'All items' },
+      { value: 'LINES_WITH_NO_QUOTES', label: 'No quotes' },
+      { value: 'NOT_REVIEWED', label: 'Not reviewed' },
+      { value: 'NO_PREFERRED_QUOTE_YET', label: 'No preferred quote' },
+      { value: 'CHEAPEST_QUOTE_NOT_PREFERRED', label: 'Not the cheapest' },
+    ]);
+    expect(
+      viewOptions(true, true, undefined).map(option => option.label)
+    ).toEqual(['All items', 'No quotes', 'Quotes still to evaluate']);
+  });
+
   it('says "bids" on an RFT', () => {
+    expect(commonEn['tender.evaluation.view-name-no-quotes_bid']).toBe(
+      'No bids'
+    );
+    expect(commonEn['tender.evaluation.view-name-to-evaluate_bid']).toBe(
+      'Bids still to evaluate'
+    );
     expect(commonEn['tender.evaluation.view-no-quotes_bid']).toBe(
       'No bids ({{count}})'
     );

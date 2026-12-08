@@ -39,9 +39,7 @@ import {
   asksRoute,
   confirmPlacement,
   closesValue,
-  countdown,
   datesCard,
-  daysUntil,
   effectiveRoute,
   hshStage,
   HSH_STAGE_TEXT,
@@ -54,6 +52,7 @@ import {
   warnsApproverOnly,
 } from './routeChoice';
 import { visibleNotice } from '../procurement/frame/TenderPageContext';
+import { countdown, daysUntil } from '../procurement/countdown';
 
 const STATUSES: TenderStatus[] = [
   'PLANNING',

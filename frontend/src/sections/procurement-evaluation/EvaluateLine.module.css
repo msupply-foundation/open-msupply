@@ -353,30 +353,16 @@
   color: var(--secondary-main);
 }
 
-/* The box the Note opens: the comment, then the common comments. */
+/* The box the Note opens (a Stack): the comment, the common comments, then
+   Done. */
 .noteBox {
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-2);
   inline-size: 20rem;
   max-inline-size: 100%;
 }
 
-/* Its heading, with X at the inline end; Done at the end of its foot. */
-.noteHeader {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: var(--space-2);
-}
-
-.noteHeading {
-  color: var(--text-secondary);
-}
-
-.noteActions {
-  display: flex;
-  justify-content: flex-end;
+/* X, at the inline end of the comment field's label row. */
+.noteClose {
+  margin-inline-start: auto;
 }
 
 .noteText {

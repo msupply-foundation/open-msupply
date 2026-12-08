@@ -5,7 +5,7 @@ import {
   t,
   type LocaleKey,
 } from '@/intl';
-import { countdown, daysUntil } from '../procurement-sourcing/routeChoice';
+import { countdown, daysUntil } from '../procurement/countdown';
 import { deliveryMethodText as deliveryMethod } from '../procurement/deliveryMethod';
 import { quotedAmount } from './quotedAmount';
 import type { TenderFrameFragment } from '../procurement/tender.generated';
@@ -20,8 +20,8 @@ import type {
  * The Evaluate tab's list of lines (spec/procurement/evaluation ui-surface
  * EV1, rules § the list of tender lines): which state the tab is in, each
  * row's words and colour, and the views with their counts. Plain functions,
- * so the rules are tested without a DOM. The server counts, filters and searches; this module
- * decides what is shown of it.
+ * so the rules are tested without a DOM. The server counts, filters and
+ * searches; this module decides what is shown of it.
  */
 
 export type TenderStatus = TenderFrameFragment['status'];
@@ -191,10 +191,12 @@ export const isReviewed = (line: EvaluationLine): boolean => {
 };
 
 /** A Preferred bid cell's words: muted while there is something left to do,
- *  a problem when no quotes came, with a tick once the line is reviewed. */
+ *  with a tick once the line is reviewed. "No quotes received" is plain: the
+ *  row's warning tint already marks it, and red words on that tint read
+ *  below AA contrast. */
 export type PreferredCell = {
   text: string;
-  tone: 'plain' | 'muted' | 'problem';
+  tone: 'plain' | 'muted';
   tick: boolean;
 };
 
@@ -205,7 +207,7 @@ export const preferredQuoteCell = (line: EvaluationLine): PreferredCell => {
     case 'NO_QUOTES':
       return {
         text: t('tender.evaluation.no-quotes-received'),
-        tone: 'problem',
+        tone: 'plain',
         tick: false,
       };
     case 'PREFERRED':
@@ -390,6 +392,15 @@ const VIEW_LABEL: Record<OfferedView, LocaleKey> = {
   QUOTES_STILL_TO_EVALUATE: 'tender.evaluation.view-to-evaluate',
 };
 
+/** Each view's name with no count, for while the counts aren't read yet. */
+const VIEW_NAME: Record<OfferedView, LocaleKey> = {
+  LINES_WITH_NO_QUOTES: 'tender.evaluation.view-name-no-quotes',
+  NOT_REVIEWED: 'tender.evaluation.view-name-not-reviewed',
+  NO_PREFERRED_QUOTE_YET: 'tender.evaluation.view-name-no-preferred',
+  CHEAPEST_QUOTE_NOT_PREFERRED: 'tender.evaluation.view-name-not-cheapest',
+  QUOTES_STILL_TO_EVALUATE: 'tender.evaluation.view-name-to-evaluate',
+};
+
 /** The views Show offers, in order. A direct-contracting tender has no
  *  preferred quotes, so it offers the lines with quotes still to evaluate in
  *  place of the views about them (rules § direct contracting). */
@@ -404,7 +415,9 @@ const DIRECT_CONTRACTING_VIEWS: readonly OfferedView[] = [
   'QUOTES_STILL_TO_EVALUATE',
 ];
 
-/** How many lines a view lists, over the whole tender whatever the filters. */
+/** How many lines a view lists, over the whole tender whatever the filters:
+ *  the server counts each, with the rule the view lists by, so a count can't
+ *  disagree with its view. */
 const viewCount = (view: OfferedView, summary: EvaluationSummary): number => {
   switch (view) {
     case 'LINES_WITH_NO_QUOTES':
@@ -412,11 +425,11 @@ const viewCount = (view: OfferedView, summary: EvaluationSummary): number => {
     case 'NOT_REVIEWED':
       return summary.linesNotReviewed;
     case 'NO_PREFERRED_QUOTE_YET':
-      return summary.linesWithQuotes - summary.linesWithPreferredQuote;
+      return summary.linesNoPreferredQuoteYet;
     case 'CHEAPEST_QUOTE_NOT_PREFERRED':
       return summary.linesCheapestNotPreferred;
     case 'QUOTES_STILL_TO_EVALUATE':
-      return summary.linesWithQuotes - summary.evaluatedLines;
+      return summary.linesQuotesStillToEvaluate;
   }
 };
 
@@ -433,7 +446,8 @@ const offersView = (
   (confirmed || view !== 'CHEAPEST_QUOTE_NOT_PREFERRED');
 
 /** The views Show offers, each with how many lines it lists. All items is
- *  the empty choice. */
+ *  the empty choice. Until the summary is read, a view names no count: "(0)"
+ *  would say there are none. */
 export const viewOptions = (
   confirmed: boolean,
   directContracting: boolean,
@@ -444,9 +458,9 @@ export const viewOptions = (
     .filter(view => offersView(view, confirmed, directContracting))
     .map(view => ({
       value: view,
-      label: t(VIEW_LABEL[view], {
-        count: summary ? viewCount(view, summary) : 0,
-      }),
+      label: summary
+        ? t(VIEW_LABEL[view], { count: viewCount(view, summary) })
+        : t(VIEW_NAME[view]),
     })),
 ];
 

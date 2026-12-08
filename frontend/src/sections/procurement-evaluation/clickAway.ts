@@ -4,6 +4,9 @@
  * popover: a press outside closes it, but the click that follows still lands
  * on what was under the pointer, and on a bid's row that opens the bid's
  * panel. While the box is open, this stops that one click.
+ *
+ * TO-DO: any Popover over a clickable row has the same problem, so this
+ * belongs in the library's Popover (#3234). It stays here for this release.
  */
 
 type Target = EventTarget | null;

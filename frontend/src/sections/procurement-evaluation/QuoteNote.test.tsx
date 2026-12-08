@@ -49,11 +49,15 @@ const resolve = (value: unknown): unknown =>
 interface PopoverProps {
   triggerLabel: string;
   triggerTestId: string;
+  triggerProps?: Record<string, unknown>;
   openOnHover?: boolean;
   children: JSX.Element | ((close: () => void) => JSX.Element);
 }
 interface TextAreaProps {
   ref: (field: HTMLTextAreaElement) => void;
+  label: string;
+  hideLabel?: boolean;
+  labelInfo?: JSX.Element;
   value: string;
   onBlur: (event: { currentTarget: { value: string } }) => void;
 }
@@ -96,6 +100,8 @@ vi.mock('@/ui/elements/buttons/IconButton', () => ({
 vi.mock('@/ui/elements/inputs/TextArea', () => ({
   TextArea: (p: TextAreaProps) => {
     shown.fields.push(p);
+    // What sits in the field's label row (the box's X) renders too.
+    resolve(p.labelInfo);
     return 'field';
   },
 }));
@@ -192,7 +198,8 @@ describe('OMS-REG-PRCM-EVL-04.35 the comment box has Done and X, and both close 
     render('Meets specification', true, onSave);
     shown.fields[0]!.ref({ value: 'Late delivery' } as HTMLTextAreaElement);
     const done = shown.buttons['quote-evaluator-comment-done']!;
-    expect(done.label).toBe('label.done');
+    // A button's label, not the "completed" state `label.done` is elsewhere.
+    expect(done.label).toBe('button.done');
 
     done.onClick();
     expect(onSave).toHaveBeenCalledWith('Late delivery');
@@ -205,6 +212,20 @@ describe('OMS-REG-PRCM-EVL-04.35 the comment box has Done and X, and both close 
     expect(x.label).toBe('button.close');
     x.onClick();
     expect(shown.close).toHaveBeenCalledTimes(1);
+  });
+
+  it('heads the box with the field’s own label, shown once, so the field is named Evaluator comment', () => {
+    render('Meets specification', true);
+    const field = shown.fields[0]!;
+    expect(field.label).toBe('tender.evaluation.evaluator-comment');
+    expect(field.hideLabel).toBeFalsy();
+  });
+
+  it('marks the Note’s trigger with its own attribute, not only its test id', () => {
+    render('Meets specification', true);
+    expect(shown.popovers[0]!.triggerProps).toMatchObject({
+      'data-evaluation-note': '',
+    });
   });
 
   it('a common comment leaves the box open, for another', () => {

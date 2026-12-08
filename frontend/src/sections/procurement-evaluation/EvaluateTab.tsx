@@ -90,11 +90,14 @@ import {
   startsPriceBlind,
 } from './priceBlind';
 import styles from './EvaluateTab.module.css';
+// The notice sits in the page notices' own region class, so it lines up with
+// a success message above it and the two can't drift apart.
+import pageStyles from '../procurement/frame/TenderPage.module.css';
 
 const NO_LINES: EvaluationLine[] = [];
 
 /** A Preferred bid cell's words: a tick once the line is reviewed, muted
- *  while something is left to do, in the error colour when no quotes came. */
+ *  while something is left to do. */
 const PreferredWords = (props: { cell: PreferredCell }) => (
   <>
     <Show when={props.cell.tick}>
@@ -102,15 +105,7 @@ const PreferredWords = (props: { cell: PreferredCell }) => (
         <CheckIcon />
       </span>
     </Show>
-    <span
-      class={
-        props.cell.tone === 'muted'
-          ? styles.muted
-          : props.cell.tone === 'problem'
-            ? styles.problem
-            : undefined
-      }
-    >
+    <span class={props.cell.tone === 'muted' ? styles.muted : undefined}>
       {props.cell.text}
     </span>
   </>
@@ -330,18 +325,11 @@ export const EvaluateTab: Component = () => {
     },
   });
 
-  // Short columns are as wide as their content and no wider, so the spare
-  // room goes to Name and Preferred bid (ui-surface EV1 › tender lines).
-  const fixed = (rem: number) => ({
-    size: remToPx(rem),
-    maxSize: remToPx(rem),
-  });
-
   const acceptableColumn: Column<EvaluationLine, never> = {
     c: { id: 'acceptable', accessor: line => line.acceptableCount },
     header: () => t('tender.quote.acceptable'),
     ...getNumberCell(),
-    ...fixed(6.5),
+    size: remToPx(6.5),
   };
   const preferredQuoteColumn: Column<EvaluationLine, never> = {
     c: {
@@ -375,14 +363,15 @@ export const EvaluateTab: Component = () => {
       c: { key: 'lineNumber' },
       header: () => t('label.line-number'),
       ...getNumberCell(),
-      ...fixed(3.5),
+      size: remToPx(3.5),
     },
     {
       c: { id: 'itemCode', accessor: line => line.item.code },
       header: () => t('label.code'),
-      ...getTextCell(),
-      size: remToPx(6.25),
-      maxSize: remToPx(8),
+      // As wide as the Items tab's Code column, so the same codes read in
+      // full here: the code is how an evaluator matches a line to a template.
+      ...getCellDefinition('itemCode'),
+      size: remToPx(8),
     },
     {
       c: { id: 'itemName', accessor: lineItemName },
@@ -410,19 +399,19 @@ export const EvaluateTab: Component = () => {
             c: { id: 'offeredNumberOfPacks', accessor: offeredPacks },
             header: () => t('tender.quote.offered-packs'),
             ...getNumberCell(),
-            ...fixed(7),
+            size: remToPx(7),
           },
           {
             c: { id: 'offeredPackSize', accessor: offeredPackSize },
             header: () => t('tender.quote.offered-pack-size'),
             ...getNumberCell(),
-            ...fixed(8.5),
+            size: remToPx(8.5),
           },
           {
             c: { id: 'offeredQuantity', accessor: offeredQuantity },
-            header: () => t('tender.evaluation.offered-units'),
+            header: () => t('tender.evaluation.offered-quantity'),
             ...getNumberCell(),
-            ...fixed(7),
+            size: remToPx(7),
           },
         ] satisfies Column<EvaluationLine, never>[])
       : []),
@@ -430,7 +419,7 @@ export const EvaluateTab: Component = () => {
       c: { key: 'unitName' },
       header: () => t('label.unit'),
       ...getCellDefinition('unitName'),
-      ...fixed(5.5),
+      size: remToPx(5.5),
     },
     ...(preferredDetails()
       ? [
@@ -442,7 +431,7 @@ export const EvaluateTab: Component = () => {
             },
             header: () => totalHeader(confirmed(), homeCurrency()),
             ...getTextCell<EvaluationLine>({ align: 'right' }),
-            ...fixed(8.25),
+            size: remToPx(8.25),
           },
         ]
       : []),
@@ -452,7 +441,7 @@ export const EvaluateTab: Component = () => {
       c: { id: 'quoteCount', accessor: quotesText },
       header: () => t('tender.quote.quotes'),
       ...getTextCell({ align: 'right' }),
-      ...fixed(5),
+      size: remToPx(5),
     },
     ...(acceptablePlace(sourcingType()) === 'end' ? [acceptableColumn] : []),
     // The columns that can be added from the column settings.
@@ -560,7 +549,7 @@ export const EvaluateTab: Component = () => {
           <>
             <Show when={notice()}>
               {text => (
-                <div class={styles.notice}>
+                <div class={pageStyles.notices} data-surface="white">
                   <Alert severity="info" testId="tender-evaluate-notice">
                     {text()}
                   </Alert>
