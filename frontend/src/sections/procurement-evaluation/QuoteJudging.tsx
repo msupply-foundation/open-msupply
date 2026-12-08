@@ -134,14 +134,14 @@ export const QuoteDecision = (props: QuoteDecisionProps) => {
               {option => (
                 <IconButton
                   data-testid={`quote-decision-${option.toLowerCase()}`}
-                  class={`${styles.verdict} ${styles.decisionButton}`}
+                  class={styles.verdict}
                   data-verdict={option === 'ACCEPTABLE' ? 'accept' : 'reject'}
                   data-lit={isLit(props.quote, option) ? '' : undefined}
                   aria-pressed={isLit(props.quote, option)}
                   label={decisionHint(option)}
                   icon={option === 'ACCEPTABLE' ? <CheckIcon /> : <CloseIcon />}
                   bordered
-                  size="medium"
+                  size="small-field"
                   disabled={disabled()}
                   onClick={() => void props.onPress(option)}
                 />
@@ -180,7 +180,7 @@ export const PreferredStar = (props: PreferredStarProps) => {
       fallback={
         <IconButton
           data-testid="quote-decision-preferred"
-          class={`${styles.star} ${styles.decisionButton}`}
+          class={styles.star}
           data-lit={lit() ? '' : undefined}
           data-waits={props.waits ? '' : undefined}
           aria-busy={props.waits ? 'true' : undefined}
@@ -188,7 +188,7 @@ export const PreferredStar = (props: PreferredStarProps) => {
           label={decisionHint('PREFERRED')}
           icon={<StarIcon filled={lit()} />}
           bordered
-          size="medium"
+          size="small-field"
           disabled={!props.editable}
           onClick={() => void props.onPress()}
         />
@@ -196,7 +196,7 @@ export const PreferredStar = (props: PreferredStarProps) => {
     >
       <Button
         variant="secondary"
-        class={styles.star}
+        class={`${styles.star} ${styles.starLabelled}`}
         data-testid="quote-decision-preferred"
         data-lit={lit() ? '' : undefined}
         aria-pressed={lit()}
