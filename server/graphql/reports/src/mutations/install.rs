@@ -12,7 +12,7 @@ use service::{
 use util::format_error;
 
 pub fn install_uploaded_reports(ctx: &Context<'_>, file_id: String) -> Result<Vec<String>> {
-    validate_auth(
+    let user = validate_auth(
         ctx,
         &ResourceAccessRequest {
             resource: Resource::ConfigurePlugin,
@@ -29,6 +29,13 @@ pub fn install_uploaded_reports(ctx: &Context<'_>, file_id: String) -> Result<Ve
 
     service_provider
         .report_service
-        .install_uploaded_reports(&service_ctx, settings, UploadedFile { file_id })
+        .install_uploaded_reports(
+            &service_ctx,
+            settings,
+            UploadedFile {
+                file_id,
+                user_id: user.user_id,
+            },
+        )
         .map_err(|e| StandardGraphqlError::InternalError(format_error(&e)).extend())
 }

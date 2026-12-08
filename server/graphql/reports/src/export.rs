@@ -16,7 +16,7 @@ pub async fn csv_to_excel(
     filename: String,
     sheet_name: Option<String>,
 ) -> Result<PrintReportResponse> {
-    validate_auth(
+    let user = validate_auth(
         ctx,
         &ResourceAccessRequest {
             resource: Resource::Report,
@@ -34,6 +34,7 @@ pub async fn csv_to_excel(
     let result = tokio::task::spawn_blocking(move || {
         service_provider.report_service.csv_to_excel(
             &base_dir,
+            &user.user_id,
             &csv_data,
             &filename,
             sheet_name.as_deref(),

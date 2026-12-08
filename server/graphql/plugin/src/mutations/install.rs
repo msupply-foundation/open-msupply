@@ -50,7 +50,7 @@ pub fn install_uploaded_plugin(
     take_over: Option<Vec<String>>,
     blank_old_ui: Option<Vec<String>>,
 ) -> Result<PluginInfoNode> {
-    validate_auth(
+    let user = validate_auth(
         ctx,
         &ResourceAccessRequest {
             resource: Resource::ConfigurePlugin,
@@ -73,7 +73,15 @@ pub fn install_uploaded_plugin(
 
     service_provider
         .plugin_service
-        .install_uploaded_plugin(&context, settings, UploadedFile { file_id }, form_options)
+        .install_uploaded_plugin(
+            &context,
+            settings,
+            UploadedFile {
+                file_id,
+                user_id: user.user_id,
+            },
+            form_options,
+        )
         .map_err(|e| {
             let formatted = format_error(&e);
             match e {

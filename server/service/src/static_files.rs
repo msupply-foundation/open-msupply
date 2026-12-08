@@ -3,11 +3,13 @@ use anyhow::Context;
 use repository::sync_file_reference_row::SyncFileReferenceRow;
 use reqwest::Response;
 use serde::Serialize;
+use sha2::{Digest, Sha256};
 use std::io::Error;
 use std::ops::Deref;
 use std::path::{Component, Path, PathBuf};
 use std::str::FromStr;
-use std::time::{Duration, SystemTime};
+use std::sync::atomic::{AtomicU64, Ordering};
+use std::time::{Duration, SystemTime, UNIX_EPOCH};
 use tokio::fs::File;
 use tokio::io::AsyncWriteExt;
 use util::uuid::uuid;
@@ -21,10 +23,14 @@ pub struct StaticFile {
 }
 
 const STATIC_FILE_DIR: &str = "static_files";
+const TEMPORARY_DIR: &str = "tmp";
+
+/// When every user's temporary folder was last swept for expired files, in ms since the epoch.
+static LAST_TEMPORARY_SWEEP: AtomicU64 = AtomicU64::new(0);
 
 #[derive(Clone)]
 pub enum StaticFileCategory {
-    Temporary,
+    Temporary(String), // Kept for an hour, found only for the user who made it (User Id)
     SyncFile(String, String), // Files to be synced (Table Name, Record Id)
 }
 
@@ -67,7 +73,11 @@ fn validate_path_segment(segment: &str) -> anyhow::Result<()> {
 impl StaticFileCategory {
     pub fn to_path_buf(&self) -> PathBuf {
         match self {
-            StaticFileCategory::Temporary => PathBuf::from("tmp"),
+            // Hashed: a user id can hold characters a folder name can't, and file systems
+            // that ignore case would give "abc" and "ABC" the same folder
+            StaticFileCategory::Temporary(user_id) => {
+                PathBuf::from(TEMPORARY_DIR).join(hex::encode(Sha256::digest(user_id)))
+            }
             StaticFileCategory::SyncFile(table_name, record_id) => {
                 PathBuf::from("sync_files").join(table_name).join(record_id)
             }
@@ -205,7 +215,7 @@ impl StaticFileService {
     ///
     /// let static_file_service = StaticFileService::new("/tmp/").unwrap();
     ///
-    /// let static_file = static_file_service.reserve_file("test.txt", StaticFileCategory::Temporary).unwrap();
+    /// let static_file = static_file_service.reserve_file("test.txt", &StaticFileCategory::Temporary("user_id".to_string()), None).unwrap();
     /// let mut file = File::create(static_file.path).unwrap();
     /// write!(file, "Good thing this filename was reserved, and path created!");
     ///
@@ -254,12 +264,20 @@ impl StaticFileService {
         id: &str,
         category: StaticFileCategory,
     ) -> anyhow::Result<Option<StaticFile>> {
-        let dir = self.ensure_category_dir(&category)?;
-
-        // clean up the static file directory
-        if let StaticFileCategory::Temporary = category {
-            delete_temporary_files(&dir, self.max_lifetime_millis)?;
-        }
+        let dir = match category {
+            StaticFileCategory::Temporary(_) => {
+                self.sweep_temporary_files()?;
+                // A lookup doesn't make a folder, so made-up ids can't fill the disk with them
+                let dir = self.dir.join(category.to_path_buf());
+                if !dir.is_dir() {
+                    return Ok(None);
+                }
+                // So an expired file isn't served between sweeps
+                delete_temporary_files(&dir, self.max_lifetime_millis)?;
+                dir
+            }
+            StaticFileCategory::SyncFile(..) => self.ensure_category_dir(&category)?,
+        };
 
         let file_path = match find_file_in_dir(id, &dir)? {
             Some(path) => path,
@@ -273,6 +291,23 @@ impl StaticFileService {
             name: original_file_name,
             path: file_path.to_string_lossy().to_string(),
         }))
+    }
+
+    /// Deletes every user's expired temporary files, at most once every twelfth of their
+    /// lifetime (5 minutes), as that reads one folder per user who has ever had one.
+    fn sweep_temporary_files(&self) -> anyhow::Result<()> {
+        let now = SystemTime::now()
+            .duration_since(UNIX_EPOCH)
+            .unwrap_or_default()
+            .as_millis() as u64;
+        let interval = self.max_lifetime_millis / 12;
+        if claim_sweep(&LAST_TEMPORARY_SWEEP, now, interval) {
+            let root = self.dir.join(TEMPORARY_DIR);
+            if root.is_dir() {
+                delete_temporary_files(&root, self.max_lifetime_millis)?;
+            }
+        }
+        Ok(())
     }
 
     /// Look up a synced file on disk and open it for serving over HTTP. Shared by the
@@ -386,6 +421,16 @@ fn find_file_in_dir(id: &str, file_dir: &PathBuf) -> Result<Option<PathBuf>, Err
     Ok(None)
 }
 
+/// Whether a sweep is due `interval` ms after the last one, claiming it if so: of several
+/// lookups at once, one sweeps.
+fn claim_sweep(last_sweep: &AtomicU64, now: u64, interval: u64) -> bool {
+    let last = last_sweep.load(Ordering::Relaxed);
+    now.saturating_sub(last) >= interval
+        && last_sweep
+            .compare_exchange(last, now, Ordering::Relaxed, Ordering::Relaxed)
+            .is_ok()
+}
+
 fn delete_temporary_files(file_dir: &PathBuf, max_life_time_millis: u64) -> Result<(), Error> {
     let paths = std::fs::read_dir(file_dir)?;
     for path in paths {
@@ -396,6 +441,10 @@ fn delete_temporary_files(file_dir: &PathBuf, max_life_time_millis: u64) -> Resu
             Err(err) if err.kind() == std::io::ErrorKind::NotFound => continue,
             Err(err) => return Err(err),
         };
+        if metadata.is_dir() {
+            delete_temporary_files(&entry_path, max_life_time_millis)?;
+            continue;
+        }
         if !metadata.is_file() {
             continue;
         }
@@ -428,7 +477,7 @@ mod test {
 
     use crate::static_files::StaticFileCategory;
 
-    use super::{InvalidFilePath, STATIC_FILE_DIR, StaticFileService};
+    use super::{InvalidFilePath, STATIC_FILE_DIR, StaticFileService, TEMPORARY_DIR, claim_sweep};
 
     const TEST_DIR: &str = "test_static_files";
 
@@ -443,15 +492,12 @@ mod test {
         }
 
         // Temporary file
+        let temporary = StaticFileCategory::Temporary("user_a".to_string());
         let file_in = service
-            .store_file(
-                "test_file",
-                StaticFileCategory::Temporary,
-                "data".as_bytes(),
-            )
+            .store_file("test_file", temporary.clone(), "data".as_bytes())
             .unwrap();
         let file_out = service
-            .find_file(&file_in.id, StaticFileCategory::Temporary)
+            .find_file(&file_in.id, temporary.clone())
             .unwrap()
             .unwrap();
         assert_eq!(file_in, file_out);
@@ -477,12 +523,7 @@ mod test {
         std::thread::sleep(Duration::from_millis(service.max_lifetime_millis + 1));
 
         // Check that the temporary file is deleted after expected lifespan
-        assert!(
-            service
-                .find_file(&file_in.id, StaticFileCategory::Temporary)
-                .unwrap()
-                .is_none()
-        );
+        assert!(service.find_file(&file_in.id, temporary).unwrap().is_none());
 
         // Check that the sync file is not deleted
         assert!(
@@ -752,5 +793,99 @@ mod test {
             "partial files left behind: {:?}",
             leftovers
         );
+    }
+
+    // covers: OMS-REG-RPT-09.21
+
+    /// Someone else's lookup of a temporary file finds nothing, as if the id didn't exist.
+    #[test]
+    fn a_temporary_file_is_found_only_for_the_user_who_made_it() {
+        let temp_dir = tempfile::tempdir().unwrap();
+        let service = service_in(&temp_dir);
+        let temporary = |user_id: &str| StaticFileCategory::Temporary(user_id.to_string());
+
+        let file = service
+            .store_file("users.xlsx", temporary("admin"), b"data")
+            .unwrap();
+
+        let found = service.find_file(&file.id, temporary("admin")).unwrap();
+        assert_eq!(found, Some(file));
+        let id = found.unwrap().id;
+        assert!(
+            service
+                .find_file(&id, temporary("store_user"))
+                .unwrap()
+                .is_none()
+        );
+    }
+
+    /// Ids that differ only in case, or hold characters a folder name can't, each still get
+    /// a folder of their own inside the temporary directory.
+    #[test]
+    fn every_user_id_gets_its_own_temporary_folder() {
+        let temp_dir = tempfile::tempdir().unwrap();
+        let service = service_in(&temp_dir);
+        let ids = ["abc", "ABC", "abc.", "abc ", "a/../b", "..", "", "a:b?*"];
+
+        let folders: std::collections::HashSet<PathBuf> = ids
+            .iter()
+            .map(|id| {
+                let category = StaticFileCategory::Temporary(id.to_string());
+                let file = service.store_file("f.txt", category, b"x").unwrap();
+                let folder = Path::new(&file.path).parent().unwrap().to_path_buf();
+                assert_eq!(
+                    folder.parent(),
+                    Some(service.dir.join(TEMPORARY_DIR).as_path())
+                );
+                folder
+            })
+            .collect();
+
+        assert_eq!(folders.len(), ids.len());
+    }
+
+    /// One user's lookup deletes every user's expired temporary files, not only their own.
+    #[test]
+    fn expired_temporary_files_are_deleted_for_every_user() {
+        let temp_dir = tempfile::tempdir().unwrap();
+        let mut service = service_in(&temp_dir);
+        service.max_lifetime_millis = 100;
+        let temporary = |user_id: &str| StaticFileCategory::Temporary(user_id.to_string());
+        let old = service
+            .store_file("old.xlsx", temporary("other_user"), b"x")
+            .unwrap();
+
+        std::thread::sleep(Duration::from_millis(service.max_lifetime_millis + 1));
+        service.find_file("any_id", temporary("user")).unwrap();
+
+        assert!(!Path::new(&old.path).exists());
+    }
+
+    /// Looking up an id, even a made-up one, leaves no folder behind for a user with no files.
+    #[test]
+    fn a_lookup_makes_no_temporary_folder() {
+        let temp_dir = tempfile::tempdir().unwrap();
+        let service = service_in(&temp_dir);
+        let category = StaticFileCategory::Temporary("no_files_yet".to_string());
+
+        assert!(
+            service
+                .find_file("made-up", category.clone())
+                .unwrap()
+                .is_none()
+        );
+
+        assert!(!service.dir.join(category.to_path_buf()).exists());
+    }
+
+    /// The sweep of every user's folder runs once per interval, however many lookups ask.
+    #[test]
+    fn a_sweep_is_claimed_once_per_interval() {
+        let last_sweep = std::sync::atomic::AtomicU64::new(0);
+
+        assert!(claim_sweep(&last_sweep, 1_000, 300));
+        assert!(!claim_sweep(&last_sweep, 1_000, 300));
+        assert!(!claim_sweep(&last_sweep, 1_299, 300));
+        assert!(claim_sweep(&last_sweep, 1_300, 300));
     }
 }

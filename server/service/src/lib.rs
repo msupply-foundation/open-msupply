@@ -396,10 +396,17 @@ fn check_vvm_status_exists(
     Ok(vvm_status)
 }
 
+/// What `/upload` answers with: the id to give the GraphQL operation that uses the file.
 #[derive(Serialize, Deserialize)]
 #[serde(rename_all = "kebab-case")]
+pub struct UploadResponse {
+    pub file_id: String,
+}
+
+/// A file `user_id` uploaded, which only they can use.
 pub struct UploadedFile {
     pub file_id: String,
+    pub user_id: String,
 }
 
 #[derive(Error, Debug)]
@@ -432,7 +439,7 @@ impl UploadedFile {
         let file_service = StaticFileService::new(base_dir).map_err(Error::StaticFileError)?;
 
         file_service
-            .find_file(&self.file_id, StaticFileCategory::Temporary)
+            .find_file(&self.file_id, StaticFileCategory::Temporary(self.user_id))
             .map_err(Error::StaticFileError)?
             .ok_or(Error::FileNotFound)
     }

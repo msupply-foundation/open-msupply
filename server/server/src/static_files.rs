@@ -717,24 +717,29 @@ async fn files(
     settings: Data<Settings>,
     auth_data: Data<AuthData>,
 ) -> Result<HttpResponse, Error> {
-    // Temporary files are where generated report output lands, so the file id must not
-    // be the only thing standing between a request and someone's report data.
-    validate_cookie_auth(req.clone(), &auth_data)
+    // Only the user a temporary file was made for can download it. Anyone else gets 404, so
+    // a leaked id doesn't even confirm the file exists.
+    let user = validate_cookie_auth(req.clone(), &auth_data)
         .map_err(|err| auth_error_response(err, "You need to be logged in"))?;
 
-    let service = StaticFileService::new(&settings.server.base_dir)
-        .map_err(|err| InternalError::new(err, StatusCode::INTERNAL_SERVER_ERROR))?;
-
-    let static_file_category = StaticFileCategory::Temporary;
-    let file = service
-        .find_file(&query.id, static_file_category)
-        .map_err(|err| InternalError::new(err, StatusCode::INTERNAL_SERVER_ERROR))?
-        .ok_or_else(|| std::io::Error::new(ErrorKind::NotFound, "Static file not found"))?;
+    // File I/O, so on the blocking pool rather than this worker
+    let base_dir = settings.server.base_dir.clone();
+    let id = query.into_inner().id;
+    let found = web::block(move || {
+        let file = StaticFileService::new(&base_dir)?
+            .find_file(&id, StaticFileCategory::Temporary(user.user_id))?;
+        anyhow::Ok(file.map(|file| (fs::NamedFile::open(&file.path), file.name)))
+    })
+    .await
+    .map_err(|err| InternalError::new(err, StatusCode::INTERNAL_SERVER_ERROR))?
+    .map_err(|err| InternalError::new(err, StatusCode::INTERNAL_SERVER_ERROR))?;
+    let (opened, name) =
+        found.ok_or_else(|| std::io::Error::new(ErrorKind::NotFound, "Static file not found"))?;
 
     // Stays inline for every type: the report viewer shows generated HTML from here
     // in a frame, which a download would leave blank.
-    let mut response = fs::NamedFile::open(file.path)?
-        .set_content_disposition(content_disposition(DispositionType::Inline, &file.name))
+    let mut response = opened?
+        .set_content_disposition(content_disposition(DispositionType::Inline, &name))
         .into_response(&req);
     response
         .headers_mut()
@@ -3257,7 +3262,7 @@ mod test {
         let file = file_service
             .store_file(
                 "report.html",
-                StaticFileCategory::Temporary,
+                StaticFileCategory::Temporary(mock_user_account_b().id),
                 b"<h1>report</h1>",
             )
             .unwrap();
@@ -3275,6 +3280,66 @@ mod test {
             response.headers().get(X_CONTENT_TYPE_OPTIONS).unwrap(),
             "nosniff"
         );
+    }
+
+    // covers: OMS-REG-RPT-09.21, OMS-REG-CDIO-01.225
+
+    /// A file id on its own downloads nothing: someone else's export, upload or report gets
+    /// 404, as if it didn't exist, while the user it was made for still gets it.
+    #[actix_rt::test]
+    async fn a_temporary_file_downloads_only_for_the_user_it_was_made_for() {
+        let harness = help_document_harness("files_only_for_their_user").await;
+        let app = actix_test::init_service(
+            actix_web::App::new()
+                .app_data(harness.service_provider.clone())
+                .app_data(harness.settings.clone())
+                .app_data(harness.auth_data.clone())
+                .app_data(get_default_directory(&harness.settings))
+                .configure(config_upload)
+                .configure(config_static_files),
+        )
+        .await;
+        let download = async |id: &str, cookie: &str| {
+            let request = TestRequest::get()
+                .uri(&format!("/files?id={id}"))
+                .insert_header(("Cookie", cookie.to_string()))
+                .to_request();
+            actix_test::call_service(&app, request).await.status()
+        };
+
+        // A file the server made for the admin, like a central data export
+        let export = StaticFileService::new(&harness.settings.server.base_dir)
+            .unwrap()
+            .store_file(
+                "central_data.xlsx",
+                StaticFileCategory::Temporary(mock_user_account_a().id),
+                b"users",
+            )
+            .unwrap();
+        // And one the admin uploaded, like a workbook of new users and passwords
+        let response = actix_test::call_service(
+            &app,
+            upload_request(
+                "/upload",
+                &harness.admin_cookie,
+                "users.xlsx",
+                "application/octet-stream",
+                "passwords",
+            )
+            .to_request(),
+        )
+        .await;
+        assert_eq!(response.status(), StatusCode::OK);
+        let uploaded: serde_json::Value = actix_test::read_body_json(response).await;
+        let upload = uploaded["file-id"].as_str().unwrap().to_string();
+
+        for id in [&export.id, &upload] {
+            assert_eq!(
+                download(id, &harness.user_cookie).await,
+                StatusCode::NOT_FOUND
+            );
+            assert_eq!(download(id, &harness.admin_cookie).await, StatusCode::OK);
+        }
     }
 
     /// The name a browser saves a download under, from the response's
@@ -3307,7 +3372,11 @@ mod test {
             "20261201_204349_GRY_Dispatch Summary.pdf",
         ] {
             let file = file_service
-                .store_file(name, StaticFileCategory::Temporary, b"report")
+                .store_file(
+                    name,
+                    StaticFileCategory::Temporary(mock_user_account_b().id),
+                    b"report",
+                )
                 .unwrap();
             let response = actix_test::call_service(
                 &app,

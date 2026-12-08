@@ -92,7 +92,12 @@ impl CentralDataMutations {
                 Err(ExportError::TooManyRows { row_count }) => return Ok(Err(row_count)),
                 Err(error) => return Err(export_error(error)),
             };
-            Ok(Ok(store_temporary(&base_dir, "central_data.xlsx", &bytes)?))
+            Ok(Ok(store_temporary(
+                &base_dir,
+                &context.user_id,
+                "central_data.xlsx",
+                &bytes,
+            )?))
         })
         .await
         .map_err(StandardGraphqlError::from_join_error)??;
@@ -194,7 +199,7 @@ async fn with_upload<T: Send + 'static>(
     // Blocking pool, to free the worker; the transaction is as long either way.
     let result = tokio::task::spawn_blocking(move || -> Result<_> {
         let context = service_provider.context(String::new(), user_id)?;
-        read_upload(&settings, file_id, |path| {
+        read_upload(&settings, file_id, &context.user_id, |path| {
             read(&service_provider, &context, path)
         })
     })
@@ -210,14 +215,19 @@ async fn with_upload<T: Send + 'static>(
     })
 }
 
-/// Runs `read` on the upload. `None` once the upload is deleted, an hour after it's made, even
-/// when that happens after the lookup.
+/// Runs `read` on `user_id`'s upload. `None` once the upload is deleted, an hour after it's
+/// made, even when that happens after the lookup, and for another user's upload.
 fn read_upload<T>(
     settings: &Settings,
     file_id: String,
+    user_id: &str,
     read: impl FnOnce(&Path) -> Result<T, ImportError>,
 ) -> Result<Option<Result<T, ImportError>>> {
-    let path = match (UploadedFile { file_id }).as_static_file(settings) {
+    let upload = UploadedFile {
+        file_id,
+        user_id: user_id.to_string(),
+    };
+    let path = match upload.as_static_file(settings) {
         Ok(file) => file.to_path_buf(),
         Err(UploadedFileConversionError::FileNotFound) => return Ok(None),
         Err(error) => return Err(StandardGraphqlError::BadUserInput(error.to_string()).extend()),
@@ -268,6 +278,7 @@ async fn errors_file(ctx: &Context<'_>, file_id: String) -> Result<CentralDataEr
             .import_errors_file(context, path)?;
         Ok(store_temporary(
             &base_dir,
+            &context.user_id,
             "central_data_errors.xlsx",
             &bytes,
         ))
@@ -281,10 +292,11 @@ async fn errors_file(ctx: &Context<'_>, file_id: String) -> Result<CentralDataEr
     })
 }
 
-/// Returns its id for /files; it's deleted an hour later.
-fn store_temporary(base_dir: &str, name: &str, bytes: &[u8]) -> Result<String> {
+/// Returns its id for /files, where only `user_id` can download it; it's deleted an hour later.
+fn store_temporary(base_dir: &str, user_id: &str, name: &str, bytes: &[u8]) -> Result<String> {
+    let category = StaticFileCategory::Temporary(user_id.to_string());
     StaticFileService::new(base_dir)
-        .and_then(|files| files.store_file(name, StaticFileCategory::Temporary, bytes))
+        .and_then(|files| files.store_file(name, category, bytes))
         .map(|file| file.id)
         .map_err(|error| StandardGraphqlError::InternalError(format!("{error:#}")).extend())
 }
@@ -601,10 +613,16 @@ mod tests {
         settings
     }
 
+    const UPLOADER: &str = "uploader";
+
     fn upload(settings: &Settings) -> String {
         StaticFileService::new(&settings.server.base_dir)
             .unwrap()
-            .store_file("units.xlsx", StaticFileCategory::Temporary, b"x")
+            .store_file(
+                "units.xlsx",
+                StaticFileCategory::Temporary(UPLOADER.to_string()),
+                b"x",
+            )
             .unwrap()
             .id
     }
@@ -785,10 +803,9 @@ mod tests {
             settings.settings.server.base_dir = dir.path().to_string_lossy().to_string();
             let files = StaticFileService::new(&settings.settings.server.base_dir).unwrap();
             let store = |bytes: &[u8]| {
-                files
-                    .store_file("units.xlsx", StaticFileCategory::Temporary, bytes)
-                    .unwrap()
-                    .id
+                // Stored for "dummy_user", whom test queries run as with access control off
+                let uploader = StaticFileCategory::Temporary("dummy_user".to_string());
+                files.store_file("units.xlsx", uploader, bytes).unwrap().id
             };
             let context = ServiceProvider::new(connection_manager)
                 .basic_context()
@@ -831,7 +848,21 @@ mod tests {
     #[test]
     fn an_unknown_upload_has_expired() {
         let dir = tempfile::tempdir().unwrap();
-        let result = read_upload(&settings(dir.path()), "gone".to_string(), |_| Ok(()));
+        let result = read_upload(&settings(dir.path()), "gone".to_string(), UPLOADER, |_| {
+            Ok(())
+        });
+        assert!(matches!(result, Ok(None)));
+    }
+
+    // covers: OMS-REG-CDIO-01.225
+
+    /// Another user's upload is as good as gone: it can't be previewed, imported or turned
+    /// into an errors file, so the uploader's new passwords stay theirs.
+    #[test]
+    fn another_users_upload_has_expired() {
+        let dir = tempfile::tempdir().unwrap();
+        let settings = settings(dir.path());
+        let result = read_upload(&settings, upload(&settings), "someone_else", |_| Ok(()));
         assert!(matches!(result, Ok(None)));
     }
 
@@ -839,7 +870,7 @@ mod tests {
     fn a_file_that_cannot_be_read_is_reported_as_such() {
         let dir = tempfile::tempdir().unwrap();
         let settings = settings(dir.path());
-        let result = read_upload(&settings, upload(&settings), unreadable);
+        let result = read_upload(&settings, upload(&settings), UPLOADER, unreadable);
         assert!(matches!(
             result,
             Ok(Some(Err(ImportError::CannotReadFile(_))))
@@ -850,7 +881,7 @@ mod tests {
     fn an_upload_deleted_after_its_lookup_has_expired() {
         let dir = tempfile::tempdir().unwrap();
         let settings = settings(dir.path());
-        let result = read_upload(&settings, upload(&settings), |path| {
+        let result = read_upload(&settings, upload(&settings), UPLOADER, |path| {
             std::fs::remove_file(path).unwrap();
             unreadable(path)
         });

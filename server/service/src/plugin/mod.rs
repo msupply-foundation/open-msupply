@@ -746,7 +746,7 @@ mod test {
         let file = file_service
             .store_file(
                 "test_install_uploaded_plugin",
-                StaticFileCategory::Temporary,
+                StaticFileCategory::Temporary("test_user".to_string()),
                 bundle_stringified.as_bytes(),
             )
             .unwrap();
@@ -756,7 +756,10 @@ mod test {
             .install_uploaded_plugin(
                 &service_context,
                 &settings,
-                UploadedFile { file_id: file.id },
+                UploadedFile {
+                    file_id: file.id,
+                    user_id: "test_user".to_string(),
+                },
                 FormInstallOptions::default(),
             )
             .unwrap();
@@ -802,9 +805,14 @@ mod test {
         let file_service = StaticFileService::new(&settings.server.base_dir).unwrap();
         let upload = |name: &str, contents: &str| UploadedFile {
             file_id: file_service
-                .store_file(name, StaticFileCategory::Temporary, contents.as_bytes())
+                .store_file(
+                    name,
+                    StaticFileCategory::Temporary("test_user".to_string()),
+                    contents.as_bytes(),
+                )
                 .unwrap()
                 .id,
+            user_id: "test_user".to_string(),
         };
 
         let installed = service_provider
@@ -929,7 +937,7 @@ mod test {
             let file = file_service
                 .store_file(
                     name,
-                    StaticFileCategory::Temporary,
+                    StaticFileCategory::Temporary("test_user".to_string()),
                     include_str!("test_fixtures/form_plugin_bundle.json").as_bytes(),
                 )
                 .unwrap();
@@ -938,7 +946,10 @@ mod test {
                 .install_uploaded_plugin(
                     &service_context,
                     &settings,
-                    UploadedFile { file_id: file.id },
+                    UploadedFile {
+                        file_id: file.id,
+                        user_id: "test_user".to_string(),
+                    },
                     FormInstallOptions {
                         programs: [("demo".to_string(), "program_a".to_string())].into(),
                         ..Default::default()

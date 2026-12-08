@@ -201,10 +201,12 @@ pub trait ReportServiceTrait: Sync + Send {
         resolve_report_definition(ctx, name, report_definition, excel_template_buffer)
     }
 
-    /// Converts a HTML report to a file for the target PrintFormat and returns file id
+    /// Converts a HTML report to a file for the target PrintFormat and returns file id. Only
+    /// `user_id` can download it.
     fn generate_html_report(
         &self,
         base_dir: &str,
+        user_id: &str,
         report: &ResolvedReportDefinition,
         report_data: serde_json::Value,
         arguments: Option<serde_json::Value>,
@@ -226,19 +228,28 @@ pub trait ReportServiceTrait: Sync + Send {
         let report_name = prefix_store_code(store_code, &report.name);
 
         match format {
-            Some(PrintFormat::Html) => {
-                generate_html_report_to_html(base_dir, document, report_name, &current_language)
-            }
+            Some(PrintFormat::Html) => generate_html_report_to_html(
+                base_dir,
+                user_id,
+                document,
+                report_name,
+                &current_language,
+            ),
             Some(PrintFormat::Excel) => export_html_report_to_excel(
                 base_dir,
+                user_id,
                 document,
                 report_name,
                 &report.excel_template_buffer,
                 store_code,
             ),
-            Some(PrintFormat::Pdf) | None => {
-                generate_html_report_to_pdf(base_dir, document, report_name, &current_language)
-            }
+            Some(PrintFormat::Pdf) | None => generate_html_report_to_pdf(
+                base_dir,
+                user_id,
+                document,
+                report_name,
+                &current_language,
+            ),
         }
     }
 
@@ -267,14 +278,16 @@ pub trait ReportServiceTrait: Sync + Send {
         Ok(reports.iter().map(|r| r.id.clone()).collect())
     }
 
+    /// Only `user_id` can download the workbook.
     fn csv_to_excel(
         &self,
         base_dir: &str,
+        user_id: &str,
         csv_data: &str,
         filename: &str,
         sheet_name: Option<&str>,
     ) -> Result<String, ReportError> {
-        csv_to_excel(base_dir, csv_data, filename, sheet_name)
+        csv_to_excel(base_dir, user_id, csv_data, filename, sheet_name)
     }
 
     fn update_report(
@@ -329,6 +342,7 @@ mod prefix_store_code_test {
 /// Converts a HTML report to a pdf file and returns the file id
 fn generate_html_report_to_pdf(
     base_dir: &str,
+    user_id: &str,
     document: GeneratedReport,
     report_name: String,
     language: &Option<String>,
@@ -344,7 +358,7 @@ fn generate_html_report_to_pdf(
     let file = file_service
         .store_file(
             &format!("{}_{}.pdf", now.format("%Y%m%d_%H%M%S"), report_name),
-            StaticFileCategory::Temporary,
+            StaticFileCategory::Temporary(user_id.to_string()),
             &pdf,
         )
         .map_err(|err| ReportError::DocGenerationError(format!("{err}")))?;
@@ -354,6 +368,7 @@ fn generate_html_report_to_pdf(
 /// Converts the report to a HTML file and returns the file id
 fn generate_html_report_to_html(
     base_dir: &str,
+    user_id: &str,
     document: GeneratedReport,
     report_name: String,
     language: &Option<String>,
@@ -364,7 +379,7 @@ fn generate_html_report_to_html(
     let file = file_service
         .store_file(
             &format!("{}_{}.html", now.format("%Y%m%d_%H%M%S"), report_name),
-            StaticFileCategory::Temporary,
+            StaticFileCategory::Temporary(user_id.to_string()),
             format_html_document(document, language).as_bytes(),
         )
         .map_err(|err| ReportError::DocGenerationError(format!("{err}")))?;

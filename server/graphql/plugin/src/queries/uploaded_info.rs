@@ -35,7 +35,7 @@ pub fn uploaded_plugin_info(
     ctx: &Context<'_>,
     file_id: String,
 ) -> Result<UploadedPluginInfoResponse> {
-    validate_auth(
+    let user = validate_auth(
         ctx,
         &ResourceAccessRequest {
             resource: Resource::ConfigurePlugin,
@@ -51,7 +51,10 @@ pub fn uploaded_plugin_info(
     map_response(service_provider.plugin_service.get_uploaded_plugin_info(
         &context,
         settings,
-        UploadedFile { file_id },
+        UploadedFile {
+            file_id,
+            user_id: user.user_id,
+        },
     ))
 }
 
