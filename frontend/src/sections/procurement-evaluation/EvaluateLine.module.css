@@ -270,7 +270,7 @@
 .noteFilled {
   border-color: var(--primary-main);
   background: color-mix(in srgb, var(--primary-main) 12%, transparent);
-  color: var(--primary-main);
+  color: var(--primary-text);
 }
 
 /* The box the Note opens: the comment, then the common comments. */

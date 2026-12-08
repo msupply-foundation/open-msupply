@@ -139,7 +139,7 @@
 }
 
 .variantInfoTrigger:hover {
-  color: var(--primary-main);
+  color: var(--primary-text);
 }
 
 /* The variant-info popover: the item's variants as a compact read-only table

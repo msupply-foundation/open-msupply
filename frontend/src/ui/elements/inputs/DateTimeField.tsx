@@ -23,6 +23,7 @@ import {
   localPartsToInstant,
   parseDateInput,
   timeToHhmm,
+  dayPeriodAria,
   instantToLocalParts,
   type TimeValue,
 } from './dateTimeConvert';
@@ -264,6 +265,7 @@ export const DateTimeField = (props: DateTimeFieldProps) => {
                 <KTimeField.Segment
                   class={styles.timeSeg}
                   segment={segment()}
+                  {...dayPeriodAria(segment(), time()?.hour)}
                 />
               )}
             </KTimeField.Input>

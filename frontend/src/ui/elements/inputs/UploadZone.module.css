@@ -69,13 +69,13 @@
 
 .busy {
   display: flex;
-  color: var(--secondary-main);
+  color: var(--secondary-text);
 }
 
 .invite {
   margin: 0;
   font-weight: 700;
-  color: var(--secondary-main);
+  color: var(--secondary-text);
 }
 
 .or {
@@ -89,7 +89,7 @@
   border: 1px solid var(--secondary-main);
   border-radius: 999px;
   background: var(--bg-white);
-  color: var(--secondary-main);
+  color: var(--secondary-text);
   font-weight: 600;
   cursor: pointer;
   transition:

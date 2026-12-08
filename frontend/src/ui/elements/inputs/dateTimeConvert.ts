@@ -263,3 +263,21 @@ export const timeToHhmm = (t: TimeValue | null | undefined): string | null => {
   if (!t || t.hour == null || t.minute == null) return null;
   return `${pad(t.hour)}:${pad(t.minute)}`;
 };
+
+/**
+ * ARIA for Kobalte's AM/PM segment. Kobalte gives it the hour's spin-button
+ * values: `aria-valuenow="PM"` (not a number, so invalid ARIA) over a 0–59
+ * range. As a spin button between two values it reads 0 (AM) or 1 (PM), with
+ * the words in `aria-valuetext` (#3221). Other segments get nothing extra.
+ */
+export const dayPeriodAria = (
+  segment: string,
+  hour: number | undefined
+): Record<string, string | number | undefined> =>
+  segment === 'dayPeriod'
+    ? {
+        'aria-valuemin': 0,
+        'aria-valuemax': 1,
+        'aria-valuenow': hour === undefined ? undefined : hour >= 12 ? 1 : 0,
+      }
+    : {};

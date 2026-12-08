@@ -40,6 +40,7 @@ export const StockEvolutionChart = (props: {
     >
       <div class={styles.chartBlock}>
         <SvgPlot
+          label={t('heading.stock-evolution')}
           count={data().length}
           maxValue={maxValue()}
           width={props.width}

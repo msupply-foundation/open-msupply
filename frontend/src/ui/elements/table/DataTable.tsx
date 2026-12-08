@@ -116,6 +116,11 @@ import {
 // importing from './DataTable'. The three render paths (HeaderCell / TableRow /
 // CardView) are their own files. What remains in THIS file is the stateful
 // table controller.
+// What a keyboard user can tab to inside the table's scroll box; when none of
+// it is there, the box takes the tab stop itself (syncScrollTabStop).
+const FOCUSABLE_INSIDE_SCROLL_BOX =
+  'a[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])';
+
 export type {
   CardGroup,
   Column,
@@ -1518,10 +1523,26 @@ export function DataTable<T, K extends string, G extends string = never>(
     setHiddenRight(right);
   };
 
+  // A box that scrolls but holds nothing focusable (a read-only list) takes a
+  // tab stop of its own, or a keyboard user could never scroll it (WCAG 2.1.1,
+  // axe scrollable-region-focusable, #3221). A table with links or inputs
+  // doesn't need one: tabbing to them scrolls the box.
+  const [scrollTabStop, setScrollTabStop] = createSignal(false);
+  const syncScrollTabStop = () => {
+    if (!scrollBox) return;
+    const overflows =
+      scrollBox.scrollHeight > scrollBox.clientHeight ||
+      scrollBox.scrollWidth > scrollBox.clientWidth;
+    setScrollTabStop(
+      overflows && !scrollBox.querySelector(FOCUSABLE_INSIDE_SCROLL_BOX)
+    );
+  };
+
   // Both the hidden edges and the pinned offsets are layout facts, so they're
   // re-read together whenever layout could have moved.
   const remeasure = () => {
     syncHiddenEdges();
+    syncScrollTabStop();
     measurePinnedOffsets();
     markClippedHeaders();
   };
@@ -1958,6 +1979,7 @@ export function DataTable<T, K extends string, G extends string = never>(
           // Hidden rather than unmounted, so its measurements and scroll
           // state carry on once rows arrive.
           hidden={showsEmptyPage()}
+          tabIndex={scrollTabStop() ? 0 : undefined}
           data-view={viewMode()}
           data-empty={table.getRowModel().rows.length === 0 ? '' : undefined}
           data-hidden-left={hiddenLeft() ? '' : undefined}
