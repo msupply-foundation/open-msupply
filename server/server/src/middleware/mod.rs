@@ -156,8 +156,12 @@ mod tests {
     /// would log `-` in their place.
     #[actix_rt::test]
     async fn the_request_log_hides_a_download_id() {
-        log::set_logger(&REQUEST_LOG).unwrap();
-        log::set_max_level(log::LevelFilter::Info);
+        // Once per process, as other tests may share it
+        static INSTALL: std::sync::Once = std::sync::Once::new();
+        INSTALL.call_once(|| {
+            log::set_logger(&REQUEST_LOG).expect("no other logger is installed");
+            log::set_max_level(log::LevelFilter::Info);
+        });
         let app = init_service(
             App::new()
                 .wrap(logger())
@@ -172,8 +176,14 @@ mod tests {
         // The line is written once the body has been sent
         read_body(call_service(&app, request).await).await;
 
+        // Only this test's line: other tests' requests may be logged at the same time
+        let lines: Vec<String> = REQUEST_LOG.0.lock().unwrap().clone();
+        let ours: Vec<&String> = lines
+            .iter()
+            .filter(|line| line.contains("central:8000"))
+            .collect();
         assert_eq!(
-            *REQUEST_LOG.0.lock().unwrap(),
+            ours,
             [
                 r#""GET /files?id=<redacted> HTTP/1.1" FROM: "https://central:8000/files?id=<redacted>" STATUS: 200"#
             ]

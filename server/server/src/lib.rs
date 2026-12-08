@@ -74,8 +74,6 @@ mod scheduled_tasks;
 mod serve_frontend;
 pub mod static_files;
 pub mod support;
-#[cfg(test)]
-mod temporary_file_routes;
 mod tender_files;
 mod upload_fridge_tag;
 pub use self::logging::*;

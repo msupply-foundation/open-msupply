@@ -1,6 +1,9 @@
 //! Files the server makes through GraphQL, downloaded from `/files` as the front end does: the
 //! server's own schema with access control on, and signed-in session cookies. Two users with the
 //! same permissions, so the only difference between them is who asked for the file.
+//!
+//! A test binary of its own, so the standalone central server setting it needs can't be changed
+//! under it by another test, whichever runner runs it.
 
 use std::sync::{Arc, Mutex, RwLock};
 
@@ -21,15 +24,16 @@ use repository::{
 };
 use serde_json::{Value, json};
 use service::{
-    auth_data::AuthData, plugin::validation::ValidatedPluginBucket,
-    service_provider::ServiceProvider, session_store::SessionStore,
-    standard_reports::StandardReports, sync::CentralServerConfig,
+    auth_data::AuthData,
+    plugin::validation::ValidatedPluginBucket,
+    service_provider::ServiceProvider,
+    session_store::SessionStore,
+    standard_reports::StandardReports,
+    static_files::{StaticFileCategory, StaticFileService},
+    sync::CentralServerConfig,
 };
 
-use crate::{
-    static_files::config_static_files,
-    upload::{config_upload, get_default_directory},
-};
+use server::static_files::config_static_files;
 
 const OWNER: &str = "temporary_files_owner";
 const OTHER: &str = "temporary_files_other";
@@ -146,10 +150,8 @@ async fn files_download_only_for_who_asked() {
             .app_data(service_provider)
             .app_data(settings.clone())
             .app_data(auth.clone())
-            .app_data(get_default_directory(&settings))
             .configure(attach_graphql_schema(schema))
-            .configure(config_static_files)
-            .configure(config_upload),
+            .configure(config_static_files),
     )
     .await;
 
@@ -233,26 +235,19 @@ async fn files_download_only_for_who_asked() {
     let workbook =
         downloads_only_for_owner(&exported["centralServer"]["centralData"]["export"]).await;
 
-    // The owner uploads it again. To the other user that upload has expired, so they can't
-    // turn it into an errors file; the owner's errors file downloads only for the owner.
-    let boundary = "test-boundary";
-    let mut body = format!(
-        "--{boundary}\r\nContent-Disposition: form-data; name=\"files\"; filename=\"units.xlsx\"\r\nContent-Type: application/octet-stream\r\n\r\n"
-    )
-    .into_bytes();
-    body.extend(workbook);
-    body.extend(format!("\r\n--{boundary}--\r\n").into_bytes());
-    let request = TestRequest::post()
-        .uri("/upload")
-        .insert_header(("cookie", owner.clone()))
-        .insert_header((
-            "content-type",
-            format!("multipart/form-data; boundary={boundary}"),
-        ))
-        .set_payload(body)
-        .to_request();
-    let uploaded: Value = call_and_read_body_json(&app, request).await;
-    let upload_id = uploaded["file-id"].as_str().unwrap();
+    // The owner uploads it again, stored as `/upload` stores it (its own test checks that). To
+    // the other user that upload has expired, so they can't turn it into an errors file; the
+    // owner's errors file downloads only for the owner.
+    let upload_id = StaticFileService::new(&settings.server.base_dir)
+        .unwrap()
+        .store_file(
+            "units.xlsx",
+            StaticFileCategory::Temporary(OWNER.to_string()),
+            &workbook,
+        )
+        .unwrap()
+        .id;
+    let upload_id = upload_id.as_str();
 
     let errors_file = "mutation($fileId: String!) {
         centralServer {
