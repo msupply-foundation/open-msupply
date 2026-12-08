@@ -38,7 +38,6 @@ import {
 import {
   asksRoute,
   confirmPlacement,
-  closesValue,
   countdown,
   datesCard,
   daysUntil,
@@ -213,17 +212,21 @@ describe('OMS-REG-PRCM-SRC-01.12 Change offers both routes while planning', () =
     expect(routeChange('OTHER', 'PLANNING', false, true)).toBe('none');
   });
 
-  it('is not offered once sent, or once an upload to HSH has started', () => {
+  it('is not offered once sent', () => {
     expect(routeChange('OTHER', 'ADVERTISED', true, true)).toBe('none');
-    expect(routeChange('HSH', 'CONFIRMED', true, true, true)).toBe('none');
   });
 });
 
-describe('OMS-REG-PRCM-SRC-01.21 the route of a Confirmed tender not yet sent can be changed', () => {
-  it('offers Change at Confirmed until the upload starts', () => {
-    expect(routeChange('OTHER', 'CONFIRMED', true, true)).toBe('change');
-    expect(routeChange('HSH', 'CONFIRMED', true, true, false)).toBe('change');
-    expect(routeChange('HSH', 'CONFIRMED', true, false)).toBe('approver-only');
+describe('OMS-REG-PRCM-SRC-01.24 a Confirmed tender’s route line has no Change', () => {
+  it('offers no Change at Confirmed, on either route, to anyone', () => {
+    expect(routeChange('OTHER', 'CONFIRMED', true, true)).toBe('none');
+    expect(routeChange('HSH', 'CONFIRMED', true, true)).toBe('none');
+    // Not "only an approver" either: an approver can't change it now.
+    expect(routeChange('HSH', 'CONFIRMED', true, false)).toBe('none');
+  });
+
+  it('still shows the route line at Confirmed', () => {
+    expect(showsRouteLine('HSH', 'COMPETITIVE', true, 'CONFIRMED')).toBe(true);
   });
 });
 
@@ -295,7 +298,7 @@ describe('OMS-REG-PRCM-SRC-04.21 sending it yourself, the confirmed line names w
       'tender.sourcing.confirmed-line-hsh'
     );
     expect(en['tender.sourcing.confirmed-line-hsh']).not.toMatch(/template/i);
-    expect(confirmedNotice('OTHER').detail).toBe(
+    expect(confirmedNotice('OTHER', false).detail).toBe(
       'tender.sourcing.confirmed-locked-yourself'
     );
   });
@@ -382,9 +385,6 @@ describe('OMS-REG-PRCM-SRC-01.18 from confirming on, the dates card says when su
       'in {{count}} days'
     );
     // The brackets are the string's, so a language picks its punctuation.
-    expect(closesValue('12 Dec 2026 14:00', 51)).toBe(
-      'tender.sourcing.dates-quotes-close-value'
-    );
     expect(en['tender.sourcing.dates-quotes-close-value']).toBe(
       '{{datetime}} ({{countdown}})'
     );
@@ -919,7 +919,7 @@ describe('OMS-REG-PRCM-SRC-04.14 Review and confirm is offered only while the te
 
 describe('OMS-REG-PRCM-SRC-04.10 after confirming, a message says what changed and what comes next', () => {
   it('says Plan and Items are locked, then, sending it yourself, what to do next', () => {
-    expect(confirmedNotice('OTHER')).toEqual({
+    expect(confirmedNotice('OTHER', false)).toEqual({
       headline: 'tender.sourcing.confirmed-headline',
       detail: 'tender.sourcing.confirmed-locked-yourself',
       testId: 'tender-source-confirmed-success',
@@ -936,28 +936,21 @@ describe('OMS-REG-PRCM-SRC-04.10 after confirming, a message says what changed a
     );
   });
 
-  it('says only that Plan and Items are locked on Health Supply Hub', () => {
-    expect(confirmedNotice('HSH').detail).toBe(
-      'tender.sourcing.confirmed-locked'
-    );
-    expect(en['tender.sourcing.confirmed-locked']).toBe(
-      'Plan and Items are now locked.'
-    );
-  });
-
   it('says what comes next on a tender with no stored route, which is sent by the user', () => {
     // A direct-contracting tender, or one made on a server not connected to
     // HSH, has no route stored and is sent by the user.
-    expect(confirmedNotice(null).detail).toBe(
+    expect(confirmedNotice(null, false).detail).toBe(
       'tender.sourcing.confirmed-locked-yourself'
     );
   });
 
   it('clears it on the next status move', () => {
     expect(
-      visibleNotice(confirmedNotice('OTHER'), 'ADVERTISED')
+      visibleNotice(confirmedNotice('OTHER', false), 'ADVERTISED')
     ).toBeUndefined();
-    expect(visibleNotice(confirmedNotice('OTHER'), 'PLANNING')).toBeUndefined();
+    expect(
+      visibleNotice(confirmedNotice('OTHER', false), 'PLANNING')
+    ).toBeUndefined();
   });
 });
 

@@ -13,9 +13,9 @@ import {
   addItemsReason,
   arrivalFromConfirm,
   canChangeLines,
-  deleteListing,
-  deleteRefusals,
-  deleteTitle,
+  deleteKept,
+  deleteOutcome,
+  deleteMessage,
   dropIndexLineNumber,
   dropLineNumber,
   duplicateBadge,
@@ -65,7 +65,7 @@ import {
   TEMPLATE_HEADINGS,
 } from './itemsToCsv';
 import { showsLineLockedNotice } from './lineWindow';
-import { createDeleteWindow, createMoveWindow, isDone } from './lineWindows';
+import { createMoveWindow, isDone } from './lineWindows';
 import { TenderLines } from './tenderItems.generated';
 
 const DONE = { kind: 'done' } as const;
@@ -496,8 +496,8 @@ describe('OMS-REG-PRCM-ITM-05.1 deleting a line removes it', () => {
     const acted = actedOn(['l2'], lines);
     expect(ids(acted)).toEqual(['l2']);
     expect(
-      deleteRefusals([{ id: 'l2', response: { __typename: 'DeleteResponse' } }])
-    ).toEqual([]);
+      deleteOutcome([{ id: 'l2', response: { __typename: 'DeleteResponse' } }])
+    ).toEqual({ applied: 1, message: undefined });
   });
 });
 
@@ -515,14 +515,14 @@ describe('OMS-REG-PRCM-ITM-05.2 deleting renumbers the lines after it', () => {
   });
 });
 
-describe('OMS-REG-PRCM-ITM-05.3 the Delete window lists each line by number and name', () => {
-  it('reads "Line n: name" for each, in line order', () => {
-    expect(deleteListing([paracetamol, amoxicillin])).toEqual([
-      'Line 1: Amoxicillin 250mg',
-      'Line 2: Paracetamol 500mg',
-    ]);
-    expect(deleteTitle(1)).toBe('Delete 1 item?');
-    expect(deleteTitle(3)).toBe('Delete 3 items?');
+describe('OMS-REG-PRCM-ITM-05.3 the Delete window says how many lines it deletes', () => {
+  it('counts the lines, as every bulk delete does', () => {
+    expect(deleteMessage(1)).toBe(
+      'This will permanently remove 1 line from this tender'
+    );
+    expect(deleteMessage(3)).toBe(
+      'This will permanently remove 3 lines from this tender'
+    );
   });
 });
 
@@ -530,12 +530,12 @@ describe('OMS-REG-PRCM-ITM-05.4 deleting several selected lines removes them all
   it('acts on every selected line shown', () => {
     const lines = linesOf(5);
     expect(ids(actedOn(['l4', 'l2'], lines))).toEqual(['l2', 'l4']);
-    expect(
-      deleteRefusals([
-        { id: 'l2', response: { __typename: 'DeleteResponse' } },
-        { id: 'l4', response: { __typename: 'DeleteResponse' } },
-      ])
-    ).toEqual([]);
+    const outcome = deleteOutcome([
+      { id: 'l2', response: { __typename: 'DeleteResponse' } },
+      { id: 'l4', response: { __typename: 'DeleteResponse' } },
+    ]);
+    expect(outcome).toEqual({ applied: 2, message: undefined });
+    expect(deleteKept(outcome)).toBe(true);
   });
 });
 
@@ -545,7 +545,6 @@ describe('OMS-REG-PRCM-ITM-05.5 Delete acts only on the selected lines the list 
     const shown = visibleLines(lines, { codeOrName: 'amox' });
     const acted = actedOn([amoxicillin.id, zinc.id], shown);
     expect(ids(acted)).toEqual([amoxicillin.id]);
-    expect(deleteListing(acted)).toEqual(['Line 1: Amoxicillin 250mg']);
   });
 
   it('leaves a selected line Show has hidden', () => {
@@ -561,20 +560,39 @@ describe('OMS-REG-PRCM-ITM-05.6 deleting once the tender is confirmed is rejecte
   it('offers no delete after Planning, and shows the server refusal', () => {
     for (const status of AFTER_PLANNING)
       expect(canChangeLines(status, true)).toBe(false);
-    expect(
-      deleteRefusals([
-        {
-          id: 'l1',
-          response: {
-            __typename: 'DeleteTenderLineError',
-            error: {
-              description:
-                'Lines can be changed only while the tender is in Planning',
-            },
+    const outcome = deleteOutcome([
+      {
+        id: 'l1',
+        response: {
+          __typename: 'DeleteTenderLineError',
+          error: {
+            description:
+              'Lines can be changed only while the tender is in Planning',
           },
         },
-      ])
-    ).toEqual(['Lines can be changed only while the tender is in Planning']);
+      },
+    ]);
+    expect(outcome).toEqual({
+      applied: 0,
+      message: 'Lines can be changed only while the tender is in Planning',
+    });
+    expect(deleteKept(outcome)).toBe(false);
+  });
+
+  it('reports a refusal once, however many lines it refused, with how many went', () => {
+    const refused = (id: string, description: string) => ({
+      id,
+      response: { __typename: 'DeleteTenderLineError', error: { description } },
+    });
+    const outcome = deleteOutcome([
+      { id: 'l1', response: { __typename: 'DeleteResponse' } },
+      ...Array.from({ length: 5000 }, (_, index) =>
+        refused(`r${index}`, 'Not in Planning')
+      ),
+      refused('gone', 'Line does not exist'),
+    ]);
+    expect(outcome).toEqual({ applied: 1, message: 'Not in Planning' });
+    expect(deleteKept(outcome)).toBe(false);
   });
 });
 
@@ -584,55 +602,6 @@ describe('OMS-REG-PRCM-ITM-05.7 rows can not be selected once confirmed', () => 
     expect(selectionEnabled('PLANNING', false)).toBe(false);
     for (const status of AFTER_PLANNING)
       expect(selectionEnabled(status, true)).toBe(false);
-  });
-});
-
-describe('OMS-REG-PRCM-ITM-05.8 cancelling the Delete window deletes nothing', () => {
-  it('closes without deleting', () => {
-    createRoot(dispose => {
-      const onDelete = vi.fn(() => Promise.resolve(DONE));
-      const onClose = vi.fn();
-      const windowState = createDeleteWindow({ onDelete, onClose });
-      windowState.cancel();
-      expect(onDelete).not.toHaveBeenCalled();
-      expect(onClose).toHaveBeenCalledOnce();
-      dispose();
-    });
-  });
-
-  it('deletes on Delete and closes, or stays open with a refusal', async () => {
-    const onClose = vi.fn();
-    const done = createRoot(() =>
-      createDeleteWindow({ onDelete: () => Promise.resolve(DONE), onClose })
-    );
-    await done.remove();
-    expect(onClose).toHaveBeenCalledOnce();
-
-    const refusedClose = vi.fn();
-    const refused = createRoot(() =>
-      createDeleteWindow({
-        onDelete: () =>
-          Promise.resolve({
-            kind: 'refused' as const,
-            refusal: ['Not in Planning'],
-          }),
-        onClose: refusedClose,
-      })
-    );
-    await refused.remove();
-    expect(refusedClose).not.toHaveBeenCalled();
-    expect(refused.refusals()).toEqual(['Not in Planning']);
-  });
-
-  it('stays open, not busy, when the request fails', async () => {
-    const onClose = vi.fn();
-    const failed = createRoot(() =>
-      createDeleteWindow({ onDelete: () => Promise.resolve(FAILED), onClose })
-    );
-    await failed.remove();
-    expect(onClose).not.toHaveBeenCalled();
-    expect(failed.busy()).toBe(false);
-    expect(failed.refusals()).toEqual([]);
   });
 });
 
@@ -1201,7 +1170,6 @@ describe('OMS-REG-PRCM-03.6 after confirmation the line keeps its item name', ()
     expect(lineColumnValue(confirmedLine, 'itemName')).toBe(
       'Amoxicillin 250mg (as confirmed)'
     );
-    expect(deleteListing([confirmedLine])[0]).toContain('(as confirmed)');
   });
 });
 

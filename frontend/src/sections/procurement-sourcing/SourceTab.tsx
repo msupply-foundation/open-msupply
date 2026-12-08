@@ -11,6 +11,7 @@ import {
   Switch,
   untrack,
   type Component,
+  type JSX,
 } from 'solid-js';
 import { useSearchParams } from '@solidjs/router';
 import { localisedDate, localisedDateTime, t } from '@/intl';
@@ -56,6 +57,7 @@ import { closingDateOnHshNote } from '../procurement/frame/tenderDetails';
 import { AddSuppliersWindow } from './AddSuppliersWindow';
 import { ConfirmTenderWindow } from './ConfirmTenderWindow';
 import { PageNoticeAlert } from '../procurement/frame/PageNoticeAlert';
+import { createDeadlineClock } from './deadlineClock';
 import {
   downloadQuoteTemplate,
   QuoteTemplateWindow,
@@ -66,15 +68,18 @@ import {
   DatesCardView,
   RouteLine,
   RouteQuestion,
+  withEmphasis,
 } from './SourceRoute';
 import {
   asksRoute,
+  bandOnlyOpensHsh,
   bandOpensHsh,
   confirmPlacement,
   datesCard,
   effectiveRoute,
   HSH_STAGE_TEXT,
   hshStage,
+  hshStageLine,
   routeChange,
   routeVariables,
   showsRouteLine,
@@ -111,6 +116,8 @@ import {
   lostDownloadLanded,
   notLoadedLines,
   showsUploadAction,
+  uploadStoppedByDeadline,
+  showsDeadlineWarning,
 } from './hsh';
 import {
   CheckTenderOnHsh,
@@ -161,6 +168,7 @@ const REMOVE_REASON_ID = 'tender-suppliers-remove-reason';
 const ADD_REASON_ID = 'tender-suppliers-add-reason';
 const ROW_TEMPLATE_REASON_ID = 'tender-supplier-template-reason';
 const DOWNLOAD_REASON_ID = 'tender-source-download-reason';
+const UPLOAD_REASON_ID = 'tender-source-upload-reason';
 
 // The tab's own changes, for the header's save status (saveTracker.ts): the
 // route chosen on the tab, and Remove. The Change route window keeps its own
@@ -482,13 +490,7 @@ export const SourceTab: Component = () => {
       status()
     );
   const change = () =>
-    routeChange(
-      sendRoute(),
-      status(),
-      canMutate(),
-      canConfirm(),
-      uploadStarted()
-    );
+    routeChange(sendRoute(), status(), canMutate(), canConfirm());
   const [routeWindowOpen, setRouteWindowOpen] = createSignal(false);
   const [choosing, setChoosing] = createSignal(false);
 
@@ -732,10 +734,13 @@ export const SourceTab: Component = () => {
     noSuppliers() &&
     sendRoute() === 'OTHER' &&
     addAction().shown;
-  const now = () => new Date();
   // HSH's closing date once a check has read it, as it can be changed there.
   const closing = () =>
     hshCheck()?.closingDatetime ?? page.tender()?.responseDeadlineDatetime;
+  // The time, read again the moment the deadline passes, so the stage, the
+  // passed-deadline warning, Download bids and the dates card change while
+  // the tab is open.
+  const now = createDeadlineClock(closing);
   const stage = () =>
     hshStage(
       status(),
@@ -744,6 +749,8 @@ export const SourceTab: Component = () => {
       hshCheck()?.state === 'CLOSED',
       onHsh()
     );
+  const deadlineStopsUpload = () =>
+    uploadStoppedByDeadline(stage(), deadlinePassed(closing(), now()));
   const card = () => {
     const node = page.tender();
     return node && status() !== 'PLANNING'
@@ -753,8 +760,13 @@ export const SourceTab: Component = () => {
   // Open on Health Supply Hub, and a chip for what the stage heading can't
   // say: HSH couldn't be read, or holds the tender withdrawn or cancelled.
   const chip = () => hshChip(hshCheck());
+  // Once bids are ready to download, the band holds only Open on Health
+  // Supply Hub, with no closing note (hsh ui-surface H2).
+  const linkOnlyBand = () => bandOnlyOpensHsh(hshPage(), stage());
   const closesOn = () =>
-    hshClosesOn(hshCheck(), page.tender()?.responseDeadlineDatetime);
+    linkOnlyBand()
+      ? undefined
+      : hshClosesOn(hshCheck(), page.tender()?.responseDeadlineDatetime);
   const hshUrl = () => page.tender()?.hshUrl ?? undefined;
   // What the latest download couldn't load (hsh ui-surface H4), but while the
   // download's own notice lists it.
@@ -830,10 +842,16 @@ export const SourceTab: Component = () => {
   // yourself, what to do, with the arrow on Add suppliers. The table's
   // toolbar stays mounted, so Add suppliers keeps its place when the first
   // supplier arrives, and focus goes back to it when its window closes.
-  const emptyPage = () => {
+  const emptyPage = (): { heading: string; line: JSX.Element } | undefined => {
     if (hshPage()) {
-      const text = HSH_STAGE_TEXT[stage()];
-      return { heading: t(text.heading), line: t(text.line) };
+      return {
+        heading: t(HSH_STAGE_TEXT[stage()].heading),
+        line: withEmphasis(
+          hshStageLine(stage(), downloadShown()),
+          { download: downloadLabel() },
+          'tender-source-stage-line-button'
+        ),
+      };
     }
     if (yourselfPage())
       return {
@@ -923,6 +941,165 @@ export const SourceTab: Component = () => {
     </div>
   );
 
+  // The page with no supplier listed (emptyPage above): on Health Supply Hub
+  // the stage's heading, line, dates card and step; sending it yourself, what
+  // to do. In the table's place, under its toolbar.
+  const stagePage = () => (
+    <Show when={emptyPage()}>
+      {pageText => (
+        <Stack
+          gap="sm"
+          class={styles.emptyPage}
+          data-arrow={yourselfPage() ? '' : undefined}
+          data-stage={hshPage() ? '' : undefined}
+          data-testid={
+            hshPage() ? 'tender-source-hsh-page' : 'tender-source-yourself-page'
+          }
+        >
+          <Show when={hshPage() && page.notice()}>
+            {shown => (
+              <div class={styles.pageNotice}>
+                <PageNoticeAlert
+                  notice={shown()}
+                  onDismiss={() => page.setNotice(undefined)}
+                  dismissible={!shown().keptOnStagePage}
+                />
+              </div>
+            )}
+          </Show>
+          {/* Health Supply Hub's stage page leads the tab with its heading,
+              as the tenders prototype draws it. */}
+          <Text
+            variant={hshPage() ? 'leadHeading' : 'heading'}
+            level={2}
+            ref={stageHeading}
+            tabIndex={-1}
+            data-testid="tender-source-stage-heading"
+          >
+            {pageText().heading}
+          </Text>
+          <Text data-testid="tender-source-stage-line">{pageText().line}</Text>
+          <Show when={hshPage() && card()}>
+            {shown => (
+              <DatesCardView
+                card={shown()}
+                note={closingDateOnHshNote(page.tender())}
+              />
+            )}
+          </Show>
+          <Show
+            when={
+              hshPage() &&
+              showsDeadlineWarning(deadlineStopsUpload(), canMutate())
+            }
+          >
+            <div class={styles.stageNote} id={UPLOAD_REASON_ID}>
+              <Alert severity="warning" testId="tender-source-deadline-passed">
+                {t('tender.sourcing.upload-deadline-passed')}
+              </Alert>
+            </div>
+          </Show>
+          <Show when={hshPage() && stage() === 'planning' && confirmAction()}>
+            {action => (
+              <div>
+                <Button
+                  variant="primary"
+                  data-testid={action().testId}
+                  onClick={() => action().onPress()}
+                >
+                  {action().label}
+                </Button>
+              </div>
+            )}
+          </Show>
+          <Show
+            when={
+              hshPage() &&
+              stageUploads(stage()) &&
+              showsUploadAction(
+                status(),
+                page.tender()?.advertisingRoute,
+                canMutate(),
+                hshUpload()
+              )
+            }
+          >
+            <div>
+              <Button
+                variant="primary"
+                icon={<UploadIcon />}
+                disabled={deadlineStopsUpload()}
+                aria-describedby={
+                  deadlineStopsUpload() ? UPLOAD_REASON_ID : undefined
+                }
+                data-testid="tender-source-upload"
+                onClick={() => setUploadOpen(true)}
+              >
+                {t('tender.sourcing.upload-to-hsh')}
+              </Button>
+            </div>
+          </Show>
+          <Show when={hshPage() && stageShowsUploaded(stage())}>
+            {/* Done, then the step: a greyed-out "Uploaded" with a tick,
+                then, while the tender is a draft on HSH, a real link to its
+                page there, in a new tab, where the user invites suppliers
+                and publishes it; once it is published, Download bids,
+                greyed out until the deadline with its reason under it. */}
+            <HStack gap="sm" wrap justify="center">
+              <UploadedToHshButton />
+              <Show when={stageOpensHsh(stage()) && hshUrl()}>
+                {href => (
+                  <LinkButton
+                    external
+                    href={href()}
+                    variant="primary"
+                    icon={<ExternalLinkIcon />}
+                    data-testid="tender-source-publish-on-hsh"
+                  >
+                    {t('tender.sourcing.open-on-hsh')}
+                  </LinkButton>
+                )}
+              </Show>
+              <Show
+                when={
+                  (stage() === 'waiting' || stage() === 'ready') &&
+                  downloadShown()
+                }
+              >
+                <Button
+                  variant="primary"
+                  icon={<DownloadIcon />}
+                  disabled={locked()}
+                  loading={downloading()}
+                  aria-describedby={locked() ? DOWNLOAD_REASON_ID : undefined}
+                  data-testid="tender-source-download"
+                  onClick={() => void download()}
+                >
+                  {downloadLabel()}
+                </Button>
+              </Show>
+            </HStack>
+          </Show>
+          <Show
+            when={hshPage() && (stage() === 'waiting' || stage() === 'ready')}
+          >
+            <Show when={downloadHint(locked(), closing())}>
+              {hint => (
+                <Text
+                  variant="bodySmall"
+                  id={DOWNLOAD_REASON_ID}
+                  data-testid="tender-source-download-reason"
+                >
+                  {hint()}
+                </Text>
+              )}
+            </Show>
+          </Show>
+        </Stack>
+      )}
+    </Show>
+  );
+
   return (
     <>
       <div class={styles.band}>
@@ -930,14 +1107,21 @@ export const SourceTab: Component = () => {
           {row => (
             <>
               <Show when={row().kind === 'confirmed'}>
-                <Text data-testid="tender-source-confirmed-line">
-                  {confirmedLine(
-                    confirmedTender()?.confirmedBy?.username ?? '',
-                    confirmedTender()?.confirmedDatetime
-                      ? localisedDateTime(confirmedTender()!.confirmedDatetime!)
-                      : ''
-                  )}
-                </Text>
+                {/* Who confirmed it, sending it yourself. On HSH the stage
+                    page says what comes next, and Plan and the log say who
+                    confirmed it. */}
+                <Show when={sendRoute() !== 'HSH'}>
+                  <Text data-testid="tender-source-confirmed-line">
+                    {confirmedLine(
+                      confirmedTender()?.confirmedBy?.username ?? '',
+                      confirmedTender()?.confirmedDatetime
+                        ? localisedDateTime(
+                            confirmedTender()!.confirmedDatetime!
+                          )
+                        : ''
+                    )}
+                  </Text>
+                </Show>
                 <Show
                   when={showsReturnToPlanning(
                     status(),
@@ -1017,7 +1201,7 @@ export const SourceTab: Component = () => {
                         : '',
                       deadlinePassed(
                         page.tender()?.responseDeadlineDatetime,
-                        new Date()
+                        now()
                       )
                     )}
                   </Text>
@@ -1119,13 +1303,17 @@ export const SourceTab: Component = () => {
             filters={
               <>
                 {routeLine()}
-                <SearchField
-                  label={t('placeholder.search-by-name-or-code')}
-                  placeholder={t('placeholder.search-by-name-or-code')}
-                  debounceMs={0}
-                  value={search()}
-                  onSearch={setSearch}
-                />
+                {/* Nothing to search on Health Supply Hub's stage page: no
+                    supplier is listed until bids are downloaded. */}
+                <Show when={!hshPage()}>
+                  <SearchField
+                    label={t('placeholder.search-by-name-or-code')}
+                    placeholder={t('placeholder.search-by-name-or-code')}
+                    debounceMs={0}
+                    value={search()}
+                    onSearch={setSearch}
+                  />
+                </Show>
                 {toolbarActions()}
               </>
             }
@@ -1135,153 +1323,7 @@ export const SourceTab: Component = () => {
             // the list has never held a supplier (ui-standards › tables §
             // empty & loading). The toolbar stays, so Add suppliers keeps its
             // place.
-            emptyPage={
-              <Show when={emptyPage()}>
-                {pageText => (
-                  <Stack
-                    gap="sm"
-                    class={styles.emptyPage}
-                    data-arrow={yourselfPage() ? '' : undefined}
-                    data-testid={
-                      hshPage()
-                        ? 'tender-source-hsh-page'
-                        : 'tender-source-yourself-page'
-                    }
-                  >
-                    <Show when={hshPage() && page.notice()}>
-                      {shown => (
-                        <div class={styles.pageNotice}>
-                          <PageNoticeAlert
-                            notice={shown()}
-                            onDismiss={() => page.setNotice(undefined)}
-                          />
-                        </div>
-                      )}
-                    </Show>
-                    <Text
-                      variant="heading"
-                      level={2}
-                      ref={stageHeading}
-                      tabIndex={-1}
-                      data-testid="tender-source-stage-heading"
-                    >
-                      {pageText().heading}
-                    </Text>
-                    <Text>{pageText().line}</Text>
-                    <Show when={hshPage() && card()}>
-                      {shown => (
-                        <DatesCardView
-                          card={shown()}
-                          note={closingDateOnHshNote(page.tender())}
-                        />
-                      )}
-                    </Show>
-                    <Show
-                      when={
-                        hshPage() && stage() === 'planning' && confirmAction()
-                      }
-                    >
-                      {action => (
-                        <div>
-                          <Button
-                            variant="primary"
-                            data-testid={action().testId}
-                            onClick={() => action().onPress()}
-                          >
-                            {action().label}
-                          </Button>
-                        </div>
-                      )}
-                    </Show>
-                    <Show
-                      when={
-                        hshPage() &&
-                        stageUploads(stage()) &&
-                        showsUploadAction(
-                          status(),
-                          page.tender()?.advertisingRoute,
-                          canMutate(),
-                          hshUpload()
-                        )
-                      }
-                    >
-                      <div>
-                        <Button
-                          variant="primary"
-                          icon={<UploadIcon />}
-                          data-testid="tender-source-upload"
-                          onClick={() => setUploadOpen(true)}
-                        >
-                          {t('tender.sourcing.upload-to-hsh')}
-                        </Button>
-                      </div>
-                    </Show>
-                    <Show when={hshPage() && stageShowsUploaded(stage())}>
-                      {/* Done, then the step: a greyed-out "Uploaded" with a
-                          tick, then, while the tender is a draft on HSH, a
-                          real link to its page there, in a new tab, where the
-                          user invites suppliers and publishes it; once it is
-                          published, Download bids, greyed out until the
-                          deadline with its reason under it. */}
-                      <HStack gap="sm" wrap justify="center">
-                        <UploadedToHshButton />
-                        <Show when={stageOpensHsh(stage()) && hshUrl()}>
-                          {href => (
-                            <LinkButton
-                              external
-                              href={href()}
-                              variant="primary"
-                              icon={<ExternalLinkIcon />}
-                              data-testid="tender-source-publish-on-hsh"
-                            >
-                              {t('tender.sourcing.open-on-hsh')}
-                            </LinkButton>
-                          )}
-                        </Show>
-                        <Show
-                          when={
-                            (stage() === 'waiting' || stage() === 'ready') &&
-                            downloadShown()
-                          }
-                        >
-                          <Button
-                            variant="primary"
-                            icon={<DownloadIcon />}
-                            disabled={locked()}
-                            loading={downloading()}
-                            aria-describedby={
-                              locked() ? DOWNLOAD_REASON_ID : undefined
-                            }
-                            data-testid="tender-source-download"
-                            onClick={() => void download()}
-                          >
-                            {downloadLabel()}
-                          </Button>
-                        </Show>
-                      </HStack>
-                    </Show>
-                    <Show
-                      when={
-                        hshPage() &&
-                        (stage() === 'waiting' || stage() === 'ready')
-                      }
-                    >
-                      <Show when={downloadHint(locked(), closing())}>
-                        {hint => (
-                          <Text
-                            variant="bodySmall"
-                            id={DOWNLOAD_REASON_ID}
-                            data-testid="tender-source-download-reason"
-                          >
-                            {hint()}
-                          </Text>
-                        )}
-                      </Show>
-                    </Show>
-                  </Stack>
-                )}
-              </Show>
-            }
+            emptyPage={stagePage()}
             config={tableConfig.config()}
             setConfig={tableConfig.setConfig}
             enableSelection={changeSuppliers()}

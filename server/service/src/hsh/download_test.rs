@@ -659,7 +659,7 @@ async fn hsh_download_keeps_what_it_couldnt_load_until_a_later_download_loads_it
     // Before any download there is nothing to list
     assert!(hsh_download_not_loaded(&tender(&connection)).is_empty());
 
-    // covers: OMS-REG-PRCM-HSH-06.28 — what the download couldn't load is kept on the tender, so
+    // covers: OMS-REG-PRCM-HSH-06.31 — what the download couldn't load is kept on the tender, so
     // it is listed after the tab is left and opened again
     let first = apply(&service_provider, &submitted(), &[]);
     let kept = hsh_download_not_loaded(&tender(&connection));
@@ -680,14 +680,14 @@ async fn hsh_download_keeps_what_it_couldnt_load_until_a_later_download_loads_it
     let again = apply(&service_provider, &submitted(), &[]);
     assert!(again.quote_count > 0);
 
-    // covers: OMS-REG-PRCM-HSH-06.29 — what it now loads is no longer listed; what it still
+    // covers: OMS-REG-PRCM-HSH-06.32 — what it now loads is no longer listed; what it still
     // can't load stays
     let kept = hsh_download_not_loaded(&tender(&connection));
     assert_eq!(kept, again.not_loaded);
     assert!(!kept.iter().any(is_twice_linked));
     assert!(kept.contains(&reef));
 
-    // covers: OMS-REG-PRCM-HSH-06.30 — a download that finds nothing to list clears the list,
+    // covers: OMS-REG-PRCM-HSH-06.33 — a download that finds nothing to list clears the list,
     // even when it loads nothing new and so isn't logged
     let logged = tender_logs(
         &connection,

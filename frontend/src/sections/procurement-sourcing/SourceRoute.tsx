@@ -8,14 +8,13 @@ import {
 import { Alert } from '@/ui/elements/feedback/Alert';
 import { Dialog } from '@/ui/elements/feedback/Dialog';
 import { RadioGroup } from '@/ui/elements/inputs/RadioGroup';
-import { LabelledValue } from '@/ui/elements/typography/LabelledValue';
 import { Text } from '@/ui/elements/typography/Text';
 import { CardGrid } from '@/ui/layout/CardGrid/CardGrid';
 import { HStack } from '@/ui/layout/Stack/HStack';
 import { Stack } from '@/ui/layout/Stack/Stack';
 import type { InvitedSupplier } from './invitedSuppliers';
 import {
-  closesValue,
+  closesParts,
   removedWarning,
   routeLineKey,
   suppliersRemovedByMove,
@@ -24,6 +23,7 @@ import {
   type Route,
   type RouteChange,
 } from './routeChoice';
+import { EMPHASIS_MARKS, emphasisParts } from './emphasis';
 import styles from './SourceTab.module.css';
 
 // The Source tab's route surfaces (spec/procurement/sourcing ui-surface SR1):
@@ -35,18 +35,22 @@ import styles from './SourceTab.module.css';
 /**
  * A whole sentence with one emphasised stretch, marked in the string by
  * `{{start}}` and `{{end}}` so a language places the emphasis where its own
- * word order puts it.
+ * word order puts it. A sentence with no marks is shown as it is.
+ * `strongTestId` names the emphasised stretch for the e2e suites.
  */
-const withEmphasis = (key: LocaleKey): JSX.Element => {
-  const [start, end] = ['\u0001', '\u0002'];
-  const text = t(key, { start, end });
-  const [before, rest = ''] = text.split(start);
-  const [strong = '', after = ''] = rest.split(end);
+export const withEmphasis = (
+  key: LocaleKey,
+  values: Record<string, string> = {},
+  strongTestId?: string
+): JSX.Element => {
+  const text = t(key, { ...values, ...EMPHASIS_MARKS });
+  const parts = emphasisParts(text);
+  if (!parts) return text;
   return (
     <>
-      {before}
-      <strong>{strong}</strong>
-      {after}
+      {parts.before}
+      <strong data-testid={strongTestId}>{parts.strong}</strong>
+      {parts.after}
     </>
   );
 };
@@ -98,7 +102,9 @@ export const RouteQuestion = (props: {
   return (
     <section class={styles.question} data-testid="tender-source-route-question">
       <Stack gap="md" class={styles.questionBody}>
-        <Text variant="heading" level={2}>
+        {/* The tab leads with the question, as the stage page after it leads
+            with its heading. */}
+        <Text variant="leadHeading" level={2}>
           {t('tender.sourcing.route-question')}
         </Text>
         {/* Equal height, so the two buttons line up at the cards' foot. */}
@@ -121,8 +127,8 @@ export const RouteQuestion = (props: {
 
 /**
  * "Sending through **Health Supply Hub** · Change", at the start of the
- * toolbar until the tender is sent. Off HSH only for a procurement approver:
- * anyone else reads why there is no Change.
+ * toolbar until the tender is sent, with Change only in Planning. Off HSH only
+ * for a procurement approver: anyone else reads why there is no Change.
  */
 export const RouteLine = (props: {
   route: Route;
@@ -247,15 +253,26 @@ export const ChangeRouteWindow = (props: {
 };
 
 /**
- * The dates card, from confirming on: label beside value, Advertised from and
- * Quotes close with a countdown, or Quotes closed alone after the deadline.
+ * The dates card, from confirming on: Advertised from and Quotes close with a
+ * countdown, or Quotes closed alone after the deadline. A white card on the
+ * grey stage page, each label in grey at the start and its date in bold at
+ * the end, the countdown after it in regular weight, as the tenders
+ * prototype has it.
+ *
+ * A grid of its own rather than `LabelledValue layout="spread"`: the grid
+ * gives every row one label column, so the dates line up across rows, and
+ * the bold value, which `spread` doesn't.
  */
 export const DatesCardView = (props: {
   card: DatesCard;
   /** Under the dates: where they are changed, once HSH owns them. */
   note?: string;
 }) => {
-  const rows = (): { label: string; value: string }[] => {
+  const rows = (): {
+    label: string;
+    value: string;
+    countdown?: { before: string; after: string };
+  }[] => {
     const card = props.card;
     if (card.kind === 'closed')
       return [
@@ -264,6 +281,9 @@ export const DatesCardView = (props: {
           value: card.closed ? localisedDateTime(card.closed) : '',
         },
       ];
+    const closes = card.closes
+      ? closesParts(localisedDateTime(card.closes), card.days ?? 0)
+      : undefined;
     return [
       {
         label: t('tender.sourcing.dates-advertised-from'),
@@ -273,21 +293,33 @@ export const DatesCardView = (props: {
       },
       {
         label: t('tender.sourcing.dates-quotes-close'),
-        value: card.closes
-          ? closesValue(localisedDateTime(card.closes), card.days ?? 0)
-          : '',
+        value: closes?.datetime ?? '',
+        countdown: closes && { before: closes.before, after: closes.after },
       },
     ];
   };
+  // The note sits under the card: a list of dates holds only its labels and
+  // values.
   return (
-    <Stack gap="sm" class={styles.datesCard} data-testid="tender-source-dates">
-      <For each={rows()}>
-        {row => (
-          <LabelledValue layout="inline" label={row.label}>
-            {row.value}
-          </LabelledValue>
-        )}
-      </For>
+    <>
+      <dl class={styles.datesCard} data-testid="tender-source-dates">
+        <For each={rows()}>
+          {row => (
+            <>
+              <dt class={styles.datesLabel}>{row.label}</dt>
+              <dd class={styles.datesValue}>
+                <Show when={row.countdown?.before}>
+                  {before => <span class={styles.countdown}>{before()}</span>}
+                </Show>
+                {row.value}
+                <Show when={row.countdown?.after}>
+                  {after => <span class={styles.countdown}>{after()}</span>}
+                </Show>
+              </dd>
+            </>
+          )}
+        </For>
+      </dl>
       <Show when={props.note}>
         {note => (
           <Text variant="bodySmall" data-testid="tender-source-dates-on-hsh">
@@ -295,7 +327,7 @@ export const DatesCardView = (props: {
           </Text>
         )}
       </Show>
-    </Stack>
+    </>
   );
 };
 

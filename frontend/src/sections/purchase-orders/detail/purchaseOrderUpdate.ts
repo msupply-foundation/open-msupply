@@ -4,6 +4,7 @@ import {
   missingPermissions,
   type GraphqlErrorItem,
 } from '../../../api/graphql';
+import type { LinesOutcome } from '@/domain/selection';
 import { translateServerError } from '../../../intl/intlUtils';
 import { t } from '../../../intl';
 import { roundedText } from '../../../intl/numberDisplay';
@@ -173,16 +174,6 @@ export const insertPurchaseOrderLine = async (
           })
         : error.description,
   };
-};
-
-/** What a fold over several per-line calls comes to. */
-export type LinesOutcome = {
-  /** How many lines the server accepted — 0 means nothing changed. */
-  applied: number;
-  /** The first refusal, to report once rather than per line. */
-  message?: string;
-  /** Set when a Forbidden stopped the run, for the caller to report. */
-  forbidden?: string[];
 };
 
 /**

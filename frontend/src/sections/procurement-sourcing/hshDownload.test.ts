@@ -570,7 +570,7 @@ describe('the supplier window shows the supplier’s Health Supply Hub organisat
   });
 });
 
-describe("OMS-REG-PRCM-HSH-06.28 what the last download couldn't load stays listed on the Source tab", () => {
+describe("OMS-REG-PRCM-HSH-06.31 what the last download couldn't load stays listed on the Source tab", () => {
   const reef = notLoaded({ hshName: 'Reef Health', hshCode: 'REEF' });
   const tender = (
     extra: Partial<Parameters<typeof notLoadedLines>[0] & object> = {}
@@ -617,7 +617,7 @@ describe("OMS-REG-PRCM-HSH-06.28 what the last download couldn't load stays list
   });
 });
 
-describe('OMS-REG-PRCM-HSH-06.29 once a later download loads it, it is no longer listed', () => {
+describe('OMS-REG-PRCM-HSH-06.32 once a later download loads it, it is no longer listed', () => {
   it('lists nothing when the latest download left nothing out', () => {
     expect(
       notLoadedLines(
