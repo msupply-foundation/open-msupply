@@ -14961,6 +14961,11 @@ export enum TenderEvaluationLineView {
    */
   CheapestQuoteNotPreferred = 'CHEAPEST_QUOTE_NOT_PREFERRED',
   LinesWithNoQuotes = 'LINES_WITH_NO_QUOTES',
+  /**
+   * The lines with quotes the evaluators aren't done with: no preferred quote, and not every
+   * quote disqualified
+   */
+  NotReviewed = 'NOT_REVIEWED',
   /** The lines with quotes and no preferred quote */
   NoPreferredQuoteYet = 'NO_PREFERRED_QUOTE_YET',
   /** The lines with at least one quote not evaluated */
@@ -15093,6 +15098,14 @@ export type TenderEvaluationSummaryNode = {
   /** The lines with quotes whose every quote is acceptable or disqualified */
   evaluatedLines: Scalars['Int']['output'];
   lineCount: Scalars['Int']['output'];
+  /** The lines the CHEAPEST_QUOTE_NOT_PREFERRED view lists */
+  linesCheapestNotPreferred: Scalars['Int']['output'];
+  /** The lines the NO_PREFERRED_QUOTE_YET view lists */
+  linesNoPreferredQuoteYet: Scalars['Int']['output'];
+  /** The lines the NOT_REVIEWED view lists */
+  linesNotReviewed: Scalars['Int']['output'];
+  /** The lines the QUOTES_STILL_TO_EVALUATE view lists */
+  linesQuotesStillToEvaluate: Scalars['Int']['output'];
   /**
    * The lines with at least one acceptable quote: a direct-contracting tender's summary
    * counts these in place of the lines with a preferred quote
