@@ -259,15 +259,20 @@ describe('OMS-REG-PRCM-HSH-04.4 a download that loads bids says how many, and op
 });
 
 describe('OMS-REG-PRCM-HSH-06.9 a supplier that bid without an invitation is added, and the notice names it', () => {
-  it('names who was added from Health Supply Hub', () => {
+  it('names who was added to Source, without saying they bid uninvited', () => {
     const notice = downloadNotice(
       node({ addedSuppliers: ['Pacific Pharma Supplies'] })
     );
     expect(noticeText(notice)).toBe(
-      'tender.sourcing.hsh-downloaded tender.sourcing.hsh-added'
+      'tender.sourcing.hsh-downloaded tender.sourcing.hsh-added-to-source'
     );
-    expect(catalogue['tender.sourcing.hsh-added_bid_one']).toBe(
-      '{{names}} bid without an invitation and was added from Health Supply Hub.'
+    // Suppliers are invited on Health Supply Hub, so "without an invitation"
+    // read as if something had gone wrong (#3010).
+    expect(catalogue['tender.sourcing.hsh-added-to-source_one']).toBe(
+      '{{names}} was added to Source.'
+    );
+    expect(catalogue['tender.sourcing.hsh-added-to-source_other']).toBe(
+      '{{names}} were added to Source.'
     );
   });
 });
@@ -327,7 +332,7 @@ describe('OMS-REG-PRCM-HSH-06.14 downloading again loads only what is new, and s
       })
     );
     expect(noticeText(added)).toBe(
-      'tender.sourcing.hsh-none-loaded tender.sourcing.hsh-added'
+      'tender.sourcing.hsh-none-loaded tender.sourcing.hsh-added-to-source'
     );
   });
 
@@ -340,7 +345,7 @@ describe('OMS-REG-PRCM-HSH-06.14 downloading again loads only what is new, and s
     const notice = downloadNotice(
       node({ supplierCount: 0, quoteCount: 0, addedSuppliers: ['Island'] })
     );
-    expect(noticeText(notice)).toBe('tender.sourcing.hsh-added');
+    expect(noticeText(notice)).toBe('tender.sourcing.hsh-added-to-source');
   });
 });
 

@@ -1,15 +1,10 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { setDictionaries, setLocale } from '@/intl/intl';
 import commonEn from '@/intl/locales/en/common.json';
-import {
-  acceptablePlace,
-  showsPreferredColumns,
-  summaryAcceptableLines,
-} from './directContracting';
+import { acceptablePlace, showsPreferredColumns } from './directContracting';
 import {
   effectiveView,
   linesFilter,
-  summaryText,
   viewOptions,
   type EvaluationSummary,
 } from './evaluateList';
@@ -129,48 +124,39 @@ describe('OMS-REG-PRCM-EVL-09.3 the list shows acceptable quotes in place of a p
     expect(showsPreferredColumns('COMPETITIVE')).toBe(true);
     expect(acceptablePlace('COMPETITIVE')).toBe('end');
   });
-  it('its summary counts the lines with an acceptable quote, as the server counts them', () => {
-    const summary: EvaluationSummary = {
-      lineCount: 5,
-      linesWithNoQuotes: 1,
-      linesWithQuotes: 4,
-      evaluatedLines: 2,
-      linesWithPreferredQuote: 0,
-      linesWithAcceptableQuote: 3,
-    };
-    expect(summaryAcceptableLines(DC, summary)).toBe(3);
-    expect(summaryText(summary, summaryAcceptableLines(DC, summary))).toBe(
-      '5 lines · 1 with no quotes · 2 of 4 evaluated · 3 with an acceptable quote'
-    );
-    expect(summaryAcceptableLines('COMPETITIVE', summary)).toBeUndefined();
-    expect(
-      summaryText(summary, summaryAcceptableLines('COMPETITIVE', summary))
-    ).toBe(
-      '5 lines · 1 with no quotes · 2 of 4 evaluated · 0 with a preferred quote'
-    );
-  });
 });
 
+const SUMMARY: EvaluationSummary = {
+  lineCount: 5,
+  linesWithNoQuotes: 1,
+  linesWithQuotes: 4,
+  evaluatedLines: 2,
+  linesWithPreferredQuote: 0,
+  linesWithAcceptableQuote: 3,
+  linesNotReviewed: 4,
+  linesCheapestNotPreferred: 0,
+};
+
 describe('OMS-REG-PRCM-EVL-09.5 the list offers no views about preferred quotes', () => {
-  it('offers All lines, Lines with no quotes and Quotes still to evaluate only', () => {
-    expect(viewOptions(true, true).map(o => o.value)).toEqual([
+  it('offers All items, No quotes and To evaluate only', () => {
+    expect(viewOptions(true, true, SUMMARY).map(o => o.value)).toEqual([
       '',
       'LINES_WITH_NO_QUOTES',
       'QUOTES_STILL_TO_EVALUATE',
     ]);
-    expect(viewOptions(true).map(o => o.value)).toContain(
+    expect(viewOptions(true, false, SUMMARY).map(o => o.value)).toContain(
       'NO_PREFERRED_QUOTE_YET'
     );
   });
-  it('a preferred view reads as All lines', () => {
+  it('a preferred view reads as All items', () => {
     expect(
       effectiveView({ show: 'NO_PREFERRED_QUOTE_YET' }, true, true)
     ).toBeUndefined();
     expect(
-      linesFilter({ show: 'CHEAPEST_QUOTE_NOT_PREFERRED' }, '', true, true)
+      linesFilter({ show: 'CHEAPEST_QUOTE_NOT_PREFERRED' }, true, true)
     ).toEqual({});
     expect(
-      linesFilter({ show: 'QUOTES_STILL_TO_EVALUATE' }, '', true, true)
+      linesFilter({ show: 'QUOTES_STILL_TO_EVALUATE' }, true, true)
     ).toEqual({ view: 'QUOTES_STILL_TO_EVALUATE' });
   });
 });

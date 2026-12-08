@@ -3,12 +3,14 @@ import {
   createSignal,
   For,
   on,
+  onCleanup,
   onMount,
   Show,
   untrack,
   type JSX,
 } from 'solid-js';
 import { t } from '@/intl';
+import { Text } from '@/ui/elements/typography/Text';
 import { Button } from '@/ui/elements/buttons/Button';
 import { IconButton } from '@/ui/elements/buttons/IconButton';
 import { Popover } from '@/ui/elements/feedback/Popover';
@@ -36,6 +38,7 @@ import {
   type EvaluationMode,
 } from './judging';
 import { decisionText, detailText, type LineQuote } from './linePage';
+import { guardClickAway } from './clickAway';
 import type { SourcingType } from './priceBlind';
 import styles from './EvaluateLine.module.css';
 
@@ -330,20 +333,51 @@ export interface QuoteNoteProps {
   onSave: (text: string) => void;
 }
 
+/** The Note's trigger test id: a press on another bid's Note opens its box. */
+const NOTE_TRIGGER_TEST_ID = 'quote-evaluator-comment';
+
+const isNoteTrigger = (target: EventTarget | null): boolean =>
+  target instanceof Element &&
+  !!target.closest(`[data-testid="${NOTE_TRIGGER_TEST_ID}"]`);
+
 /**
  * The Note cell (ui-surface EV2 › evaluator comment): an icon button,
  * outlined while the quote has no comment and filled once it has one, the
  * comment on hover. Pressing it opens a box below it with the comment, saved
  * when the user leaves it, and the common comments, each added to the end of
- * the comment and saved. Read only, the comment opens on hover alone.
+ * the comment and saved; the box stays open for another. Done saves and
+ * closes it, as do X, Escape and a click away. A click away only closes it:
+ * the click doesn't also open the bid's panel under it (clickAway.ts), while
+ * a press on another bid's Note opens that bid's box. Read only, the comment
+ * opens on hover alone.
  */
 export const QuoteNote = (props: QuoteNoteProps) => {
   let field: HTMLTextAreaElement | undefined;
+  let box: HTMLElement | undefined;
   const hasComment = () => !!props.quote.evaluatorComment?.trim();
   const pickCommon = (common: string) => {
     const next = appendCommonComment(field?.value, common);
     if (field) field.value = next;
     props.onSave(next);
+  };
+  let stopGuard: (() => void) | undefined;
+  const opened = () => {
+    requestAnimationFrame(() => field?.focus());
+    stopGuard?.();
+    stopGuard = guardClickAway(
+      document,
+      target => target instanceof Node && !!box?.contains(target),
+      isNoteTrigger
+    );
+  };
+  const closed = () => {
+    stopGuard?.();
+    stopGuard = undefined;
+  };
+  onCleanup(closed);
+  const done = (close: () => void) => {
+    if (field) props.onSave(field.value);
+    close();
   };
   return (
     <span class={styles.note} onClick={event => event.stopPropagation()}>
@@ -375,38 +409,63 @@ export const QuoteNote = (props: QuoteNoteProps) => {
               : styles.noteTrigger
           }
           triggerProps={{ title: noteHoverText(props.quote) }}
-          triggerTestId="quote-evaluator-comment"
+          triggerTestId={NOTE_TRIGGER_TEST_ID}
           placement="bottom-end"
-          onOpen={() => requestAnimationFrame(() => field?.focus())}
+          onOpen={opened}
+          onClose={closed}
         >
-          <span class={styles.noteBox}>
-            <TextArea
-              ref={el => (field = el)}
-              label={t('tender.evaluation.evaluator-comment')}
-              hideLabel
-              size="small"
-              rows={4}
-              data-testid="quote-evaluator-comment-field"
-              placeholder={t('tender.evaluation.comment-placeholder')}
-              value={props.quote.evaluatorComment ?? ''}
-              onBlur={event => props.onSave(event.currentTarget.value)}
-            />
-            <span class={styles.commonList}>
-              <For each={commonComments()}>
-                {common => (
-                  <Button
-                    variant="ghost"
-                    size="small"
-                    data-testid="quote-common-comment"
-                    icon={<PlusCircleIcon />}
-                    onClick={() => pickCommon(common)}
-                  >
-                    {common}
-                  </Button>
-                )}
-              </For>
+          {close => (
+            <span class={styles.noteBox} ref={el => (box = el)}>
+              <span class={styles.noteHeader}>
+                <Text as="span" variant="bodySmall" class={styles.noteHeading}>
+                  {t('tender.evaluation.evaluator-comment')}
+                </Text>
+                <IconButton
+                  icon={<CloseIcon />}
+                  label={t('button.close')}
+                  size="small"
+                  data-testid="quote-evaluator-comment-close"
+                  onClick={() => close()}
+                />
+              </span>
+              <TextArea
+                ref={el => (field = el)}
+                label={t('tender.evaluation.evaluator-comment')}
+                hideLabel
+                size="small"
+                rows={4}
+                data-testid="quote-evaluator-comment-field"
+                placeholder={t('tender.evaluation.comment-placeholder')}
+                value={props.quote.evaluatorComment ?? ''}
+                onBlur={event => props.onSave(event.currentTarget.value)}
+              />
+              <span class={styles.commonList}>
+                <For each={commonComments()}>
+                  {common => (
+                    <Button
+                      variant="ghost"
+                      size="small"
+                      data-testid="quote-common-comment"
+                      icon={<PlusCircleIcon />}
+                      onClick={() => pickCommon(common)}
+                    >
+                      {common}
+                    </Button>
+                  )}
+                </For>
+              </span>
+              <span class={styles.noteActions}>
+                <Button
+                  variant="primary"
+                  size="small"
+                  data-testid="quote-evaluator-comment-done"
+                  onClick={() => done(close)}
+                >
+                  {t('label.done')}
+                </Button>
+              </span>
             </span>
-          </span>
+          )}
         </Popover>
       </Show>
     </span>

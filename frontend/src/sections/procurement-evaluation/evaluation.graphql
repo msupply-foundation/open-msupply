@@ -69,6 +69,8 @@ query tenderEvaluationLines(
         evaluatedLines
         linesWithPreferredQuote
         linesWithAcceptableQuote
+        linesNotReviewed
+        linesCheapestNotPreferred
       }
       lines {
         ...TenderEvaluationListLine

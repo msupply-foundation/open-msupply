@@ -622,9 +622,13 @@ export const downloadNotice = (download: DownloadNode): PageNotice => {
   }
   if (download.addedSuppliers.length > 0) {
     sentences.push(
-      tPlural('tender.sourcing.hsh-added', download.addedSuppliers.length, {
-        names: download.addedSuppliers.join(', '),
-      })
+      tPlural(
+        'tender.sourcing.hsh-added-to-source',
+        download.addedSuppliers.length,
+        {
+          names: download.addedSuppliers.join(', '),
+        }
+      )
     );
   }
   if (download.documentCount > 0) {

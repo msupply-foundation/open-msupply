@@ -237,37 +237,47 @@ export const stageFact = (
     : deadlineDetail(tender, now);
 };
 
-export type TenderTag = { kind: 'method' | 'sourcing' | 'term'; label: string };
+export type TenderTag = { kind: 'method' | 'term'; label: string };
 
 /**
- * What kind of tender it is, as tags on the title's line: the method and
- * "Competitive", or "Direct contracting" alone for a direct-contracting
- * tender, which has no method.
+ * What kind of tender it is, as a tag on the title's line: the method, or
+ * "Direct contracting" for a direct-contracting tender, which has no method.
+ * No "Competitive" beside the method: an RFQ or an RFT already means a
+ * competitive tender.
  */
 export const kindTags = (
   tender: Pick<Tender, 'sourcingType' | 'method'>
 ): TenderTag[] => {
   if (tender.sourcingType === 'DIRECT_CONTRACTING')
     return [{ kind: 'method', label: t('label.direct-contracting') }];
-  const tags: TenderTag[] = [];
-  if (tender.method) tags.push({ kind: 'method', label: tender.method });
-  tags.push({ kind: 'sourcing', label: t('label.competitive') });
-  return tags;
+  return tender.method ? [{ kind: 'method', label: tender.method }] : [];
+};
+
+/** A contract period as a tag says it: "2-year contract" in whole years,
+ *  else in months, "18-month contract". */
+const contractTagText = (tender: PeriodFields): string => {
+  const months = contractPeriodMonths(tender);
+  if (!months) return '';
+  return months % 12 === 0
+    ? tPlural('tender.details.n-year-contract', months / 12, {
+        count: formatNumber(months / 12),
+      })
+    : tPlural('tender.details.n-month-contract', months, {
+        count: formatNumber(months),
+      });
 };
 
 /**
  * The term as a tag says it, with no label beside it: "One-off purchase",
- * "Contract for 3 years" or "Contract until 31/12/2027". Empty while the
+ * "3-year contract" or "Contract until 31/12/2027". Empty while the
  * tender has no term, No term included: a tag saying so would tell nothing.
  */
 export const termTagText = (tender: FactsTender): string => {
   switch (tender.term) {
     case 'ONE_OFF':
       return termLabel(tender.term);
-    case 'CONTRACT_PERIOD': {
-      const period = contractPeriodText(tender);
-      return period ? t('tender.details.contract-for', { period }) : '';
-    }
+    case 'CONTRACT_PERIOD':
+      return contractTagText(tender);
     case 'CONTRACT_END_DATE':
       return tender.contractEndDate
         ? t('tender.details.contract-until', {

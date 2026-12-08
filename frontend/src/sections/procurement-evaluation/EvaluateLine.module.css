@@ -300,6 +300,23 @@
   max-inline-size: 100%;
 }
 
+/* Its heading, with X at the inline end; Done at the end of its foot. */
+.noteHeader {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+}
+
+.noteHeading {
+  color: var(--text-secondary);
+}
+
+.noteActions {
+  display: flex;
+  justify-content: flex-end;
+}
+
 .noteText {
   display: block;
   max-inline-size: 20rem;

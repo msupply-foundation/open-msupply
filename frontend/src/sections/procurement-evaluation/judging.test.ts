@@ -51,6 +51,13 @@ const NOW = new Date('2026-11-12T10:00:00Z');
 const PAST = '2026-11-11T17:00:00Z';
 const FUTURE = '2026-11-14T17:00:00Z';
 
+/** "Quotes close at <deadline> (in n days). You can evaluate them after
+ *  that.": how many days depends on the time zone the test runs in. */
+const closesAt = (deadline: string) =>
+  new RegExp(
+    `^Quotes close at ${localisedDateTime(deadline).replace(/[.*+?^${}()|[\]\\]/g, '\\$&')} \\(in \\d days\\)\\. You can evaluate them after that\\.$`
+  );
+
 const quote = (over: Partial<LineQuote> = {}): LineQuote => ({
   id: 'q1',
   tenderLineId: 'l1',
@@ -280,14 +287,15 @@ describe('OMS-REG-PRCM-EVL-04.12 judging before the response deadline is closed'
   });
   it('a rejection for the deadline says when quotes close', () => {
     expect(
-      rejectionText({
-        __typename: 'TenderResponseDeadlineNotPassed',
-        description: 'x',
-        responseDeadlineDatetime: FUTURE,
-      })
-    ).toBe(
-      `Quotes close on ${localisedDateTime(FUTURE)}. They can be evaluated after that.`
-    );
+      rejectionText(
+        {
+          __typename: 'TenderResponseDeadlineNotPassed',
+          description: 'x',
+          responseDeadlineDatetime: FUTURE,
+        },
+        NOW
+      )
+    ).toMatch(closesAt(FUTURE));
   });
 });
 
@@ -308,8 +316,8 @@ describe('OMS-REG-PRCM-EVL-04.13 judging once the response deadline has passed',
 
 describe('OMS-REG-PRCM-EVL-04.14 before the deadline the line page says when evaluation opens', () => {
   it('shows the notice with the response deadline', () => {
-    expect(evaluationOpensNotice('RESPONSES_RECEIVED', FUTURE, NOW)).toBe(
-      `Quotes close on ${localisedDateTime(FUTURE)}. They can be evaluated after that.`
+    expect(evaluationOpensNotice('RESPONSES_RECEIVED', FUTURE, NOW)).toMatch(
+      closesAt(FUTURE)
     );
   });
   it('shows none once it has passed, or past Responses Received', () => {

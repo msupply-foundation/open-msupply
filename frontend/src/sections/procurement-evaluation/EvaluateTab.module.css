@@ -1,7 +1,7 @@
 /* The Evaluate tab fills the tab panel, so the table takes the height left
-   under the notice and the summary and scrolls its rows inside itself. White
-   edge to edge, as the tenders prototype's table pages are, so the notice and
-   the summary are not in a band of the page's shade above the table. */
+   under the notice and scrolls its rows inside itself. White edge to edge, as
+   the tenders prototype's table pages are, so the notice is not in a band of
+   the page's shade above the table. */
 .tab {
   flex: 1;
   min-block-size: 0;
@@ -10,17 +10,30 @@
   background: var(--bg-white);
 }
 
-/* The summary: body text, muted, on a slim row above the table. */
-.summary {
-  margin: 0;
-  padding: var(--space-2) var(--space-4);
-  color: var(--text-secondary);
+/* The notice, with the page notices' margins (TenderPage .notices), so it
+   lines up with the success message above it rather than running to the
+   page's edges. */
+.notice {
+  flex: none;
+  padding: var(--space-3) var(--space-5) 0;
 }
 
-/* A cell's words while they say something is left or missing ("2 of 3",
+/* A cell's words while they say something is left to do ("2 of 3 marked",
    "Not evaluated"), and a rate with no quotes in the Exchange rates window. */
 .muted {
   color: var(--text-secondary);
+}
+
+/* "No bids received": the line has nothing to evaluate. */
+.problem {
+  color: var(--error-main);
+}
+
+/* The tick beside a reviewed line's preferred bid. */
+.tick {
+  display: inline-flex;
+  flex: none;
+  color: var(--success-main);
 }
 
 /* The preferred supplier and the Not the cheapest badge beside it. */
