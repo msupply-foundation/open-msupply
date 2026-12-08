@@ -26,7 +26,7 @@ mod record_standalone_central_admin;
 mod reintegrate_transaction_categories_for_tender_category;
 mod reintegrate_user_store_for_tender_permissions;
 mod requeue_failed_v7_central_data_deletes;
-mod seed_sync_push_request_v7_only_tables;
+mod seed_sync_push_request_skipped_by_v6;
 mod seed_sync_request_v7_only_tables;
 mod set_no_term_on_confirmed_tenders;
 mod stamp_stock_relocations_written_on_2x;
@@ -72,7 +72,7 @@ impl Migration for V3_05_00 {
             Box::new(add_label_printer_settings_activity_log_type::Migrate),
             Box::new(set_no_term_on_confirmed_tenders::Migrate),
             Box::new(stamp_stock_relocations_written_on_2x::Migrate),
-            Box::new(seed_sync_push_request_v7_only_tables::Migrate),
+            Box::new(seed_sync_push_request_skipped_by_v6::Migrate),
         ]
     }
 }

@@ -1,13 +1,14 @@
-// On sites that switched from sync v6 to v7 before 3.5.0, pushes the rows they wrote to
-// v7-only tables before switching, which the v6 push cursor skipped. From 3.5.0 the
-// switch queues this itself (`service::sync_v7::catch_up`).
+// On sites that switched from sync v6 to v7 before 3.5.0, pushes what the v6 push cursor
+// skipped before switching: rows they wrote to v7-only tables, and their R&R form and
+// line deletes, which v6 can't send (#3159). From 3.5.0 the switch queues this itself
+// (`service::sync_v7::catch_up`).
 //
 // Stops at the v6 push cursor (nothing writes it after the switch), except line tables,
 // which go whole so a line written after the switch comes with its parent. Skips sites
 // still on v6, fresh v7 sites, central, and sites with no v6 push cursor.
 
 use crate::{
-    ChangelogCondition, ChangelogTableName, FilterBuilder,
+    ChangelogCondition, ChangelogTableName, FilterBuilder, RowActionType,
     migrations::{helpers::seed_sync_push_request, *},
 };
 use diesel::{
@@ -20,7 +21,7 @@ pub(crate) struct Migrate;
 
 impl MigrationFragment for Migrate {
     fn identifier(&self) -> &'static str {
-        "seed_sync_push_request_v7_only_tables"
+        "seed_sync_push_request_skipped_by_v6"
     }
 
     fn migrate(&self, connection: &StorageConnection) -> anyhow::Result<()> {
@@ -50,6 +51,19 @@ impl MigrationFragment for Migrate {
             };
             seed_sync_push_request(connection, table, filter)?;
         }
+
+        seed_sync_push_request(
+            connection,
+            ChangelogTableName::RnrForm,
+            ChangelogCondition::And(vec![
+                ChangelogCondition::table_name::any(vec![
+                    ChangelogTableName::RnrForm,
+                    ChangelogTableName::RnrFormLine,
+                ]),
+                ChangelogCondition::action::equal(RowActionType::Delete),
+                ChangelogCondition::cursor::lower_than_or_equal(pushed_up_to),
+            ]),
+        )?;
 
         Ok(())
     }
@@ -90,7 +104,7 @@ fn key_value_int(connection: &StorageConnection, key: &'static str) -> anyhow::R
 #[cfg(test)]
 mod tests {
     use crate::{
-        ChangelogCondition, ChangelogTableName, FilterBuilder,
+        ChangelogCondition, ChangelogTableName, FilterBuilder, RowActionType,
         migrations::{v3_04_01::V3_04_01, v3_05_00::V3_05_00, *},
         test_db::*,
     };
@@ -157,7 +171,7 @@ mod tests {
     async fn migration_seed_sync_push_request_on_site_that_switched() {
         let seeded = migrate_with_kv("migration_seed_sync_push_request_switched", SWITCHED).await;
 
-        assert_eq!(seeded.len(), 6);
+        assert_eq!(seeded.len(), 7);
         for table in [
             ChangelogTableName::StockRelocation,
             ChangelogTableName::StockRelocationLine,
@@ -187,6 +201,27 @@ mod tests {
                 Some(serde_json::to_string(&pushed).unwrap().as_str())
             );
         }
+
+        let rnr_deletes = seeded
+            .iter()
+            .find(|s| s.description.contains("\"rnr_form\""))
+            .expect("no push request for R&R deletes");
+        assert_eq!(rnr_deletes.pull_filter, None);
+        assert_eq!(
+            rnr_deletes.push_filter.as_deref(),
+            Some(
+                serde_json::to_string(&ChangelogCondition::And(vec![
+                    ChangelogCondition::table_name::any(vec![
+                        ChangelogTableName::RnrForm,
+                        ChangelogTableName::RnrFormLine,
+                    ]),
+                    ChangelogCondition::action::equal(RowActionType::Delete),
+                    ChangelogCondition::cursor::lower_than_or_equal(50),
+                ]))
+                .unwrap()
+                .as_str()
+            )
+        );
     }
 
     #[actix_rt::test]

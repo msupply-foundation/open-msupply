@@ -16,11 +16,14 @@
 // The same request also pushes the site's own rows in the tables it writes, which the v6
 // push cursor skipped. Each table goes whole, as in the pull, so a line written after the
 // move comes with its parent from before it. Rows the main sync just pushed go again.
+//
+// R&R forms sync over v6, but v6 can't send their deletes, so the v6 push cursor moved
+// past those too (#3159). A separate request pushes the site's R&R form and line deletes.
 
 use chrono::NaiveDateTime;
 use repository::{
     Authoring, ChangelogCondition, ChangelogTableName, Description, Distribution, FilterBuilder,
-    SyncRequestFilter, SyncRequestRow,
+    RowActionType, SyncRequestFilter, SyncRequestRow,
 };
 use strum::IntoEnumIterator;
 
@@ -51,13 +54,10 @@ fn site_writes(table: &ChangelogTableName) -> bool {
     })
 }
 
-/// One sync_request per v7-only table: pull the whole table if central sends it (less the
-/// site's own rows), push the whole table if the site writes it.
-/// `site_id` is this site's, if it has one.
-pub(crate) fn v7_only_catch_up_requests(
-    site_id: Option<i32>,
-    now: NaiveDateTime,
-) -> Vec<SyncRequestRow> {
+/// The sync_requests queued at the switch. One per v7-only table: pull the whole table if
+/// central sends it (less the site's own rows), push the whole table if the site writes it.
+/// Plus one that pushes the site's R&R deletes. `site_id` is this site's, if it has one.
+pub(crate) fn catch_up_requests(site_id: Option<i32>, now: NaiveDateTime) -> Vec<SyncRequestRow> {
     v7_only_tables()
         .filter(|table| is_pulled(table) || site_writes(table))
         .map(|table| {
@@ -84,7 +84,30 @@ pub(crate) fn v7_only_catch_up_requests(
                 finished_datetime: None,
             }
         })
+        .chain([rnr_delete_push_request(now)])
         .collect()
+}
+
+/// One sync_request that pushes the site's R&R form and line deletes.
+fn rnr_delete_push_request(now: NaiveDateTime) -> SyncRequestRow {
+    SyncRequestRow {
+        id: util::uuid::uuid(),
+        // Assigned by the sync_request_runner when it first picks the request up
+        reference_id: None,
+        description: Description::TableName {
+            table_name: ChangelogTableName::RnrForm.to_string(),
+        },
+        pull_filter: None,
+        push_filter: Some(SyncRequestFilter(ChangelogCondition::And(vec![
+            ChangelogCondition::table_name::any(vec![
+                ChangelogTableName::RnrForm,
+                ChangelogTableName::RnrFormLine,
+            ]),
+            ChangelogCondition::action::equal(RowActionType::Delete),
+        ]))),
+        created_datetime: now,
+        finished_datetime: None,
+    }
 }
 
 #[cfg(test)]
@@ -94,7 +117,7 @@ mod test {
     const SITE_ID: i32 = 100;
 
     fn requests() -> Vec<SyncRequestRow> {
-        v7_only_catch_up_requests(Some(SITE_ID), chrono::Utc::now().naive_utc())
+        catch_up_requests(Some(SITE_ID), chrono::Utc::now().naive_utc())
     }
 
     fn pull_filter(request: &SyncRequestRow) -> serde_json::Value {
@@ -160,7 +183,7 @@ mod test {
 
     #[test]
     fn pulls_whole_tables_when_the_site_id_is_unknown() {
-        let requests = v7_only_catch_up_requests(None, chrono::Utc::now().naive_utc());
+        let requests = catch_up_requests(None, chrono::Utc::now().naive_utc());
         let relocation = requests
             .iter()
             .find(|request| {
@@ -376,7 +399,7 @@ mod test {
         consumption_estimate("estimate_after_move");
         stock_relocation_line("line_after_move", "relocation_before_move");
 
-        let requested = v7_only_catch_up_requests(Some(SITE_ID), chrono::Utc::now().naive_utc())
+        let requested = catch_up_requests(Some(SITE_ID), chrono::Utc::now().naive_utc())
             .into_iter()
             .filter_map(|request| request.pull_filter.map(|filter| filter.0))
             .collect();
@@ -472,7 +495,7 @@ mod test {
         stock_relocation_line("line_after_move", "relocation_before_move");
         write_as(SITE_ID);
 
-        let requested = v7_only_catch_up_requests(Some(SITE_ID), chrono::Utc::now().naive_utc())
+        let requested = catch_up_requests(Some(SITE_ID), chrono::Utc::now().naive_utc())
             .into_iter()
             .filter_map(|request| request.push_filter.map(|filter| filter.0))
             .collect();
@@ -503,5 +526,72 @@ mod test {
                 "relocation_before_move".to_string(),
             ]
         );
+    }
+
+    /// The R&R delete push sends the site's own R&R form and line deletes, and nothing else.
+    #[actix_rt::test]
+    async fn rnr_delete_push_sends_only_the_sites_rnr_deletes() {
+        use repository::{
+            ChangeLogInsertRow, ChangelogFilter, ChangelogRepository, CursorAndLimit,
+            mock::MockDataInserts, test_db::setup_all,
+        };
+
+        const CENTRAL_SITE_ID: i32 = 1;
+
+        let (_, connection, _, _) = setup_all(
+            "v7_catch_up_rnr_delete_push",
+            MockDataInserts::none().names().stores(),
+        )
+        .await;
+
+        let changelog = ChangelogRepository::new(&connection);
+        let log = |table_name: ChangelogTableName,
+                   record_id: &str,
+                   row_action: RowActionType,
+                   source_site_id: i32| {
+            changelog
+                .insert(&ChangeLogInsertRow {
+                    table_name,
+                    record_id: record_id.to_string(),
+                    row_action,
+                    store_id: Some("store_a".to_string()),
+                    source_site_id: Some(source_site_id),
+                    transfer_store_id: None,
+                    patient_id: None,
+                })
+                .unwrap()
+        };
+        use ChangelogTableName::{Requisition, RnrForm, RnrFormLine};
+        use RowActionType::{Delete, Upsert};
+        log(RnrForm, "form_deleted", Delete, SITE_ID);
+        log(RnrFormLine, "line_deleted", Delete, SITE_ID);
+        // Already sent over v6
+        log(RnrForm, "form_kept", Upsert, SITE_ID);
+        // Received from central
+        log(RnrForm, "form_deleted_on_central", Delete, CENTRAL_SITE_ID);
+        // Not an R&R form
+        log(Requisition, "requisition_deleted", Delete, SITE_ID);
+
+        let request = rnr_delete_push_request(chrono::Utc::now().naive_utc());
+        assert!(request.pull_filter.is_none());
+        let mut pushed: Vec<String> = changelog
+            .query(
+                ChangelogCondition::And(vec![
+                    ChangelogFilter::all_data_edited_on_site(SITE_ID),
+                    request.push_filter.unwrap().0,
+                ]),
+                CursorAndLimit {
+                    cursor: 0,
+                    limit: 1000,
+                },
+            )
+            .unwrap()
+            .rows
+            .into_iter()
+            .map(|row| row.record_id)
+            .collect();
+        pushed.sort();
+
+        assert_eq!(pushed, vec!["form_deleted", "line_deleted"]);
     }
 }

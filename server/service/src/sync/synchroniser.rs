@@ -5,7 +5,7 @@ use crate::{
         repair_source_site_id::repair_source_site_id, sync_buffer::get_sync_buffer_for_table,
         sync_status::logger::SyncStep,
     },
-    sync_v7::catch_up::v7_only_catch_up_requests,
+    sync_v7::catch_up::catch_up_requests,
 };
 use log::warn;
 use repository::{
@@ -428,11 +428,12 @@ pub(crate) fn switch_to_v7(
     connection
         .transaction_sync(|connection| {
             // v7-only rows behind the carried-over cursors never went over v6 either way;
-            // pull and push them once on v7 (see `catch_up`).
+            // pull and push them once on v7, and push the R&R deletes v6 can't send (see
+            // `catch_up`).
             let kv = KeyValueStoreRepository::new(connection);
             let now = chrono::Utc::now().naive_utc();
             let sync_request_repo = SyncRequestRepository::new(connection);
-            for request in v7_only_catch_up_requests(kv.get_current_site_id()?, now) {
+            for request in catch_up_requests(kv.get_current_site_id()?, now) {
                 sync_request_repo.upsert_one(&request)?;
             }
 
