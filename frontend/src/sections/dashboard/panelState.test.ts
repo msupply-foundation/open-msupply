@@ -5,12 +5,12 @@ import { countPanelState } from './panelState';
 // Behaviours cited from spec/dashboard/cases/.
 
 describe('countPanelState', () => {
-  // OMS-REG-DB-01.60 (residual path) — a family whose permission went away
+  // OMS-REG-DB-01.70 (residual path) — a family whose permission went away
   // error in place of a value (never a number); other outcomes are unaffected.
-  it('OMS-REG-DB-01.60: forbidden maps to an in-panel permission error, not a value', () => {
+  it('OMS-REG-DB-01.70: forbidden maps to an in-panel permission error, not a value', () => {
     expect(countPanelState({ kind: 'forbidden' })).toEqual({
       status: 'error',
-      messageKey: 'error.no-permission',
+      messageKey: 'label.no-permission',
     });
   });
 
