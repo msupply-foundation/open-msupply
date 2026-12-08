@@ -107,7 +107,7 @@ WHERE
         'ProgramRequisitionOrderType', 'ProgramRequisitionSettings', 'Property', 'ReasonOption',
         'Report', 'ShippingMethod', 'Store', 'StorePreference', 'SyncFileReference', 'SyncMessage',
         'Unit', 'UserAccount', 'VVMStatus', 'VaccineCourse', 'VaccineCourseDose',
-        'VaccineCourseItem', 'VaccineCourseStoreConfig'
+        'VaccineCourseItem', 'VaccineCourseStoreConfig', 'Warning'
       )
       AND changelog.store_id IS NULL
       AND changelog.patient_link_id IS NULL
