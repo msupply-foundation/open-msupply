@@ -207,15 +207,19 @@ export const itemFinder = (
 
 // ── Checking the rows ──────────────────────────────────────────────────────
 
-/** Why a row can't be imported (OMS-REG-PRCM-ITM-08.1–.5). */
+/**
+ * Why a row can't be imported (OMS-REG-PRCM-ITM-08.1, .2, .4, .5). A pack size
+ * is optional, so `invalidPackSize` is a pack size given that isn't a number
+ * greater than zero; a row with none is a total-quantity-only line.
+ */
 export type Problem =
-  'noItemCode' | 'noItemFound' | 'noPackSize' | 'noTotalUnits';
+  'noItemCode' | 'noItemFound' | 'invalidPackSize' | 'noTotalUnits';
 
 /** The order problems are listed and counted in. */
 export const PROBLEMS: readonly Problem[] = [
   'noItemCode',
   'noItemFound',
-  'noPackSize',
+  'invalidPackSize',
   'noTotalUnits',
 ];
 
@@ -240,6 +244,9 @@ export type ReviewRow = {
   filePackSize: string;
   fileTotal: string;
   packSize: number | undefined;
+  /** The file gives no pack size: a total-quantity-only line, which
+   *  suppliers may quote in any pack (OMS-REG-PRCM-ITM-07.13). */
+  totalOnly: boolean;
   numberOfPacks: number | undefined;
   totalQuantity: number | undefined;
   supplyConditions: string;
@@ -263,9 +270,11 @@ const differs = (file: string, item: string | null | undefined): boolean =>
 
 /**
  * Checks each of the file's rows (rules § adding items › from a file). A row
- * can't be imported without an item code, an item visible in the store, a
- * pack size and a total, each a number greater than zero. Its packs are the
- * total ÷ the pack size rounded up, and its total the pack size × the packs.
+ * can't be imported without an item code, an item visible in the store and a
+ * total, nor with a pack size or total that isn't a number greater than zero.
+ * The pack size is optional: a row with none is a total-quantity-only line.
+ * Its packs are the total ÷ the pack size rounded up, and its total the pack
+ * size × the packs.
  * The item name and unit are checked against the item's. The product
  * specifications aren't: the item record holds none yet (spec/procurement
  * data.md `item`, ⚠️ VERIFY), so a file's specifications have nothing to
@@ -286,9 +295,10 @@ export const reviewRows = (
     if (!values.itemCode) problems.push('noItemCode');
     else if (!item) problems.push('noItemFound');
 
+    const totalOnly = values.packSize === '';
     const packSize = positive(values.packSize, decimalComma);
     const total = positive(values.totalQuantity, decimalComma);
-    if (packSize === undefined) problems.push('noPackSize');
+    if (!totalOnly && packSize === undefined) problems.push('invalidPackSize');
     if (total === undefined) problems.push('noTotalUnits');
     const numberOfPacks =
       packSize !== undefined && total !== undefined
@@ -325,6 +335,7 @@ export const reviewRows = (
       filePackSize: values.packSize,
       fileTotal: values.totalQuantity,
       packSize,
+      totalOnly,
       numberOfPacks,
       totalQuantity:
         packSize !== undefined && numberOfPacks !== undefined
@@ -379,6 +390,15 @@ export const reviewSummary = (rows: readonly ReviewRow[]): ReviewSummary => ({
 });
 
 /**
+ * The notice's tone once every row can be imported (ui-surface I3 › review):
+ * a warning while some rows differ from the item list, so they get a look
+ * before they are added; a success when every row is clean.
+ */
+export const readyTone = (
+  summary: Pick<ReviewSummary, 'differ'>
+): 'warning' | 'success' => (summary.differ > 0 ? 'warning' : 'success');
+
+/**
  * Nothing can be added while any row can't be imported, or the server
  * refused a row (OMS-REG-PRCM-ITM-08.7).
  */
@@ -391,14 +411,14 @@ export const canAdd = (
 const PROBLEM_CHECKS: Record<Problem, LocaleKey> = {
   noItemCode: 'tender.items.check-no-item-code',
   noItemFound: 'tender.items.check-no-item-found',
-  noPackSize: 'tender.items.check-no-pack-size',
+  invalidPackSize: 'tender.items.check-invalid-pack-size',
   noTotalUnits: 'tender.items.no-total-units',
 };
 
 const PROBLEM_COUNTS: Record<Problem, LocaleKey> = {
   noItemCode: 'tender.items.import-count-no-item-code',
   noItemFound: 'tender.items.import-count-no-item-found',
-  noPackSize: 'tender.items.import-count-no-pack-size',
+  invalidPackSize: 'tender.items.import-count-invalid-pack-size',
   noTotalUnits: 'tender.items.import-count-no-total-units',
 };
 
@@ -450,8 +470,12 @@ export type RejectedLineError = Extract<
 >['error'];
 
 /**
- * The Check column (ui-surface I3): each problem, each flag and any refusal
- * from the server, or OK when there is none.
+ * The Check column (ui-surface I3): each problem, each flag, that a row of an
+ * item with no pack size may be quoted in any pack, and any refusal from the
+ * server, or OK when there is none. The pack note is information only: it
+ * neither tints the row nor goes in the issues file. It shows only on a row
+ * with no problems, as a row that can't be imported (one with no total, say)
+ * would read as fine beside it.
  */
 export const checkTexts = (
   row: ReviewRow,
@@ -460,6 +484,9 @@ export const checkTexts = (
   const texts = [
     ...row.problems.map(problem => t(PROBLEM_CHECKS[problem])),
     ...row.flags.map(flagCheck),
+    ...(row.item && row.totalOnly && row.problems.length === 0
+      ? [t('tender.items.check-total-only-any-pack')]
+      : []),
     ...(refusal ? [t(refusalKey(refusal))] : []),
   ];
   return texts.length > 0 ? texts : [t('button.ok')];
@@ -516,7 +543,7 @@ export const issueRows = (rows: readonly ReviewRow[]): IssueRow[] =>
             return issue(text, '', '');
           case 'noItemFound':
             return issue(text, row.itemCode, '');
-          case 'noPackSize':
+          case 'invalidPackSize':
             return issue(text, row.filePackSize, '');
           case 'noTotalUnits':
             return issue(text, row.fileTotal, '');

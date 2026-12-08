@@ -141,7 +141,7 @@ export const QuoteDecision = (props: QuoteDecisionProps) => {
                   label={decisionHint(option)}
                   icon={option === 'ACCEPTABLE' ? <CheckIcon /> : <CloseIcon />}
                   bordered
-                  size="small"
+                  size="small-field"
                   disabled={disabled()}
                   onClick={() => void props.onPress(option)}
                 />
@@ -167,9 +167,10 @@ export interface PreferredStarProps {
 }
 
 /**
- * The Preferred star: outlined until the quote is preferred, filled once it
- * is, named "Preferred" on hover and to screen readers. Pressing it marks the
- * quote preferred, or, lit, takes the mark off (rules § judging a quote).
+ * The Preferred star: boxed like the cross and tick, outlined until the quote
+ * is preferred, filled once it is, named "Preferred" on hover and to screen
+ * readers. Pressing it marks the quote preferred, or, lit, takes the mark off
+ * (rules § judging a quote).
  */
 export const PreferredStar = (props: PreferredStarProps) => {
   const lit = () => props.quote.isPreferred;
@@ -186,16 +187,16 @@ export const PreferredStar = (props: PreferredStarProps) => {
           aria-pressed={lit()}
           label={decisionHint('PREFERRED')}
           icon={<StarIcon filled={lit()} />}
-          size="small"
+          bordered
+          size="small-field"
           disabled={!props.editable}
           onClick={() => void props.onPress()}
         />
       }
     >
       <Button
-        variant="ghost"
-        size="small"
-        class={styles.star}
+        variant="secondary"
+        class={`${styles.star} ${styles.starLabelled}`}
         data-testid="quote-decision-preferred"
         data-lit={lit() ? '' : undefined}
         aria-pressed={lit()}
