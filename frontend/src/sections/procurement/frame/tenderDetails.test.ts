@@ -369,7 +369,7 @@ describe('OMS-REG-PRCM-01.1 a new tender belongs to the store it was created in'
   });
 });
 
-describe('OMS-REG-PRCM-01.2 a new tender gets the next number in its store', () => {
+describe('OMS-REG-PRCM-10.28 the page title reads the number, a middle dot, then the description', () => {
   beforeAll(() => {
     setDictionaries({ en: commonEn });
     setLocale('en');

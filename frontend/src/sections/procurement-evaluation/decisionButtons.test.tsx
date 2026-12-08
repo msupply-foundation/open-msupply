@@ -1,20 +1,15 @@
-import { readFileSync } from 'node:fs';
 import { createRoot } from 'solid-js';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { LineQuote } from './linePage';
 
-const css = readFileSync(
-  new URL('./EvaluateLine.module.css', import.meta.url),
-  'utf8'
-);
-
 /*
  * The decision buttons on an Evaluate line (spec/procurement/evaluation/
- * ui-surface.md § decision, preferred and rank, evaluator comment): the cross,
- * tick and star are boxed alike at one size, in the row and the quote details
- * panel, and a lit star and a Note with a comment are in the action blue, as
- * orange marks problems on the line. IconButton and Button are stand-ins that
- * record their props, so this runs without a DOM (as QuoteNote.test.tsx).
+ * ui-surface.md § decision, preferred and rank): the cross, tick and star are
+ * drawn as boxed buttons of one size, the size that squares with a small
+ * field, in the row and the quote details panel. IconButton and Button are
+ * stand-ins that record their props, so this runs without a DOM (as
+ * QuoteNote.test.tsx). What they measure and their colours on screen are
+ * checked in the browser, in e2e/specs/procurement-evaluation-regression.
  */
 
 vi.mock('solid-js/web', async importOriginal => {
@@ -111,14 +106,7 @@ const renderRow = (isPreferred = false) =>
     return dispose;
   });
 
-/** The declarations of the CSS rule whose selector is exactly `selector`. */
-const rule = (selector: string): string => {
-  const at = css.indexOf(`\n${selector} {`);
-  expect(at, `no rule for ${selector}`).toBeGreaterThanOrEqual(0);
-  return css.slice(at, css.indexOf('}', at));
-};
-
-describe('OMS-REG-PRCM-EVL-04.30 the cross, tick and star are boxed alike, in the row and the panel', () => {
+describe('OMS-REG-PRCM-EVL-04.38 the cross, tick and star are boxed alike at one size, in the row and the panel', () => {
   it('draws the cross, the tick and the star as boxed buttons of one size', () => {
     renderRow();
     const testIds = iconButtons.map(b => b['data-testid']);
@@ -129,18 +117,9 @@ describe('OMS-REG-PRCM-EVL-04.30 the cross, tick and star are boxed alike, in th
     ]);
     for (const button of iconButtons) {
       expect(button.bordered).toBe(true);
-      expect(button.size).toBe(iconButtons[0]!.size);
-      expect(button.class).toContain('decisionButton');
+      // The size that squares with the page's small fields, on touch too.
+      expect(button.size).toBe('small-field');
     }
-  });
-
-  it('sizes them at the small input height, as the Note', () => {
-    expect(rule('.decisionButton[data-size]')).toContain(
-      'block-size: var(--input-height-sm)'
-    );
-    expect(rule('.noteTrigger')).toContain(
-      'block-size: var(--input-height-sm)'
-    );
   });
 
   it('boxes the panel’s labelled star as an outlined button', () => {
@@ -155,21 +134,5 @@ describe('OMS-REG-PRCM-EVL-04.30 the cross, tick and star are boxed alike, in th
     });
     expect(buttons).toHaveLength(1);
     expect(buttons[0]!.variant).toBe('secondary');
-  });
-});
-
-describe('OMS-REG-PRCM-EVL-04.29 a lit star and a Note with a comment are blue, not orange', () => {
-  it('colours a lit star with the action blue, outline and star', () => {
-    const lit = rule('.star[data-lit][aria-pressed]');
-    expect(lit).toContain('border-color: var(--secondary-main)');
-    expect(lit).toContain('color: var(--secondary-main)');
-    expect(lit).not.toContain('--primary-main');
-  });
-
-  it('colours a Note with a comment with the action blue', () => {
-    const filled = rule('.noteFilled');
-    expect(filled).toContain('border-color: var(--secondary-main)');
-    expect(filled).toContain('color: var(--secondary-main)');
-    expect(filled).not.toContain('--primary-main');
   });
 });

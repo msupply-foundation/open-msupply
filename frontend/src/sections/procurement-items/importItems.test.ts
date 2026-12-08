@@ -662,10 +662,13 @@ describe('OMS-REG-PRCM-ITM-08.14 a row with a total and no pack size can be impo
     expect(checkTexts(unknown!)).toEqual(['No item found']);
   });
 
-  it('still needs a total', () => {
+  it('still needs a total, and then says nothing about the pack', () => {
     const [noTotal] = review([HEADINGS, 'PAR500,,,,,,,'].join('\n'), []);
     expect(noTotal?.problems).toEqual(['noTotalUnits']);
     expect(canAdd([noTotal!], undefined)).toBe(false);
+    // "suppliers may quote any pack" would read as fine on a row that is
+    // blocked: the row shows only what stops it.
+    expect(checkTexts(noTotal!)).toEqual(['No total units']);
   });
 });
 
