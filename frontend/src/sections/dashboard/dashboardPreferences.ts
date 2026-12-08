@@ -9,7 +9,12 @@ import {
   type DashboardGates,
   type DashboardSlots,
 } from './dashboardGates';
-import { panelVisibility, type PanelVisibility } from './regionBuiltIns';
+import {
+  panelOffered,
+  panelVisibility,
+  type PanelOffered,
+  type PanelVisibility,
+} from './regionBuiltIns';
 
 // The dashboard's gates and label slots, read from the session facts the store
 // guard already fetched — the GLOBAL store preferences (the same
@@ -42,3 +47,11 @@ export const dashboardSlots = (): DashboardSlots | undefined => {
  */
 export const dashboardPanels = (): PanelVisibility =>
   panelVisibility(hasPermission, isDispensary());
+
+/**
+ * Which built-in panels this user's dashboard has at all in this store, so a
+ * panel the user cannot read can be told apart from one that isn't offered
+ * (rules.md § permission gates).
+ */
+export const dashboardPanelsOffered = (): PanelOffered =>
+  panelOffered(hasPermission, isDispensary());

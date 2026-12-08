@@ -182,6 +182,29 @@ export const showsUploadAction = (
   canMutate &&
   upload !== 'uploaded';
 
+/**
+ * Whether the stage page says the deadline has passed before the upload: at
+ * Confirmed with nothing sent yet, the server refuses the upload, so Upload
+ * is greyed out and the line under the dates says how to go on (return the
+ * tender to Planning and move the deadline). An upload that has started isn't
+ * stopped by the deadline (§ uploading).
+ */
+export const uploadStoppedByDeadline = (
+  stage: HshStage,
+  deadlinePassed: boolean
+): boolean => stage === 'confirmed' && deadlinePassed;
+
+/**
+ * Whether the stage page shows the passed-deadline warning: to a user with
+ * the create and edit ability, who can return the tender to Planning and
+ * change the deadline. A user without it has neither button, and the dates
+ * card already says the deadline has passed.
+ */
+export const showsDeadlineWarning = (
+  uploadStopped: boolean,
+  canMutate: boolean
+): boolean => uploadStopped && canMutate;
+
 /** What stops an upload; the server checks each again. */
 export type UploadBlocker =
   { kind: 'route' } | { kind: 'not-connected' } | { kind: 'deadline' };
