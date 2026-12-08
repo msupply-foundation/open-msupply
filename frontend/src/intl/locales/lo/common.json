@@ -3096,6 +3096,7 @@
   "messages.confirm-delete-stocktake": "ນີ້ຈະເອົາການກວດນັບສະຕ໋ອກ #{{number}} ອອກຢ່າງຖາວອນ",
   "messages.confirm-delete-stocktake_lines_other": "ນີ້ຈະເອົາ {{count}} ແຖວການກວດນັບສະຕ໋ອກອອກຢ່າງຖາວອນ",
   "messages.confirm-delete-stocktakes_other": "ນີ້ຈະເອົາ {{count}} ການກວດນັບສະຕ໋ອກອອກຢ່າງຖາວອນ",
+  "messages.confirm-delete-tender-lines_other": "ນີ້ຈະເອົາ {{count}} ແຖວອອກຈາກການປະມູນນີ້ຢ່າງຖາວອນ",
   "messages.confirm-delete-vaccine-courses_other": "ນີ້ຈະເອົາ {{count}} ຫຼັກສູດວັກແຊງທີ່ເລືອກອອກຢ່າງຖາວອນ",
   "messages.confirm-discard-custom-field-changes": "ທ່ານມີການປ່ຽນແປງທີ່ຍັງບໍ່ໄດ້ບັນທຶກ. ຍົກເລີກມັນບໍ?",
   "messages.confirm-duplicate-shipment": "ນີ້ຈະສ້າງສຳເນົາຂອງໃບສົ່ງສິນຄ້າ #{{number}} ຈາກ {{supplierName}}.",

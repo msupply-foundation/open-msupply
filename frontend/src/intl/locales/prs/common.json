@@ -3246,6 +3246,8 @@
   "messages.confirm-delete-stocktake_lines_other": "{{count}} خط شمارش فزیکی را به‌طور دائم حذف می‌کند",
   "messages.confirm-delete-stocktakes_one": "۱ شمارش فزیکی را به‌طور دائم حذف می‌کند",
   "messages.confirm-delete-stocktakes_other": "{{count}} شمارش فزیکی را به‌طور دائم حذف می‌کند",
+  "messages.confirm-delete-tender-lines_one": "{{count}} خط از این داوطلبی را به‌طور دائم حذف می‌کند",
+  "messages.confirm-delete-tender-lines_other": "{{count}} خط از این داوطلبی را به‌طور دائم حذف می‌کند",
   "messages.confirm-delete-vaccine-courses_one": "این دوره واکسین را به‌طور دائم حذف می‌کند",
   "messages.confirm-delete-vaccine-courses_other": "{{count}} دوره واکسین انتخاب‌شده را به‌طور دائم حذف می‌کند",
   "messages.confirm-discard-custom-field-changes": "تغییرات ذخیره‌نشده دارید. آنها را کنار بگذارید؟",
