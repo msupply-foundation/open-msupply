@@ -860,7 +860,7 @@ mod tests {
         assert!(matches!(result, Ok(None)));
     }
 
-    // covers: OMS-REG-CDIO-01.225
+    // covers: OMS-REG-CDIO-01.250
 
     /// Another user's upload is as good as gone: it can't be previewed, imported or turned
     /// into an errors file, so the uploader's new passwords stay theirs.
