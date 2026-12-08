@@ -206,7 +206,11 @@ export const AllocateLinesAction: Component<
         variant="secondary"
         icon={<ZapIcon />}
         data-testid="allocate-lines-button"
-        disabled={(props.disabled || placeholders().length === 0) || !!props.disabledReason}
+        disabled={
+          props.disabled ||
+          placeholders().length === 0 ||
+          !!props.disabledReason
+        }
         disabledReason={props.disabledReason}
         loading={phase() === 'working'}
         onClick={onAllocate}

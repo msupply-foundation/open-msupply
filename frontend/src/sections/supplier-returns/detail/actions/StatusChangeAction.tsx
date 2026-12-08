@@ -126,7 +126,8 @@ export const StatusChangeAction: Component<StatusChangeActionProps> = props => {
               status: statusLabel(next()),
             })}
             testId="status-change-button"
-            disabled={!!props.disabledReason} disabledReason={props.disabledReason}
+            disabled={!!props.disabledReason}
+            disabledReason={props.disabledReason}
           />
         )}
       </Show>

@@ -92,7 +92,8 @@ export const StatusChangeAction: Component<StatusChangeActionProps> = props => {
             onAction={openConfirm}
             menuLabel={advanceLabel(next())}
             testId="status-change-button"
-            disabled={!!props.disabledReason} disabledReason={props.disabledReason}
+            disabled={!!props.disabledReason}
+            disabledReason={props.disabledReason}
           />
         )}
       </Show>

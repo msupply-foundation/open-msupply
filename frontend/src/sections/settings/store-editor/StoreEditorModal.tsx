@@ -352,7 +352,7 @@ export const StoreEditorModal = (props: {
             loading={saving()}
             // Nothing editable → a Save that could only no-op or fail
             // (ui-standards › blocked affordances, D79).
-            disabled={(!canEdit()) || !!saveReason()}
+            disabled={!canEdit() || !!saveReason()}
             disabledReason={saveReason()}
             onClick={() => void save(props.onClose)}
             data-testid="dialog-button-save"
@@ -363,7 +363,9 @@ export const StoreEditorModal = (props: {
             {onSaveAndNext => (
               <SaveAndNextButton
                 loading={saving()}
-                disabled={(!canEdit() || props.hasNext !== true) || !!saveReason()}
+                disabled={
+                  !canEdit() || props.hasNext !== true || !!saveReason()
+                }
                 disabledReason={saveReason()}
                 onClick={() => void save(onSaveAndNext())}
                 data-testid="dialog-button-save-and-next"

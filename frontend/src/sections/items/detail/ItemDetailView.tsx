@@ -281,9 +281,12 @@ const ItemDetailView: Component = () => {
                       <Button
                         icon={<PlusCircleIcon />}
                         data-testid="add-barcode-button"
-                        disabled={!!(canManageItemBarcodes()
+                        disabled={
+                          !!(canManageItemBarcodes()
                             ? undefined
-                            : t('messages.change-barcodes-not-allowed'))} disabledReason={
+                            : t('messages.change-barcodes-not-allowed'))
+                        }
+                        disabledReason={
                           canManageItemBarcodes()
                             ? undefined
                             : t('messages.change-barcodes-not-allowed')

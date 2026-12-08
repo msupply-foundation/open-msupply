@@ -782,7 +782,7 @@ const PurchaseOrderDetailView: Component = () => {
                       menuLabel={t('button.add-item')}
                       value="item"
                       shortcut={ALT_N}
-                      disabled={(!canAdd()) || !!addReason()}
+                      disabled={!canAdd() || !!addReason()}
                       disabledReason={addReason()}
                       onAction={onAddAction}
                       options={[
@@ -980,7 +980,8 @@ const PurchaseOrderDetailView: Component = () => {
                       <Button
                         variant="ghost"
                         shortcut={ALT_N}
-                        disabled={!!editReason()} disabledReason={editReason()}
+                        disabled={!!editReason()}
+                        disabledReason={editReason()}
                         data-testid="nothing-here-create-button"
                         onClick={() => setEditor({})}
                       >

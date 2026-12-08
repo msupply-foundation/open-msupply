@@ -182,7 +182,8 @@ const LogReasonsList: Component = () => {
               <Button
                 icon={<PlusCircleIcon />}
                 data-testid="create-log-reason-button"
-                disabled={!!editReason()} disabledReason={editReason()}
+                disabled={!!editReason()}
+                disabledReason={editReason()}
                 onClick={openCreate}
               >
                 {t('button.create-log-reason')}
@@ -250,7 +251,8 @@ const LogReasonsList: Component = () => {
             <Button
               variant="ghost"
               data-testid="nothing-here-create-button"
-              disabled={!!editReason()} disabledReason={editReason()}
+              disabled={!!editReason()}
+              disabledReason={editReason()}
               onClick={openCreate}
             >
               {t('button.create-a-new-one')}

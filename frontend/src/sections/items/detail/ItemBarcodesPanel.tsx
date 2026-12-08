@@ -326,7 +326,8 @@ export const ItemBarcodesPanel: Component<{
         empty={
           <Button
             variant="ghost"
-            disabled={!!barcodeReason()} disabledReason={barcodeReason()}
+            disabled={!!barcodeReason()}
+            disabledReason={barcodeReason()}
             onClick={() => props.onEditorChange({ mode: 'add' })}
           >
             {t('label.add-barcode')}

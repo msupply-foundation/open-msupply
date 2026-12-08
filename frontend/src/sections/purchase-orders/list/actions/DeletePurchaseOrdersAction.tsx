@@ -75,7 +75,8 @@ export const DeletePurchaseOrdersAction: Component<
       <Button
         variant="danger"
         icon={<TrashIcon />}
-        disabled={!!props.disabledReason} disabledReason={props.disabledReason}
+        disabled={!!props.disabledReason}
+        disabledReason={props.disabledReason}
         data-testid="delete-lines-button"
         onClick={() => setOpen(true)}
       >

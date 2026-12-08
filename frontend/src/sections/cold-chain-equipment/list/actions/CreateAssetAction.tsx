@@ -22,7 +22,8 @@ export const CreateAssetAction: Component<{
     icon={<PlusCircleIcon />}
     shortcut={ALT_N}
     data-testid="new-asset-button"
-    disabled={!!props.disabledReason} disabledReason={props.disabledReason}
+    disabled={!!props.disabledReason}
+    disabledReason={props.disabledReason}
     onClick={() => props.onOpen()}
   >
     {t('button.new-asset')}

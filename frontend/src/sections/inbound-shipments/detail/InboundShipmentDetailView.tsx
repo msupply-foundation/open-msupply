@@ -1220,7 +1220,9 @@ const InboundShipmentDetailView: Component = () => {
                         data-testid="add-service-charge-button"
                         icon={<PlusCircleIcon />}
                         collapsible="narrow"
-                        disabled={(serviceConfigured() !== true) || !!editReason()}
+                        disabled={
+                          serviceConfigured() !== true || !!editReason()
+                        }
                         disabledReason={editReason()}
                         onClick={() => setServiceEditor('add')}
                       >
@@ -1236,7 +1238,8 @@ const InboundShipmentDetailView: Component = () => {
                         testId="add-item-button"
                         menuLabel={t('button.add-item')}
                         shortcut={ALT_N}
-                        disabled={!!editReason()} disabledReason={editReason()}
+                        disabled={!!editReason()}
+                        disabledReason={editReason()}
                         onAction={onAddAction}
                       />
                     </Show>
@@ -1503,7 +1506,8 @@ const InboundShipmentDetailView: Component = () => {
                       <Button
                         variant="ghost"
                         shortcut={ALT_N}
-                        disabled={!!editReason()} disabledReason={editReason()}
+                        disabled={!!editReason()}
+                        disabledReason={editReason()}
                         data-testid="nothing-here-create-button"
                         onClick={openAdd}
                       >

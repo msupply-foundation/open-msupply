@@ -32,7 +32,8 @@ export const ExportPrintAction: Component<ExportPrintActionProps> = props => {
         // beside the breadcrumb instead of taking a row of its own.
         collapsible="narrow"
         title={t('button.export-or-print')}
-        disabled={!!viewReportsReason()} disabledReason={viewReportsReason()}
+        disabled={!!viewReportsReason()}
+        disabledReason={viewReportsReason()}
         data-testid="export-print-button"
         onClick={() => setOpen(true)}
       >

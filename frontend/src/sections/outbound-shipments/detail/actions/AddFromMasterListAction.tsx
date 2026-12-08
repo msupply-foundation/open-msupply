@@ -97,7 +97,8 @@ export const AddFromMasterListAction: Component<
         collapsible="narrow"
         title={t('button.add-from-master-list')}
         data-testid="add-from-master-list-button"
-        disabled={!!props.disabledReason} disabledReason={props.disabledReason}
+        disabled={!!props.disabledReason}
+        disabledReason={props.disabledReason}
         onClick={() => {
           setError(undefined);
           setSelected(undefined);

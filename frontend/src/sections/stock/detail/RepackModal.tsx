@@ -288,7 +288,8 @@ const RepackContent = (props: {
             icon={<PlusCircleIcon />}
             shortcut={ALT_N}
             data-testid="repack-new-button"
-            disabled={!!repackReason()} disabledReason={repackReason()}
+            disabled={!!repackReason()}
+            disabledReason={repackReason()}
             onClick={startNew}
           >
             {t('button.new')}
@@ -328,7 +329,7 @@ const RepackContent = (props: {
             <Button
               variant="secondary"
               icon={<PrinterIcon />}
-              disabled={(!panel().canPrint) || !!viewReportsReason()}
+              disabled={!panel().canPrint || !!viewReportsReason()}
               disabledReason={viewReportsReason()}
               data-testid="repack-print-button"
               onClick={() => setPrintOpen(true)}

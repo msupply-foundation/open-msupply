@@ -476,7 +476,8 @@ const InboundShipmentsList: Component = () => {
                   icon={<PlusCircleIcon />}
                   shortcut={ALT_N}
                   data-testid="new-shipment-button"
-                  disabled={!!manualReason()} disabledReason={manualReason()}
+                  disabled={!!manualReason()}
+                  disabledReason={manualReason()}
                   onClick={() => setCreateMode('manual')}
                 >
                   {t('button.new-shipment')}
@@ -488,7 +489,8 @@ const InboundShipmentsList: Component = () => {
                 testId="new-shipment-button"
                 menuLabel={t('button.new-shipment')}
                 shortcut={ALT_N}
-                disabled={!!createReason()} disabledReason={createReason()}
+                disabled={!!createReason()}
+                disabledReason={createReason()}
                 defaultValue={
                   manualReason() === undefined ? 'manual' : 'fromPurchaseOrder'
                 }
@@ -548,7 +550,8 @@ const InboundShipmentsList: Component = () => {
             variant="ghost"
             shortcut={ALT_N}
             data-testid="nothing-here-create-button"
-            disabled={!!manualReason()} disabledReason={manualReason()}
+            disabled={!!manualReason()}
+            disabledReason={manualReason()}
             onClick={() => setCreateMode('manual')}
           >
             {t('button.create-a-new-one')}
