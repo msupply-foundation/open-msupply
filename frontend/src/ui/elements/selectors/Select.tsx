@@ -1,6 +1,7 @@
 import { children, createMemo, Show, type JSX } from 'solid-js';
 import * as KSelect from '@kobalte/core/select';
 import { keepPopupOpenOnInsideContent } from './dismissInsideGuard';
+import { kobalteValue } from './selectValue';
 import { t } from '../../../intl';
 import {
   AlertTriangleIcon,
@@ -40,6 +41,12 @@ export interface SelectProps {
    */
   labelInfo?: JSX.Element;
   options: SelectOption[];
+  /**
+   * The chosen option's value. Passing it at all makes the select controlled:
+   * undefined (or a value no option has) shows nothing chosen, so resetting
+   * the bound state empties the select. Leave it out only for a select that
+   * keeps its own pick.
+   */
   value?: string;
   defaultValue?: string;
   onValueChange?: (value: string) => void;
@@ -47,9 +54,8 @@ export interface SelectProps {
    * Offer a clear (✕) affordance beside the chevron while a value is
    * selected — for an OPTIONAL pick the user must be able to empty again (a
    * report filter's enum argument). Clearing calls `onClear`; the owner
-   * empties its bound state. Requires controlled usage (`value`): under
-   * `clearable` an absent `value` reads as "no selection" rather than
-   * uncontrolled. Default false — most selects are a must-have pick (a
+   * empties its bound state. Requires controlled usage (`value`). Default
+   * false — most selects are a must-have pick (a
    * direction, a rows-per-page count) where emptiness is meaningless. Hidden
    * while `disabled`.
    */
@@ -156,13 +162,16 @@ export const Select = (props: SelectProps) => {
     value === undefined
       ? undefined
       : (props.options.find(o => o.value === value) ?? null);
-  // Under `clearable`, an absent value is a real controlled state — Kobalte's
-  // null ("no selection"). Left undefined, Kobalte flips to uncontrolled and a
-  // cleared pick would keep rendering from its internal state.
+  // A caller that passes `value` (even as undefined) owns the selection, so an
+  // empty value is Kobalte's null ("no selection") — see selectValue.ts.
+  // `clearable` implies that too. Only a select with no `value` prop at all is
+  // left uncontrolled.
   const controlledValue = () =>
-    props.clearable
-      ? (findOption(props.value) ?? null)
-      : findOption(props.value);
+    kobalteValue(
+      props.options,
+      props.value,
+      Boolean(props.clearable) || 'value' in props
+    );
   // A disabled select cannot be cleared, so it offers no clear affordance.
   const showClear = () =>
     Boolean(props.clearable) && !props.disabled && !!findOption(props.value);
