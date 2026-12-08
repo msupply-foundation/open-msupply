@@ -3899,6 +3899,7 @@
   "messages.reason-for-missing-packs_many": "Choisissez un motif pour les {{ count }} conditionnements manquants",
   "messages.reason-for-missing-packs_one": "Choisissez un motif pour le conditionnement manquant",
   "messages.reason-for-missing-packs_other": "Choisissez un motif pour les {{ count }} conditionnements manquants",
+  "messages.receive-stock-first": "Pour le délivrer, recevez d'abord le stock, ou ajoutez-le depuis Stock.",
   "messages.received-date-backdating-not-enabled": "La modification des dates sur les livraisons n'est pas activée. Cela peut être modifié dans les préférences globales.",
   "messages.received-date-exceeds-backdating-limit": "La date de réception dépasse déjà la limite maximale d'antidatage de {{days}} jours",
   "messages.received-date-not-received": "La date de réception ne peut être modifiée qu'une fois la livraison reçue",
