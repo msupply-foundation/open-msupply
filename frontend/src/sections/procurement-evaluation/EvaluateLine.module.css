@@ -365,6 +365,13 @@
   margin-inline-start: auto;
 }
 
+/* The label row is as tall as the label, and the small X is taller, so it
+   hangs below the row. A little space under the row keeps it off the
+   field's top edge. */
+.noteBox :has(> .noteClose) {
+  margin-block-end: var(--space-1);
+}
+
 .noteText {
   display: block;
   max-inline-size: 20rem;
