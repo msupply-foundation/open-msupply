@@ -15,6 +15,7 @@ const REQUISITION: LegacyDelete = LegacyDelete {
         JOIN store s ON s.name_link_id = store_name_link.id
         WHERE r.id = sync_buffer.record_id
         LIMIT 1",
+    patient_id: "NULL",
 };
 
 const INVOICE: LegacyDelete = LegacyDelete {
@@ -22,6 +23,10 @@ const INVOICE: LegacyDelete = LegacyDelete {
     table: "invoice",
     store_id: "SELECT i.store_id FROM invoice i WHERE i.id = sync_buffer.record_id",
     transfer_store_id: "SELECT i.name_store_id FROM invoice i WHERE i.id = sync_buffer.record_id",
+    // As `generate_changelog` sets it, so the v7 integration takes a prescription delete
+    patient_id: "SELECT nl.name_id FROM invoice i
+        JOIN name_link nl ON nl.id = i.name_link_id
+        WHERE i.id = sync_buffer.record_id AND i.type = 'PRESCRIPTION'",
 };
 
 impl MigrationFragment for Migrate {
@@ -61,11 +66,16 @@ impl MigrationFragment for Migrate {
                         SELECT MAX(cursor) FROM sync_buffer
                             WHERE table_name IN (
                                 'transact',
+                                'invoice',
                                 'purchase_order',
                                 'purchase_order_line',
                                 'requisition'
                             )
-                            GROUP BY table_name, record_id
+                            -- An invoice is `transact` on a legacy row and `invoice` on a
+                            -- v7 one: count both as the same record
+                            GROUP BY
+                                CASE WHEN table_name = 'invoice' THEN 'transact' ELSE table_name END,
+                                record_id
                             HAVING MAX(cursor) = MAX(
                                 CASE WHEN action = 'DELETE'
                                         AND sync_version = 'V5_V6'
@@ -97,6 +107,7 @@ mod test {
             source_site_id -> Integer,
             store_id -> Nullable<Text>,
             transfer_store_id -> Nullable<Text>,
+            patient_id -> Nullable<Text>,
         }
     }
 
@@ -174,6 +185,9 @@ mod test {
             "V5_V6",
             "ERROR",
         );
+        // Sent again over v7 after its delete failed: the delete stays put
+        insert_row(&connection, 13, delete("transact", "h"), "V5_V6", "ERROR");
+        insert_row(&connection, 14, ("invoice", "h", "UPSERT"), "V7", "SUCCESS");
 
         // Run on its own, as other migrations of this version requeue rows too
         super::Migrate.migrate(&connection).unwrap();
@@ -181,8 +195,9 @@ mod test {
         assert_eq!(pending(&connection), vec![1, 2, 3, 4]);
     }
 
-    /// On a remote site already on v7, the failed legacy deletes of a requisition and an
-    /// invoice become pending v7 rows with the stores of the record; purchase orders,
+    /// On a remote site already on v7, the failed legacy deletes of a requisition, an
+    /// invoice and a prescription become pending v7 rows with the stores (and patient) of
+    /// the record; purchase orders,
     /// purchase order lines and a record that is no longer here are left as they are.
     #[actix_rt::test]
     async fn rewrites_failed_legacy_deletes_as_v7_on_a_v7_remote() {
@@ -201,17 +216,21 @@ mod test {
             .batch_execute(
                 r#"
                 DELETE FROM key_value_store WHERE id = 'SETTINGS_SYNC_VERSION';
-                INSERT INTO key_value_store (id, value_string) VALUES ('SETTINGS_SYNC_VERSION', 'V7');
+                INSERT INTO key_value_store (id, value_string) VALUES
+                    ('SETTINGS_SYNC_VERSION', 'V7'),
+                    ('SETTINGS_SYNC_V7_TOKEN', 'token');
                 INSERT INTO key_value_store (id, value_int) VALUES
                     ('SYNC_PUSH_CURSOR_V7', 10),
                     ('SETTINGS_SYNC_CENTRAL_SERVER_SITE_ID', 2);
 
                 INSERT INTO name (id, type, is_customer, is_supplier, code, name) VALUES
                     ('our_name', 'FACILITY', true, true, 'OUR', 'Our store'),
-                    ('their_name', 'FACILITY', true, true, 'THEIR', 'Their store');
+                    ('their_name', 'FACILITY', true, true, 'THEIR', 'Their store'),
+                    ('patient', 'PATIENT', false, false, 'PATIENT', 'Patient');
                 INSERT INTO name_link (id, name_id) VALUES
                     ('our_name', 'our_name'),
-                    ('their_name', 'their_name');
+                    ('their_name', 'their_name'),
+                    ('patient', 'patient');
                 INSERT INTO store (id, name_link_id, code, site_id) VALUES
                     ('our_store', 'our_name', 'OUR', 100),
                     ('their_store', 'their_name', 'THEIR', 200);
@@ -219,7 +238,9 @@ mod test {
                 INSERT INTO requisition (id, name_link_id, store_id, requisition_number, type, status, created_datetime, max_months_of_stock, min_months_of_stock) VALUES
                     ('requisition', 'our_name', 'their_store', 1, 'REQUEST', 'DRAFT', '2026-01-01 00:00:00', 3.0, 1.0);
                 INSERT INTO invoice (id, name_link_id, name_store_id, store_id, invoice_number, type, status, created_datetime, currency_rate, on_hold, is_cancellation, charges_local_currency, charges_foreign_currency) VALUES
-                    ('invoice', 'our_name', 'our_store', 'their_store', 1, 'OUTBOUND_SHIPMENT', 'PICKED', '2026-01-01 00:00:00', 1.0, false, false, 0, 0);
+                    ('invoice', 'our_name', 'our_store', 'their_store', 1, 'OUTBOUND_SHIPMENT', 'PICKED', '2026-01-01 00:00:00', 1.0, false, false, 0, 0),
+                    ('prescription', 'patient', NULL, 'their_store', 2, 'PRESCRIPTION', 'PICKED', '2026-01-01 00:00:00', 1.0, false, false, 0, 0),
+                    ('edited', 'our_name', 'our_store', 'their_store', 3, 'OUTBOUND_SHIPMENT', 'PICKED', '2026-01-01 00:00:00', 1.0, false, false, 0, 0);
                 "#,
             )
             .unwrap();
@@ -244,38 +265,76 @@ mod test {
             "V5_V6",
             "ERROR",
         );
+        insert_row(
+            &connection,
+            6,
+            delete("transact", "prescription"),
+            "V5_V6",
+            "ERROR",
+        );
+        // Sent again over v7 after its delete failed: the delete stays put
+        insert_row(
+            &connection,
+            7,
+            delete("transact", "edited"),
+            "V5_V6",
+            "ERROR",
+        );
+        insert_row(
+            &connection,
+            8,
+            ("invoice", "edited", "UPSERT"),
+            "V7",
+            "SUCCESS",
+        );
 
         super::Migrate.migrate(&connection).unwrap();
 
-        assert_eq!(pending(&connection), vec![1, 2]);
+        assert_eq!(pending(&connection), vec![1, 2, 6]);
 
-        let rewritten: Vec<(i32, String, String, i32, Option<String>, Option<String>)> =
-            sync_buffer::table
-                .filter(sync_buffer::is_integrated.eq(false))
-                .select((
-                    sync_buffer::cursor,
-                    sync_buffer::table_name,
-                    sync_buffer::sync_version,
-                    sync_buffer::source_site_id,
-                    sync_buffer::store_id,
-                    sync_buffer::transfer_store_id,
-                ))
-                .order(sync_buffer::cursor)
-                .load(connection.lock().connection())
-                .unwrap();
-        let v7_row = |cursor, table_name: &str| {
+        let rewritten: Vec<(
+            i32,
+            String,
+            String,
+            i32,
+            Option<String>,
+            Option<String>,
+            Option<String>,
+        )> = sync_buffer::table
+            .filter(sync_buffer::is_integrated.eq(false))
+            .select((
+                sync_buffer::cursor,
+                sync_buffer::table_name,
+                sync_buffer::sync_version,
+                sync_buffer::source_site_id,
+                sync_buffer::store_id,
+                sync_buffer::transfer_store_id,
+                sync_buffer::patient_id,
+            ))
+            .order(sync_buffer::cursor)
+            .load(connection.lock().connection())
+            .unwrap();
+        let v7_row = |cursor,
+                      table_name: &str,
+                      transfer_store_id: Option<&str>,
+                      patient_id: Option<&str>| {
             (
                 cursor,
                 table_name.to_string(),
                 "V7".to_string(),
                 2,
                 Some("their_store".to_string()),
-                Some("our_store".to_string()),
+                transfer_store_id.map(str::to_string),
+                patient_id.map(str::to_string),
             )
         };
         assert_eq!(
             rewritten,
-            vec![v7_row(1, "requisition"), v7_row(2, "invoice")]
+            vec![
+                v7_row(1, "requisition", Some("our_store"), None),
+                v7_row(2, "invoice", Some("our_store"), None),
+                v7_row(6, "invoice", None, Some("patient")),
+            ]
         );
     }
 }
