@@ -30,6 +30,7 @@ mod master_list_refs;
 mod name;
 mod name_refs;
 mod name_store_join;
+mod only_one;
 pub mod sheet;
 mod store;
 mod unit;
@@ -49,6 +50,10 @@ pub const MAX_ROWS_LISTED: usize = 100;
 
 /// Added by the errors file and ignored on import, so a fixed errors file imports as it is.
 pub const ERROR_COLUMN: &str = "error";
+
+/// The errors file's sheet for errors with no data row to go on, such as a heading's. Ignored on
+/// import, as `ERROR_COLUMN` is.
+pub const ERRORS_SHEET: &str = "errors";
 
 /// One variant per table, added with the table.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
@@ -710,7 +715,8 @@ fn run_import(
     today: NaiveDate,
 ) -> Result<ImportSummary, ImportError> {
     let sheets = read_file(path)?;
-    run_sheets(ctx, &sheets, commit, today, MAX_ROWS_LISTED)
+    let refused = refused_tables(ctx, &sheets)?;
+    run_sheets(ctx, &sheets, &refused, commit, today, MAX_ROWS_LISTED)
 }
 
 fn read_file(path: &Path) -> Result<Vec<sheet::Sheet>, ImportError> {
@@ -724,11 +730,11 @@ fn read_file(path: &Path) -> Result<Vec<sheet::Sheet>, ImportError> {
 fn run_sheets(
     ctx: &ServiceContext,
     sheets: &[sheet::Sheet],
+    refused: &[CentralDataTable],
     commit: bool,
     today: NaiveDate,
     errors_listed: usize,
 ) -> Result<ImportSummary, ImportError> {
-    let refused = refused_tables(ctx, sheets).map_err(ImportError::DatabaseError)?;
     let mut prepared = HashMap::new();
     if commit {
         for table in TABLES {
@@ -760,7 +766,7 @@ fn run_sheets(
                     sheets_after: Vec::new(),
                     added: added.clone(),
                 };
-                let summary = import_sheets(connection, start, sheets, &refused, errors_listed)?;
+                let summary = import_sheets(connection, start, sheets, refused, errors_listed)?;
                 if commit && summary.error_count == 0 {
                     Ok(summary)
                 } else {
@@ -781,16 +787,22 @@ fn run_sheets(
 fn refused_tables(
     ctx: &ServiceContext,
     sheets: &[sheet::Sheet],
-) -> Result<Vec<CentralDataTable>, RepositoryError> {
+) -> Result<Vec<CentralDataTable>, ImportError> {
     let admin_only: Vec<CentralDataTable> = TABLES
         .iter()
         .filter(|table| table.table().server_admin_only() && sheet_for(**table, sheets).is_some())
         .map(|table| table.table())
         .collect();
-    if admin_only.is_empty() || is_server_admin(&ctx.connection, &ctx.user_id)? {
+    if admin_only.is_empty()
+        || is_server_admin(&ctx.connection, &ctx.user_id).map_err(ImportError::DatabaseError)?
+    {
         return Ok(Vec::new());
     }
     Ok(admin_only)
+}
+
+fn is_errors_sheet(sheet: &sheet::Sheet) -> bool {
+    sheet.name.eq_ignore_ascii_case(ERRORS_SHEET)
 }
 
 fn find_table(sheet: &sheet::Sheet) -> Option<&'static (dyn ImportTable + Sync)> {
@@ -821,7 +833,7 @@ fn import_sheets<'a>(
     let mut summary = ImportSummary::new(errors_listed);
 
     for sheet in sheets {
-        if !sheet.is_empty() && find_table(sheet).is_none() {
+        if !sheet.is_empty() && find_table(sheet).is_none() && !is_errors_sheet(sheet) {
             let names: Vec<_> = TABLES.iter().map(|t| t.table().sheet_name()).collect();
             summary.add_errors([RowError {
                 sheet: sheet.name.clone(),
@@ -906,7 +918,11 @@ fn import_sheets<'a>(
         // Record id → first row that changes it.
         let mut seen: HashMap<String, u32> = HashMap::new();
         for sheet_row in &sheet.rows {
-            let row = Row::new(sheet, sheet_row);
+            let number = sheet_row.number;
+            let row = Row {
+                changed_by: Some(&seen),
+                ..Row::new(sheet, sheet_row)
+            };
             let outcome = match rows.import_row(connection, &row) {
                 Ok(outcome) => outcome,
                 Err(RowFailure::Invalid(errors)) => {
@@ -922,26 +938,26 @@ fn import_sheets<'a>(
                 Change::Deleted => &mut changes.deleted,
                 Change::Unchanged => {
                     changes.unchanged += 1;
-                    counted.insert((sheet.name.clone(), row.number), Change::Unchanged);
+                    counted.insert((sheet.name.clone(), number), Change::Unchanged);
                     continue;
                 }
             };
-            let first = *seen.entry(outcome.record_id).or_insert(row.number);
-            if first != row.number {
+            let first = *seen.entry(outcome.record_id).or_insert(number);
+            if first != number {
                 summary.add_errors([RowError {
                     sheet: sheet.name.clone(),
-                    row: Some(row.number),
+                    row: Some(number),
                     column: None,
                     message: format!("Row {first} already changes this record"),
                 }]);
                 continue;
             }
             *count += 1;
-            counted.insert((sheet.name.clone(), row.number), outcome.change);
+            counted.insert((sheet.name.clone(), number), outcome.change);
             if summary.changes.len() < MAX_ROWS_LISTED {
                 summary.changes.push(RowChange {
                     sheet: sheet.name.clone(),
-                    row: row.number,
+                    row: number,
                     record: outcome.record,
                     change: outcome.change,
                     fields: outcome.fields,
@@ -1024,31 +1040,69 @@ fn check_headers(table: &dyn ImportTable, sheet: &sheet::Sheet) -> Vec<RowError>
 
 fn errors_file(ctx: &ServiceContext, path: &Path) -> Result<Vec<u8>, ImportError> {
     let sheets = read_file(path)?;
+    let refused = refused_tables(ctx, &sheets)?;
     // Rolled back, so the date is never kept or shown.
-    let summary = run_sheets(ctx, &sheets, false, date_now(), usize::MAX)?;
+    let summary = run_sheets(ctx, &sheets, &refused, false, date_now(), usize::MAX)?;
+    // A refused sheet is left out, as the preview leaves out its rows: it can hold passwords.
+    let sheets: Vec<_> = sheets
+        .into_iter()
+        .filter(|sheet| !find_table(sheet).is_some_and(|table| refused.contains(&table.table())))
+        .collect();
     sheet::write(errors_file_sheets(&sheets, &summary.errors)).map_err(ImportError::CannotWriteFile)
 }
 
 /// Rows keep their numbers, so a message naming another row still matches. Table sheets get a
-/// fresh `error` column; other sheets are copied as they are.
+/// fresh `error` column; other sheets are copied as they are. Errors with no data row, such as a
+/// heading's, go on an `ERRORS_SHEET` first in the file, which replaces an uploaded one.
 fn errors_file_sheets(sheets: &[sheet::Sheet], errors: &[RowError]) -> Vec<sheet::SheetData> {
+    let data_rows: HashSet<(&str, u32)> = sheets
+        .iter()
+        .filter(|sheet| find_table(sheet).is_some() && !sheet.is_empty())
+        .flat_map(|sheet| {
+            sheet
+                .rows
+                .iter()
+                .map(|row| (sheet.name.as_str(), row.number))
+        })
+        .collect();
     let mut by_row: HashMap<(&str, u32), Vec<String>> = HashMap::new();
+    let mut no_row = Vec::new();
     for error in errors {
-        let Some(row) = error.row else {
-            continue;
-        };
-        let text = match &error.column {
-            Some(column) => format!("{column}: {}", error.message),
-            None => error.message.clone(),
-        };
-        by_row
-            .entry((error.sheet.as_str(), row))
-            .or_default()
-            .push(text);
+        match error.row {
+            Some(row) if data_rows.contains(&(error.sheet.as_str(), row)) => {
+                let text = match &error.column {
+                    Some(column) => format!("{column}: {}", error.message),
+                    None => error.message.clone(),
+                };
+                by_row
+                    .entry((error.sheet.as_str(), row))
+                    .or_default()
+                    .push(text);
+            }
+            _ => no_row.push(vec![
+                sheet::Value::Text(error.sheet.clone()),
+                error
+                    .row
+                    .map_or(sheet::Value::Empty, |row| sheet::Value::Number(row.into())),
+                sheet::Value::from(error.column.clone()),
+                sheet::Value::Text(error.message.clone()),
+            ]),
+        }
     }
 
-    sheets
+    let errors_sheet = (!no_row.is_empty()).then(|| sheet::SheetData {
+        name: ERRORS_SHEET.to_string(),
+        header_row: 1,
+        first_column: 1,
+        headers: ["sheet", "row", "column", ERROR_COLUMN]
+            .map(str::to_string)
+            .to_vec(),
+        text_columns: vec!["sheet", "column", ERROR_COLUMN],
+        rows: no_row,
+    });
+    let copied = sheets
         .iter()
+        .filter(|sheet| !is_errors_sheet(sheet))
         .map(|sheet| {
             let table = find_table(sheet).filter(|_| !sheet.is_empty());
             let kept: Vec<usize> = (0..sheet.headers.len())
@@ -1104,7 +1158,8 @@ fn errors_file_sheets(sheets: &[sheet::Sheet], errors: &[RowError]) -> Vec<sheet
                 rows,
             }
         })
-        .collect()
+        .collect::<Vec<_>>();
+    errors_sheet.into_iter().chain(copied).collect()
 }
 
 /// Typed only in a table's non-text columns; otherwise text, so codes keep leading zeros and wrong
@@ -1247,6 +1302,52 @@ mod no_table_tests {
             .map(|error| (error.sheet.as_str(), error.row))
             .collect();
         assert_eq!(errors, [("notes", None)]);
+    }
+
+    // covers: OMS-REG-CDIO-01.214
+
+    #[test]
+    fn errors_file_lists_heading_errors_on_an_errors_sheet_first() {
+        let unit = Sheet {
+            name: "unit".to_string(),
+            ..sheet(&["name", "nmae"], &[(3, &["Box", "x"])])
+        };
+        // An uploaded errors sheet is replaced, not copied.
+        let old_errors = Sheet {
+            name: "Errors".to_string(),
+            ..sheet(&["sheet"], &[(3, &["old"])])
+        };
+        let error = |row, column: &str, message: &str| RowError {
+            sheet: "unit".to_string(),
+            row,
+            column: Some(column.to_string()),
+            message: message.to_string(),
+        };
+        let sheets = errors_file_sheets(
+            &[old_errors, unit],
+            &[
+                error(Some(2), "nmae", "Unknown column"),
+                error(Some(3), "name", "too long"),
+            ],
+        );
+
+        let text = |value: &Value| value.display();
+        let names: Vec<_> = sheets.iter().map(|sheet| sheet.name.as_str()).collect();
+        assert_eq!(names, ["errors", "unit"]);
+        assert_eq!(sheets[0].headers, ["sheet", "row", "column", "error"]);
+        let listed: Vec<Vec<String>> = sheets[0]
+            .rows
+            .iter()
+            .map(|row| row.iter().map(text).collect())
+            .collect();
+        assert_eq!(listed, [["unit", "2", "nmae", "Unknown column"]]);
+        // The heading error isn't on a data row; the row error stays in its row.
+        let unit_errors: Vec<String> = sheets[1]
+            .rows
+            .iter()
+            .map(|row| text(row.last().unwrap()))
+            .collect();
+        assert_eq!(unit_errors, ["name: too long"]);
     }
 
     #[test]

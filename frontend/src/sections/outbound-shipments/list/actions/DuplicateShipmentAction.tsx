@@ -99,11 +99,8 @@ export const DuplicateShipmentAction: Component<
         variant="secondary"
         icon={<CopyIcon />}
         data-testid="duplicate-shipment-button"
-        disabledReason={
-          canMutate()
-            ? undefined
-            : t('messages.edit-outbound-shipments-not-allowed')
-        }
+        disabled={!canMutate()}
+        disabledReason={t('messages.edit-outbound-shipments-not-allowed')}
         onClick={openConfirm}
       >
         {t('button.make-a-copy')}

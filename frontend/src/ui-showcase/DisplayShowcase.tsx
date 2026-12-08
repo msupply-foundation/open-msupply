@@ -147,6 +147,19 @@ export const DisplayShowcase = () => {
               06/2027
             </LabelledValue>
           </Row>
+          <Note>
+            <code>layout="spread"</code> puts the label at the start and the
+            value at the end of one line, so a column of counts lines its
+            figures up down the edge:
+          </Note>
+          <Stack gap="sm">
+            <LabelledValue layout="spread" label="With product specifications">
+              10 of 12
+            </LabelledValue>
+            <LabelledValue layout="spread" label="With supply conditions">
+              2 of 12
+            </LabelledValue>
+          </Stack>
         </DashboardCard>
         <DashboardCard
           id="display-stat-comparison"
@@ -394,7 +407,12 @@ export const DisplayShowcase = () => {
               <DetailCard
                 surface="bordered"
                 title="24 June 2026"
-                actions={<StatusChip label="Functioning" colour="var(--success-main)" />}
+                actions={
+                  <StatusChip
+                    label="Functioning"
+                    colour="var(--success-main)"
+                  />
+                }
               >
                 <Stack gap="sm">
                   <LabelledValue label="User">gburns</LabelledValue>

@@ -1,13 +1,14 @@
 use super::{
     CentralDataTable, Change, ExportFilter, ImportTable, RecordCount, RowFailure, RowOutcome,
     SheetImport, SheetStart, add_error,
-    cells::{Row, RowError, and_list, collect},
+    cells::{Row, RowError, collect},
     delete::{DELETE_COLUMN, already_deleted_by, check_delete, is_delete},
     fail_if_any, field_changes,
     lookup::{
         InMemory, KeyPart, active_first, differs, find_by_id_or_composite_key, find_reference,
         find_saved, key_conflict,
     },
+    only_one::{Holder, OnlyOne, OnlyOneRows},
     sheet::Value,
     sorted_by, stores_with_names,
     user_refs::{
@@ -131,12 +132,20 @@ impl ImportTable for UserStoreJoinTable {
             server_users: server_user_ids(),
             setup_admin: SetupAdmin::read(connection)?,
             importer: start.user_id.to_string(),
-            default_checks: Vec::new(),
+            defaults: HashMap::new(),
             written: Vec::new(),
             removed: Vec::new(),
             deleted: HashSet::new(),
         }))
     }
+}
+
+/// A user's rows, for their default store check.
+#[derive(Default)]
+struct UserDefaults {
+    rows: OnlyOneRows,
+    /// Each row that adds or changes one of their stores, for an error when no row gives a default.
+    changed: Vec<RowError>,
 }
 
 /// A user's default store is checked after the sheet's last row, so rows moving it can come in
@@ -152,9 +161,8 @@ struct UserStoreJoinSheet {
     server_users: Vec<String>,
     setup_admin: Option<SetupAdmin>,
     importer: String,
-    /// Each row that adds or changes a join, with the join and whether the row makes it the user's
-    /// default, should the sheet leave the user more than one. Its message is set then.
-    default_checks: Vec<(RowError, UserStoreJoinRow, bool)>,
+    /// For the check that each user has at most one default store.
+    defaults: HashMap<String, UserDefaults>,
     /// Each row that adds or changes a join, with the join, should the file take it away or leave
     /// the user without store access there. Its message is set then.
     written: Vec<(RowError, UserStoreJoinRow)>,
@@ -213,6 +221,10 @@ impl SheetImport for UserStoreJoinSheet {
             }
         }
         let saved = existing.as_ref();
+        if let Some(saved) = saved {
+            let user = self.defaults.entry(saved.user_id.clone()).or_default();
+            user.rows.found(&saved.id);
+        }
         let user_id = user_id.or(saved.map(|join| join.user_id.clone()));
         let store_id = store_id.or(saved.map(|join| join.store_id.clone()));
         let is_default = is_default.or(saved.map(|join| join.is_default));
@@ -267,11 +279,12 @@ impl SheetImport for UserStoreJoinSheet {
         if change != Change::Unchanged {
             upsert_user_store_join_unchecked(connection, saved, &new)?;
             let gives_default = new.is_default && !saved.is_some_and(|saved| saved.is_default);
-            self.default_checks.push((
-                row.error(IS_DEFAULT, String::new()),
-                new.clone(),
-                gives_default,
-            ));
+            let user = self.defaults.entry(new.user_id.clone()).or_default();
+            user.changed.push(row.error(IS_DEFAULT, String::new()));
+            if gives_default {
+                user.rows
+                    .given(row.error(IS_DEFAULT, String::new()), &new.id);
+            }
             self.written
                 .push((row.error(STORE_CODE, String::new()), new.clone()));
             // Gives back a store an earlier row took away, so that row's check is this row's.
@@ -305,59 +318,46 @@ impl SheetImport for UserStoreJoinSheet {
         connection: &StorageConnection,
         _sheet: &str,
     ) -> Result<Vec<RowError>, RepositoryError> {
-        let checks = std::mem::take(&mut self.default_checks);
-        if checks.is_empty() {
+        let mut users = std::mem::take(&mut self.defaults);
+        users.retain(|_, user| !user.changed.is_empty());
+        if users.is_empty() {
             return Ok(Vec::new());
         }
-        let mut user_ids: Vec<String> = checks
-            .iter()
-            .map(|(_, join, _)| join.user_id.clone())
-            .collect();
-        user_ids.sort();
-        user_ids.dedup();
         // Every user's at once.
         let mut defaults: HashMap<String, Vec<UserStoreJoinRow>> = HashMap::new();
-        for join in default_stores(connection, user_ids)? {
+        for join in default_stores(connection, users.keys().cloned().collect())? {
             defaults.entry(join.user_id.clone()).or_default().push(join);
         }
-        let gives_default: HashSet<&str> = checks
-            .iter()
-            .filter(|(_, _, gives)| *gives)
-            .map(|(_, join, _)| join.user_id.as_str())
-            .collect();
         let mut errors = Vec::new();
-        for (mut error, join, gives) in checks.iter().cloned() {
-            let user_defaults = defaults.get(&join.user_id).map_or(&[][..], Vec::as_slice);
-            // Blame the rows giving a default, else every row of the user's.
-            if user_defaults.len() <= 1 || (!gives && gives_default.contains(join.user_id.as_str()))
-            {
+        for (user_id, UserDefaults { mut rows, changed }) in users {
+            let Some(user_defaults) = defaults.get(&user_id).filter(|joins| joins.len() > 1) else {
                 continue;
-            }
-            let codes = |joins: &mut dyn Iterator<Item = &UserStoreJoinRow>| {
-                let mut codes: Vec<String> = joins
-                    .map(|other| self.stores.key_or_id(&other.store_id).to_string())
-                    .collect();
-                codes.sort();
-                codes
             };
-            let username = self.users.key_or_id(&join.user_id);
-            error.message = if gives {
-                format!(
-                    "{} would be {username}'s default store, and so would {}, but a user has \
-                     only one. Set is_default to FALSE for all but one",
-                    self.stores.key_or_id(&join.store_id),
-                    and_list(&codes(
-                        &mut user_defaults.iter().filter(|other| other.id != join.id)
-                    ))
-                )
-            } else {
-                format!(
-                    "{username}'s default stores are {}, but a user has only one. Set is_default \
-                     to FALSE for all but one",
-                    and_list(&codes(&mut user_defaults.iter()))
-                )
+            let mut holders: Vec<Holder> = user_defaults
+                .iter()
+                .map(|join| Holder {
+                    id: join.id.clone(),
+                    name: self.stores.key_or_id(&join.store_id).to_string(),
+                    is_active: true,
+                    locked: None,
+                })
+                .collect();
+            holders.sort_by(|a, b| a.name.cmp(&b.name));
+            let what = format!("{}'s default store", self.users.key_or_id(&user_id));
+            let flag = OnlyOne {
+                what: &what,
+                kind: "store",
+                column: IS_DEFAULT,
             };
-            errors.push(error);
+            errors.extend(rows.finish_with(&flag, &holders, |message| {
+                changed
+                    .into_iter()
+                    .map(|error| RowError {
+                        message: message.clone(),
+                        ..error
+                    })
+                    .collect()
+            }));
         }
         Ok(errors)
     }

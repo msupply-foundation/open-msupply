@@ -35,6 +35,28 @@ export type SimpleDispenseVariables = {
     itemId: string;
     prescribedQuantity: number;
   }> | null;
+    insertPrescriptionServiceLines?: Array<{
+    id: string;
+    invoiceId: string;
+    itemId?: string | null;
+    name?: string | null;
+    totalBeforeTax: number;
+    taxPercentage?: number | null;
+    note?: string | null;
+  }> | null;
+    updatePrescriptionServiceLines?: Array<{
+    id: string;
+    itemId?: string | null;
+    name?: string | null;
+    totalBeforeTax?: number | null;
+    tax?: {
+    percentage?: number | null;
+  } | null;
+    note?: string | null;
+  }> | null;
+    deletePrescriptionServiceLines?: Array<{
+    id: string;
+  }> | null;
     updatePrescriptions?: Array<{
     id: string;
     status?: "PICKED" | "VERIFIED" | "CANCELLED" | null;
@@ -89,6 +111,12 @@ export type SimpleDispenseResult = {
 };
 });
 }> | null;
+  insertPrescriptionServiceLines: Array<{
+  id: string;
+  response: {
+  __typename: "InsertPrescriptionServiceLineError" | "InvoiceLineNode";
+};
+}> | null;
   updatePrescriptions: Array<{
   id: string;
   response: {
@@ -99,7 +127,7 @@ export type SimpleDispenseResult = {
 };
 
 export const SimpleDispense = {
-  query: "mutation simpleDispense($storeId: String!, $input: BatchPrescriptionInput!) {\n  batchPrescription(storeId: $storeId, input: $input) {\n    insertPrescriptions {\n      id\n      response {\n        __typename\n      }\n    }\n    insertPrescriptionLines {\n      id\n      response {\n        __typename\n        ... on InvoiceLineNode {\n          id\n        }\n        ... on InsertPrescriptionLineError {\n          error {\n            __typename\n            description\n          }\n        }\n      }\n    }\n    updatePrescriptions {\n      id\n      response {\n        __typename\n      }\n    }\n  }\n}",
+  query: "mutation simpleDispense($storeId: String!, $input: BatchPrescriptionInput!) {\n  batchPrescription(storeId: $storeId, input: $input) {\n    insertPrescriptions {\n      id\n      response {\n        __typename\n      }\n    }\n    insertPrescriptionLines {\n      id\n      response {\n        __typename\n        ... on InvoiceLineNode {\n          id\n        }\n        ... on InsertPrescriptionLineError {\n          error {\n            __typename\n            description\n          }\n        }\n      }\n    }\n    insertPrescriptionServiceLines {\n      id\n      response {\n        __typename\n      }\n    }\n    updatePrescriptions {\n      id\n      response {\n        __typename\n      }\n    }\n  }\n}",
 } as TypedDocument<SimpleDispenseResult, SimpleDispenseVariables>;
 
 export type SimpleDispensedVisitVariables = {

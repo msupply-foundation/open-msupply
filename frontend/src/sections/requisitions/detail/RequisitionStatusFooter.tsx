@@ -1,6 +1,7 @@
 import { createSignal, Match, Show, Switch, type Component } from 'solid-js';
 import { useNavigate } from '@solidjs/router';
-import { t, tPlural } from '@/intl';
+import { formatList, t, tPlural } from '@/intl';
+import { inactiveItems } from '@/domain/item';
 import { hasPermission } from '@/store/storeContext';
 import { Button } from '@/ui/elements/buttons/Button';
 import { CancelButton, OkButton } from '@/ui/elements/buttons/StandardButtons';
@@ -57,7 +58,7 @@ import type { RequisitionInfoFragment } from './requisitionDetail.generated';
 // The finalise dialog's phases; the raise dialog's cover its client-side
 // refusal too.
 type FinalisePhase = 'confirm' | 'saving' | 'error';
-type RaisePhase = 'blocked' | 'confirm' | 'creating' | 'error';
+type RaisePhase = 'blocked' | 'inactive' | 'confirm' | 'creating' | 'error';
 
 export interface RequisitionStatusFooterProps {
   storeId: string;
@@ -95,6 +96,8 @@ export const RequisitionStatusFooter: Component<
   const [raiseOpen, setRaiseOpen] = createSignal(false);
   const [raisePhase, setRaisePhase] = createSignal<RaisePhase>('confirm');
   const [errorMessage, setErrorMessage] = createSignal<string>();
+  // Remaining items that are no longer active: the shipment leaves them out.
+  const [leftOut, setLeftOut] = createSignal<string[]>([]);
   const saved = createFlash<string>();
 
   // The raise pre-check and the finalise warning count (contract › raising a
@@ -143,12 +146,29 @@ export const RequisitionStatusFooter: Component<
 
   // --- Create shipment (rules › raising a shipment) -------------------------
 
-  const openRaise = () => {
+  const openRaise = async () => {
     setErrorMessage(undefined);
+    setLeftOut([]);
     // The client-side refusal: nothing remaining — no server call. The
     // permission is checked before this, on the button.
     if (remainingCount() === 0) setRaisePhase('blocked');
-    else setRaisePhase('confirm');
+    else {
+      // An inactive item gets no placeholder, so the shipment leaves it out;
+      // with nothing else remaining there is nothing to raise (OMS-REG-DIST-06.50).
+      const remaining = props.node.linesRemainingToSupply.nodes;
+      const inactive = await inactiveItems(
+        props.storeId,
+        remaining.map(line => line.itemId)
+      );
+      if (!inactive) return;
+      const inactiveIds = new Set(inactive.map(item => item.id));
+      setLeftOut(inactive.map(item => item.name));
+      setRaisePhase(
+        remaining.every(line => inactiveIds.has(line.itemId))
+          ? 'inactive'
+          : 'confirm'
+      );
+    }
     setRaiseOpen(true);
   };
 
@@ -211,7 +231,7 @@ export const RequisitionStatusFooter: Component<
   };
 
   const onAction = () => {
-    if (selected() === 'shipment') openRaise();
+    if (selected() === 'shipment') void openRaise();
     else if (selected() === 'finalised') openFinalise();
   };
 
@@ -247,9 +267,12 @@ export const RequisitionStatusFooter: Component<
             menuLabel={t('button.save-and-confirm-status', {
               status: t('status.finalised'),
             })}
-            disabled={props.approvalBlocked}
-            disabledReason={props.approvalBlocked ? undefined : buttonReason()}
-            disabledTitle={t('error.cannot-edit-requisition')}
+            disabled={props.approvalBlocked || buttonReason() !== undefined}
+            disabledReason={
+              props.approvalBlocked
+                ? t('error.cannot-edit-requisition')
+                : buttonReason()
+            }
             testId="status-change-button"
           />
         </Show>
@@ -269,7 +292,22 @@ export const RequisitionStatusFooter: Component<
               : t('heading.cannot-do-that')
           }
           description={
-            <Switch fallback={t('messages.create-outbound-from-requisition')}>
+            <Switch
+              fallback={
+                <>
+                  {t('messages.create-outbound-from-requisition')}
+                  <Show when={leftOut().length > 0}>
+                    <Alert severity="info" testId="inactive-items-left-out">
+                      {tPlural(
+                        'messages.requisition-inactive-items-left-out',
+                        leftOut().length,
+                        { items: formatList(leftOut()) }
+                      )}
+                    </Alert>
+                  </Show>
+                </>
+              }
+            >
               <Match when={raisePhase() === 'blocked'}>
                 {/* Distinguishes "no supply quantities yet" from "all lines
                     fulfilled" (rules › raising a shipment). */}
@@ -277,6 +315,15 @@ export const RequisitionStatusFooter: Component<
                   {noSupplyYet()
                     ? t('message.all-lines-have-no-supply-quantity')
                     : t('message.all-lines-have-been-fulfilled')}
+                </Alert>
+              </Match>
+              <Match when={raisePhase() === 'inactive'}>
+                <Alert severity="warning">
+                  {tPlural(
+                    'messages.requisition-only-inactive-items',
+                    leftOut().length,
+                    { items: formatList(leftOut()) }
+                  )}
                 </Alert>
               </Match>
               <Match when={raisePhase() === 'error'}>
@@ -308,7 +355,11 @@ export const RequisitionStatusFooter: Component<
               {/* The refusals and the failure have nothing to submit — a
                   single Close. */}
               <Match
-                when={raisePhase() === 'blocked' || raisePhase() === 'error'}
+                when={
+                  raisePhase() === 'blocked' ||
+                  raisePhase() === 'inactive' ||
+                  raisePhase() === 'error'
+                }
               >
                 <Button
                   variant="secondary"

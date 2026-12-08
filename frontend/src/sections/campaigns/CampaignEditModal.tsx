@@ -146,7 +146,7 @@ export const CampaignEditModal: Component<CampaignEditModalProps> = props => {
               saving. */}
           <DialogSaveButton
             data-testid="dialog-button-save"
-            disabled={!canSaveCampaign(draft())}
+            disabled={(!canSaveCampaign(draft())) || !!props.readOnlyReason}
             disabledReason={props.readOnlyReason}
             loading={saving()}
             onClick={() => void save()}

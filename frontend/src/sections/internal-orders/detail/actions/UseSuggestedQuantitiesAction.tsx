@@ -66,7 +66,7 @@ export const UseSuggestedQuantitiesAction: Component<{
         // beside the breadcrumb instead of taking a row of its own.
         collapsible="narrow"
         title={t('button.requested-to-suggested')}
-        disabled={props.disabled}
+        disabled={props.disabled || !!props.disabledReason}
         disabledReason={props.disabledReason}
         data-testid="use-suggested-quantities-button"
         onClick={() => setOpen(true)}

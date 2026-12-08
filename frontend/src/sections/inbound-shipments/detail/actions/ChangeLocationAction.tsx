@@ -43,7 +43,7 @@ export const ChangeLocationAction: Component<
       <Button
         variant="secondary"
         icon={<MapPinIcon />}
-        disabled={props.disabled}
+        disabled={props.disabled || !!props.disabledReason}
         disabledReason={props.disabledReason}
         data-testid="change-location-button"
         onClick={() => setOpen(true)}

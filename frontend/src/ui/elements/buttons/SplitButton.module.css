@@ -164,33 +164,42 @@
  * went back to rest. On touch the look shows while the finger is down.
  */
 @media (hover: hover) {
-  .main[data-variant='primary']:hover:not(:disabled),
-  .caret[data-variant='primary']:hover:not(:disabled) {
+  .main[data-variant='primary']:hover:not(:disabled, [aria-disabled='true']),
+  .caret[data-variant='primary']:hover:not(:disabled, [aria-disabled='true']) {
     background: var(--secondary-dark);
   }
 
-  .main[data-variant='secondary']:hover:not(:disabled),
-  .caret[data-variant='secondary']:hover:not(:disabled) {
+  .main[data-variant='secondary']:hover:not(:disabled, [aria-disabled='true']),
+  .caret[data-variant='secondary']:hover:not(
+      :disabled,
+      [aria-disabled='true']
+    ) {
     background: var(--bg-group-main);
     color: var(--secondary-main);
   }
 }
 
 @media (hover: none) {
-  .main[data-variant='primary']:active:not(:disabled),
-  .caret[data-variant='primary']:active:not(:disabled) {
+  .main[data-variant='primary']:active:not(:disabled, [aria-disabled='true']),
+  .caret[data-variant='primary']:active:not(:disabled, [aria-disabled='true']) {
     background: var(--secondary-dark);
   }
 
-  .main[data-variant='secondary']:active:not(:disabled),
-  .caret[data-variant='secondary']:active:not(:disabled) {
+  .main[data-variant='secondary']:active:not(:disabled, [aria-disabled='true']),
+  .caret[data-variant='secondary']:active:not(
+      :disabled,
+      [aria-disabled='true']
+    ) {
     background: var(--bg-group-main);
     color: var(--secondary-main);
   }
 }
 
-/* Disabled — the whole control greyed and inert (both halves). */
+/* Disabled — the whole control greyed and inert (both halves). The main half
+   is `aria-disabled` instead when it carries a reason (DisabledReason.tsx):
+   focusable so the reason can show, and looking the same. */
 .main:disabled,
+.main[aria-disabled='true'],
 .caret:disabled,
 .caret[data-disabled] {
   opacity: 0.5;
@@ -317,20 +326,19 @@
   cursor: default;
 }
 
-/* The label, with a disabled entry's reason as a line under it. */
+/* A disabled entry's reason, under its label (SplitButtonOption
+   `disabledReason`). The label row stays on one line; the reason wraps, capped
+   so a long sentence doesn't stretch the menu across the screen. */
 .itemText {
   display: flex;
   flex-direction: column;
-  gap: var(--space-1);
+  gap: 0.125rem;
 }
 
-/* Readable on touch, where the native title never shows; wraps rather than
-   widening the menu. */
 .itemReason {
   max-inline-size: 20rem;
   color: var(--text-secondary);
-  font-size: var(--text-sm);
-  font-weight: var(--weight-regular);
+  font-size: var(--text-xs);
   white-space: normal;
 }
 

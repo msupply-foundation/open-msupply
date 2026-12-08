@@ -422,7 +422,7 @@ const RequisitionsList: Component = () => {
               data-testid="new-requisition-button"
               // Disabled until the store context resolves: the modal's
               // Program-tab gate must be decided before it can open.
-              disabled={context.loading}
+              disabled={context.loading || !!editReason()}
               disabledReason={editReason()}
               onClick={startCreate}
             >
@@ -491,7 +491,7 @@ const RequisitionsList: Component = () => {
             variant="ghost"
             shortcut={ALT_N}
             data-testid="nothing-here-create-button"
-            disabled={context.loading}
+            disabled={context.loading || !!editReason()}
             disabledReason={editReason()}
             onClick={startCreate}
           >

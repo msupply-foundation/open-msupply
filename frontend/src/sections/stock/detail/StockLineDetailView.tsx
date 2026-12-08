@@ -449,7 +449,7 @@ const StockLineDetailView: Component = () => {
                     <Button
                       icon={<BarIcon />}
                       data-testid="adjust-button"
-                      disabledReason={adjustReason()}
+                      disabled={!!adjustReason()} disabledReason={adjustReason()}
                       onClick={() => setAdjustOpen(true)}
                     >
                       {t('button.adjust')}

@@ -89,11 +89,8 @@ export const CancelPurchaseOrderAction: Component<
         variant="danger"
         icon={<MinusCircleIcon />}
         data-testid="cancel-purchase-order-button"
-        disabledReason={
-          canMutate()
-            ? undefined
-            : t('messages.edit-purchase-orders-not-allowed')
-        }
+        disabled={!canMutate()}
+        disabledReason={t('messages.edit-purchase-orders-not-allowed')}
         onClick={() => setPhase('confirm')}
       >
         {t('label.cancel-purchase-order')}

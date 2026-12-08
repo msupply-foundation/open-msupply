@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { loadDateFnsLocale, localisedDate } from '../../../intl/formatDateTime';
+import { localisedDate } from '../../../intl/formatDateTime';
 import { setLocale } from '../../../intl/intl';
 import { buildLabels } from './labels';
 import type { PrescriptionFieldsFragment } from './prescriptionDetail.generated';
@@ -59,6 +59,23 @@ describe('buildLabels (.47 — one label per dispensed item)', () => {
     expect(labels[0].details).toContain('Franco, Steve');
   });
 
+  // OMS-REG-DIS-12.397: its saved name and code are English on every site. In
+  // node the catalog isn't loaded, so t() returns the key.
+  it('names the unnamed patient by the translated label alone, not its saved name and code', () => {
+    const labels = buildLabels(
+      {
+        ...prescription,
+        patient: {
+          id: 'unnamed_patient_store_a',
+          name: 'Unnamed patient',
+          code: 'UNNAMED',
+        },
+      } as PrescriptionFieldsFragment,
+      'Central Store'
+    );
+    expect(labels[0].patientDetails).toBe('label.unnamed-patient');
+  });
+
   it("dates the label in the app's format, not the runtime's locale", () => {
     // An en-US runtime (e.g. the desktop app on a Windows machine with a US
     // display language) — the side panel still shows 20/07/2026, so the
@@ -84,7 +101,6 @@ describe('buildLabels (.47 — one label per dispensed item)', () => {
     // The server blanks non-ASCII digits when it writes the ZPL, so an Arabic
     // label printed "Central Store -   /  /     " with no quantity.
     it('prints the date and quantity in Latin digits', async () => {
-      await loadDateFnsLocale('ar');
       setLocale('ar');
       const [label] = buildLabels(prescription, 'Central Store');
       expect(label.itemDetails).toBe('21 tablet Aspirin');
@@ -93,7 +109,6 @@ describe('buildLabels (.47 — one label per dispensed item)', () => {
     });
 
     it("keeps the language's date order", async () => {
-      await loadDateFnsLocale('ps');
       setLocale('ps');
       const [label] = buildLabels(prescription, 'Central Store');
       expect(label.details).toMatch(/ - 2026\/07\/(19|20) - /);

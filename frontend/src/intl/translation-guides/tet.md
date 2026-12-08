@@ -34,7 +34,7 @@ below are numbers of translated keys, so small totals mean thin evidence.
 - **Plurals of loan nouns** usually take the Portuguese _-s_: _linas_ (17) vs _lina sira_ (2),
   _Items_ (14) vs _item sira_ (2). In `_one`/`_other` pairs, 9 add _-s_ to the `_other` noun,
   5 leave it bare and 3 use _sira_. Use _-s_ on the noun in `_other` forms and plural labels.
-- **Number format**: `tet` formats numbers as `en-US` (`locales.ts`: `numberLocale: 'en-US'`), so
+- **Number format**: `tet` formats numbers as `en-GB` (`locales.ts`: `cldr: 'en-GB'`), so
   a number written into a string uses a comma for thousands (_100,000_) to match `{{…}}` values.
 - **Ellipsis**: three dots `...` (4), not `…` (0).
 
@@ -106,9 +106,19 @@ questions.
 | count (verb)           | sura                      | _sura_ 2, _konta_ 2                                                                 |
 | try again              | koko fila fali            | 2 of 4                                                                              |
 | server                 | servedor                  | 18 of 18                                                                            |
+| common medicines       | ai-moruk komún            | settled 2026-11-26 (Simple screen common medicines editor)                          |
+
+### Terms settled for the Health Supply Hub settings (2026-11-27)
+
+- **integration user** → _ujuáriu integrasaun_
+- **custom server** → _servedor personalizadu_ (_servedor seluk_ may read more naturally: to confirm)
+- **live (HSH, against a test server)** → _ofisiál_ (to confirm)
 
 ## Open questions
 
+- **bid vs quote** (tenders, 2026-11): an RFT's responses are bids and an RFQ's quotes, on screen. Drafts use _oferta_ for bid (as `tender.sourcing.lines-bid`) and _kotasaun_ for quote.
+- **adjustment reason word order**: _razaun ajustamentu_ (`stocktake.line-error.reason-not-provided`,
+  Tetum order) vs _Ajustamentu razaun_ (`error.provide-valid-reason`, English order).
 - **Status vs Estatus**: _estatus_ (9, e.g. `label.status`) vs _status_ kept in English (5:
   `button.save-and-confirm-status`, `info.manual-shipment`, `messages.off-hold-confirmation`).
 - **error**: _erru_ (5) vs _sala_ (`auth.alert-title`) vs _problema_ (`error.unable-to-load-data`).

@@ -40,6 +40,7 @@ use crate::{
         translations::SendContext,
         validate_translate_integrate::{SyncContext, validate_translate_integrate},
     },
+    tender_document::is_tender_document_file,
 };
 
 /// Map a `spawn_blocking` join failure (panic or cancellation) into `SyncError`.
@@ -380,7 +381,7 @@ pub async fn download_file(
     base_dir: String,
 ) -> Result<(actix_files::NamedFile, StaticFile), SyncError> {
     tokio::task::spawn_blocking(move || {
-        let (_site, _ctx) = validate_unpaused(&service_provider, &common)?;
+        let (_site, ctx) = validate_unpaused(&service_provider, &common)?;
 
         log::info!(
             "Sending file to v7 remote site for table: {}, record: {}, file: {}",
@@ -389,9 +390,14 @@ pub async fn download_file(
             input.id
         );
 
+        let file_id = input.id;
+        // Tender documents never leave central
+        if is_tender_document_file(&ctx.connection, &input.table_name, &file_id)? {
+            return Err(SyncError::SyncFileNotFound(file_id));
+        }
+
         let map_err = |e: anyhow::Error| SyncError::Other(format!("{e:#}"));
         let service = StaticFileService::new(&base_dir).map_err(map_err)?;
-        let file_id = input.id;
         service
             .open_sync_file(input.table_name, input.record_id, &file_id)
             .map_err(map_err)?
@@ -1261,7 +1267,7 @@ mod tests {
             .unwrap_err();
         assert_eq!(err, sync_api_paused_error(&input().version));
         // Neither the legacy server nor a COMS sync was touched
-        assert_eq!(upgrade.hits(), 0);
+        assert_eq!(upgrade.calls(), 0);
         assert!(sync_receiver.try_recv().is_err());
 
         // An already v7 site still gets through, so it can report the pause
@@ -1825,7 +1831,7 @@ mod tests {
         // The ordinary record still integrates.
         assert_eq!(
             LocationRowRepository::new(&connection)
-                .find_one_by_id(&location.id)
+                .find_one_by_id_any_store(&location.id)
                 .unwrap(),
             Some(location)
         );

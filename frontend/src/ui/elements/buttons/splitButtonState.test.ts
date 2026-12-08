@@ -1,21 +1,19 @@
 import { describe, expect, it } from 'vitest';
-import {
-  needsReasonMark,
-  optionPickable,
-  optionReason,
-  splitButtonState,
-} from './splitButtonState';
+import { splitButtonState } from './splitButtonState';
 
-// A split button's halves and options when something is withheld
+// A split button's halves when something is withheld
 // (spec/ui-standards/components.md, the split button; validation.md §
-// permission gating).
+// permission gating; kdd/disabled-reason).
 
 const REASON = "You don't have permission to create outbound shipments";
 
-describe('an option with its own reason, while selected', () => {
-  const state = splitButtonState({}, { disabledReason: REASON });
+describe('a disabled option, while selected', () => {
+  const state = splitButtonState(
+    {},
+    { disabled: true, disabledReason: REASON }
+  );
 
-  it('disables the main half, with the reason beside it', () => {
+  it('disables the main half, which gives the option’s reason', () => {
     expect(state.mainInert).toBe(true);
     expect(state.reason).toBe(REASON);
   });
@@ -25,7 +23,7 @@ describe('an option with its own reason, while selected', () => {
   });
 });
 
-describe('another option picked instead', () => {
+describe('an enabled option picked instead', () => {
   it('enables the main half, with no reason', () => {
     expect(splitButtonState({}, {})).toEqual({
       caretInert: false,
@@ -33,77 +31,46 @@ describe('another option picked instead', () => {
       reason: undefined,
     });
   });
-});
 
-describe('the option in the menu', () => {
-  it("can't be picked while it has a reason, and shows it as text", () => {
-    const option = { disabledReason: REASON };
-    expect(optionPickable(option)).toBe(false);
-    expect(optionReason(option)).toBe(REASON);
-  });
-
-  it('shows the title of an option disabled without a reason', () => {
-    const option = { disabled: true, title: 'Not at this status' };
-    expect(optionPickable(option)).toBe(false);
-    expect(optionReason(option)).toBe('Not at this status');
-  });
-
-  it('can be picked, with no text, when nothing withholds it', () => {
-    expect(optionPickable({ title: 'Hover text' })).toBe(true);
-    expect(optionReason({ title: 'Hover text' })).toBeUndefined();
-  });
-
-  it('treats an empty reason as no reason', () => {
-    expect(optionPickable({ disabledReason: '' })).toBe(true);
-    expect(splitButtonState({}, { disabledReason: '' }).mainInert).toBe(false);
-    expect(optionReason({ disabledReason: '' })).toBeUndefined();
-    // A disabled option still shows its title when its reason is empty.
-    expect(
-      optionReason({ disabledReason: '', disabled: true, title: 'Hover text' })
-    ).toBe('Hover text');
+  it('ignores a reason on an option that is not disabled', () => {
+    expect(splitButtonState({}, { disabledReason: REASON })).toEqual({
+      caretInert: false,
+      mainInert: false,
+      reason: undefined,
+    });
   });
 });
 
-describe('the info mark beside the control', () => {
-  it('is set up when the control has a reason, even an undefined one', () => {
-    expect(needsReasonMark({ disabledReason: undefined }, [])).toBe(true);
-  });
-
-  it('is set up when only an option has a reason', () => {
-    expect(needsReasonMark({}, [{}, { disabledReason: 'Not allowed' }])).toBe(
-      true
-    );
-    expect(needsReasonMark({}, [{ disabledReason: undefined }])).toBe(true);
-  });
-
-  it('is left out when neither the control nor any option has a reason', () => {
-    expect(needsReasonMark({}, [{ disabled: true, title: 'Hover' }])).toBe(
-      false
-    );
-  });
-});
-
-describe("the control's own reason", () => {
-  it('closes both halves and wins over the option reason', () => {
+describe('the control itself', () => {
+  it('closes both halves with its own reason, which wins', () => {
     expect(
       splitButtonState(
-        { disabledReason: 'Control reason' },
-        { disabledReason: REASON }
+        { disabled: true, disabledReason: 'Control reason' },
+        { disabled: true, disabledReason: REASON }
       )
     ).toEqual({ caretInert: true, mainInert: true, reason: 'Control reason' });
   });
 
-  it('is the only reason shown while the control is disabled', () => {
-    expect(
-      splitButtonState({ disabled: true }, { disabledReason: REASON })
-    ).toEqual({ caretInert: true, mainInert: true, reason: undefined });
-  });
-
-  it('closes both halves while busy, with no reason', () => {
-    expect(splitButtonState({ loading: true }, {})).toEqual({
-      caretInert: true,
-      mainInert: true,
+  it('ignores its reason while not disabled', () => {
+    expect(splitButtonState({ disabledReason: 'Control reason' }, {})).toEqual({
+      caretInert: false,
+      mainInert: false,
       reason: undefined,
     });
+  });
+
+  it('gives no reason while busy', () => {
+    expect(
+      splitButtonState(
+        { disabled: true, loading: true, disabledReason: 'Control reason' },
+        undefined
+      ).reason
+    ).toBeUndefined();
+  });
+
+  it('treats an empty reason as none', () => {
+    expect(
+      splitButtonState({}, { disabled: true, disabledReason: '' }).reason
+    ).toBeUndefined();
   });
 });

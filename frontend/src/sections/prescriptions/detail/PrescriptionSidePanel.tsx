@@ -299,10 +299,7 @@ export const PrescriptionSidePanel: Component<
         <FieldRow label={t('label.patient-name')}>
           <Text variant="body">
             {props.node.patient
-              ? shownPatientName(
-                  props.node.patient.name,
-                  props.node.patient.isUnnamed
-                )
+              ? shownPatientName(props.node.patient.name, props.node.patient.id)
               : '—'}
           </Text>
         </FieldRow>
@@ -404,11 +401,8 @@ export const PrescriptionSidePanel: Component<
               variant="danger"
               icon={<MinusCircleIcon />}
               data-testid="cancel-prescription-button"
-              disabledReason={
-                props.canCancelPermission
-                  ? undefined
-                  : t('messages.cancel-prescription-not-allowed')
-              }
+              disabled={!props.canCancelPermission}
+              disabledReason={t('messages.cancel-prescription-not-allowed')}
               onClick={() => setCancelConfirm(true)}
             >
               {t('label.cancel-prescription')}

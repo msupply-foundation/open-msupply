@@ -396,9 +396,15 @@ fn format_html_document(document: GeneratedReport, language: &Option<String>) ->
     } else {
         ""
     };
+    // The charset is declared first in <head> (#2850). Headless Chrome opens
+    // the PDF's HTML from a file, which carries no charset, so without the
+    // <meta> it guesses the encoding from the first 256 KB. A store logo is an
+    // all-ASCII data URL: a big one pushes every non-ASCII character past that
+    // point, and Chrome decodes the UTF-8 as Windows-1252, printing Dari as
+    // "Ø¨Ø±Ú†Ø³Ø¨" and French "Téléphone" as "TÃ©lÃ©phone".
     format!(
         "<html dir=\"{dir}\">
-    <head>{rtl_style}</head>
+    <head><meta charset=\"utf-8\">{rtl_style}</head>
     <body>
         <table class=\"paging\">
             <thead>
@@ -423,6 +429,53 @@ fn format_html_document(document: GeneratedReport, language: &Option<String>) ->
         document.document,
         document.footer.unwrap_or("".to_string())
     )
+}
+
+#[cfg(test)]
+mod format_html_document_test {
+    use super::{GeneratedReport, format_html_document};
+
+    fn wrap(language: Option<&str>) -> String {
+        format_html_document(
+            GeneratedReport {
+                document: "<p>برچسب حمل‌ونقل</p>".to_string(),
+                header: Some("<p>header</p>".to_string()),
+                footer: None,
+            },
+            &language.map(str::to_string),
+        )
+    }
+
+    // #2850: browsers only look for a <meta charset> in the first 1024 bytes,
+    // and it has to come before any content, or Chrome guesses the encoding.
+    fn assert_declares_utf8_first(html: &str) {
+        let lower = html.to_ascii_lowercase();
+        let meta = lower
+            .find("<meta charset=\"utf-8\">")
+            .expect("declares UTF-8");
+        assert!(meta < 1024, "<meta charset> at byte {meta}, past 1024");
+        // Only the rtl wrapper has a <style>; every wrapper has a body and content.
+        assert!(lower.contains("<body") && lower.contains("<p>"));
+        for later in ["<style", "<body", "<p>"] {
+            if let Some(at) = lower.find(later) {
+                assert!(meta < at, "<meta charset> comes after {later}");
+            }
+        }
+    }
+
+    #[test]
+    fn declares_utf8_first_left_to_right() {
+        assert_declares_utf8_first(&wrap(None));
+        assert_declares_utf8_first(&wrap(Some("fr")));
+    }
+
+    #[test]
+    fn declares_utf8_first_right_to_left() {
+        // Dari takes the rtl branch, which adds a <style> to <head>.
+        let html = wrap(Some("prs"));
+        assert!(html.contains("<style>"), "the rtl wrapper has its style");
+        assert_declares_utf8_first(&html);
+    }
 }
 
 pub struct ReportService;
@@ -756,8 +809,22 @@ fn now_at(
     Ok(datetime.into())
 }
 
-/// Tera's own `date` filter, which [`date_in_timezone`] wraps.
-static TERA_DATE: LazyLock<tera::Tera> = LazyLock::new(tera::Tera::default);
+/// Tera's own filters, for [`date_in_timezone`] and [`round_without_negative_zero`] to wrap.
+static TERA_BUILT_INS: LazyLock<tera::Tera> = LazyLock::new(tera::Tera::default);
+
+/// Tera's `round` filter, but zero always shows as `0`. Quantities are floating point, so what's
+/// left of a used-up batch can come to a hair below zero, which Tera rounds and prints as `-0`.
+fn round_without_negative_zero(
+    value: &tera::Value,
+    args: &HashMap<String, tera::Value>,
+) -> tera::Result<tera::Value> {
+    let rounded = TERA_BUILT_INS.get_filter("round")?.filter(value, args)?;
+    Ok(match rounded.as_f64() {
+        // -0.0 == 0.0
+        Some(number) if number == 0.0 => tera::Value::from(0.0),
+        _ => rounded,
+    })
+}
 
 /// Tera's `date` filter, with `timezone` defaulting to the report's; a template's own `timezone=`
 /// still wins. Calendar dates (`2026-01-05`) are shown as the day they name.
@@ -774,7 +841,7 @@ fn date_in_timezone(timezone: Tz) -> impl tera::Filter {
             Some(utc) => tera::Value::String(utc),
             None => value.clone(),
         };
-        TERA_DATE.get_filter("date")?.filter(&value, &args)
+        TERA_BUILT_INS.get_filter("date")?.filter(&value, &args)
     }
 }
 
@@ -821,6 +888,7 @@ fn generate_report(
 
     let mut tera = tera::Tera::default();
     tera.register_filter("date", date_in_timezone(timezone));
+    tera.register_filter("round", round_without_negative_zero);
 
     tera.register_function(
         "qr_code",
@@ -1435,6 +1503,76 @@ mod now_test {
         // clock, so a server never needs a timezone set up
         assert_eq!(render(None), "+0000|+0430");
         assert_eq!(render(Some(json!({ "timezone": "Narnia" }))), "+0000|+0430");
+    }
+}
+
+#[cfg(test)]
+mod round_test {
+    use std::collections::HashMap;
+
+    use repository::{mock::MockDataInserts, test_db::setup_all};
+    use serde_json::json;
+
+    use super::{ResolvedReportDefinition, generate_report};
+    use crate::{
+        report::definition::{ReportOutputType, TeraTemplate},
+        service_provider::ServiceProvider,
+    };
+
+    #[actix_rt::test]
+    async fn round_never_shows_negative_zero() {
+        let (_, connection, connection_manager, _) =
+            setup_all("round_never_shows_negative_zero", MockDataInserts::none()).await;
+        let localisations = ServiceProvider::new(connection_manager)
+            .localisations_service
+            .get_localisations(&connection)
+            .unwrap();
+
+        let render = |template: &str, data| {
+            let report = ResolvedReportDefinition {
+                name: "round.html".to_string(),
+                template: "round.html".to_string(),
+                templates: HashMap::from([(
+                    "round.html".to_string(),
+                    TeraTemplate {
+                        template: template.to_string(),
+                        output: ReportOutputType::Html,
+                    },
+                )]),
+                ..Default::default()
+            };
+            generate_report(&report, data, None, &localisations, Some("en".to_string()))
+                .unwrap()
+                .document
+        };
+
+        // Quantities are floating point, so what's left of a used-up batch can come to a hair
+        // below zero, which rounds to zero
+        let used_up = -1e-15;
+        let data = json!({ "used_up": used_up, "negative_zero": -0.0 });
+        assert_eq!(
+            render(
+                "{{ data.used_up | round(precision=2) }}|{{ data.used_up | round }}|{{ data.negative_zero | round }}",
+                data.clone(),
+            ),
+            "0|0|0"
+        );
+        assert_eq!(
+            render(
+                r#"{{ data.used_up | round(method="ceil") }}|{{ data.used_up | round(method="floor") }}"#,
+                data,
+            ),
+            "0|-1"
+        );
+
+        // Everything else rounds as Tera's own filter does
+        assert_eq!(
+            render(
+                r#"{{ 2.346 | round(precision=2) }}|{{ -2.346 | round(precision=2) }}|{{ 2.5 | round }}|{{ 2.1 | round(method="ceil") }}|{{ -0.004 | round(precision=2, method="floor") }}"#,
+                json!(null),
+            ),
+            "2.35|-2.35|3|3|-0.01"
+        );
     }
 }
 

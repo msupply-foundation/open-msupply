@@ -406,7 +406,7 @@ const SupplierReturnsList: Component = () => {
               icon={<PlusCircleIcon />}
               shortcut={ALT_N}
               data-testid="new-return-button"
-              disabledReason={editReason()}
+              disabled={!!editReason()} disabledReason={editReason()}
               onClick={onNewReturn}
             >
               {t('button.new-return')}
@@ -495,7 +495,7 @@ const SupplierReturnsList: Component = () => {
             variant="ghost"
             shortcut={ALT_N}
             data-testid="nothing-here-create-button"
-            disabledReason={editReason()}
+            disabled={!!editReason()} disabledReason={editReason()}
             onClick={onNewReturn}
           >
             {t('button.create-a-new-one')}

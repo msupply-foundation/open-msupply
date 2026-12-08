@@ -6,7 +6,9 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
  * global logo editor, OMS-REG-GPREF-01.33/.34). The e2e suite drives saves
  * that succeed; this pins what a failed one does: the dialog stays open with
  * the draft intact and shows its own notice, and the save runs in the
- * background so the global error modal never stacks on top of that notice.
+ * background so the global error modal never stacks on top of that notice;
+ * and a refused file opens the refused-files dialog with the editor's own
+ * accept list and limit, rather than a notice.
  * The library components are stand-ins that record their props, so the test
  * reads the notice and acts through the buttons' callbacks.
  */
@@ -26,6 +28,13 @@ interface UploadZoneProps {
     accepted: File[],
     rejected: { file: { name: string }; reason: 'type' | 'size' }[]
   ) => void;
+  describedBy?: string;
+}
+interface RefusedProps {
+  refused: { file: { name: string }; reason: 'type' | 'size' }[];
+  accept?: string;
+  maxSize?: number;
+  onClose: () => void;
 }
 
 const shown: {
@@ -33,7 +42,9 @@ const shown: {
   buttons: Record<string, ButtonProps>;
   alerts: AlertProps[];
   zone?: UploadZoneProps;
-} = { buttons: {}, alerts: [] };
+  refused: RefusedProps[];
+  description?: { id: string; accept?: string; maxSize?: number };
+} = { buttons: {}, alerts: [], refused: [] };
 
 // Reads a JSX child the stand-ins returned, so conditional content renders.
 const resolve = (value: unknown): unknown =>
@@ -73,6 +84,23 @@ vi.mock('@/ui/elements/inputs/UploadZone', () => ({
     return 'zone';
   },
 }));
+vi.mock('@/ui/elements/display/RefusedFilesDialog', () => ({
+  RefusedFilesDialog: (p: RefusedProps) => {
+    shown.refused.push(p);
+    return 'refused';
+  },
+  AcceptedFilesDescription: (p: {
+    id: string;
+    accept?: string;
+    maxSize?: number;
+  }) => {
+    shown.description = p;
+    return '';
+  },
+}));
+vi.mock('@/ui/elements/display/documentUploadRefusals', () => ({
+  acceptedFilesText: () => 'accepts',
+}));
 vi.mock('@/ui/elements/typography/Text', () => ({
   Text: (p: { children: unknown }) => p.children,
 }));
@@ -92,6 +120,7 @@ vi.mock('@/api/graphql', () => ({
 }));
 
 import { GlobalLogoModal } from './GlobalLogoModal';
+import { LOGO_ACCEPT, MAX_LOGO_FILE_BYTES } from './logoLogic';
 
 // No stored logo: the preview's <img> needs a DOM, which this node run
 // lacks, while the "None uploaded" fallback doesn't. A save is still driven
@@ -105,14 +134,17 @@ afterEach(() => {
   dispose = undefined;
   delete shown.dialog;
   delete shown.zone;
+  delete shown.description;
   shown.buttons = {};
   shown.alerts = [];
+  shown.refused = [];
   graphqlFetch.mockReset();
 });
 
 /** Reads the dialog's footer and body as they stand now. */
 const render = () => {
   shown.alerts = [];
+  shown.refused = [];
   resolve(shown.dialog!.actions);
   resolve(shown.dialog!.children);
 };
@@ -203,12 +235,34 @@ describe('GlobalLogoModal', () => {
     );
   });
 
-  it('refuses a file by name and keeps the draft', () => {
+  it('refuses a file in the refused-files dialog, with the editor’s own limits, and keeps the draft', () => {
     open();
-    shown.zone!.onPick([], [{ file: { name: 'notes.txt' }, reason: 'type' }]);
+    expect(shown.refused).toEqual([]);
+    const rejection = { file: { name: 'notes.txt' }, reason: 'type' as const };
+    shown.zone!.onPick([], [rejection]);
     render();
-    expect(notices()).toEqual(['error.file-type-not-supported:notes.txt']);
+    const [dialog] = shown.refused;
+    expect(dialog?.refused).toEqual([rejection]);
+    expect(dialog?.accept).toBe(LOGO_ACCEPT);
+    expect(dialog?.maxSize).toBe(MAX_LOGO_FILE_BYTES);
+    // Not an inline notice as well.
+    expect(notices()).toEqual([]);
     // Nothing changed, so there is nothing to save.
     expect(shown.buttons['dialog-button-save']!.disabled).toBe(true);
+
+    // OK closes the refusal alone.
+    dialog!.onClose();
+    render();
+    expect(shown.refused).toEqual([]);
+  });
+
+  it('describes the Browse button with what the editor takes', () => {
+    open();
+    expect(shown.zone!.describedBy).toBeTruthy();
+    expect(shown.description).toEqual({
+      id: shown.zone!.describedBy,
+      accept: LOGO_ACCEPT,
+      maxSize: MAX_LOGO_FILE_BYTES,
+    });
   });
 });

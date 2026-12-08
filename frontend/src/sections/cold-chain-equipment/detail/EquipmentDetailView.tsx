@@ -367,7 +367,7 @@ const EquipmentDetailView: Component = () => {
                       variant="danger"
                       icon={<TrashIcon />}
                       data-testid="delete-button"
-                      disabledReason={editReason()}
+                      disabled={!!editReason()} disabledReason={editReason()}
                       onClick={() => setConfirmingDelete(true)}
                     >
                       {t('button.delete')}
@@ -380,7 +380,7 @@ const EquipmentDetailView: Component = () => {
                       data-testid="save-button"
                       disabledReason={editReason()}
                       loading={saving()}
-                      disabled={!dirty() || saving()}
+                      disabled={(!dirty() || saving()) || !!editReason()}
                       onClick={() => setConfirmingSave(true)}
                     >
                       {t('button.save')}

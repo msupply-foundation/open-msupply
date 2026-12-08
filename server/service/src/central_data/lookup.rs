@@ -234,7 +234,8 @@ pub struct LocationsOfStore<'a> {
 impl KeyedTable for LocationsOfStore<'_> {
     type Record = LocationRow;
     fn find_by_id(&self, id: &str) -> Result<Option<LocationRow>, RepositoryError> {
-        self.repo.find_one_by_id(id)
+        // Any store's, so a row naming another store's location is told so (central data import)
+        self.repo.find_one_by_id_any_store(id)
     }
     fn find_by_key(&self, code: &str) -> Result<Vec<LocationRow>, RepositoryError> {
         self.repo
@@ -377,6 +378,22 @@ pub fn record_conflict(
     )
 }
 
+/// For a row whose lookup key another record already has. Names the earlier row that has it, or
+/// else the record's id. `record` is `None` for a record named only by its key.
+pub fn key_taken(
+    column: &str,
+    key: &str,
+    record: Option<&str>,
+    saved_id: &str,
+    earlier_row: Option<u32>,
+) -> String {
+    let by = record.map_or(String::new(), |record| format!(" by {record}"));
+    match earlier_row {
+        Some(earlier_row) => format!("{column} {key} is already used{by} on row {earlier_row}"),
+        None => format!("{column} {key} is already used{by} (id {saved_id})"),
+    }
+}
+
 /// A row's reference that differs from its record's, in a lookup key. On the code column if the
 /// row fills it, else the id column; each is (column, saved value).
 fn reference_conflict(
@@ -405,12 +422,14 @@ fn reference_conflict(
     )
 }
 
-/// For `Found::NewIdBesideKey`: the row repeats `record`'s whole key with another id.
-fn new_id_conflict(row: &Row, record: &str, saved_id: &str, id: &str) -> RowError {
-    row.error(
-        "id",
-        format!("id conflict: {record} has id {saved_id}, but this row has id {id}"),
-    )
+/// For `Found::NewIdBesideKey`: the row repeats `record`'s whole key with another id. Names the
+/// earlier row that has it, or else the record's id.
+fn new_id_conflict(row: &Row, record: &str, saved_id: &str) -> RowError {
+    let message = match row.changed_by(saved_id) {
+        Some(earlier_row) => format!("{record} already exists on row {earlier_row}"),
+        None => format!("{record} already exists (id {saved_id})"),
+    };
+    row.error("id", message)
 }
 
 /// How `find_by_id_or_composite_key` found the record it passes to `check`.
@@ -499,7 +518,7 @@ pub fn key_conflict<D>(
             record_id,
             id,
         ),
-        _ => new_id_conflict(row, &record, record_id, id),
+        _ => new_id_conflict(row, &record, record_id),
     }))
 }
 
@@ -575,6 +594,19 @@ pub fn find_record<T: KeyedTable>(
             record_conflict(column, name(saved), saved.key(), saved.id(), key, id),
         )
     };
+    let taken = |saved: &T::Record, key: &str| {
+        let record = name(saved);
+        row.error(
+            column,
+            key_taken(
+                column,
+                key,
+                (record != saved.key()).then_some(record),
+                saved.id(),
+                row.changed_by(saved.id()),
+            ),
+        )
+    };
     let Some(key) = key else {
         return Ok(Ok(match id {
             Some(id) => table.find_by_id(id)?,
@@ -591,7 +623,7 @@ pub fn find_record<T: KeyedTable>(
                 Some(saved) => Err(conflict(&saved, id, key)),
                 // A new id beside a saved key is a copied row with one column edited.
                 None => match by_key.first() {
-                    Some(saved) => Err(conflict(saved, id, key)),
+                    Some(saved) => Err(taken(saved, key)),
                     None => Ok(None),
                 },
             },

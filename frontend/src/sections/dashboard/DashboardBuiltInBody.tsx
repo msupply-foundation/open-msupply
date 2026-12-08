@@ -426,7 +426,7 @@ export const DashboardBuiltInBody: Component = () => {
             footer={
               <Button
                 icon={<PlusCircleIcon />}
-                disabledReason={inboundReason()}
+                disabled={!!inboundReason()} disabledReason={inboundReason()}
                 onClick={newInboundShipment}
                 data-testid="dashboard-create-replenishment"
               >
@@ -598,7 +598,7 @@ export const DashboardBuiltInBody: Component = () => {
             footer={
               <Button
                 icon={<PlusCircleIcon />}
-                disabledReason={outboundReason()}
+                disabled={!!outboundReason()} disabledReason={outboundReason()}
                 onClick={newOutboundShipment}
                 data-testid="dashboard-create-distribution"
               >
@@ -708,7 +708,7 @@ export const DashboardBuiltInBody: Component = () => {
               <Button
                 icon={<PlusCircleIcon />}
                 loading={orderMoreChecking()}
-                disabledReason={orderMoreReason()}
+                disabled={!!orderMoreReason()} disabledReason={orderMoreReason()}
                 onClick={() => void orderMore()}
                 data-testid="dashboard-create-inventory"
               >
@@ -987,7 +987,7 @@ export const DashboardBuiltInBody: Component = () => {
             footer={
               <Button
                 icon={<PlusCircleIcon />}
-                disabledReason={prescriptionReason()}
+                disabled={!!prescriptionReason()} disabledReason={prescriptionReason()}
                 onClick={newPrescription}
                 data-testid="dashboard-create-prescriptions"
               >

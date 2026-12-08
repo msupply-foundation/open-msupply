@@ -191,7 +191,7 @@ export const PurchaseOrderStatusFooter: Component<
             <Button
               variant="primary"
               icon={<ArrowRightIcon />}
-              disabled={busy()}
+              disabled={busy() || !!permissionReason(to())}
               disabledReason={permissionReason(to())}
               data-testid="status-change-button"
               onClick={() => start(to())}

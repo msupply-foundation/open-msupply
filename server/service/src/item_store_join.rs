@@ -51,8 +51,9 @@ pub fn item_store_join_errors(
         .is_none_or(|saved| saved.default_sell_price_per_pack != row.default_sell_price_per_pack);
     if location_changes
         && let Some(location_id) = &row.default_location_id
+        // Any store's, so a location in another store is refused by name here, not as missing
         && let Some(location) =
-            LocationRowRepository::new(connection).find_one_by_id(location_id)?
+            LocationRowRepository::new(connection).find_one_by_id_any_store(location_id)?
         && location.store_id != row.store_id
     {
         errors.push(UpsertItemStoreJoinError::LocationInAnotherStore {

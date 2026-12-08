@@ -16,7 +16,7 @@ export const ImportEquipmentAction: Component<{
     variant="secondary"
     icon={<ImportIcon />}
     data-testid="import-equipment-button"
-    disabledReason={props.disabledReason}
+    disabled={!!props.disabledReason} disabledReason={props.disabledReason}
     onClick={() => props.onOpen()}
   >
     {t('button.upload-assets')}

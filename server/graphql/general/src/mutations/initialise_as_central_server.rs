@@ -1,4 +1,5 @@
 use async_graphql::*;
+use chrono::{Local, NaiveDate};
 use graphql_core::{ContextExt, standard_graphql_error::StandardGraphqlError};
 use service::{
     standalone_central::{
@@ -51,6 +52,11 @@ pub struct InitialiseAsCentralServerInputNode {
     pub store_name: String,
     pub admin_username: String,
     pub admin_password: String,
+    /// Three letters, or blank for USD.
+    pub home_currency_code: Option<String>,
+    /// The user's date in their own time zone, for the home currency's last-changed date.
+    /// Without it, the server's date.
+    pub today: Option<NaiveDate>,
 }
 
 impl InitialiseAsCentralServerInputNode {
@@ -59,11 +65,15 @@ impl InitialiseAsCentralServerInputNode {
             store_name,
             admin_username,
             admin_password,
+            home_currency_code,
+            today,
         } = self;
         InitialiseAsCentralServerInput {
             store_name,
             admin_username,
             admin_password,
+            home_currency_code,
+            today: today.unwrap_or_else(|| Local::now().date_naive()),
         }
     }
 }
@@ -95,6 +105,7 @@ pub enum InitialiseAsCentralServerErrorInterface {
     StoreNameRequired(StoreNameRequired),
     AdminUsernameRequired(AdminUsernameRequired),
     AdminPasswordRequired(AdminPasswordRequired),
+    HomeCurrencyCodeInvalid(HomeCurrencyCodeInvalid),
     AdminUserCreationFailed(AdminUserCreationFailed),
 }
 
@@ -135,6 +146,14 @@ pub struct AdminPasswordRequired;
 impl AdminPasswordRequired {
     pub async fn description(&self) -> &str {
         "Admin password must not be empty"
+    }
+}
+
+pub struct HomeCurrencyCodeInvalid;
+#[Object]
+impl HomeCurrencyCodeInvalid {
+    pub async fn description(&self) -> &str {
+        "Home currency code must be three letters, such as USD"
     }
 }
 
@@ -183,6 +202,13 @@ fn map_error(error: ServiceError) -> Result<InitialiseAsCentralServerErrorInterf
                 ),
             );
         }
+        ServiceError::HomeCurrencyCodeInvalid => {
+            return Ok(
+                InitialiseAsCentralServerErrorInterface::HomeCurrencyCodeInvalid(
+                    HomeCurrencyCodeInvalid,
+                ),
+            );
+        }
         ServiceError::AdminUserCreationFailed(_) => {
             return Ok(
                 InitialiseAsCentralServerErrorInterface::AdminUserCreationFailed(
@@ -196,4 +222,72 @@ fn map_error(error: ServiceError) -> Result<InitialiseAsCentralServerErrorInterf
     };
 
     Err(graphql_error.extend())
+}
+
+#[cfg(test)]
+mod test {
+    use chrono::NaiveDate;
+    use graphql_core::{assert_graphql_query, test_helpers::setup_graphql_test};
+    use repository::{CurrencyRowRepository, mock::MockDataInserts};
+    use serde_json::json;
+
+    use crate::{GeneralMutations, GeneralQueries};
+
+    // OMS-REG-LGN-03.36, .37
+    #[actix_rt::test]
+    async fn the_home_currency_code_reaches_setup() {
+        let (_, connection, _, settings) = setup_graphql_test(
+            GeneralQueries,
+            GeneralMutations,
+            "initialise_as_central_server_currency",
+            MockDataInserts::none(),
+        )
+        .await;
+        let mutation = r#"mutation($input: InitialiseAsCentralServerInputNode!) {
+            initialiseAsCentralServer(input: $input) {
+                __typename
+                ... on InitialiseAsCentralServerError { error { __typename } }
+            }
+        }"#;
+        let input = |code: &str| {
+            Some(json!({ "input": {
+                "storeName": "HQ",
+                "adminUsername": "admin",
+                "adminPassword": "pass",
+                "homeCurrencyCode": code,
+                "today": "2026-11-18",
+            } }))
+        };
+
+        assert_graphql_query!(
+            &settings,
+            mutation,
+            &input("Dollar"),
+            &json!({ "initialiseAsCentralServer": {
+                "__typename": "InitialiseAsCentralServerError",
+                "error": { "__typename": "HomeCurrencyCodeInvalid" }
+            } }),
+            None
+        );
+        assert_graphql_query!(
+            &settings,
+            mutation,
+            &input("lak"),
+            &json!({ "initialiseAsCentralServer": {
+                "__typename": "StandaloneCentralInitialisedNode"
+            } }),
+            None
+        );
+        let currencies: Vec<_> = CurrencyRowRepository::new(&connection)
+            .find_all()
+            .unwrap()
+            .into_iter()
+            .map(|currency| (currency.code, currency.date_updated))
+            .collect();
+        // The user's date, not the server's.
+        assert_eq!(
+            currencies,
+            vec![("LAK".to_string(), NaiveDate::from_ymd_opt(2026, 11, 18))]
+        );
+    }
 }

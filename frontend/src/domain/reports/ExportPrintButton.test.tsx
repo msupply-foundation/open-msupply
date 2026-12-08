@@ -13,6 +13,7 @@ interface ButtonProps {
   onClick: () => void;
   disabled?: boolean;
   disabledReason?: string;
+  title?: string;
 }
 const buttons: ButtonProps[] = [];
 const dialogs: { dataId: string }[] = [];
@@ -76,12 +77,15 @@ describe('ExportPrintButton', () => {
     screen.dispose();
   });
 
-  it('is disabled with its reason when there is nothing to print', () => {
+  // OMS-REG-DIS-12.303 — the Button shows the reason on press, tap, focus or
+  // hover (Button.test.tsx); a title was never read on a touch screen (#2854).
+  it('is disabled, saying why, when there is nothing to print', () => {
     const screen = mount();
-    expect(screen.button().disabledReason).toBeUndefined();
+    expect(screen.button().disabled).toBeFalsy();
     screen.setDisabled(true);
     expect(screen.button().disabled).toBe(true);
     expect(screen.button().disabledReason).toBe('Nothing to print');
+    expect(screen.button().title).not.toBe('Nothing to print');
     screen.dispose();
   });
 
@@ -90,6 +94,7 @@ describe('ExportPrintButton', () => {
   it('is disabled with the View reports reason without the permission', () => {
     held.clear();
     const screen = mount();
+    expect(screen.button().disabled).toBe(true);
     expect(screen.button().disabledReason).toBe(
       'messages.view-reports-not-allowed'
     );

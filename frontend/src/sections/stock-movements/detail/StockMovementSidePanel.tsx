@@ -135,7 +135,7 @@ export const StockMovementSidePanel: Component<
             variant="danger"
             icon={<TrashIcon />}
             data-testid="delete-stock-movement-button"
-            disabled={props.disabled}
+            disabled={props.disabled || !!props.deleteReason}
             disabledReason={props.deleteReason}
             onClick={() => setDeleteConfirm(true)}
           >

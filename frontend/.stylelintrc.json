@@ -26,6 +26,7 @@
               "--kb-accordion-content-height": "0px",
               "--ripple-color": "transparent",
               "--chip-colour": "transparent",
+              "--tag-colour": "transparent",
               "--table-leading-col": "2.75rem",
               "--content-footer-gap": "0.75rem"
             }
@@ -41,6 +42,12 @@
       ["dir"],
       {
         "message": "Use [dir='rtl'] on the root, not :dir(): the production build lowers :dir() to a :lang() list that omits Dari (prs) — see #1833"
+      }
+    ],
+    "unit-disallowed-list": [
+      ["vh"],
+      {
+        "message": "Use dvh (or svh), not vh: Chrome on Android sizes vh as if its address bar were hidden, so a vh height runs off the visible screen — see #3169"
       }
     ],
     "color-function-notation": null,

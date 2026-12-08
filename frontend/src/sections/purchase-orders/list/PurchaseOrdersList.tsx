@@ -341,7 +341,7 @@ const PurchaseOrdersList: Component = () => {
             <Button
               icon={<PlusCircleIcon />}
               shortcut={ALT_N}
-              disabledReason={editReason()}
+              disabled={!!editReason()} disabledReason={editReason()}
               data-testid="new-purchase-order-button"
               onClick={() => setCreateOpen(true)}
             >
@@ -395,7 +395,7 @@ const PurchaseOrdersList: Component = () => {
           <Button
             variant="ghost"
             shortcut={ALT_N}
-            disabledReason={editReason()}
+            disabled={!!editReason()} disabledReason={editReason()}
             data-testid="nothing-here-create-button"
             onClick={() => setCreateOpen(true)}
           >

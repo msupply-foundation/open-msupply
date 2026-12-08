@@ -45,13 +45,17 @@ const REASON = "You don't have permission to edit patients";
 
 describe('a dialog confirm withheld for a permission', () => {
   it('is disabled, and carries its reason', () => {
-    const get = claimsOf([{ role: 'plain', disabledReason: REASON }]);
+    const get = claimsOf([
+      { role: 'plain', disabled: true, disabledReason: REASON },
+    ]);
     expect(get('plain')?.disabled()).toBe(true);
     expect(get('plain')?.reason()).toBe(REASON);
   });
 
   it('keeps Save in the palette, unavailable, instead of runnable (KB-P6)', () => {
-    const get = claimsOf([{ role: 'plain', disabledReason: REASON }]);
+    const get = claimsOf([
+      { role: 'plain', disabled: true, disabledReason: REASON },
+    ]);
     expect(saveUnlisted(get)).toBe(false);
     expect(saveTarget(get)).toBeUndefined();
   });
@@ -64,15 +68,15 @@ describe('a dialog confirm withheld for a permission', () => {
   it('falls Enter back to Save when only Save & next is withheld (KB-E2)', () => {
     const get = claimsOf([
       { role: 'plain' },
-      { role: 'continuing', disabledReason: REASON },
+      { role: 'continuing', disabled: true, disabledReason: REASON },
     ]);
     expect(enterTarget(get)).toBe(get('plain'));
   });
 
   it('gives Enter nothing when Save is withheld too', () => {
     const get = claimsOf([
-      { role: 'plain', disabledReason: REASON },
-      { role: 'continuing', disabledReason: REASON },
+      { role: 'plain', disabled: true, disabledReason: REASON },
+      { role: 'continuing', disabled: true, disabledReason: REASON },
     ]);
     expect(enterTarget(get)).toBeUndefined();
   });

@@ -100,7 +100,8 @@ const jsxDownloadRestriction = {
  */
 const localeFormatMessage =
   'Follows the device, not the app language (#1326, #1838). From src/intl: ' +
-  'localisedDate / localisedDateTime / localisedTime for a date, ' +
+  'localisedDate / localisedDateTime / localisedTime / localisedMonthYear ' +
+  'and the other formatters in formatDateTime.ts for a date, ' +
   'displayNumber or roundedText for a figure, the currency helpers for money.';
 const localeFormatRestrictions = [
   'toLocaleString',
@@ -115,13 +116,89 @@ const isoStringSliceRestriction = {
     'Takes the UTC day, the day before east of Greenwich (#1898). Use ' +
     'dateToCalendarDate from src/intl/calendarDate.ts.',
 };
+/*
+ * Every date, time and number a user reads is written by src/intl, from the
+ * CLDR data bundled for each language (src/intl/cldrFormats.ts). A formatter
+ * built from the browser writes whatever CLDR that browser carries: English
+ * for Lao on desktop Chrome (#2940), and different spaces and abbreviations
+ * from one browser version to the next. numberParts.ts builds the one
+ * exception, a US English number formatter whose rounding it reads and whose
+ * text it doesn't.
+ */
+const dateFormatMessage =
+  "Writes the browser's CLDR, which varies by browser and lacks Lao on " +
+  'desktop Chrome (#2940). Use formatDateTime.ts / formatNumber.ts in ' +
+  'src/intl, adding a form to src/intl/cldrFormats.ts if none fits.';
+// With or without `new`, as both build one. A bare `Intl.DateTimeFormat()`
+// reads the device's time zone and formats nothing, so it passes.
+const dateFormatRestriction = {
+  selector:
+    ':matches(NewExpression, CallExpression[arguments.length>0])' +
+    '[callee.object.name="Intl"]' +
+    '[callee.property.name=/^(DateTimeFormat|RelativeTimeFormat|NumberFormat)$/]',
+  message: dateFormatMessage,
+};
+/*
+ * A disabled control's reason in a `title` (#2854, kdd/disabled-reason): a
+ * touch screen has no hover, Chromium never shows the title of a disabled
+ * button, and a keyboard can't focus one, so the reason is never read. The
+ * shape caught is the one a reason takes — a title set only some of the time
+ * (`title={ok ? undefined : reason}`, `title={!ok && reason}`) on an element
+ * that has `disabled`, and a `title` on an option object that has `disabled`.
+ * A title that names the control (an icon-only button's label) is always set,
+ * so it passes.
+ */
+const disabledReasonMessage =
+  "A disabled control's reason goes in `disabledReason`, not `title`: touch " +
+  "screens, keyboards and Chromium's disabled buttons never show a title " +
+  '(kdd/disabled-reason).';
+const disabledTitleRestrictions = [
+  "JSXOpeningElement:has(> JSXAttribute[name.name='disabled']) > " +
+    "JSXAttribute[name.name='title'] > JSXExpressionContainer > " +
+    "ConditionalExpression:has(> Identifier[name='undefined'])",
+  "JSXOpeningElement:has(> JSXAttribute[name.name='disabled']) > " +
+    "JSXAttribute[name.name='title'] > JSXExpressionContainer > " +
+    'LogicalExpression',
+  "ObjectExpression:has(> Property[key.name='disabled']) > " +
+    "Property[key.name='title']",
+].map(selector => ({ selector, message: disabledReasonMessage }));
 // Every front-end file's no-restricted-syntax list. A block that adds to it
 // spreads this, since flat config replaces a rule's options, not merges them.
 const appSyntaxRestrictions = [
   anchorDownloadRestriction,
   jsxDownloadRestriction,
   isoStringSliceRestriction,
+  dateFormatRestriction,
+  ...disabledTitleRestrictions,
 ];
+// date-fns is for date arithmetic: its formatting writes English, or its own
+// locale data beside CLDR's.
+const dateFnsFormatRestriction = {
+  paths: [
+    {
+      name: 'date-fns',
+      importNames: [
+        'format',
+        'formatDate',
+        'formatDistance',
+        'formatDistanceStrict',
+        'formatDistanceToNow',
+        'formatDistanceToNowStrict',
+        'formatRelative',
+        'intlFormat',
+        'intlFormatDistance',
+        'lightFormat',
+      ],
+      message: dateFormatMessage,
+    },
+  ],
+  patterns: [
+    {
+      group: ['date-fns/locale', 'date-fns/locale/*'],
+      message: dateFormatMessage,
+    },
+  ],
+};
 
 /*
  * The shared UI components render on every screen, in every language, so the
@@ -233,6 +310,24 @@ const config = tseslint.config(
         ...localeFormatRestrictions,
       ],
       'no-restricted-syntax': ['error', ...appSyntaxRestrictions],
+      'no-restricted-imports': ['error', dateFnsFormatRestriction],
+    },
+  },
+
+  // The one place a number formatter is built (see dateFormatRestriction),
+  // and the check that compares the renderer with Intl's own.
+  {
+    files: [
+      'frontend/src/intl/numberParts.ts',
+      'frontend/src/intl/cldr.test.ts',
+    ],
+    rules: {
+      'no-restricted-syntax': [
+        'error',
+        anchorDownloadRestriction,
+        jsxDownloadRestriction,
+        isoStringSliceRestriction,
+      ],
     },
   },
 
@@ -246,23 +341,6 @@ const config = tseslint.config(
         'error',
         ...appSyntaxRestrictions,
         ...uiTextRestrictions,
-      ],
-    },
-  },
-
-  // The date fields build month and weekday names from the browser with the
-  // calendar pinned to Gregorian (dateTimeConvert.ts, DatePickerPanel.tsx),
-  // so only the locale-method ban lifts here.
-  {
-    files: [
-      'frontend/src/ui/elements/inputs/dateTimeConvert.ts',
-      'frontend/src/ui/elements/inputs/DatePickerPanel.tsx',
-    ],
-    rules: {
-      'no-restricted-properties': [
-        'error',
-        cryptoRandomUuidRestriction,
-        createObjectUrlRestriction,
       ],
     },
   },
@@ -327,6 +405,7 @@ const config = tseslint.config(
         anchorDownloadRestriction,
         jsxDownloadRestriction,
         isoStringSliceRestriction,
+        dateFormatRestriction,
       ],
       // What a plugin may import, resolved against each file
       // (scripts/eslint/pluginImports.mjs).

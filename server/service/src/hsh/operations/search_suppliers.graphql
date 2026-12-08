@@ -1,0 +1,10 @@
+query SearchSuppliers($search: String, $first: Int!, $offset: Int!) {
+  suppliers(filter: { search: $search }, page: { first: $first, offset: $offset }) {
+    ... on OrganisationConnector {
+      totalCount
+      nodes {
+        ...Organisation
+      }
+    }
+  }
+}

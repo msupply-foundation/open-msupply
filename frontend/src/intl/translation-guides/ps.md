@@ -92,6 +92,19 @@ Settled by the drafts, not yet by a Pashto reviewer.
 | couldn't be loaded            | بار نه شو             |                                                              |
 | press / click a named button  | په 'X' کلیک وکړئ      | straight single quotes, as the catalog does (25 vs 0 for «») |
 
+### Terms settled for the Health Supply Hub settings (2026-11-27)
+
+- **integration user** → _د ادغام کارن_ (literal: to confirm with a Pashto reviewer)
+- **custom server** → _دودیز سرور_
+- **live (HSH, against a test server)** → _اصلي_ (not _ژوندی_)
+
+### Terms settled in the v3.5.0-RC backlog drafts (2026-12-02)
+
+- **device location (GPS)** → _موقعیت_; _ځای_ stays for a storage location
+- **pack (tenders)** → _بسته_, pl. _بستې_, as the tender screens already say (clashes with one of the words for batch: see open questions)
+- **price (tenders)** → _قیمت_ (the evaluation screen's word), not _نرخ_
+- **Open mSupply** stays in Latin script
+
 ## Right-to-left notes
 
 - **Arrows point the reading direction.** The one catalog string that translates `→`
@@ -108,6 +121,7 @@ Settled by the drafts, not yet by a Pashto reviewer.
 
 ## Open questions
 
+- **bid vs quote** (tenders, 2026-11): an RFT's responses are bids and an RFQ's quotes, on screen. Drafts use _د داوطلبۍ وړاندیز_ for bid (from the catalog's RFT wording) and _د نرخ وړاندیز_ for quote. A reviewer should confirm the bid word reads apart from _داوطلبي_ (tender).
 - **Register of short confirm buttons.** 15 strings use the informal imperative:
   - _تایید کړه_: `button.confirm`, `button.confirm-barcode`, `report.confirm-date`;
   - _لاړ شه_: `button.go-to-home`, `reorder.move-up`;

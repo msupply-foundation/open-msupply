@@ -175,3 +175,33 @@ query contacts($storeId: String!, $nameId: String!) {
     }
   }
 }
+
+# Consumed read: the supplier's quotes on the active store's tenders (supplier
+# detail Quotes tab). Procurement's API (spec/procurement/sourcing rules › the
+# supplier's Quotes tab): already newest tender first, each tender's quotes in
+# line order, and empty off the central server. supplierId is the name id.
+query supplierTenderQuotes($storeId: String!, $supplierId: String!) {
+  supplierTenderQuotes(storeId: $storeId, supplierId: $supplierId) {
+    totalCount
+    nodes {
+      tenderId
+      tenderNumber
+      tenderDescription
+      tenderStatus
+      dateResponded
+      quote {
+        id
+        lineNumber
+        itemCode
+        itemName
+        offeredPackSize
+        offeredNumberOfPacks
+        pricePerPack
+        currencyCode
+        manufacturerName
+        evaluationOutcome
+        isPreferred
+      }
+    }
+  }
+}

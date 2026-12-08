@@ -225,7 +225,7 @@ export const ItemBarcodesPanel: Component<{
             variant="ghost"
             size="small"
             data-testid="barcode-remove-button"
-            disabled={acting()}
+            disabled={acting() || !!barcodeReason()}
             disabledReason={barcodeReason()}
             onClick={e => {
               e.stopPropagation();
@@ -251,7 +251,7 @@ export const ItemBarcodesPanel: Component<{
                     variant="ghost"
                     size="small"
                     data-testid="barcode-promote-button"
-                    disabled={acting()}
+                    disabled={acting() || !!variantReason()}
                     disabledReason={variantReason()}
                     onClick={e => {
                       e.stopPropagation();
@@ -269,7 +269,7 @@ export const ItemBarcodesPanel: Component<{
                   variant="ghost"
                   size="small"
                   data-testid="barcode-confirm-button"
-                  disabled={acting()}
+                  disabled={acting() || !!barcodeReason()}
                   disabledReason={barcodeReason()}
                   onClick={e => {
                     e.stopPropagation();
@@ -326,7 +326,7 @@ export const ItemBarcodesPanel: Component<{
         empty={
           <Button
             variant="ghost"
-            disabledReason={barcodeReason()}
+            disabled={!!barcodeReason()} disabledReason={barcodeReason()}
             onClick={() => props.onEditorChange({ mode: 'add' })}
           >
             {t('label.add-barcode')}

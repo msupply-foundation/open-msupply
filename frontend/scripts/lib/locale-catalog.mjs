@@ -5,7 +5,7 @@
  * The catalogs are flat `{ key: template }` JSON files under
  * `src/intl/locales/<code>/`, stored with a plain codepoint key sort. Plural
  * keys carry CLDR suffixes (`_one`, `_other`, …) and the set a locale needs
- * comes from `Intl.PluralRules` on the bare language of its `numberLocale` —
+ * comes from `Intl.PluralRules` on the bare language of its `cldr` locale —
  * the same tag `src/intl/plural.ts` selects with at runtime.
  */
 import { execFileSync } from 'node:child_process';
@@ -82,7 +82,7 @@ export const catalogFiles = async locale => {
  * Read the registry out of `locales.ts` by regex rather than importing it —
  * these are plain node scripts with no TypeScript loader, and the file's shape
  * is stable (cf. check-min-browser.mjs). Returns the supported codes in order
- * and, per code, its `numberLocale` and overlay `base` (if any).
+ * and, per code, its `cldr` locale and overlay `base` (if any).
  */
 export const readLocaleRegistry = async () => {
   const source = await fs.readFile(localesModule, 'utf8');
@@ -101,7 +101,7 @@ export const readLocaleRegistry = async () => {
     const code = match[1] ?? match[2];
     const body = match[3];
     meta[code] = {
-      numberLocale: body.match(/numberLocale: '([^']+)'/)?.at(1) ?? code,
+      cldr: body.match(/cldr: '([^']+)'/)?.at(1) ?? code,
       base: body.match(/base: '([^']+)'/)?.at(1),
     };
   }
@@ -114,8 +114,7 @@ export const isOverlay = (registry, locale) =>
 
 // The CLDR categories a locale's catalog must provide for each plural key.
 export const pluralCategories = (registry, locale) => {
-  const tag =
-    registry.meta[locale]?.numberLocale.split('-')[0] ?? locale.split('-')[0];
+  const tag = registry.meta[locale]?.cldr.split('-')[0] ?? locale.split('-')[0];
   return new Intl.PluralRules(tag).resolvedOptions().pluralCategories;
 };
 

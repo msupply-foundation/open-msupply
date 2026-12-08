@@ -21,7 +21,7 @@ pub struct Location {
     pub location_row: LocationRow,
 }
 
-#[derive(Clone, PartialEq, Debug, Default)]
+#[derive(Clone, PartialEq, Eq, Hash, Debug, Default)]
 pub struct LocationFilter {
     pub id: Option<EqualFilter<String>>,
     pub name: Option<StringFilter>,

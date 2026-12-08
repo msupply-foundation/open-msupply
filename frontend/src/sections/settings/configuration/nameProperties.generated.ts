@@ -70,5 +70,5 @@ export type StorePropertiesResult = {
 };
 
 export const StoreProperties = {
-  query: "query storeProperties($storeId: String!) {\n  names(storeId: $storeId, filter: {isStore: true}, page: {first: 5000}) {\n    ... on NameConnector {\n      __typename\n      nodes {\n        id\n        properties\n      }\n    }\n  }\n}",
+  query: "query storeProperties($storeId: String!) {\n  names(storeId: $storeId, filter: {isStore: true}) {\n    ... on NameConnector {\n      __typename\n      nodes {\n        id\n        properties\n      }\n    }\n  }\n}",
 } as TypedDocument<StorePropertiesResult, StorePropertiesVariables>;

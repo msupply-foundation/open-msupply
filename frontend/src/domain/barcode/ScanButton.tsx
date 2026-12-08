@@ -70,7 +70,7 @@ export const ScanButton = (props: {
       <Button
         variant="secondary"
         icon={<ScanIcon />}
-        disabled={props.control.inert()}
+        disabled={props.control.inert() || !!props.disabledReason}
         disabledReason={props.disabledReason}
         loading={props.control.busy()}
         data-testid="scan-button"

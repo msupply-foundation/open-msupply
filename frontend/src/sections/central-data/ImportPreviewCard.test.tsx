@@ -18,12 +18,28 @@ interface ButtonProps {
   'data-testid'?: string;
 }
 
+interface CardProps {
+  testId?: string;
+  actions?: unknown;
+}
+
 const shown: {
   alerts: AlertProps[];
   changedRows: number;
   errorTables: number;
   buttons: Record<string, ButtonProps>;
-} = { alerts: [], changedRows: 0, errorTables: 0, buttons: {} };
+  cards: CardProps[];
+  tables: { showRowCount?: boolean }[];
+  statusLines: { children?: unknown }[];
+} = {
+  alerts: [],
+  changedRows: 0,
+  errorTables: 0,
+  buttons: {},
+  cards: [],
+  tables: [],
+  statusLines: [],
+};
 
 // Reads a JSX child the stand-ins returned, so conditional content renders.
 const resolve = (value: unknown): unknown =>
@@ -38,8 +54,13 @@ const { passThrough } = vi.hoisted(() => ({
   passThrough: (p: { children?: unknown }) => p.children,
 }));
 
-vi.mock('@/ui/layout/Detail/DetailCard', () => ({ DetailCard: passThrough }));
-vi.mock('@/ui/layout/CardGrid/CardGrid', () => ({ CardGrid: () => '' }));
+vi.mock('@/ui/layout/Detail/DetailCard', () => ({
+  DetailCard: (p: CardProps & { children?: unknown }) => {
+    shown.cards.push(p);
+    return p.children;
+  },
+}));
+vi.mock('@/ui/layout/CardGrid/CardGrid', () => ({ CardGrid: passThrough }));
 vi.mock('@/ui/layout/Stack/Stack', () => ({ Stack: passThrough }));
 vi.mock('@/ui/layout/Stack/HStack', () => ({ HStack: passThrough }));
 vi.mock('@/ui/layout/ContentFooter/ContentFooter', () => ({
@@ -48,9 +69,14 @@ vi.mock('@/ui/layout/ContentFooter/ContentFooter', () => ({
 vi.mock('@/ui/layout/ContentFooter/ContentFooterActions', () => ({
   ContentFooterActions: passThrough,
 }));
-vi.mock('@/ui/elements/typography/Text', () => ({ Text: passThrough }));
+vi.mock('@/ui/elements/typography/Text', () => ({
+  Text: (p: { role?: string; children?: unknown }) => {
+    if (p.role === 'status') shown.statusLines.push(p);
+    return p.children;
+  },
+}));
 vi.mock('@/ui/elements/feedback/StatusBadge', () => ({
-  StatusBadge: () => '',
+  StatusBadge: (p: { label: string }) => p.label,
 }));
 vi.mock('@/ui/elements/buttons/Button', () => ({
   Button: (p: ButtonProps) => {
@@ -76,7 +102,8 @@ vi.mock('@/ui/elements/accordion/Accordion', () => ({
   AccordionContent: passThrough,
 }));
 vi.mock('@/ui/elements/table/DataTable', () => ({
-  DataTable: () => {
+  DataTable: (p: { showRowCount?: boolean }) => {
+    shown.tables.push(p);
     shown.errorTables += 1;
     return 'table';
   },
@@ -111,40 +138,52 @@ afterEach(() => {
   shown.changedRows = 0;
   shown.errorTables = 0;
   shown.buttons = {};
+  shown.cards = [];
+  shown.tables = [];
+  shown.statusLines = [];
 });
 
-const preview = (updated: number, errorCount: number): Preview => ({
+const table = (
+  table: Preview['summary']['tables'][number]['table'],
+  updated: number,
+  errorCount: number
+) => ({
+  table,
+  inserted: 0,
+  updated,
+  deleted: 0,
+  unchanged: 2,
+  errorCount,
+});
+
+/** `more` adds tables after the unit table. */
+const preview = (
+  updated: number,
+  errorCount: number,
+  more: ReturnType<typeof table>[] = []
+): Preview => ({
   fileId: 'f1',
   fileName: 'units.xlsx',
   summary: {
     __typename: 'CentralDataImportNode',
-    tables: [
-      {
-        table: 'UNIT',
-        inserted: 0,
-        updated,
-        deleted: 0,
-        unchanged: 2,
-        errorCount,
-      },
-    ],
+    tables: [table('UNIT', updated, errorCount), ...more],
     changes: [],
     errors: errorCount
       ? [{ sheet: 'unit', row: 3, column: 'index', message: 'no' }]
       : [],
-    errorCount,
+    errorCount: errorCount + more.reduce((sum, t) => sum + t.errorCount, 0),
   },
 });
 
 /** Renders the card and its footer for `p`. */
-const open = (p: Preview, rechecked = false) =>
+const open = (p: Preview, rechecked = false, busy = false) =>
   createRoot(d => {
     dispose = d;
     resolve(ImportPreviewCard({ preview: p, rechecked }));
     resolve(
       ImportPreviewFooter({
         preview: p,
-        busy: false,
+        busy,
         downloadingErrors: false,
         onDownloadErrors: () => {},
         onConfirm: () => {},
@@ -228,5 +267,49 @@ describe('OMS-REG-CDIO-01.102 — the preview after an Import whose reply was lo
       ],
     ]);
     expect(importDisabled()).toBe(true);
+  });
+});
+
+describe('OMS-REG-CDIO-01.217 — the problem count shows once', () => {
+  const tableCards = () =>
+    shown.cards
+      .filter(card => card.testId?.startsWith('central-data-preview-'))
+      .map(card => [card.testId, resolve(card.actions) ?? null]);
+
+  it('with one table, only the header badge counts the problems', () => {
+    open(preview(0, 1));
+    const header = shown.cards.find(
+      card => card.testId === 'central-data-preview'
+    );
+    expect(resolve(header!.actions)).toBe('error.central-data-row-errors');
+    expect(tableCards()).toEqual([['central-data-preview-unit', null]]);
+    expect(shown.tables.map(t => t.showRowCount)).toEqual([false]);
+  });
+
+  it('with several tables, each card counts its own', () => {
+    open(preview(0, 1, [table('ITEM', 0, 0)]));
+    expect(tableCards()).toEqual([
+      ['central-data-preview-unit', 'label.count-problems'],
+      ['central-data-preview-item', 'label.no-problems'],
+    ]);
+  });
+});
+
+describe('OMS-REG-CDIO-01.215 — the footer status line', () => {
+  const footerStatus = () =>
+    shown.statusLines.map(line => resolve(line.children));
+
+  it('says the file is importing while Import runs, beside the busy button', () => {
+    open(preview(1, 0), false, true);
+    expect(footerStatus()).toEqual(['messages.central-data-importing']);
+  });
+
+  it('holds the fix hint with errors, and is mounted but empty otherwise', () => {
+    open(preview(0, 1));
+    expect(footerStatus()).toEqual(['messages.central-data-fix-and-retry']);
+    dispose?.();
+    shown.statusLines = [];
+    open(preview(1, 0));
+    expect(footerStatus()).toEqual(['']);
   });
 });

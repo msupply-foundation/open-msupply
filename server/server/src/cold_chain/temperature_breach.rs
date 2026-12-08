@@ -2,26 +2,23 @@ use std::convert::TryInto;
 
 use actix_web::{
     HttpRequest, HttpResponse,
-    http::header,
     web::{self, Data},
 };
-use anyhow::Context;
 use chrono::DateTime;
 use log::error;
-use mime_guess::mime;
 use repository::{RepositoryError, TemperatureBreachType};
 use service::{
     SingleRecordError,
     auth_data::AuthData,
     cold_chain::{
         insert_temperature_breach::InsertTemperatureBreach,
-        update_temperature_breach::UpdateTemperatureBreach,
+        update_temperature_breach::{UpdateTemperatureBreach, UpdateTemperatureBreachError},
     },
     service_provider::{ServiceContext, ServiceProvider},
 };
 use util::constants::SYSTEM_USER_ID;
 
-use super::validate_request;
+use super::{UpsertError, get_error, insert_breach_error, upsert_response, validate_request};
 
 #[derive(serde::Deserialize, Debug, Clone)]
 #[serde(rename_all = "camelCase")]
@@ -62,21 +59,10 @@ pub async fn put_breaches(
             .body("Expecting a body with the array of temperature breaches");
     };
 
-    let results = match upsert_temperature_breaches(service_provider, store_id, breaches).await {
-        Ok(response) => response,
-        Err(error) => return HttpResponse::InternalServerError().body(format!("{error:#?}")),
-    };
-
-    for result in &results {
-        if let Err(e) = result {
-            error!("Error inserting temperature breaches {e:#?}");
-            return HttpResponse::InternalServerError().body(format!("{e:#?}"));
-        }
+    match upsert_temperature_breaches(service_provider, store_id, breaches).await {
+        Ok(results) => upsert_response(results),
+        Err(error) => HttpResponse::InternalServerError().body(format!("{error:#?}")),
     }
-
-    HttpResponse::Ok()
-        .append_header(header::ContentType(mime::APPLICATION_JSON))
-        .json(&results)
 }
 
 fn validate_input(breaches: &[TemperatureBreach]) -> bool {
@@ -103,14 +89,13 @@ async fn upsert_temperature_breaches(
     service_provider: Data<ServiceProvider>,
     store_id: String,
     breaches: Vec<TemperatureBreach>,
-) -> Result<Vec<Result<repository::TemperatureBreach, String>>, RepositoryError> {
+) -> Result<Vec<Result<repository::TemperatureBreach, UpsertError>>, RepositoryError> {
     let ctx = service_provider.context(store_id, SYSTEM_USER_ID.to_string())?;
     let results = breaches
         .into_iter()
         .map(|breach| {
-            upsert_temperature_breach(&service_provider, &ctx, breach.clone()).map_err(|e| {
+            upsert_temperature_breach(&service_provider, &ctx, breach.clone()).inspect_err(|e| {
                 error!("{e:#?} {breach:?}");
-                e.to_string()
             })
         })
         .collect();
@@ -118,23 +103,38 @@ async fn upsert_temperature_breaches(
     Ok(results)
 }
 
+fn update_breach_error(error: UpdateTemperatureBreachError) -> UpsertError {
+    use UpdateTemperatureBreachError::*;
+    let message = format!("Unable to update temperature breach {error:?}");
+    match error {
+        TemperatureBreachDoesNotExist
+        | SensorDoesNotExist
+        | LocationDoesNotExist
+        | LocationIsOnHold
+        | CommentNotProvided => UpsertError::Refused(message),
+        UpdatedRecordNotFound | DatabaseError(_) => UpsertError::Failed(message),
+    }
+}
+
 fn upsert_temperature_breach(
     service_provider: &ServiceProvider,
     ctx: &ServiceContext,
     breach: TemperatureBreach,
-) -> anyhow::Result<repository::TemperatureBreach> {
+) -> Result<repository::TemperatureBreach, UpsertError> {
     let id = breach.id.clone();
     let service = &service_provider.cold_chain_service;
     let sensor_service = &service_provider.sensor_service;
 
     let sensor = sensor_service
         .get_sensor(ctx, breach.sensor_id.clone())
-        .map_err(|e| anyhow::anyhow!("Unable to get sensor {e:?}"))?;
+        .map_err(|e| get_error("sensor", e))?;
     let start_datetime = DateTime::from_timestamp(breach.start_unix_timestamp, 0)
-        .context(format!(
-            "Unable to parse timestamp {}",
-            breach.start_unix_timestamp
-        ))?
+        .ok_or_else(|| {
+            UpsertError::Refused(format!(
+                "Unable to parse timestamp {}",
+                breach.start_unix_timestamp
+            ))
+        })?
         .naive_utc();
 
     let duration_milliseconds: i32 = match breach.end_unix_timestamp {
@@ -173,7 +173,7 @@ fn upsert_temperature_breach(
             };
             service
                 .update_temperature_breach(ctx, breach)
-                .map_err(|e| anyhow::anyhow!("Unable to update temperature breach {e:?}"))?
+                .map_err(update_breach_error)?
         }
         Err(SingleRecordError::NotFound(_)) => {
             let breach = InsertTemperatureBreach {
@@ -192,14 +192,14 @@ fn upsert_temperature_breach(
             };
             service
                 .insert_temperature_breach(ctx, breach)
-                .map_err(|e| anyhow::anyhow!("Unable to insert temperature breach {e:?}"))?
+                .map_err(insert_breach_error)?
         }
         Err(e) => {
-            return Err(anyhow::anyhow!(
+            return Err(UpsertError::Failed(format!(
                 "Unable to get temperature breach for id '{}'. {:#?}",
                 id.clone(),
                 e
-            ));
+            )));
         }
     };
 

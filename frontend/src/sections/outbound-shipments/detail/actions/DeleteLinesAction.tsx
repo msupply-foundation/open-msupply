@@ -47,7 +47,7 @@ export const DeleteLinesAction: Component<DeleteLinesActionProps> = props => {
         variant="danger"
         icon={<TrashIcon />}
         data-testid="delete-lines-button"
-        disabled={props.disabled}
+        disabled={props.disabled || !!props.disabledReason}
         disabledReason={props.disabledReason}
         onClick={() => setConfirmOpen(true)}
       >

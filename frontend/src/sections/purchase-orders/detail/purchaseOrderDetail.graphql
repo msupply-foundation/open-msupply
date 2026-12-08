@@ -323,13 +323,14 @@ mutation updatePurchaseOrderLine(
 # The Inbound shipment tab (spec S11) — every shipment raised against this
 # order, newest first. Read-only and owned elsewhere: a row click leaves this
 # vertical for that shipment's own screen (rules § receipt against an order).
+# The top-level `type` is what the server checks: INBOUND_SHIPMENT_EXTERNAL
+# needs only View external inbound shipments, where no type needs every
+# invoice view permission (#2603).
 query purchaseOrderShipments($storeId: String!, $orderId: String!) {
   invoices(
     storeId: $storeId
-    filter: {
-      purchaseOrderId: { equalTo: $orderId }
-      type: { equalTo: INBOUND_SHIPMENT }
-    }
+    type: [INBOUND_SHIPMENT_EXTERNAL]
+    filter: { purchaseOrderId: { equalTo: $orderId } }
     sort: { key: createdDatetime, desc: true }
   ) {
     ... on InvoiceConnector {

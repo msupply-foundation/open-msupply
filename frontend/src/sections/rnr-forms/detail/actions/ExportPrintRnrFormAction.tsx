@@ -20,7 +20,7 @@ export const ExportPrintRnrFormAction: Component<{
         icon={<PrinterIcon />}
         collapsible="narrow"
         title={t('button.export-or-print')}
-        disabledReason={viewReportsReason()}
+        disabled={!!viewReportsReason()} disabledReason={viewReportsReason()}
         data-testid="export-or-print-button"
         onClick={() => setOpen(true)}
       >

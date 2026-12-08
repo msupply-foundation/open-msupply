@@ -64,7 +64,7 @@ export const ReturnFromInboundAction: Component<
       <Button
         variant="secondary"
         data-testid="return-lines-button"
-        disabledReason={editReason()}
+        disabled={!!editReason()} disabledReason={editReason()}
         onClick={() =>
           returnable() ? setModalOpen(true) : setNoticeOpen(true)
         }

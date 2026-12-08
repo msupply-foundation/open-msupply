@@ -121,7 +121,6 @@ fn map_error(error: ServiceError) -> Result<InsertAssetLogErrorInterface> {
 }
 
 #[cfg(test)]
-
 mod test {
     use crate::logs::AssetLogMutations;
     use async_graphql::EmptyMutation;

@@ -382,7 +382,7 @@ export type PurchaseOrderShipmentsResult = {
 };
 
 export const PurchaseOrderShipments = {
-  query: "query purchaseOrderShipments($storeId: String!, $orderId: String!) {\n  invoices(\n    storeId: $storeId\n    filter: {purchaseOrderId: {equalTo: $orderId}, type: {equalTo: INBOUND_SHIPMENT}}\n    sort: {key: createdDatetime, desc: true}\n  ) {\n    ... on InvoiceConnector {\n      __typename\n      totalCount\n      nodes {\n        id\n        invoiceNumber\n        status\n        theirReference\n        createdDatetime\n        receivedDatetime\n        otherPartyName\n      }\n    }\n  }\n}",
+  query: "query purchaseOrderShipments($storeId: String!, $orderId: String!) {\n  invoices(\n    storeId: $storeId\n    type: [INBOUND_SHIPMENT_EXTERNAL]\n    filter: {purchaseOrderId: {equalTo: $orderId}}\n    sort: {key: createdDatetime, desc: true}\n  ) {\n    ... on InvoiceConnector {\n      __typename\n      totalCount\n      nodes {\n        id\n        invoiceNumber\n        status\n        theirReference\n        createdDatetime\n        receivedDatetime\n        otherPartyName\n      }\n    }\n  }\n}",
 } as TypedDocument<PurchaseOrderShipmentsResult, PurchaseOrderShipmentsVariables>;
 
 export type AddPurchaseOrderFromMasterListVariables = {

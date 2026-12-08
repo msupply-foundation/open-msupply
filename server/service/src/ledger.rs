@@ -10,6 +10,7 @@ use repository::{
 
 pub fn get_ledger(
     connection_manager: &StorageConnectionManager,
+    store_id: &str,
     pagination: Option<PaginationOption>,
     filter: Option<StockLineLedgerFilter>,
     sort: Option<StockLineLedgerSort>,
@@ -17,8 +18,11 @@ pub fn get_ledger(
     let pagination = get_default_pagination_unlimited(pagination);
     let connection = connection_manager.connection()?;
     let repository = StockLineLedgerRepository::new(&connection);
+    let filter = filter
+        .unwrap_or_default()
+        .store_id(EqualFilter::equal_to(store_id.to_string()));
 
-    let rows = repository.query(pagination, filter, sort)?;
+    let rows = repository.query(pagination, Some(filter), sort)?;
     Ok(ListResult {
         count: usize_to_u32(rows.len()),
         rows,
@@ -50,15 +54,43 @@ mod test {
     use chrono::{Duration, Utc};
     use repository::{
         InvoiceLineRow, InvoiceLineType, InvoiceRow, InvoiceStatus, InvoiceType, StockLineRow,
-        mock::{MockData, MockDataInserts, mock_item_a, mock_name_b, mock_store_a},
-        test_db::setup_all_with_data,
+        mock::{MockData, MockDataInserts, mock_item_a, mock_name_b, mock_store_a, mock_store_b},
+        test_db::{setup_all, setup_all_with_data},
     };
 
     use crate::{
         invoice::{UpdatePrescription, UpdatePrescriptionStatus},
-        ledger::get_item_ledger,
+        ledger::{get_item_ledger, get_ledger},
         service_provider::ServiceProvider,
     };
+
+    #[actix_rt::test]
+    async fn test_ledger_is_store_scoped() {
+        let (_, _, connection_manager, _) =
+            setup_all("test_ledger_is_store_scoped", MockDataInserts::all()).await;
+
+        let store_ledger = |store_id: &str| {
+            get_ledger(&connection_manager, store_id, None, None, None)
+                .unwrap()
+                .rows
+        };
+
+        // With no filter, each store only gets its own ledger
+        let store_a_rows = store_ledger(&mock_store_a().id);
+        let store_b_rows = store_ledger(&mock_store_b().id);
+        assert!(!store_a_rows.is_empty());
+        assert!(!store_b_rows.is_empty());
+        assert!(
+            store_a_rows
+                .iter()
+                .all(|row| row.store_id == mock_store_a().id)
+        );
+        assert!(
+            store_b_rows
+                .iter()
+                .all(|row| row.store_id == mock_store_b().id)
+        );
+    }
 
     #[actix_rt::test]
     async fn test_item_ledger() {

@@ -2,18 +2,27 @@ use std::sync::{Arc, Mutex};
 
 use async_graphql::MergedObject;
 use graphql_cold_chain::{ColdChainMutations, ColdChainQueries};
-use graphql_core::test_helpers::setup_graphql_test;
-use repository::{StorageConnectionManager, mock::MockDataInserts};
+use graphql_core::test_helpers::{setup_graphql_test, setup_graphql_test_with_data};
+use repository::{
+    InvoiceRow, InvoiceType, PermissionType, StorageConnectionManager, UserPermissionRow,
+    mock::{
+        MockData, MockDataInserts, mock_inbound_shipment_a, mock_name_a, mock_outbound_shipment_a,
+        mock_prescription_a, mock_purchase_order_a, mock_store_a, mock_supplier_return_a,
+    },
+};
 use service::{
-    auth::{AuthError, AuthServiceTrait, Resource, ResourceAccessRequest, ValidatedUser},
+    auth::{
+        AuthError, AuthService, AuthServiceTrait, Resource, ResourceAccessRequest, ValidatedUser,
+    },
     auth_data::AuthData,
     service_provider::{ServiceContext, ServiceProvider},
 };
 
 use graphql_batch_mutations::BatchMutations;
+use graphql_common_medicine::{CommonMedicineMutations, CommonMedicineQueries};
 use graphql_general::{GeneralMutations, GeneralQueries};
 use graphql_invoice::{InvoiceMutations, InvoiceQueries};
-use graphql_invoice_line::InvoiceLineMutations;
+use graphql_invoice_line::{InvoiceLineMutations, InvoiceLineQueries};
 use graphql_location::{LocationMutations, LocationQueries};
 use graphql_reports::ReportQueries;
 use graphql_requisition::{RequisitionMutations, RequisitionQueries};
@@ -27,12 +36,14 @@ use graphql_stocktake_line::StocktakeLineMutations;
 #[derive(MergedObject, Default, Clone)]
 pub struct FullQuery(
     pub InvoiceQueries,
+    pub InvoiceLineQueries,
     pub LocationQueries,
     pub ColdChainQueries,
     pub StocktakeQueries,
     pub GeneralQueries,
     pub RequisitionQueries,
     pub ReportQueries,
+    pub CommonMedicineQueries,
 );
 
 #[derive(MergedObject, Default, Clone)]
@@ -47,17 +58,20 @@ pub struct FullMutation(
     pub RequisitionMutations,
     pub RequisitionLineMutations,
     pub GeneralMutations,
+    pub CommonMedicineMutations,
 );
 
 pub fn full_query() -> FullQuery {
     FullQuery(
         InvoiceQueries,
+        InvoiceLineQueries,
         LocationQueries,
         ColdChainQueries,
         StocktakeQueries,
         GeneralQueries,
         RequisitionQueries,
         ReportQueries,
+        CommonMedicineQueries,
     )
 }
 
@@ -73,6 +87,7 @@ pub fn full_mutation() -> FullMutation {
         RequisitionMutations,
         RequisitionLineMutations,
         GeneralMutations,
+        CommonMedicineMutations,
     )
 }
 
@@ -91,6 +106,21 @@ struct TestData {
 fn resource_mapping_query_test_data() -> Vec<TestData> {
     vec![
         TestData {
+            name: "commonMedicines",
+            query: r#"query Query {
+                  commonMedicines(storeId: "") {
+                    itemId
+                  }
+                }"#,
+            expected: ResourceAccessRequest {
+                resource: Resource::QueryCommonMedicines,
+                store_id: Some("some".to_string()),
+                require_central_standalone: false,
+            },
+        },
+        TestData {
+            // Without a type, store access is checked before the invoice is looked up (#2603);
+            // test_graphql_permissions_by_invoice covers the checks after it.
             name: "invoice",
             query: r#"query Query {
                   invoice(id: "", storeId: "") {
@@ -100,7 +130,7 @@ fn resource_mapping_query_test_data() -> Vec<TestData> {
                   }
                 }"#,
             expected: ResourceAccessRequest {
-                resource: Resource::QueryInvoice,
+                resource: Resource::StoreAccess,
                 store_id: Some("some".to_string()),
                 require_central_standalone: false,
             },
@@ -486,6 +516,21 @@ fn resource_mapping_query_test_data() -> Vec<TestData> {
 
 fn resource_mapping_mutation_test_data() -> Vec<TestData> {
     vec![
+        // OMS-REG-DIS-12.237, .238: the dispensing records permission at the
+        // store, at the store's own site (auth.rs maps the resource)
+        TestData {
+            name: "replaceCommonMedicines",
+            query: r#"mutation Mutation {
+                  replaceCommonMedicines(storeId: "", input: []) {
+                    __typename
+                  }
+                }"#,
+            expected: ResourceAccessRequest {
+                resource: Resource::MutateCommonMedicines,
+                store_id: Some("some".to_string()),
+                require_central_standalone: false,
+            },
+        },
         TestData {
             name: "addFromMasterList",
             query: r#"mutation Mutation {
@@ -923,6 +968,51 @@ fn resource_mapping_mutation_test_data() -> Vec<TestData> {
               }"#,
             expected: ResourceAccessRequest {
                 resource: Resource::MutateOutboundShipment,
+                store_id: Some("some".to_string()),
+                require_central_standalone: false,
+            },
+        },
+        TestData {
+            name: "insertPrescriptionServiceLine",
+            query: r#"mutation Mutation {
+              insertPrescriptionServiceLine(input: {id: "", invoiceId: "", totalBeforeTax: 1.5}, storeId: "") {
+                ... on InvoiceLineNode {
+                  id
+                }
+              }
+            }"#,
+            expected: ResourceAccessRequest {
+                resource: Resource::MutatePrescription,
+                store_id: Some("some".to_string()),
+                require_central_standalone: false,
+            },
+        },
+        TestData {
+            name: "updatePrescriptionServiceLine",
+            query: r#"mutation Mutation {
+                updatePrescriptionServiceLine(input: {id: ""}, storeId: "") {
+                  ... on InvoiceLineNode {
+                    id
+                  }
+                }
+              }"#,
+            expected: ResourceAccessRequest {
+                resource: Resource::MutatePrescription,
+                store_id: Some("some".to_string()),
+                require_central_standalone: false,
+            },
+        },
+        TestData {
+            name: "deletePrescriptionServiceLine",
+            query: r#"mutation Mutation {
+                  deletePrescriptionServiceLine(input: {id: ""}, storeId: "") {
+                    ... on DeleteResponse {
+                      id
+                    }
+                  }
+                }"#,
+            expected: ResourceAccessRequest {
+                resource: Resource::MutatePrescription,
                 store_id: Some("some".to_string()),
                 require_central_standalone: false,
             },
@@ -1418,5 +1508,219 @@ async fn test_graphql_permissions_resource_mapping() {
             "Permission error in: {}",
             data.name
         );
+    }
+}
+
+/// The real permission check, as `dummy_user` with access control on. Test requests run with
+/// access control off, which lets a missing permission through.
+#[derive(Clone)]
+struct RealPermissions;
+
+impl AuthServiceTrait for RealPermissions {
+    fn validate(
+        &self,
+        context: &ServiceContext,
+        auth_data: &AuthData,
+        auth_token: &Option<String>,
+        _: &Option<String>,
+        resource_request: &ResourceAccessRequest,
+    ) -> Result<ValidatedUser, AuthError> {
+        let auth_data = AuthData {
+            session_store: auth_data.session_store.clone(),
+            cookie_suffix: auth_data.cookie_suffix.clone(),
+            no_ssl: auth_data.no_ssl,
+            debug_no_access_control: false,
+        };
+        AuthService::new().validate(
+            context,
+            &auth_data,
+            auth_token,
+            &Some("dummy_user".to_string()),
+            resource_request,
+        )
+    }
+}
+
+/// What reading an invoice's lines, or an invoice without a type, needs (#2603), checked
+/// against real permission rows rather than the first permission asked for, so every check
+/// in the resolver is reached.
+#[actix_rt::test]
+async fn test_graphql_permissions_by_invoice() {
+    // Two kinds of invoice the mock data doesn't have: an inbound shipment from a purchase
+    // order, and a repack.
+    let po_inbound = InvoiceRow {
+        id: "po_inbound_shipment".to_string(),
+        store_id: mock_store_a().id,
+        name_id: mock_name_a().id,
+        r#type: InvoiceType::InboundShipment,
+        purchase_order_id: Some(mock_purchase_order_a().id),
+        ..Default::default()
+    };
+    let repack = InvoiceRow {
+        id: "repack_a".to_string(),
+        store_id: mock_store_a().id,
+        name_id: mock_name_a().id,
+        r#type: InvoiceType::Repack,
+        ..Default::default()
+    };
+    // In store_a only: inbound shipments (not from a purchase order), supplier returns and
+    // stock. Not outbound shipments, prescriptions, customer returns or external inbound
+    // shipments, and nothing in store_b.
+    let permission = |permission: PermissionType| UserPermissionRow {
+        id: format!("dummy_user_{permission:?}"),
+        user_id: "dummy_user".to_string(),
+        store_id: Some(mock_store_a().id),
+        permission,
+        context_id: None,
+    };
+    let (_, _, connection_manager, settings) = setup_graphql_test_with_data(
+        full_query(),
+        full_mutation(),
+        "test_graphql_permissions_by_invoice",
+        MockDataInserts::all(),
+        MockData {
+            invoices: vec![po_inbound, repack],
+            user_permissions: vec![
+                permission(PermissionType::StoreAccess),
+                permission(PermissionType::InboundShipmentQuery),
+                permission(PermissionType::SupplierReturnQuery),
+                permission(PermissionType::StockLineQuery),
+            ],
+            ..Default::default()
+        },
+    )
+    .await;
+    assert_eq!(mock_supplier_return_a().store_id, "store_a");
+    assert_eq!(mock_prescription_a().store_id, "store_a");
+    assert_eq!(mock_inbound_shipment_a().store_id, "store_a");
+    assert_eq!(mock_outbound_shipment_a().store_id, "store_b");
+
+    let lines = |store_id: &str, filter: &str| {
+        format!(
+            r#"query Query {{
+                  invoiceLines(storeId: "{store_id}", filter: {{ {filter} }}) {{
+                    ... on InvoiceLineConnector {{ totalCount }}
+                  }}
+                }}"#
+        )
+    };
+    let by_id =
+        |store_id: &str, id: &str| lines(store_id, &format!(r#"invoiceId: {{ equalTo: "{id}" }}"#));
+    let by_type = |invoice_type: &str| {
+        lines(
+            "store_a",
+            &format!("invoiceType: {{ equalTo: {invoice_type} }}"),
+        )
+    };
+    let invoice = |store_id: &str, id: &str| {
+        format!(
+            r#"query Query {{
+                  invoice(storeId: "{store_id}", id: "{id}") {{
+                    ... on InvoiceNode {{ id }}
+                  }}
+                }}"#
+        )
+    };
+    let run = |query: String| {
+        let settings = &settings;
+        let mut service_provider = ServiceProvider::new(connection_manager.clone());
+        service_provider.validation_service = Box::new(RealPermissions);
+        async move {
+            graphql_core::test_helpers::run_test_gql_query(
+                settings,
+                &query.replace('\"', "\\\""),
+                &None,
+                Some(service_provider),
+            )
+            .await
+        }
+    };
+
+    let allowed = [
+        (
+            "lines of a supplier return",
+            by_id("store_a", &mock_supplier_return_a().id),
+        ),
+        (
+            "lines of a non-PO inbound shipment",
+            by_id("store_a", &mock_inbound_shipment_a().id),
+        ),
+        ("lines of a repack", by_id("store_a", "repack_a")),
+        (
+            "lines of the supplier return type",
+            by_type("SUPPLIER_RETURN"),
+        ),
+        ("lines of the repack type", by_type("REPACK")),
+        (
+            "a supplier return without a type",
+            invoice("store_a", &mock_supplier_return_a().id),
+        ),
+        (
+            "an inbound shipment without a type",
+            invoice("store_a", &mock_inbound_shipment_a().id),
+        ),
+        ("a repack without a type", invoice("store_a", "repack_a")),
+    ];
+    for (name, query) in allowed {
+        let result = run(query).await;
+        assert!(
+            result.get("errors").is_none(),
+            "{name} was refused: {result}"
+        );
+    }
+
+    let refused = [
+        (
+            "lines of a prescription",
+            by_id("store_a", &mock_prescription_a().id),
+        ),
+        (
+            "lines of a purchase order's inbound shipment",
+            by_id("store_a", "po_inbound_shipment"),
+        ),
+        // The inbound type includes shipments from purchase orders, so it needs View external
+        // inbound shipments too: the second check the resolver makes.
+        (
+            "lines of the inbound shipment type",
+            by_type("INBOUND_SHIPMENT"),
+        ),
+        (
+            "lines without a filter",
+            lines("store_a", r#"itemId: { equalTo: "item_a" }"#),
+        ),
+        (
+            "a prescription without a type",
+            invoice("store_a", &mock_prescription_a().id),
+        ),
+        (
+            "a purchase order's inbound shipment without a type",
+            invoice("store_a", "po_inbound_shipment"),
+        ),
+    ];
+    for (name, query) in refused {
+        let result = run(query).await;
+        assert_eq!(
+            result["errors"][0]["message"], "Forbidden",
+            "{name} wasn't refused: {result}"
+        );
+    }
+
+    // Without access to the store, the refusal is the same whether the invoice exists there
+    // or not, so it doesn't show what's in a store the user can't see.
+    let existing_id = mock_outbound_shipment_a().id;
+    for (existing, missing) in [
+        (
+            by_id("store_b", &existing_id),
+            by_id("store_b", "no_such_invoice"),
+        ),
+        (
+            invoice("store_b", &existing_id),
+            invoice("store_b", "no_such_invoice"),
+        ),
+    ] {
+        let existing = run(existing).await;
+        let missing = run(missing).await;
+        assert_eq!(existing["errors"][0]["message"], "Forbidden", "{existing}");
+        assert_eq!(existing["errors"], missing["errors"]);
     }
 }

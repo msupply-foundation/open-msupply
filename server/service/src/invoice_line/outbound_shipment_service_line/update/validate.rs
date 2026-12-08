@@ -1,8 +1,12 @@
 use repository::{InvoiceLine, InvoiceRow, InvoiceType, ItemRow, ItemType, StorageConnection};
 
 use crate::{
-    invoice::{check_invoice_exists, check_invoice_is_editable, check_invoice_type, check_store},
-    invoice_line::validate::{check_item_exists, check_line_belongs_to_invoice, check_line_exists},
+    invoice::{
+        check_invoice_exists, check_invoice_is_editable, check_invoice_store, check_invoice_type,
+    },
+    invoice_line::validate::{
+        check_active_item_exists, check_line_belongs_to_invoice, check_line_exists,
+    },
     validate::check_other_party_store_is_disabled,
 };
 
@@ -19,8 +23,9 @@ pub fn validate(
     let invoice = check_invoice_exists(&line.invoice_line_row.invoice_id, connection)?
         .ok_or(InvoiceDoesNotExist)?;
 
-    let item = if let Some(item_id) = &input.item_id {
-        check_item_exists(connection, item_id)?.ok_or(ItemNotFound)?
+    // The line's own item, resent unchanged, stays valid after it becomes inactive.
+    let item = if let Some(item_id) = input.item_id.as_ref().filter(|id| **id != line.item_row.id) {
+        check_active_item_exists(connection, item_id)?.ok_or(ItemNotFound)?
     } else {
         line.item_row.clone()
     };
@@ -28,7 +33,7 @@ pub fn validate(
         return Err(UpdateOutboundShipmentServiceLineError::NotAServiceItem);
     }
 
-    if !check_store(&invoice, store_id) {
+    if !check_invoice_store(&invoice, store_id) {
         return Err(NotThisStoreInvoice);
     }
     if !check_invoice_type(&invoice, InvoiceType::OutboundShipment) {

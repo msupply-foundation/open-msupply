@@ -476,7 +476,7 @@ const InboundShipmentsList: Component = () => {
                   icon={<PlusCircleIcon />}
                   shortcut={ALT_N}
                   data-testid="new-shipment-button"
-                  disabledReason={manualReason()}
+                  disabled={!!manualReason()} disabledReason={manualReason()}
                   onClick={() => setCreateMode('manual')}
                 >
                   {t('button.new-shipment')}
@@ -488,7 +488,7 @@ const InboundShipmentsList: Component = () => {
                 testId="new-shipment-button"
                 menuLabel={t('button.new-shipment')}
                 shortcut={ALT_N}
-                disabledReason={createReason()}
+                disabled={!!createReason()} disabledReason={createReason()}
                 defaultValue={
                   manualReason() === undefined ? 'manual' : 'fromPurchaseOrder'
                 }
@@ -497,13 +497,13 @@ const InboundShipmentsList: Component = () => {
                     value: 'manual',
                     label: t('button.new-shipment'),
                     disabled: manualReason() !== undefined,
-                    title: manualReason(),
+                    disabledReason: manualReason(),
                   },
                   {
                     value: 'fromPurchaseOrder',
                     label: t('button.new-external-shipment'),
                     disabled: fromOrderReason() !== undefined,
-                    title: fromOrderReason(),
+                    disabledReason: fromOrderReason(),
                   },
                 ]}
                 onAction={value =>
@@ -548,7 +548,7 @@ const InboundShipmentsList: Component = () => {
             variant="ghost"
             shortcut={ALT_N}
             data-testid="nothing-here-create-button"
-            disabledReason={manualReason()}
+            disabled={!!manualReason()} disabledReason={manualReason()}
             onClick={() => setCreateMode('manual')}
           >
             {t('button.create-a-new-one')}
@@ -588,11 +588,8 @@ const InboundShipmentsList: Component = () => {
                 rows().find(r => r.id === selectedIds()[0])?.otherPartyName ??
                 ''
               }
-              disabled={!singleSelectedId()}
-              disabledReason={manualReason()}
-              title={
-                singleSelectedId() ? undefined : t('messages.copy-single-only')
-              }
+              disabled={!singleSelectedId() || manualReason() !== undefined}
+              disabledReason={manualReason() ?? t('messages.copy-single-only')}
             />
           </>
         }

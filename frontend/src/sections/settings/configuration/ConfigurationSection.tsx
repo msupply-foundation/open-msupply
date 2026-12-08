@@ -94,7 +94,7 @@ export const ConfigurationSection = () => {
         <Button
           variant="secondary"
           loading={initialising() === 'gaps'}
-          disabled={loading() || initialising() != null}
+          disabled={(loading() || initialising() != null) || !!configureReason()}
           disabledReason={configureReason()}
           title={t('tooltip.re-initialise-in-language', {
             language: locale(),
@@ -113,7 +113,7 @@ export const ConfigurationSection = () => {
         <Button
           variant="secondary"
           loading={initialising() === 'forecasting'}
-          disabled={loading() || initialising() != null}
+          disabled={(loading() || initialising() != null) || !!configureReason()}
           disabledReason={configureReason()}
           title={t('tooltip.re-initialise-in-language', {
             language: locale(),
@@ -129,7 +129,7 @@ export const ConfigurationSection = () => {
       <FieldRow label={t('label.configure-supply-level')}>
         <Button
           variant="secondary"
-          disabledReason={configureReason()}
+          disabled={!!configureReason()} disabledReason={configureReason()}
           onClick={() => setSupplyOpen(true)}
           data-testid="configure-supply-levels"
         >

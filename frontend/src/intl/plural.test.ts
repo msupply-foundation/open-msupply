@@ -21,9 +21,9 @@ describe('pluralCategory', () => {
   });
 
   it('selects categories for the languages formatted through another tag', () => {
-    // Dari and Pashto format through fa-AF and Tetum through en-US
-    // (LOCALE_META numberLocale); plural selection must follow the language
-    // part of that tag, not the region.
+    // Dari formats through fa-AF and Tetum through en-GB (LOCALE_META
+    // cldr); plural selection must follow the language part of that tag,
+    // not the region.
     expect(pluralCategory('prs', 1)).toBe('one');
     expect(pluralCategory('ps', 5)).toBe('other');
     expect(pluralCategory('tet', 1)).toBe('one');

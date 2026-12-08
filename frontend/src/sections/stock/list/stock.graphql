@@ -1,9 +1,8 @@
 # Stock list view (spec/stock S1). Filter / sort / pagination are carried as the
 # generated GraphQL input types (StockLineFilterInput, StockLineSortInput,
 # PaginationInput) so the URL state maps straight onto them with no remapping
-# (kdd/type-safety). The flat stock-line list (stockLines). The grouped-by-item
-# list (itemsByStockLineFilter) is deferred this iteration (spec/stock D63), so
-# its query is not defined here.
+# (kdd/type-safety). Two lists over the same filter: the flat stock-line list
+# (stockLines) and the grouped-by-item list (stockLineGroups).
 
 # One stock-line row for the list table (spec/stock S1 columns). The arg-bearing
 # item.masterLists / manufacturer / donor(storeId) fields read the query's
@@ -74,6 +73,43 @@ query stockLines(
       totalCount
       nodes {
         ...StockLineRow
+      }
+    }
+  }
+}
+
+# The grouped-by-item list (spec/stock S1 › grouped view): one group per item
+# with a line matching the filter, paged and sorted by group — so a page never
+# splits an item, and groups sort by their totals. Each group's totals are of
+# its MATCHING lines, worked out by the server; its lines are selected here so
+# every group on the page arrives with them (the server fetches them in one
+# query). $sort orders the groups, $lineSort the lines within each.
+query stockLineGroups(
+  $storeId: String!
+  $filter: StockLineFilterInput
+  $sort: [StockLineGroupSortInput!]
+  $lineSort: [StockLineSortInput!]
+  $page: PaginationInput
+) {
+  stockLineGroups(
+    storeId: $storeId
+    filter: $filter
+    sort: $sort
+    page: $page
+  ) {
+    ... on StockLineGroupConnector {
+      __typename
+      totalCount
+      nodes {
+        itemId
+        stockOnHand
+        availableStockOnHand
+        totalValue
+        lines(sort: $lineSort) {
+          nodes {
+            ...StockLineRow
+          }
+        }
       }
     }
   }

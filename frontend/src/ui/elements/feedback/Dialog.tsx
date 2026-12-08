@@ -22,6 +22,7 @@ import { createAction } from '../../utils/keyActions';
 import { ALT_S, ESCAPE } from '../../utils/shortcuts';
 import { InTableCellContext } from '../table/inTableCell';
 import { SurfaceActiveContext } from '../../utils/surfaceActive';
+import { createStackEntry } from './dialogStack';
 import {
   DialogConfirmContext,
   enterTarget,
@@ -197,7 +198,8 @@ export interface DialogProps {
   /**
    * Minimum body height, in rem — reserve space so a dialog whose content
    * changes size (e.g. a form switching modes) doesn't jump. Same
-   * custom-property mechanism as widthRem.
+   * custom-property mechanism as widthRem. Never more than the screen's
+   * height allows: on a shorter screen the body scrolls instead.
    */
   minBodyHeightRem?: number;
   /**
@@ -211,7 +213,7 @@ export interface DialogProps {
   /**
    * Overall size. `'auto'` (default): the dialog sizes to its content (bounded
    * by widthRem + the viewport cap). The two WORKBENCH sizes are for
-   * content-heavy modals like the line-edit table. Both start at a ~60vh FLOOR
+   * content-heavy modals like the line-edit table. Both start at a ~60dvh FLOOR
    * — #771's win: a two-batch item is a short modal, not an empty full-screen
    * box — and both flex the body so a scrolling child (a DataTable) fills the
    * tall space once content passes the ceiling, and both go full-screen below
@@ -220,7 +222,7 @@ export interface DialogProps {
    * › shortViewport). They differ in how far they may GROW:
    *  - `'large'` — a centred CARD: 56rem wide by default, or a `width`
    *    measure (the internal-order line editor takes `wide`), or `widthRem`
-   *    for a bespoke width such as a wider table; ceiling ~80vh
+   *    for a bespoke width such as a wider table; ceiling ~80dvh
    *    so the scrim still frames it top and bottom. Mind that height cap when
    *    picking a card over the sheet: tall content scrolls sooner (the
    *    requisition editor tried a card and lost its stats tabs below the fold
@@ -268,6 +270,14 @@ export interface DialogProps {
    * top layer, inert page, Escape, focus restore.
    */
   chromeless?: boolean;
+  /**
+   * `false` leaves the keyboard with the dialog beneath this one. Default: an
+   * open dialog takes it, so a dialog under it answers no keys — not its Save,
+   * not its Cancel, nor any action its content declares — until this one
+   * closes (dialogStack.ts). Only for an overlay that exists to run the
+   * actions beneath it: the command palette, which lists them.
+   */
+  takesKeys?: boolean;
   /**
    * Where focus lands when the dialog opens, overriding the default (the
    * dialog panel — see the note on `.body` below). Pass a
@@ -603,13 +613,16 @@ export const Dialog = (props: DialogProps) => {
         // Direct children only: a composite control (a SplitButton's pair) is
         // nested in its own wrapper and is not a footer action, so it is not
         // counted and cannot raise a false alarm.
+        // A button marked `data-no-confirm` declares that it is deliberately
+        // no confirm (a line window's Save & previous: a step back is never
+        // Enter's, KB-E2), so it isn't counted either.
         const buttons = dialog.querySelectorAll(
-          `.${styles.actionsButtons ?? ''} > button`
+          `.${styles.actionsButtons ?? ''} > button:not([data-no-confirm])`
         ).length;
         if (buttons <= claims.size) return;
         warned = true;
         console.warn(
-          `Dialog: ${buttons - claims.size} of ${buttons} footer button(s) declare no confirm role, so Enter cannot reach them. Use a StandardButton, or pass \`confirms="plain"\` on a bespoke confirm — or \`enterConfirms={false}\` if this dialog deliberately has no submit key (spec/keyboard KB-E2).`
+          `Dialog: ${buttons - claims.size} of ${buttons} footer button(s) declare no confirm role, so Enter cannot reach them. Use a StandardButton, or pass \`confirms="plain"\` on a bespoke confirm — or \`data-no-confirm\` on a footer button that is deliberately no confirm (a step back, like Save & previous), or \`enterConfirms={false}\` if this dialog deliberately has no submit key (spec/keyboard KB-E2).`
         );
       });
     });
@@ -685,12 +698,23 @@ export const Dialog = (props: DialogProps) => {
     if (dialog.open) dialog.close();
   });
 
+  // Only the dialog on top answers keys: a dialog opened over this one shuts
+  // out its Save and Cancel, and every action declared in its content, until
+  // it closes (dialogStack.ts, spec/keyboard KB-1). Follows `open`, which the
+  // parent owns, so a native close (Escape) hands the top back once the parent
+  // hears of it.
+  const active = createStackEntry(
+    () => props.open,
+    () => props.takesKeys
+  );
+
   /*
    * The DIALOG TIER (KB-1) and the palette's dialog-contributed entries
    * (ui-surface S1: "Dialog-contributed, present only while a dialog is open —
    * Save and Cancel, each showing its keys").
    *
-   * `disabled` is what gates them on `props.open`: dialog content stays
+   * `disabled` is what gates them on `props.open` (and on being the dialog on
+   * top, through `active` — see DialogKeyActions): dialog content stays
    * MOUNTED while closed (several call sites keep the <Dialog> rendered and
    * flip `open`), so a plain unconditional registration would leave Save in
    * the palette for a dialog nobody can see. Gating via `disabled` rather than
@@ -711,24 +735,31 @@ export const Dialog = (props: DialogProps) => {
    * would fire an action the user did not aim at, and one whose badge sits on a
    * different button.
    */
-  createAction({
-    name: 'button.save',
-    shortcut: ALT_S,
-    run: () => saveTarget(lookup)?.activate(),
-    disabled: () => !props.open || saveUnlisted(lookup),
-    // A Save withheld for a permission is listed unavailable with its reason
-    // (KB-P6), not as an ordinary entry that does nothing.
-    disabledReason: () => lookup('plain')?.reason(),
-  });
-  createAction({
-    name: 'button.cancel',
-    shortcut: ESCAPE,
-    run: () => claims.get('cancel')?.activate(),
-    disabled: () =>
-      !props.open ||
-      claims.get('cancel') === undefined ||
-      claims.get('cancel')?.disabled() === true,
-  });
+  // Registered by a component rendered inside this dialog's own surface
+  // Provider (below), not here in its body: a nested dialog's body runs inside
+  // the PARENT dialog's content, so createAction would gate these on the
+  // parent's surface, which goes quiet while this one is on top. Inside it,
+  // createAction folds in this dialog's own `active`, so neither checks it.
+  const DialogKeyActions = (): JSX.Element => {
+    createAction({
+      name: 'button.save',
+      shortcut: ALT_S,
+      run: () => saveTarget(lookup)?.activate(),
+      disabled: () => saveUnlisted(lookup),
+      // A Save withheld for a permission is listed unavailable with its
+      // reason (KB-P6), not as an ordinary entry that does nothing.
+      disabledReason: () => lookup('plain')?.reason(),
+    });
+    createAction({
+      name: 'button.cancel',
+      shortcut: ESCAPE,
+      run: () => claims.get('cancel')?.activate(),
+      disabled: () =>
+        claims.get('cancel') === undefined ||
+        claims.get('cancel')?.disabled() === true,
+    });
+    return null;
+  };
 
   return (
     <dialog
@@ -790,8 +821,8 @@ export const Dialog = (props: DialogProps) => {
           // The element's own state: the effect above closes it the moment
           // `open` turns false, so this also covers a dialog being dismissed.
           if (!dialog.open) return;
-          const active = document.activeElement;
-          if (active !== null && active !== document.body) return;
+          const focused = document.activeElement;
+          if (focused !== null && focused !== document.body) return;
           dialog
             .querySelector<HTMLElement>(`:scope > .${styles.body ?? ''}`)
             ?.focus({ preventScroll: true });
@@ -890,10 +921,11 @@ export const Dialog = (props: DialogProps) => {
               inside it would keep answering its keys for a surface nobody can
               see — and an `always`-tier bare character would fire app-wide.
               createAction folds this flag into every such action's `disabled`
-              (see utils/surfaceActive.ts); Dialog's own two registrations are
-              created outside this Provider and carry their own `props.open`
-              gate. */}
-          <SurfaceActiveContext.Provider value={() => props.open}>
+              (see utils/surfaceActive.ts). Both go quiet while another dialog
+              is open over this one (`active`). Dialog's own two registrations
+              come first, so the content's register after them. */}
+          <SurfaceActiveContext.Provider value={active}>
+            <DialogKeyActions />
             <DialogConfirmContext.Provider value={confirmSlots}>
               <DialogContent
                 content={props}

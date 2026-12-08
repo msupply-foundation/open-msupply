@@ -63,7 +63,7 @@ export const DeleteShipmentAction: Component<
         variant="danger"
         icon={<TrashIcon />}
         data-testid="delete-shipment-button"
-        disabled={props.disabled}
+        disabled={props.disabled || !!props.disabledReason}
         disabledReason={props.disabledReason}
         onClick={openConfirm}
       >

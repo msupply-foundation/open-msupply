@@ -33,24 +33,18 @@ import {
   type SortState,
 } from '@/ui/elements/table/DataTable';
 import {
+  CellMessage,
   CommentHeader,
   getCellDefinition,
 } from '@/ui/elements/table/tableHelpers';
 import { sortRows } from '@/list/sortRows';
-import { HStack } from '@/ui/layout/Stack/HStack';
-import { StatusMarker } from '@/ui/elements/feedback/StatusMarker';
 import {
   FilterBar,
   FilterTextInput,
   constructFilters,
   type Filter,
 } from '@/ui/elements/selectors/FilterBar';
-import {
-  AlertTriangleIcon,
-  MinusCircleIcon,
-  PlusCircleIcon,
-  SidebarIcon,
-} from '@/ui/icons';
+import { MinusCircleIcon, PlusCircleIcon, SidebarIcon } from '@/ui/icons';
 import { ContentFooter } from '@/ui/layout/ContentFooter/ContentFooter';
 import { ContentFooterActions } from '@/ui/layout/ContentFooter/ContentFooterActions';
 import { createTableConfig } from '@/api/createTableConfig';
@@ -756,8 +750,10 @@ const RequisitionDetailView: Component = () => {
     },
     {
       // Requested — what the customer asked for; under the excess-request
-      // preference a request ≥ 1 unit above the suggestion carries a red
-      // alert icon.
+      // preference a request ≥ 1 unit above the suggestion says so in words
+      // beneath the quantity ("Above suggested"), not by an icon whose meaning
+      // only a screen reader announces (ui-standards tables › cell errors).
+      // Requested is a card body field, so the words stay with it on cards.
       c: {
         accessor: line => line.requestedQuantity,
         id: 'requested',
@@ -770,18 +766,14 @@ const RequisitionDetailView: Component = () => {
       cell: cellInfo => {
         const line = cellInfo.row.original;
         return (
-          // justify="end" keeps the number at the cell's inline-end, where
-          // the preset's right alignment put it before the marker joined it.
-          <HStack gap="sm" justify="end">
-            <Show when={isExcess(line)}>
-              <StatusMarker
-                severity="error"
-                icon={AlertTriangleIcon}
-                label={t('messages.requested-exceeds-suggested')}
-              />
-            </Show>
+          <>
             {numWithDoses(line, line.requestedQuantity)}
-          </HStack>
+            <Show when={isExcess(line)}>
+              <CellMessage>
+                {t('requisition.line-message.above-suggested')}
+              </CellMessage>
+            </Show>
+          </>
         );
       },
     },
@@ -821,9 +813,10 @@ const RequisitionDetailView: Component = () => {
     },
     // Reason — the line's variance reason; extended gate. Flagged when a
     // header save was rejected for a missing reason (OMS-REG-DIST-06.19): a
-    // marker beside the reason text, and the cell ringed.
-    // TO-DO(#1782): state the missing reason in words on screen beneath the
-    // reason; the marker's label reaches screen readers only.
+    // short message beneath the (usually empty) reason, and the cell ringed
+    // (cellTone below) — words on screen, not only the ring (ui-standards
+    // tables › cell errors, #1782). Reason is a card BODY field, so the
+    // message stays with it on a card; no card-only field is needed.
     ...(showExtended()
       ? ([
           {
@@ -836,18 +829,14 @@ const RequisitionDetailView: Component = () => {
             cell: cellInfo => {
               const line = cellInfo.row.original;
               return (
-                <HStack gap="sm">
-                  <Show when={reasonFlaggedIds().has(line.id)}>
-                    <StatusMarker
-                      severity="error"
-                      icon={AlertTriangleIcon}
-                      label={t(
-                        'error.reasons-not-provided-program-requisition'
-                      )}
-                    />
-                  </Show>
+                <>
                   {line.reason?.reason ?? ''}
-                </HStack>
+                  <Show when={reasonFlaggedIds().has(line.id)}>
+                    <CellMessage>
+                      {t('requisition.line-error.reason-not-provided')}
+                    </CellMessage>
+                  </Show>
+                </>
               );
             },
           },
@@ -1004,9 +993,12 @@ const RequisitionDetailView: Component = () => {
                       icon={<PlusCircleIcon />}
                       collapsible="narrow"
                       testId="add-item-button"
-                      disabled={!canAdd()}
-                      disabledReason={reasonWhen(canAdd())}
-                      disabledTitle={t('error.cannot-add-items-to-requisition')}
+                      disabled={!canAdd() || editReason() !== undefined}
+                      disabledReason={
+                        canAdd()
+                          ? editReason()
+                          : t('error.cannot-add-items-to-requisition')
+                      }
                       value={addChoice()}
                       onValueChange={setAddChoice}
                       shortcut={ALT_N}
@@ -1197,7 +1189,7 @@ const RequisitionDetailView: Component = () => {
                       <Button
                         variant="ghost"
                         shortcut={ALT_N}
-                        disabledReason={editReason()}
+                        disabled={!!editReason()} disabledReason={editReason()}
                         data-testid="add-item-button"
                         onClick={() => setEditorLine({ mode: 'add' })}
                       >

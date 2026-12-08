@@ -1,5 +1,14 @@
 import { generateUUID } from '@/uuid';
-import { createMemo, createSignal, onMount, Show, type JSX } from 'solid-js';
+import {
+  createMemo,
+  createSignal,
+  For,
+  Match,
+  onMount,
+  Show,
+  Switch,
+  type JSX,
+} from 'solid-js';
 import { createStore, produce, reconcile, unwrap } from 'solid-js/store';
 import { graphqlFetch } from '@/api/graphql';
 import { round, t, tPlural } from '@/intl';
@@ -66,6 +75,7 @@ import {
   type ReasonRequirement,
 } from '../lines/stocktakeLine';
 import {
+  AlertCircleIcon,
   AlertTriangleIcon,
   PlusCircleIcon,
   TrashIcon,
@@ -73,23 +83,28 @@ import {
 } from '@/ui/icons';
 import {
   StockLinesByItem,
-  StocktakeItemVariants,
   StocktakeLines,
-  type StocktakeItemVariantsResult,
   type StocktakeLineFragment,
   type StockLinesByItemResult,
 } from '../lines/stocktakeDetail.generated';
 import {
+  fetchItemVariants,
+  ItemVariantChoiceDialog,
   variantUpdateField,
   variantVolumeForLine,
   variantVolumePerPack,
-} from '../lines/itemVariant';
+  type ItemVariant,
+} from '@/domain/itemVariant';
 import {
   runBatchStocktakeLines,
   type BatchStocktakeLinesInput,
   type LineEditCommit,
 } from '../lines/stocktakeLineUpdate';
-import type { LineErrors } from '../lines/stocktakeLineErrors';
+import {
+  lineErrorCauses,
+  type LineErrorTypename,
+  type LineErrors,
+} from '../lines/stocktakeLineErrors';
 import styles from './StocktakeLineEditModal.module.css';
 
 // The stocktake line-edit modal (kdd/edit-line-card-table +
@@ -150,12 +165,6 @@ type ItemStockLine = Extract<
   { __typename: 'StockLineConnector' }
 >['nodes'][number];
 
-// One of the edited item's variants (from stocktakeItemVariants).
-type ItemVariant = Extract<
-  StocktakeItemVariantsResult['items'],
-  { __typename: 'ItemConnector' }
->['nodes'][number]['variants'][number];
-
 // A draft row: the line fragment plus client-only bookkeeping (see the original
 // notes) — isNew / stockLineId / countThisLine / deleted / variantEdited.
 type DraftLine = Omit<StocktakeLineFragment, 'volumePerPack'> & {
@@ -198,6 +207,17 @@ const adjustmentDirection = (
   return null;
 };
 
+// A batch with nothing in it yet: a saved line with no stock behind it (a
+// zero-stock item's generated line) that has no batch, variant or count. An
+// item whose batches are all like this has no stock to tell its variant from,
+// so the editor asks for one when the item loads (#225).
+const isBlankPlaceholder = (line: DraftLine): boolean =>
+  !line.isNew &&
+  !line.stockLine &&
+  !line.batch &&
+  !line.itemVariantId &&
+  line.countedNumberOfPacks == null;
+
 // How long a count's typing must pause before its difference and
 // awaiting-a-reason marking catch up (see typingCount) — the app's usual
 // keystroke debounce.
@@ -222,22 +242,6 @@ const fetchExistingLines = async (
     page: { first: ITEM_LINES_PAGE },
   });
   return result.kind === 'success' ? result.data.stocktakeLines.nodes : [];
-};
-
-// Fetch the item's variants for the Item variant field. [] on a failed fetch,
-// which just leaves the field hidden (graphqlFetch already surfaced the error).
-const fetchItemVariants = async (
-  storeId: string,
-  itemId: string
-): Promise<ItemVariant[]> => {
-  const result = await graphqlFetch(StocktakeItemVariants, {
-    storeId,
-    itemId,
-  });
-  return result.kind === 'success' &&
-    result.data.items.__typename === 'ItemConnector'
-    ? (result.data.items.nodes[0]?.variants ?? [])
-    : [];
 };
 
 // How many lines one presence probe may return: a page of search results is
@@ -529,6 +533,15 @@ const StocktakeLineEditContent = (
   // seedItem, not a resource, so loading an item never suspends the open
   // dialog.
   const [variants, setVariants] = createSignal<ItemVariant[]>([]);
+  // The open variant choice dialog (#225), or undefined when closed. `lineId`
+  // is the placeholder batch the answer fills; without one, the answer adds a
+  // batch.
+  const [variantPrompt, setVariantPrompt] = createSignal<{ lineId?: string }>();
+  // Which item load is current: seedItem takes a ticket before its fetches and
+  // drops its result if another load (or a return to the search) came after,
+  // so a slow load can't seed — or ask about the variants of — an item the
+  // user has already moved off. Not reactive. As the inbound editor's.
+  let loadTicket = 0;
   // Mode: 'update' (opened from a row — "OK & next" steps to the next item) or
   // 'add' ("Add item", or fallen into when an update walk runs out — "OK &
   // next" clears the selector to add another). Only ever flips update → add,
@@ -632,6 +645,27 @@ const StocktakeLineEditContent = (
         !line.reasonOption &&
         !!lineDifference(line)));
 
+  // Which of the last save's refusals count as errors in this editor: all but
+  // a missing reason, which is the awaiting-a-reason warning above instead
+  // (OMS-REG-INV-03.86). The one rule for the row and card marking and the
+  // footer's count.
+  const isSaveError = (error: LineErrorTypename | undefined): boolean =>
+    !!error && error !== 'AdjustmentReasonNotProvided';
+
+  // A batch the last save refused with an error, marked on its whole row or
+  // card (see lineErrorCauses for why).
+  const lineRefused = (line: DraftLine): boolean =>
+    isSaveError(lineErrors().get(line.id));
+
+  // A batch's one marking, the same on its table row and its card: refused by
+  // the last save (red) over awaiting a reason (amber).
+  const lineMarking = (line: DraftLine): 'error' | 'warning' | undefined =>
+    lineRefused(line)
+      ? 'error'
+      : lineAwaitingReason(line)
+        ? 'warning'
+        : undefined;
+
   // A difference's size for display, at the 2 dp a count is entered to — or
   // "<0.01" for one finer than that, never "0" (see differenceSize).
   const formatDifference = (difference: number): string => {
@@ -726,6 +760,7 @@ const StocktakeLineEditContent = (
     focusLineId?: string,
     knownExisting?: StocktakeLineFragment[]
   ) => {
+    const ticket = ++loadTicket;
     setCurrentItem(item);
     coveredItemIds.add(item.id);
     setLineErrors(new Map());
@@ -745,12 +780,21 @@ const StocktakeLineEditContent = (
       existing,
       existing.length === 0
     );
+    if (ticket !== loadTicket) return;
     setVariants(itemVariants);
-    setDraft(reconcile(seeded, { key: 'id' }));
+    // Deep-copied, as the store writes edits into the objects it holds and
+    // graphqlFetch reuses an unchanged response: a cancelled edit would
+    // otherwise show on the next open.
+    setDraft(reconcile(structuredClone(seeded), { key: 'id' }));
     // Focus the requested batch, else the first row — the focus effect runs
     // when loadingLines flips false below.
     batchFields.focus(focusLineId ?? seeded[0]?.id ?? '');
     setLoadingLines(false);
+    // An item with variants and no stock to count yet — nothing on the
+    // stocktake but a blank placeholder, or nothing at all — asks which variant
+    // the stock is straight away (#225), as "Add batch" would.
+    if (itemVariants.length > 0 && seeded.every(isBlankPlaceholder))
+      setVariantPrompt({ lineId: seeded[0]?.id });
   };
 
   // The user picked an item in the search (or a row opened one). We only have
@@ -805,10 +849,14 @@ const StocktakeLineEditContent = (
   // the × clear, by "OK & next" in add mode, or when an update walk runs out of
   // items. Always add mode from here on.
   const backToSearch = () => {
+    // A load still in flight is dropped, so it won't clear the loading flag.
+    ++loadTicket;
+    setLoadingLines(false);
     setMode('add');
     setCurrentItem(undefined);
     setLineErrors(new Map());
     setVariants([]);
+    setVariantPrompt(undefined);
     setDraft(reconcile([], { key: 'id' }));
     itemSearch.focus();
   };
@@ -946,10 +994,18 @@ const StocktakeLineEditContent = (
     unlisted: true,
     shortcut: PLUS,
     run: () => addBatch(),
-    disabled: noItemYet,
+    disabled: () => noItemYet() || variantPrompt() !== undefined,
   });
 
+  // "Add batch" on an item with variants first asks which variant the stock is
+  // (#225); the batch is added once that's answered.
   const addBatch = () => {
+    if (variants().length > 0) setVariantPrompt({});
+    else appendBatch();
+  };
+
+  // Append a fresh batch, applying `variant` to it when one was chosen.
+  const appendBatch = (variant?: ItemVariant) => {
     const item = currentItem();
     if (!item) return;
     const id = generateUUID();
@@ -1006,7 +1062,46 @@ const StocktakeLineEditContent = (
         })
       )
     );
+    const added = draft.find(line => line.id === id);
+    if (variant && added) chooseVariant(added, variant);
     batchFields.focus(id);
+  };
+
+  // The variant choice dialog's answers. A prompt with a `lineId` fills that
+  // placeholder batch; one without adds a new batch. "Enter values manually"
+  // adds the batch with no variant; Escape backs out of adding one at all.
+  const chooseFromPrompt = (variant: ItemVariant) => {
+    const prompt = variantPrompt();
+    setVariantPrompt(undefined);
+    const line = prompt?.lineId
+      ? draft.find(l => l.id === prompt.lineId)
+      : undefined;
+    if (line) {
+      chooseVariant(line, variant);
+      batchFields.focus(line.id);
+    } else appendBatch(variant);
+  };
+  const enterManually = () => {
+    const prompt = variantPrompt();
+    setVariantPrompt(undefined);
+    if (prompt?.lineId) batchFields.focus(prompt.lineId);
+    else appendBatch();
+  };
+  // Escape: no batch is added, and a placeholder the prompt was asked for
+  // takes the focus its load meant to give it (the editor was inert under the
+  // prompt when that focus was due).
+  const dismissPrompt = () => {
+    const lineId = variantPrompt()?.lineId;
+    setVariantPrompt(undefined);
+    if (lineId) batchFields.focus(lineId);
+  };
+  // The pack size a card's volume is worked out at: the placeholder's own, or
+  // the pack size a new batch starts at.
+  const promptPackSize = (): number | null | undefined => {
+    const lineId = variantPrompt()?.lineId;
+    if (lineId) return draft.find(l => l.id === lineId)?.packSize;
+    const item = currentItem();
+    return item ? defaultedPackSize(item) : undefined;
   };
 
   // Soft-delete a row (isNew splices out; existing flagged deleted → sent as a
@@ -1031,11 +1126,14 @@ const StocktakeLineEditContent = (
   // inserted right after the source.
   const duplicateLine = (line: DraftLine) => {
     const copy: DraftLine = {
-      ...unwrap(line),
+      // Deep copy, so the duplicate is fully separate from its source.
+      ...structuredClone(unwrap(line)),
       id: generateUUID(),
       isNew: true,
       snapshotNumberOfPacks: 0,
       countedNumberOfPacks: null,
+      // A reason explains a count, and the copy has none yet.
+      reasonOption: null,
       // A duplicate is a fresh batch with no stock behind it, so it always
       // inserts by item. It must not keep the source's stockLineId: a stock
       // line can sit on a stocktake only once, so a second insert against it
@@ -1159,6 +1257,8 @@ const StocktakeLineEditContent = (
     setSaving(false);
     if (!outcome) return false; // transport/NodeError → global modal showed it
 
+    // A refused save commits nothing (runBatchStocktakeLines), so the draft
+    // keeps every entered value for the next Save.
     const { commit, errors } = outcome;
     if (
       commit.inserted.length ||
@@ -1331,7 +1431,9 @@ const StocktakeLineEditContent = (
                   error={
                     lineErrors().get(line.id) ===
                     'SnapshotCountCurrentCountMismatchLine'
-                      ? t('error.snapshot-total-mismatch')
+                      ? // Short: a narrow field. The footer gives the full
+                        // cause and what to do (lineErrorCauses).
+                        t('stocktake.line-error.stock-changed')
                       : undefined
                   }
                   errorTestId="stocktake-line-error"
@@ -1367,7 +1469,8 @@ const StocktakeLineEditContent = (
             onFocusOut={() => settleCount.flush()}
             error={
               lineErrors().get(line.id) === 'StockLineReducedBelowZero'
-                ? t('error.reduced-below-zero')
+                ? // Short, like the snapshot one; the footer has the rest.
+                  t('stocktake.line-error.stock-reserved')
                 : undefined
             }
             errorTestId="stocktake-line-error"
@@ -1818,7 +1921,16 @@ const StocktakeLineEditContent = (
             itemIds={[line.item.id]}
             disabled={!line.countThisLine}
             programId={line.program?.id}
-            onChange={program => update(line.id, 'program', program)}
+            // A copy, not the picker's own option: the store merges a later
+            // choice into the object it holds, which would change the option
+            // list and every batch holding the same option.
+            onChange={program =>
+              update(
+                line.id,
+                'program',
+                program ? { id: program.id, name: program.name } : null
+              )
+            }
           />
         );
       },
@@ -1837,7 +1949,14 @@ const StocktakeLineEditContent = (
             disabled={!line.countThisLine}
             campaignId={line.campaign?.id}
             campaign={line.campaign}
-            onChange={campaign => update(line.id, 'campaign', campaign)}
+            // A copy, as for Program above.
+            onChange={campaign =>
+              update(
+                line.id,
+                'campaign',
+                campaign ? { id: campaign.id, name: campaign.name } : null
+              )
+            }
           />
         );
       },
@@ -1954,14 +2073,15 @@ const StocktakeLineEditContent = (
         );
       },
     },
-    // The CARD's awaiting-a-reason marker (OMS-REG-INV-03.86): a warning chip
-    // in the card's badge slot, ahead of the row actions. Cards can't take the
-    // table row's tint + edge bar, and a card's tone only tints a TEXT identity
-    // title (here the batch input) — toned card borders were dropped from the
-    // library on purpose, leaving the corner badges as the card-status
-    // vocabulary. Card-only: table view already marks the row, and the chip
-    // there would only repeat it past the scroll edge. Structural, so out of
-    // the Columns popover.
+    // The CARD's marking (lineMarking): a chip in the card's badge slot, ahead
+    // of the row actions — "Error" for a batch the last save refused
+    // (OMS-REG-INV-03.99), otherwise "Needs a reason" (OMS-REG-INV-03.86).
+    // Cards can't take the table row's tint + edge bar, and a card's tone only
+    // tints a TEXT identity title (here the batch input) — toned card borders
+    // were dropped from the library on purpose, leaving the corner badges as
+    // the card-status vocabulary. Card-only: table view already marks the row,
+    // and the chip there would only repeat it past the scroll edge. Structural,
+    // so out of the Columns popover.
     //
     // Built by hand, NOT with getFlagCell (outbound's card-only "Not issued"
     // chip), for two reasons that don't apply to that read-only table:
@@ -1971,23 +2091,34 @@ const StocktakeLineEditContent = (
     // - its hidden [data-flag] marker switches the card header to the
     //   "title · statuses" layout (DataTable.module.css § STATUS flag
     //   badges), so the row actions sharing this badge slot would jump out
-    //   of the corner every time a line started or stopped awaiting a reason.
+    //   of the corner every time a line's marking came or went.
     {
-      c: { id: 'awaitingReason' },
-      header: () => t('label.needs-a-reason'),
+      c: { id: 'lineState' },
+      header: () => t('label.status'),
       meta: {
         headerPosition: 'badge',
         hideOnTable: true,
         hideFromColumnSettings: true,
       },
+      // Switch, not a ternary in a Show callback: that runs once, so a line
+      // going from amber to red would keep its amber chip.
       cell: info => (
-        <Show when={lineAwaitingReason(info.row.original)}>
-          <StatusBadge
-            label={t('label.needs-a-reason')}
-            tone="warning"
-            icon={<AlertTriangleIcon />}
-          />
-        </Show>
+        <Switch>
+          <Match when={lineMarking(info.row.original) === 'error'}>
+            <StatusBadge
+              label={t('label.error')}
+              tone="error"
+              icon={<AlertCircleIcon />}
+            />
+          </Match>
+          <Match when={lineMarking(info.row.original) === 'warning'}>
+            <StatusBadge
+              label={t('label.needs-a-reason')}
+              tone="warning"
+              icon={<AlertTriangleIcon />}
+            />
+          </Match>
+        </Switch>
       ),
     },
     {
@@ -2028,24 +2159,30 @@ const StocktakeLineEditContent = (
   ]);
 
   // The footer banner (OMS-REG-INV-03.87). Save errors take it — every refused
-  // line EXCEPT a missing reason, which is not an error here — and otherwise it
-  // counts the batches still awaiting a reason, amber, from before the first
-  // Save. Both are derived, so each falls as the user fixes lines.
+  // line EXCEPT a missing reason, which is not an error here — counted, then
+  // each distinct cause in words on its own line, so two different errors
+  // read as two sentences (OMS-REG-INV-03.99); otherwise it counts the batches
+  // still awaiting a reason, amber, from before the first Save. Both are
+  // derived, so each falls as the user fixes lines. Any refusal undid the
+  // whole save, so either banner then ends saying so (OMS-REG-INV-03.103).
   const footerSummary = ():
-    { severity: 'error' | 'warning'; message: string } | undefined => {
-    const errorCount = [...lineErrors().values()].filter(
-      error => error !== 'AdjustmentReasonNotProvided'
-    ).length;
-    if (errorCount > 0)
+    | { severity: 'error' | 'warning'; message: string; causes?: string[] }
+    | undefined => {
+    const nothingSaved =
+      lineErrors().size > 0 ? [t('stocktake.line-error.nothing-saved')] : [];
+    const errors = [...lineErrors().values()].filter(isSaveError);
+    if (errors.length > 0)
       return {
         severity: 'error',
-        message: tPlural('messages.line-errors', errorCount),
+        message: tPlural('messages.line-errors', errors.length),
+        causes: [...lineErrorCauses(errors), ...nothingSaved],
       };
     const awaitingCount = rows().filter(lineAwaitingReason).length;
     if (awaitingCount > 0)
       return {
         severity: 'warning',
         message: tPlural('messages.lines-need-reason', awaitingCount),
+        causes: nothingSaved,
       };
     return undefined;
   };
@@ -2056,7 +2193,7 @@ const StocktakeLineEditContent = (
   // has loaded, so the buttons spin rather than acting on an empty/stale draft.
   const busy = () => saving() || loadingLines();
 
-  return (
+  const editor = (
     <Dialog
       open
       onClose={props.onClose}
@@ -2116,6 +2253,7 @@ const StocktakeLineEditContent = (
               hideLabel
               storeId={props.storeId}
               includeHiddenWithStock
+              includeInactiveWithStock
               disabled={mode() === 'update'}
               focusTarget={itemSearch}
               value={currentItem()?.id}
@@ -2190,7 +2328,9 @@ const StocktakeLineEditContent = (
               severity={summary().severity}
               testId="stocktake-line-summary"
             >
-              {summary().message}
+              {/* Block lines, not <p>: no paragraph margins in the footer. */}
+              <div>{summary().message}</div>
+              <For each={summary().causes}>{cause => <div>{cause}</div>}</For>
             </Alert>
           )}
         </Show>
@@ -2266,12 +2406,32 @@ const StocktakeLineEditContent = (
           //
           // No cardTone: a card's tone tints only a TEXT identity title, and
           // this card's identity is the batch input, so it would paint
-          // nothing. Cards carry the state as the "Needs a reason" chip in
-          // their badge slot instead (the awaitingReason column).
-          rowTint={line => (lineAwaitingReason(line) ? 'warning' : undefined)}
-          rowAccent={line => (lineAwaitingReason(line) ? 'warning' : undefined)}
+          // nothing. Cards carry the same marking as a chip in their badge
+          // slot instead (the lineState column).
+          //
+          // A batch the last save refused is marked the same way in red
+          // (OMS-REG-INV-03.99), which wins over amber.
+          rowTint={lineMarking}
+          rowAccent={lineMarking}
         />
       </Show>
     </Dialog>
+  );
+
+  return (
+    <>
+      {editor}
+      {/* A sibling, not a child: the native top layer stacks it over the
+        editor. */}
+      <ItemVariantChoiceDialog
+        open={variantPrompt() !== undefined}
+        itemName={currentItem()?.name ?? ''}
+        variants={variants()}
+        packSize={promptPackSize()}
+        onChoose={chooseFromPrompt}
+        onManual={enterManually}
+        onClose={dismissPrompt}
+      />
+    </>
   );
 };

@@ -55,15 +55,17 @@ export const createConfirmClaim = (
   // empty.
   const claim: ConfirmClaim = {
     activate: () => element?.click(),
-    // Button collapses `disabled || loading || disabledReason` onto the
-    // element, so the claim has to read all three, or Enter re-fires an
-    // in-flight confirm (OMS-REG-KBD-02.14/.15) and a withheld Save counts as
-    // available.
-    disabled: () =>
-      props.disabled === true ||
-      props.loading === true ||
-      claim.reason() !== undefined,
-    reason: () => props.disabledReason || undefined,
+    // Button collapses `disabled || loading` onto the element, so the claim
+    // has to read both or Enter re-fires an in-flight confirm
+    // (OMS-REG-KBD-02.14/.15).
+    disabled: () => props.disabled === true || props.loading === true,
+    // As on Button, a reason is read only while disabled, and not while busy
+    // (kdd/disabled-reason). The palette lists a Save withheld this way as
+    // unavailable with it (KB-P6).
+    reason: () =>
+      props.disabled === true && props.loading !== true
+        ? props.disabledReason || undefined
+        : undefined,
   };
 
   const claimed = slots !== undefined && declared !== undefined;
