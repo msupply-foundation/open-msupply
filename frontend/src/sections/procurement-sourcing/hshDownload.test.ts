@@ -7,6 +7,7 @@ import {
   downloadNotice,
   downloadOutcome,
   lostDownloadLanded,
+  notLoadedLines,
   notLoadedText,
   showsDownloadAction,
 } from './hsh';
@@ -20,6 +21,7 @@ import type { DownloadTenderQuotesFromHshResult } from './tenderHsh.generated';
 const noticeText = (notice: { headline: string; detail?: string }) =>
   [notice.headline, notice.detail].filter(Boolean).join(' ');
 import { documentRows } from '../procurement/documents/tenderDocuments';
+import type { PageNotice } from '../procurement/frame/TenderPageContext';
 
 // Downloading bids from Health Supply Hub (spec/procurement/hsh rules
 // § downloading quotes, § what HSH locks; ui-surface H2), as the tenders
@@ -570,5 +572,67 @@ describe('the supplier window shows the supplier’s Health Supply Hub organisat
     expect(
       hshSupplierLine({ hshId: null, hshName: 'Pacific', hshCode: 'PPS' })
     ).toBeUndefined();
+  });
+});
+
+describe("OMS-REG-PRCM-HSH-06.31 what the last download couldn't load stays listed on the Source tab", () => {
+  const reef = notLoaded({ hshName: 'Reef Health', hshCode: 'REEF' });
+  const tender = (
+    extra: Partial<Parameters<typeof notLoadedLines>[0] & object> = {}
+  ) => ({
+    status: 'RESPONSES_RECEIVED' as const,
+    advertisingRoute: 'HSH' as const,
+    hshDownloadNotLoaded: [reef],
+    ...extra,
+  });
+
+  it('lists each thing, worded as the download worded it, when the tab opens again', () => {
+    expect(notLoadedLines(tender(), undefined)).toEqual([notLoadedText(reef)]);
+    expect(notLoadedLines(tender(), undefined)).toEqual([
+      'tender.sourcing.hsh-not-linked',
+    ]);
+  });
+
+  it("isn't listed twice while the download's own notice lists it", () => {
+    const notice = downloadNotice(node({ notLoaded: [reef] }));
+    expect(notice.kind).toBe('hshDownload');
+    expect(notLoadedLines(tender(), notice)).toEqual([]);
+    // Known by what it is, not by its test id, which is the e2e suites' hook
+    const renamed: PageNotice = { ...notice, testId: 'renamed-for-a-test' };
+    expect(notLoadedLines(tender(), renamed)).toEqual([]);
+    // Another notice, such as after uploading, leaves the list shown
+    expect(notLoadedLines(tender(), { kind: undefined })).toEqual([
+      'tender.sourcing.hsh-not-linked',
+    ]);
+  });
+
+  it('lists nothing off the HSH route, or once the tender is finalised', () => {
+    expect(
+      notLoadedLines(tender({ advertisingRoute: 'OTHER' }), undefined)
+    ).toEqual([]);
+    expect(notLoadedLines(tender({ status: 'FINALISED' }), undefined)).toEqual(
+      []
+    );
+  });
+
+  it("is headed as what the last download couldn't load", () => {
+    expect(catalogue['tender.sourcing.hsh-not-loaded-heading']).toBe(
+      "The last download from Health Supply Hub couldn't load everything."
+    );
+  });
+});
+
+describe('OMS-REG-PRCM-HSH-06.32 once a later download loads it, it is no longer listed', () => {
+  it('lists nothing when the latest download left nothing out', () => {
+    expect(
+      notLoadedLines(
+        {
+          status: 'RESPONSES_RECEIVED',
+          advertisingRoute: 'HSH',
+          hshDownloadNotLoaded: [],
+        },
+        undefined
+      )
+    ).toEqual([]);
   });
 });

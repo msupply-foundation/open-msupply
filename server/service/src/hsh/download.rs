@@ -28,7 +28,7 @@ use repository::{
     TenderQuoteRow, TenderQuoteRowRepository, TenderRow, TenderRowRepository, TenderStatus,
     TenderSupplierAddedBy, TenderSupplierRow, TenderSupplierRowRepository, TransactionError,
 };
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 use tokio::sync::Mutex;
 use util::uuid::uuid;
 
@@ -89,8 +89,9 @@ pub enum DownloadHshQuotesError {
     DatabaseError(RepositoryError),
 }
 
-/// Something a download couldn't load, or loaded without a detail, and why
-#[derive(Debug, Clone, PartialEq, Serialize)]
+/// Something a download couldn't load, or loaded without a detail, and why. The latest
+/// download's are kept on the tender, in this form, until a later download no longer finds them.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(tag = "reason", rename_all = "kebab-case")]
 pub enum HshNotLoaded {
     /// No live supplier is linked to the HSH organisation. It is linked, or set up and linked,
@@ -316,6 +317,23 @@ pub async fn download_hsh_quotes(
         result
     })
     .await
+}
+
+/// What the tender's latest download from HSH couldn't load, or loaded without a detail. None
+/// before the first download, and after one that found nothing to list. A value that can't be
+/// read is logged and treated as none: it is only ever written by a download, and the next one
+/// replaces it.
+pub fn hsh_download_not_loaded(tender: &TenderRow) -> Vec<HshNotLoaded> {
+    let Some(text) = tender.hsh_download_not_loaded.as_deref() else {
+        return Vec::new();
+    };
+    serde_json::from_str(text).unwrap_or_else(|error| {
+        log::warn!(
+            "Couldn't read what tender {}'s last Health Supply Hub download didn't load: {error}",
+            tender.id
+        );
+        Vec::new()
+    })
 }
 
 /// Runs `work` on the blocking thread pool: the database steps and the attachments' file writes
@@ -745,10 +763,26 @@ pub fn apply_hsh_download(
                 )?;
             }
 
-            let tender = TenderRowRepository::new(connection)
+            let tenders = TenderRowRepository::new(connection);
+            let tender = tenders
                 // Any store's read: the tender checked above, read back after the download
                 .find_one_by_id_any_store(&tender.id)?
                 .ok_or(RepositoryError::NotFound)?;
+            // What this download couldn't load replaces the last one's, so the Source tab lists
+            // it until a later download no longer finds it (rules § downloading quotes)
+            let not_loaded = (!applied.not_loaded.is_empty())
+                .then(|| serde_json::to_string(&applied.not_loaded).ok())
+                .flatten();
+            let tender = if tender.hsh_download_not_loaded == not_loaded {
+                tender
+            } else {
+                let kept = TenderRow {
+                    hsh_download_not_loaded: not_loaded,
+                    ..tender
+                };
+                tenders.upsert_one(&kept)?;
+                kept
+            };
             Ok(HshQuotesDownload {
                 tender,
                 submitted_supplier_count: applied.submitted_supplier_count,

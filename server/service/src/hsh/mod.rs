@@ -29,7 +29,10 @@ pub use check::{
     CheckTenderOnHshError, HshTenderCheck, HshTenderFound, HshTenderState, check_tender_on_hsh,
 };
 pub use client::{HshClient, HshError};
-pub use download::{DownloadHshQuotesError, HshNotLoaded, HshQuotesDownload, download_hsh_quotes};
+pub use download::{
+    DownloadHshQuotesError, HshNotLoaded, HshQuotesDownload, download_hsh_quotes,
+    hsh_download_not_loaded,
+};
 pub use settings::{
     DEFAULT_HSH_URL, HshSettings, get_hsh_settings, is_central_server_connected_to_hsh,
 };

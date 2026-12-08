@@ -31,6 +31,18 @@ fragment TenderFrame on TenderNode {
     username
   }
   hshUrl
+  # What the latest download from HSH couldn't load, listed on the Source tab
+  # until a later download loads it (spec/procurement/hsh ui-surface H4)
+  hshDownloadNotLoaded {
+    reason
+    hshName
+    hshCode
+    supplier
+    suppliers
+    currency
+    quoteCount
+    fileName
+  }
   confirmedDatetime
   confirmedBy {
     username

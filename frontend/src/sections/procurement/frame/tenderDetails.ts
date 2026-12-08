@@ -329,3 +329,24 @@ export const tenderOfStore = <T extends Pick<Tender, 'storeId'>>(
   tender: T | undefined,
   storeId: string
 ): T | undefined => (tender?.storeId === storeId ? tender : undefined);
+
+/**
+ * Once a tender is uploaded, Health Supply Hub owns its dates (spec/procurement
+ * hsh rules § checking HSH): where the closing date shows, a note says it is
+ * changed there, with HSH's Extend Closing Date. That works only on a
+ * published tender, so the note shows from Advertised on (the status a check
+ * moves the tender to once HSH publishes it), and not once it is finalised.
+ * At Confirmed an uploaded tender is a draft on HSH, whose details HSH
+ * doesn't change.
+ */
+export const closingDateOnHshNote = (
+  tender:
+    | Pick<Tender, 'status' | 'hshUploadedDatetime' | 'advertisingRoute'>
+    | undefined
+): string | undefined =>
+  tender?.advertisingRoute === 'HSH' &&
+  tender.hshUploadedDatetime &&
+  reached(tender.status, 'ADVERTISED') &&
+  tender.status !== 'FINALISED'
+    ? t('tender.details.closing-date-on-hsh')
+    : undefined;
