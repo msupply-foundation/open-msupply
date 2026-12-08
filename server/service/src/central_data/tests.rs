@@ -27,7 +27,7 @@ use repository::{
     UserAccountRowRepository, UserStoreJoinRow, UserStoreJoinRowRepository, VENCategory,
     mock::{
         MockDataInserts, mock_draft_request_requisition_line, mock_item_a_variant_1,
-        mock_outbound_shipment_a, mock_store_a,
+        mock_outbound_shipment_a, mock_store_a, mock_store_b,
     },
     test_db::setup_all,
 };
@@ -2313,7 +2313,7 @@ async fn only_one_currency_can_be_the_home_currency() {
     let home_error = (
         2,
         Some("is_home_currency"),
-        "NZD would be the home currency, and so would USD, but there can be only one. Set is_home_currency to FALSE for all but one",
+        "USD is already the home currency, and only one currency can be. To make NZD the home currency, also set is_home_currency to FALSE for USD, adding a row for it",
     );
 
     let path = write_file(
@@ -2326,7 +2326,7 @@ async fn only_one_currency_can_be_the_home_currency() {
     assert_eq!(row_errors(&summary), vec![home_error]);
     assert!(!find_currency(&connection, "nzd").unwrap().is_home_currency);
 
-    // An inactive home currency is still the home currency.
+    // An inactive home currency still counts, and is marked.
     CurrencyRowRepository::new(&connection)
         .upsert_one(&CurrencyRow {
             is_active: false,
@@ -2334,7 +2334,14 @@ async fn only_one_currency_can_be_the_home_currency() {
         })
         .unwrap();
     let summary = CentralDataService.preview_import(&ctx, &path).unwrap();
-    assert_eq!(row_errors(&summary), vec![home_error]);
+    assert_eq!(
+        row_errors(&summary),
+        vec![(
+            2,
+            Some("is_home_currency"),
+            "USD (inactive) is already the home currency, and only one currency can be. To make NZD the home currency, also set is_home_currency to FALSE for USD (inactive), adding a row for it",
+        )]
+    );
 
     // Currencies that already share it must be put right in the same sheet, even by a row that
     // doesn't touch them: no row is to blame, so the sheet gets the error.
@@ -2356,7 +2363,7 @@ async fn only_one_currency_can_be_the_home_currency() {
             sheet: "currency".to_string(),
             row: None,
             column: Some("is_home_currency".to_string()),
-            message: "NZD and USD are each the home currency, but there can be only one. Set is_home_currency to FALSE for all but one".to_string(),
+            message: "NZD and USD (inactive) are each already the home currency, and only one currency can be. Set is_home_currency to FALSE for all but one, adding a row for any not in this file".to_string(),
         }]
     );
 
@@ -2503,7 +2510,7 @@ async fn a_server_with_no_home_currency_must_be_given_one() {
         (
             2,
             Some("is_home_currency"),
-            "NZD would be the home currency, and so would EUR and USD, but there can be only one. Set is_home_currency to FALSE for all but one"
+            "EUR, NZD and USD are all set as the home currency in this file, and only one currency can be. Set is_home_currency to FALSE for all but one"
         )
     );
     assert_eq!(summary.error_count, 3);
@@ -2528,7 +2535,7 @@ async fn a_server_with_no_home_currency_must_be_given_one() {
     );
 }
 
-// covers: OMS-REG-CDIO-01.119
+// covers: OMS-REG-CDIO-01.112, .119
 
 #[actix_rt::test]
 async fn a_home_currency_an_invoice_uses_stays_the_home_currency() {
@@ -2561,15 +2568,53 @@ async fn a_home_currency_an_invoice_uses_stays_the_home_currency() {
     let summary = CentralDataService
         .import(&ctx, &path, &no_sessions(), today())
         .unwrap();
-    assert!(row_errors(&summary).contains(&(
+    let stays_home = (
+        2,
+        Some("is_home_currency"),
+        "USD is the home currency and is used by an invoice, so it must stay the home currency. Set is_home_currency to FALSE for NZD",
+    );
+    let errors = row_errors(&summary);
+    assert!(errors.contains(&(
         3,
         Some("is_home_currency"),
         "USD is used by an invoice as the home currency, so it must stay the home currency"
     )));
+    assert!(errors.contains(&stays_home));
     // Row 2's error is found after the sheet's last row, and takes it out of the count.
     assert_eq!(summary.tables[0].updated, 0);
     assert_eq!(find_currency(&connection, "usd"), Some(usd()));
     assert_eq!(find_currency(&connection, "nzd"), Some(nzd()));
+
+    // No row is asked for USD, as it can't change.
+    let path = write_file(
+        dir.path(),
+        currency_sheet(vec![currency_row(["", "NZD", "1", "TRUE", "", ""])]),
+    );
+    let summary = CentralDataService.preview_import(&ctx, &path).unwrap();
+    assert_eq!(row_errors(&summary), vec![stays_home]);
+
+    // Two saved home currencies, one in use: the sheet is told to unset the other.
+    repo.upsert_one(&CurrencyRow {
+        is_home_currency: true,
+        rate: 1.0,
+        ..nzd()
+    })
+    .unwrap();
+    let path = write_file(
+        dir.path(),
+        currency_sheet(vec![currency_row(["", "EUR", "0.9", "FALSE", "", "TRUE"])]),
+    );
+    let summary = CentralDataService.preview_import(&ctx, &path).unwrap();
+    assert_eq!(
+        summary.errors,
+        vec![RowError {
+            sheet: "currency".to_string(),
+            row: None,
+            column: Some("is_home_currency".to_string()),
+            message: "NZD and USD are each already the home currency, and only one currency can be. USD is the home currency and is used by an invoice, so it must stay the home currency. Set is_home_currency to FALSE for NZD, adding a row for it".to_string(),
+        }]
+    );
+    repo.upsert_one(&nzd()).unwrap();
 
     // A sheet that leaves USD the home currency imports.
     let path = write_file(
@@ -5137,6 +5182,7 @@ async fn a_master_list_sheet_leaves_at_most_one_default_price_list() {
     let clinic = ["clinic", "", "Clinic", "", "FALSE", "TRUE", ""];
 
     // A new default beside the saved one, active or not, is an error on each row that made one.
+    // The saved default is told apart from the file's rows, and inactive lists are marked.
     let path = write_file(
         dir.path(),
         master_list_sheet(vec![master_list_row(hiv), master_list_row(clinic)]),
@@ -5148,14 +5194,50 @@ async fn a_master_list_sheet_leaves_at_most_one_default_price_list() {
             (
                 2,
                 Some("is_default_price_list"),
-                "HIV program would be the default price list, and so would Clinic and Essential medicines, but there can be only one. Set is_default_price_list to FALSE for all but one"
+                "Essential medicines is already the default price list, and only one master list can be. This file also sets Clinic (inactive) as the default price list. To make HIV program the default price list, also set is_default_price_list to FALSE for Essential medicines and Clinic (inactive), adding a row for Essential medicines"
             ),
             (
                 3,
                 Some("is_default_price_list"),
-                "Clinic would be the default price list, and so would Essential medicines and HIV program, but there can be only one. Set is_default_price_list to FALSE for all but one"
+                "Essential medicines is already the default price list, and only one master list can be. This file also sets HIV program as the default price list. To make Clinic (inactive) the default price list, also set is_default_price_list to FALSE for Essential medicines and HIV program, adding a row for Essential medicines"
             ),
         ]
+    );
+
+    // Setting all but one row to FALSE still leaves the saved default.
+    let path = write_file(
+        dir.path(),
+        master_list_sheet(vec![
+            master_list_row(hiv),
+            master_list_row(["clinic", "", "Clinic", "", "FALSE", "FALSE", ""]),
+        ]),
+    );
+    let summary = CentralDataService.preview_import(&ctx, &path).unwrap();
+    assert_eq!(
+        row_errors(&summary),
+        vec![(
+            2,
+            Some("is_default_price_list"),
+            "Essential medicines is already the default price list, and only one master list can be. To make HIV program the default price list, also set is_default_price_list to FALSE for Essential medicines, adding a row for it"
+        )]
+    );
+
+    // No row is asked for when the saved default has one.
+    let path = write_file(
+        dir.path(),
+        master_list_sheet(vec![
+            master_list_row(hiv),
+            master_list_row(["eml", "", "", "Changed", "", "", ""]),
+        ]),
+    );
+    let summary = CentralDataService.preview_import(&ctx, &path).unwrap();
+    assert_eq!(
+        row_errors(&summary),
+        vec![(
+            2,
+            Some("is_default_price_list"),
+            "Essential medicines is already the default price list, and only one master list can be. To make HIV program the default price list, also set is_default_price_list to FALSE for Essential medicines"
+        )]
     );
 
     // Moving the default to another list imports in either row order.
@@ -5197,6 +5279,21 @@ async fn a_master_list_sheet_leaves_at_most_one_default_price_list() {
         .unwrap();
     assert_eq!(summary.errors, vec![]);
 
+    // With no saved default, only the file's rows clash.
+    let path = write_file(
+        dir.path(),
+        master_list_sheet(vec![master_list_row(hiv), master_list_row(clinic)]),
+    );
+    let summary = CentralDataService.preview_import(&ctx, &path).unwrap();
+    let in_file = "Clinic (inactive) and HIV program are both set as the default price list in this file, and only one master list can be. Set is_default_price_list to FALSE for all but one";
+    assert_eq!(
+        row_errors(&summary),
+        vec![
+            (2, Some("is_default_price_list"), in_file),
+            (3, Some("is_default_price_list"), in_file),
+        ]
+    );
+
     // Lists that already share it must be put right in the same sheet, even by a row that doesn't
     // touch them: no row is to blame, so the sheet gets the error.
     let repo = MasterListRowRepository::new(&connection);
@@ -5220,7 +5317,7 @@ async fn a_master_list_sheet_leaves_at_most_one_default_price_list() {
             sheet: "master_list".to_string(),
             row: None,
             column: Some("is_default_price_list".to_string()),
-            message: "Essential medicines and HIV program are each the default price list, but there can be only one. Set is_default_price_list to FALSE for all but one".to_string(),
+            message: "Essential medicines and HIV program are each already the default price list, and only one master list can be. Set is_default_price_list to FALSE for all but one, adding a row for any not in this file".to_string(),
         }]
     );
 }
@@ -9334,7 +9431,7 @@ async fn a_row_that_gives_a_user_a_second_default_store_is_a_row_error() {
         vec![(
             2,
             Some("is_default"),
-            "MS would be anna's default store, and so would code, but a user has only one. Set is_default to FALSE for all but one"
+            "code is already anna's default store, and only one store can be. To make MS anna's default store, also set is_default to FALSE for code, adding a row for it"
         )]
     );
     // Counted only as an error.
@@ -9343,6 +9440,55 @@ async fn a_row_that_gives_a_user_a_second_default_store_is_a_row_error() {
         (0, 1)
     );
     assert_eq!(store_joins_of(&connection, "anna"), before);
+
+    // Two rows giving a default beside the saved one; setting one to FALSE still leaves two.
+    StoreRowRepository::new(&connection)
+        .upsert_one(&StoreRow {
+            code: "B".to_string(),
+            ..mock_store_b()
+        })
+        .unwrap();
+    let store_b = |is_default| {
+        user_store_row(&[
+            ("username", "anna"),
+            ("store_id", "store_b"),
+            ("is_default", is_default),
+        ])
+    };
+    let make_ms_default = || user_store_row(&[("id", "anna_store_ms"), ("is_default", "TRUE")]);
+    let path = write_file(
+        dir.path(),
+        user_store_sheet(vec![make_ms_default(), store_b("TRUE")]),
+    );
+    let summary = CentralDataService.preview_import(&ctx, &path).unwrap();
+    assert_eq!(
+        row_errors(&summary),
+        vec![
+            (
+                2,
+                Some("is_default"),
+                "code is already anna's default store, and only one store can be. This file also sets B as anna's default store. To make MS anna's default store, also set is_default to FALSE for code and B, adding a row for code"
+            ),
+            (
+                3,
+                Some("is_default"),
+                "code is already anna's default store, and only one store can be. This file also sets MS as anna's default store. To make B anna's default store, also set is_default to FALSE for code and MS, adding a row for code"
+            ),
+        ]
+    );
+    let path = write_file(
+        dir.path(),
+        user_store_sheet(vec![make_ms_default(), store_b("FALSE")]),
+    );
+    let summary = CentralDataService.preview_import(&ctx, &path).unwrap();
+    assert_eq!(
+        row_errors(&summary),
+        vec![(
+            2,
+            Some("is_default"),
+            "code is already anna's default store, and only one store can be. To make MS anna's default store, also set is_default to FALSE for code, adding a row for it"
+        )]
+    );
 
     // Moving it, in either order, leaves one.
     let path = write_file(
@@ -9385,7 +9531,7 @@ async fn a_row_that_gives_a_user_a_second_default_store_is_a_row_error() {
         vec![(
             2,
             Some("is_default"),
-            "anna's default stores are MS and code, but a user has only one. Set is_default to FALSE for all but one"
+            "MS and code are each already anna's default store, and only one store can be. Set is_default to FALSE for all but one, adding a row for any not in this file"
         )]
     );
     let path = write_file(
