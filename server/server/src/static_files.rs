@@ -7,7 +7,9 @@ use actix_multipart::form::tempfile::TempFile;
 
 use actix_web::error::InternalError;
 use actix_web::http::StatusCode;
-use actix_web::http::header::{DispositionType, HeaderValue, X_CONTENT_TYPE_OPTIONS};
+use actix_web::http::header::{
+    CACHE_CONTROL, DispositionType, HeaderValue, X_CONTENT_TYPE_OPTIONS,
+};
 use actix_web::web::Data;
 use actix_web::{Error, HttpRequest, HttpResponse, delete, get, guard, post, web};
 
@@ -744,6 +746,11 @@ async fn files(
     response
         .headers_mut()
         .insert(X_CONTENT_TYPE_OPTIONS, HeaderValue::from_static("nosniff"));
+    // Exports and errors files hold personal details a shared computer's browser cache
+    // shouldn't keep
+    response
+        .headers_mut()
+        .insert(CACHE_CONTROL, HeaderValue::from_static("no-store"));
 
     Ok(response)
 }
@@ -3255,7 +3262,7 @@ mod test {
     /// The `/files` route serves generated report output inline (the report viewer
     /// frames it), so its responses carry `nosniff` like `/sync_files` does.
     #[actix_rt::test]
-    async fn files_route_sends_nosniff() {
+    async fn files_route_sends_nosniff_and_no_store() {
         let harness = help_document_harness("files_route_sends_nosniff").await;
         let app = sync_files_app!(harness);
         let file_service = StaticFileService::new(&harness.settings.server.base_dir).unwrap();
@@ -3280,6 +3287,8 @@ mod test {
             response.headers().get(X_CONTENT_TYPE_OPTIONS).unwrap(),
             "nosniff"
         );
+        // Exports hold personal details a shared computer's browser cache shouldn't keep
+        assert_eq!(response.headers().get(CACHE_CONTROL).unwrap(), "no-store");
     }
 
     // covers: OMS-REG-RPT-09.21, OMS-REG-CDIO-01.225
