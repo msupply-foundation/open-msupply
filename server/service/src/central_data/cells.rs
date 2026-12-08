@@ -1,4 +1,5 @@
 use super::sheet::{Sheet, SheetRow, Value};
+use chrono::NaiveDate;
 use repository::trim_spaces;
 use std::collections::HashMap;
 
@@ -175,6 +176,16 @@ impl<'a> Row<'a> {
         }
     }
 
+    /// `YYYY-MM-DD`, as typed or as the reader writes a cell Excel holds as a date.
+    pub fn date(&self, column: &str) -> Result<Option<NaiveDate>, RowError> {
+        let Some(text) = self.text(column) else {
+            return Ok(None);
+        };
+        NaiveDate::parse_from_str(&text, "%Y-%m-%d")
+            .map(Some)
+            .map_err(|_| self.error(column, format!("\"{text}\" must be a date, as YYYY-MM-DD")))
+    }
+
     /// One of `choices`, written as listed and read in any letter case.
     pub fn choice<T: Clone>(
         &self,
@@ -328,6 +339,32 @@ mod tests {
                 assert_eq!(
                     error.message,
                     format!("\"{typo}\" must be TRUE, FALSE, 1 or 0")
+                );
+            });
+        }
+    }
+
+    // covers: OMS-REG-CDIO-01.239
+
+    #[test]
+    fn date_accepts_only_yyyy_mm_dd() {
+        let day = |y, m, d| NaiveDate::from_ymd_opt(y, m, d);
+        for (cell, expected) in [("2026-01-31", day(2026, 1, 31)), ("", None)] {
+            with_row(&[cell], |row| assert_eq!(row.date("text"), Ok(expected)));
+        }
+        // Whole numbers too, so a year or a date typed without dashes isn't taken for a serial.
+        for typo in [
+            "31/01/2026",
+            "2026-02-30",
+            "46053",
+            "2026",
+            "20260131",
+            "soon",
+        ] {
+            with_row(&[typo], |row| {
+                assert_eq!(
+                    row.date("text").unwrap_err().message,
+                    format!("\"{typo}\" must be a date, as YYYY-MM-DD")
                 );
             });
         }

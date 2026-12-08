@@ -30,6 +30,14 @@ mod master_list_refs;
 mod name;
 mod name_refs;
 mod name_store_join;
+mod name_tag;
+mod name_tag_join;
+mod only_one;
+mod period;
+mod period_schedule;
+mod program_refs;
+mod program_requisition_order_type;
+mod program_requisition_settings;
 pub mod sheet;
 mod store;
 mod unit;
@@ -71,6 +79,12 @@ pub enum CentralDataTable {
     ItemStoreJoin,
     UserStoreJoin,
     UserPermission,
+    NameTag,
+    NameTagJoin,
+    PeriodSchedule,
+    Period,
+    ProgramRequisitionSettings,
+    ProgramRequisitionOrderType,
 }
 
 /// Empty exports every record.
@@ -157,6 +171,12 @@ impl CentralDataTable {
             CentralDataTable::ItemStoreJoin => "item_store_join",
             CentralDataTable::UserStoreJoin => "user_store_join",
             CentralDataTable::UserPermission => "user_permission",
+            CentralDataTable::NameTag => "name_tag",
+            CentralDataTable::NameTagJoin => "name_tag_join",
+            CentralDataTable::PeriodSchedule => "period_schedule",
+            CentralDataTable::Period => "period",
+            CentralDataTable::ProgramRequisitionSettings => "program_requisition_settings",
+            CentralDataTable::ProgramRequisitionOrderType => "program_requisition_order_type",
         }
     }
 }
@@ -177,6 +197,12 @@ static TABLES: &[&(dyn ImportTable + Sync)] = &[
     &item_store_join::ItemStoreJoinTable,
     &user_store_join::UserStoreJoinTable,
     &user_permission::UserPermissionTable,
+    &name_tag::NameTagTable,
+    &name_tag_join::NameTagJoinTable,
+    &period_schedule::PeriodScheduleTable,
+    &period::PeriodTable,
+    &program_requisition_settings::ProgramRequisitionSettingsTable,
+    &program_requisition_order_type::ProgramRequisitionOrderTypeTable,
 ];
 
 pub(crate) trait ImportTable {
@@ -749,9 +775,6 @@ fn run_sheets(
     }
 
     // Never an outer transaction, so a preview always rolls back.
-    // shortcut: on SQLite this holds the only write lock for the whole file, preview and errors
-    // file included, so other writes (sync, app edits) fail as locked once it passes
-    // SQLITE_LOCKWAIT_MS (30s). Fine on Postgres; batch the rows if a SQLite central needs more.
     let result = ctx
         .connection
         .transaction_sync_etc(

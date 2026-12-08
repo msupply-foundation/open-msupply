@@ -182,7 +182,7 @@ fn upsert_failure(row: &Row, unit: &UnitRow, error: UpsertUnitError) -> RowFailu
     match error {
         UpsertUnitError::NameRequired => row.error(NAME, "name is required").into(),
         UpsertUnitError::DuplicateName { other_id } => {
-            duplicate_name_error(row, "unit", &other_id, &unit.name).into()
+            duplicate_name_error(row, "unit", &other_id, &unit.name, true).into()
         }
     }
 }

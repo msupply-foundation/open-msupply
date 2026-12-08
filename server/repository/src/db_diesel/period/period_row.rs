@@ -80,6 +80,11 @@ impl<'a> PeriodRowRepository<'a> {
         Ok(result)
     }
 
+    /// Read whole by central data import, which checks each schedule's periods for overlaps.
+    pub fn find_all(&self) -> Result<Vec<PeriodRow>, RepositoryError> {
+        Ok(period.load(self.connection.lock().connection())?)
+    }
+
     pub fn find_many_by_id(&self, ids: &[String]) -> Result<Vec<PeriodRow>, RepositoryError> {
         Ok(period
             .filter(id.eq_any(ids))

@@ -36,7 +36,7 @@ export type CentralDataImportResultFragment = ({
   __typename: "CentralDataImportNode";
 } & {
   tables: Array<{
-  table: "UNIT" | "LOCATION_TYPE" | "CURRENCY" | "NAME" | "STORE" | "USER" | "ITEM" | "MASTER_LIST" | "MASTER_LIST_LINE" | "MASTER_LIST_NAME_JOIN" | "NAME_STORE_JOIN" | "ITEM_STORE_JOIN" | "USER_STORE_JOIN" | "USER_PERMISSION";
+  table: "UNIT" | "LOCATION_TYPE" | "CURRENCY" | "NAME" | "STORE" | "USER" | "ITEM" | "MASTER_LIST" | "MASTER_LIST_LINE" | "MASTER_LIST_NAME_JOIN" | "NAME_STORE_JOIN" | "ITEM_STORE_JOIN" | "USER_STORE_JOIN" | "USER_PERMISSION" | "NAME_TAG" | "NAME_TAG_JOIN" | "PERIOD_SCHEDULE" | "PERIOD" | "PROGRAM_REQUISITION_SETTINGS" | "PROGRAM_REQUISITION_ORDER_TYPE";
   inserted: number;
   updated: number;
   deleted: number;
@@ -67,7 +67,7 @@ export type CentralDataImportResultFragment = ({
 
 export type CentralDataExportCountsVariables = {
   tables: Array<{
-    table: "UNIT" | "LOCATION_TYPE" | "CURRENCY" | "NAME" | "STORE" | "USER" | "ITEM" | "MASTER_LIST" | "MASTER_LIST_LINE" | "MASTER_LIST_NAME_JOIN" | "NAME_STORE_JOIN" | "ITEM_STORE_JOIN" | "USER_STORE_JOIN" | "USER_PERMISSION";
+    table: "UNIT" | "LOCATION_TYPE" | "CURRENCY" | "NAME" | "STORE" | "USER" | "ITEM" | "MASTER_LIST" | "MASTER_LIST_LINE" | "MASTER_LIST_NAME_JOIN" | "NAME_STORE_JOIN" | "ITEM_STORE_JOIN" | "USER_STORE_JOIN" | "USER_PERMISSION" | "NAME_TAG" | "NAME_TAG_JOIN" | "PERIOD_SCHEDULE" | "PERIOD" | "PROGRAM_REQUISITION_SETTINGS" | "PROGRAM_REQUISITION_ORDER_TYPE";
     contains?: string | null;
     isActive?: boolean | null;
   }>;
@@ -78,7 +78,7 @@ export type CentralDataExportCountsResult = {
   centralData: {
   exportCounts: {
   tables: Array<{
-  table: "UNIT" | "LOCATION_TYPE" | "CURRENCY" | "NAME" | "STORE" | "USER" | "ITEM" | "MASTER_LIST" | "MASTER_LIST_LINE" | "MASTER_LIST_NAME_JOIN" | "NAME_STORE_JOIN" | "ITEM_STORE_JOIN" | "USER_STORE_JOIN" | "USER_PERMISSION";
+  table: "UNIT" | "LOCATION_TYPE" | "CURRENCY" | "NAME" | "STORE" | "USER" | "ITEM" | "MASTER_LIST" | "MASTER_LIST_LINE" | "MASTER_LIST_NAME_JOIN" | "NAME_STORE_JOIN" | "ITEM_STORE_JOIN" | "USER_STORE_JOIN" | "USER_PERMISSION" | "NAME_TAG" | "NAME_TAG_JOIN" | "PERIOD_SCHEDULE" | "PERIOD" | "PROGRAM_REQUISITION_SETTINGS" | "PROGRAM_REQUISITION_ORDER_TYPE";
   matching: number;
   total: number;
 }>;
@@ -94,7 +94,7 @@ export const CentralDataExportCounts = {
 
 export type CentralDataExportVariables = {
   tables: Array<{
-    table: "UNIT" | "LOCATION_TYPE" | "CURRENCY" | "NAME" | "STORE" | "USER" | "ITEM" | "MASTER_LIST" | "MASTER_LIST_LINE" | "MASTER_LIST_NAME_JOIN" | "NAME_STORE_JOIN" | "ITEM_STORE_JOIN" | "USER_STORE_JOIN" | "USER_PERMISSION";
+    table: "UNIT" | "LOCATION_TYPE" | "CURRENCY" | "NAME" | "STORE" | "USER" | "ITEM" | "MASTER_LIST" | "MASTER_LIST_LINE" | "MASTER_LIST_NAME_JOIN" | "NAME_STORE_JOIN" | "ITEM_STORE_JOIN" | "USER_STORE_JOIN" | "USER_PERMISSION" | "NAME_TAG" | "NAME_TAG_JOIN" | "PERIOD_SCHEDULE" | "PERIOD" | "PROGRAM_REQUISITION_SETTINGS" | "PROGRAM_REQUISITION_ORDER_TYPE";
     contains?: string | null;
     isActive?: boolean | null;
   }>;

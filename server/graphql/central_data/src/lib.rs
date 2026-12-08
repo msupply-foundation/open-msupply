@@ -318,6 +318,12 @@ pub enum CentralDataTableNode {
     ItemStoreJoin,
     UserStoreJoin,
     UserPermission,
+    NameTag,
+    NameTagJoin,
+    PeriodSchedule,
+    Period,
+    ProgramRequisitionSettings,
+    ProgramRequisitionOrderType,
 }
 
 #[derive(InputObject)]

@@ -6,7 +6,8 @@ use repository::{
     ContextRow, ContextRowRepository, CurrencyRow, CurrencyRowRepository, ItemRow,
     ItemRowRepository, LocationRow, LocationRowRepository, LocationTypeRow,
     LocationTypeRowRepository, MasterListRow, MasterListRowRepository, NameRow, NameRowRepository,
-    NameRowType, RepositoryError, StorageConnection, StoreRow, StoreRowRepository, UnitRow,
+    NameRowType, NameTagRow, NameTagRowRepository, PeriodScheduleRow, PeriodScheduleRowRepository,
+    ProgramRow, RepositoryError, StorageConnection, StoreRow, StoreRowRepository, UnitRow,
     UnitRowRepository, UserAccountRow, UserAccountRowRepository, trim_spaces,
 };
 use std::collections::HashMap;
@@ -117,6 +118,36 @@ impl Keyed for ContextRow {
     }
 }
 
+/// By name, in any letter case, as sync from legacy mSupply finds a program's tags.
+impl Keyed for NameTagRow {
+    const ANY_CASE: bool = true;
+    fn id(&self) -> &str {
+        &self.id
+    }
+    fn key(&self) -> &str {
+        &self.name
+    }
+}
+
+impl Keyed for PeriodScheduleRow {
+    fn id(&self) -> &str {
+        &self.id
+    }
+    fn key(&self) -> &str {
+        &self.name
+    }
+}
+
+/// By name, its master list's.
+impl Keyed for ProgramRow {
+    fn id(&self) -> &str {
+        &self.id
+    }
+    fn key(&self) -> &str {
+        &self.name
+    }
+}
+
 /// `record`'s key, such as its code, for a message; `id` when there's no record.
 pub fn key_or<'a, R: Keyed>(record: Option<&'a R>, id: &'a str) -> &'a str {
     record.map_or(id, R::key)
@@ -178,6 +209,26 @@ impl KeyedTable for MasterListRowRepository<'_> {
         self.find_one_by_id(id)
     }
     fn find_by_key(&self, name: &str) -> Result<Vec<MasterListRow>, RepositoryError> {
+        self.find_by_trimmed_name(name)
+    }
+}
+
+impl KeyedTable for NameTagRowRepository<'_> {
+    type Record = NameTagRow;
+    fn find_by_id(&self, id: &str) -> Result<Option<NameTagRow>, RepositoryError> {
+        self.find_one_by_id(id)
+    }
+    fn find_by_key(&self, name: &str) -> Result<Vec<NameTagRow>, RepositoryError> {
+        self.find_by_trimmed_name_any_case(name)
+    }
+}
+
+impl KeyedTable for PeriodScheduleRowRepository<'_> {
+    type Record = PeriodScheduleRow;
+    fn find_by_id(&self, id: &str) -> Result<Option<PeriodScheduleRow>, RepositoryError> {
+        self.find_one_by_id(id)
+    }
+    fn find_by_key(&self, name: &str) -> Result<Vec<PeriodScheduleRow>, RepositoryError> {
         self.find_by_trimmed_name(name)
     }
 }
@@ -656,14 +707,26 @@ pub fn find_by_id_or_name<T: KeyedTable>(
     )
 }
 
-/// For a row whose name an active `noun` (`other_id`) already has.
-pub fn duplicate_name_error(row: &Row, noun: &str, other_id: &str, name: &str) -> RowError {
+/// For a row whose name another `noun` (`other_id`) already has. `has_active_flag` offers making
+/// one inactive too, as only an active record's name is taken in such a table.
+pub fn duplicate_name_error(
+    row: &Row,
+    noun: &str,
+    other_id: &str,
+    name: &str,
+    has_active_flag: bool,
+) -> RowError {
     // Nouns are ASCII, so the first byte is the first letter.
     let capitalised = format!("{}{}", noun[..1].to_uppercase(), &noun[1..]);
+    let or_inactive = if has_active_flag {
+        ", or make one of them inactive"
+    } else {
+        ""
+    };
     row.error(
         "name",
         format!(
-            "{capitalised} {other_id} is already named {name}. Give this {noun} another name, or make one of them inactive"
+            "{capitalised} {other_id} is already named {name}. Give this {noun} another name{or_inactive}"
         ),
     )
 }

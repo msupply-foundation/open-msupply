@@ -40,7 +40,7 @@
   overflow-y: auto;
   /* The modal's allowance. A dialog is a box over the screen, so its list has
      to stop somewhere short of the viewport. */
-  max-block-size: min(28rem, 55vh);
+  max-block-size: min(28rem, 55dvh);
   /* `stable` reserves the gutter so rows don't shift sideways as filtering
      takes the list above and below the scrolling threshold. The rail itself is
      the shared one (data-scroll-rail, ui/styles/scrollRail.css). */
@@ -51,7 +51,7 @@
    hands the panel a whole viewport column, where the modal's cap left the list
    scrolling with most of a screen going spare beneath it. */
 .panel[data-fill] .list {
-  max-block-size: min(44rem, 72vh);
+  max-block-size: min(44rem, 72dvh);
 }
 
 /* Heading + its box. The heading sits outside the border, so the two are

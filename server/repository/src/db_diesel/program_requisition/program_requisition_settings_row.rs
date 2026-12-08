@@ -84,6 +84,21 @@ impl<'a> ProgramRequisitionSettingsRowRepository<'a> {
         Ok(result)
     }
 
+    /// The settings for stores with the tag, by the indexed `name_tag_id` (central data import).
+    pub fn find_many_by_name_tag_id(
+        &self,
+        name_tag_id: &str,
+    ) -> Result<Vec<ProgramRequisitionSettingsRow>, RepositoryError> {
+        Ok(program_requisition_settings::table
+            .filter(program_requisition_settings::name_tag_id.eq(name_tag_id))
+            .load(self.connection.lock().connection())?)
+    }
+
+    /// Few, so read whole (central data import).
+    pub fn find_all(&self) -> Result<Vec<ProgramRequisitionSettingsRow>, RepositoryError> {
+        Ok(program_requisition_settings::table.load(self.connection.lock().connection())?)
+    }
+
     pub fn find_many_by_id(
         &self,
         ids: &[String],
