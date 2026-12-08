@@ -4,11 +4,12 @@ use diesel::prelude::*;
 use crate::{
     ChangelogCondition, ChangelogFilter, ChangelogRepository, ChangelogRow, ChangelogSyncType,
     ChangelogTableName, CurrencyRow, CursorAndLimit, FilterBuilder, InvoiceLineRow,
-    InvoiceLineRowRepository, InvoiceRow, InvoiceRowRepository, KeyType, KeyValueStoreRepository,
-    LocationRowRepository, NameOmsFieldsRow, NameRow, NameStoreJoinRow, RequisitionLineRow,
-    RequisitionLineRowRepository, RequisitionRow, RequisitionRowRepository, RowActionType,
-    ShippingMethodRow, ShippingMethodRowRepository, StocktakeRow, StorageConnection, StoreRow,
-    StoreRowRepository, SyncVersions, Upsert, VaccinationRow, VaccinationRowRepository,
+    InvoiceLineRowRepository, InvoiceRow, InvoiceRowRepository, ItemWarningJoinRow, KeyType,
+    KeyValueStoreRepository, LocationRowRepository, NameOmsFieldsRow, NameRow, NameStoreJoinRow,
+    RequisitionLineRow, RequisitionLineRowRepository, RequisitionRow, RequisitionRowRepository,
+    RowActionType, ShippingMethodRow, ShippingMethodRowRepository, StocktakeRow, StorageConnection,
+    StoreRow, StoreRowRepository, SyncVersions, Upsert, VaccinationRow, VaccinationRowRepository,
+    WarningRow,
     asset_class_row::{AssetClassRow, AssetClassRowRepository},
     asset_row::AssetRow,
     mock::{
@@ -918,6 +919,73 @@ async fn test_changelog_outgoing_v6_sync_records() {
     assert_eq!(
         outgoing_results,
         vec![asset_class_id, mock_name_store_b().id]
+    );
+}
+
+/// Item warnings synced in from legacy central go out to v7 sites, warning first.
+/// v5/v6 sites pull them from legacy central, so the v6 pull leaves them out.
+#[actix_rt::test]
+async fn test_changelog_outgoing_warning_sync_records() {
+    let (_, connection, _, _) = test_db::setup_all(
+        "test_changelog_outgoing_warning_sync_records",
+        MockDataInserts::none().names().stores().items(),
+    )
+    .await;
+
+    let site1_id = mock_store_a().site_id;
+    let legacy_central = || ChangelogSyncType::SyncTypeV5V6 {
+        source_site_id: Some(999),
+    };
+    let cursor_before = ChangelogRepository::new(&connection).max_cursor().unwrap() as i64;
+
+    WarningRow {
+        id: "warning_a".to_string(),
+        warning_text: "Avoid alcohol".to_string(),
+        code: "ALC".to_string(),
+    }
+    .upsert_sync(&connection, legacy_central())
+    .unwrap();
+    ItemWarningJoinRow {
+        id: "item_warning_a".to_string(),
+        item_id: mock_item_a().id,
+        warning_id: "warning_a".to_string(),
+        priority: true,
+    }
+    .upsert_sync(&connection, legacy_central())
+    .unwrap();
+
+    let outgoing = |sync_versions: Option<SyncVersions>| -> Vec<(ChangelogTableName, String)> {
+        ChangelogRepository::new(&connection)
+            .query(
+                ChangelogFilter::all_data_for_site(site1_id, false, sync_versions),
+                CursorAndLimit {
+                    cursor: cursor_before,
+                    limit: 1000,
+                },
+            )
+            .unwrap()
+            .rows
+            .into_iter()
+            .map(|row| (row.table_name, row.record_id))
+            .collect()
+    };
+
+    assert_eq!(
+        outgoing(None),
+        vec![
+            (ChangelogTableName::Warning, "warning_a".to_string()),
+            (
+                ChangelogTableName::ItemWarningJoin,
+                "item_warning_a".to_string()
+            ),
+        ]
+    );
+    assert_eq!(
+        outgoing(Some(SyncVersions {
+            is_v6: true,
+            is_v5: false,
+        })),
+        vec![]
     );
 }
 

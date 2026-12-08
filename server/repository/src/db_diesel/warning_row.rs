@@ -1,7 +1,10 @@
 use super::{StorageConnection, item_link, item_row::item};
-use crate::{ChangelogSyncType, RepositoryError, Upsert};
+use crate::{
+    ChangelogRepository, ChangelogSyncType, RepositoryError, RowActionType, SourceSiteId, Upsert,
+};
 
 use diesel::prelude::*;
+use serde::{Deserialize, Serialize};
 
 table! {
   warning (id) {
@@ -12,7 +15,9 @@ table! {
 
 }
 
-#[derive(Clone, Queryable, Insertable, AsChangeset, Debug, PartialEq, Default)]
+#[derive(
+    Clone, Queryable, Insertable, AsChangeset, Debug, PartialEq, Default, Serialize, Deserialize,
+)]
 #[diesel(table_name = warning)]
 pub struct WarningRow {
     pub id: String,
@@ -32,7 +37,7 @@ impl<'a> WarningRowRepository<'a> {
         WarningRowRepository { connection }
     }
 
-    pub fn upsert_one(&self, row: &WarningRow) -> Result<(), RepositoryError> {
+    fn _upsert_one(&self, row: &WarningRow) -> Result<(), RepositoryError> {
         diesel::insert_into(warning::table)
             .values(row)
             .on_conflict(warning::id)
@@ -42,12 +47,29 @@ impl<'a> WarningRowRepository<'a> {
         Ok(())
     }
 
+    pub fn upsert_one(&self, row: &WarningRow) -> Result<(), RepositoryError> {
+        self._upsert_one(row)?;
+        let changelog = WarningRow::generate_changelog(
+            row.id.clone(),
+            self.connection,
+            RowActionType::Upsert,
+            SourceSiteId::CurrentSiteId,
+        )?;
+        ChangelogRepository::new(self.connection).insert(&changelog)
+    }
+
     pub fn find_one_by_id(&self, row_id: &str) -> Result<Option<WarningRow>, RepositoryError> {
         let result = warning::table
             .filter(warning::id.eq(row_id))
             .first(self.connection.lock().connection())
             .optional();
         result.map_err(RepositoryError::from)
+    }
+
+    pub fn find_many_by_id(&self, ids: &[String]) -> Result<Vec<WarningRow>, RepositoryError> {
+        Ok(warning::table
+            .filter(warning::id.eq_any(ids))
+            .load(self.connection.lock().connection())?)
     }
 
     pub fn check_exists_by_id(&self, id: &str) -> Result<bool, RepositoryError> {
@@ -63,10 +85,22 @@ impl Upsert for WarningRow {
     fn upsert_sync(
         &self,
         con: &StorageConnection,
-        _sync_type: ChangelogSyncType,
+        sync_type: ChangelogSyncType,
     ) -> Result<(), RepositoryError> {
-        WarningRowRepository::new(con).upsert_one(self)?;
-        Ok(()) // Table not in Changelog
+        WarningRowRepository::new(con)._upsert_one(self)?;
+
+        let changelog = match sync_type {
+            ChangelogSyncType::SyncTypeV5V6 { source_site_id } => Self::generate_changelog(
+                self.id.clone(),
+                con,
+                RowActionType::Upsert,
+                SourceSiteId::SourceSiteId(source_site_id),
+            )?,
+            ChangelogSyncType::SyncTypeV7 { changelog_row } => changelog_row,
+        };
+
+        ChangelogRepository::new(con).insert(&changelog)?;
+        Ok(())
     }
 
     // Test only

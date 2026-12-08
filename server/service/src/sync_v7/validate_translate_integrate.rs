@@ -212,7 +212,8 @@ fn translate_delete(
         | ChangelogTableName::VaccineCourse
         | ChangelogTableName::VaccineCourseDose
         | ChangelogTableName::VaccineCourseItem
-        | ChangelogTableName::VaccineCourseStoreConfig => {
+        | ChangelogTableName::VaccineCourseStoreConfig
+        | ChangelogTableName::Warning => {
             return Err(Error::DeleteTranslatorNotFound(table_name.clone()));
         }
         // A table this site doesn't recognise (e.g. added on a newer central). Such
