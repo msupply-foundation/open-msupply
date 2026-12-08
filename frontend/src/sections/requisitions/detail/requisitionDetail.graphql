@@ -32,6 +32,13 @@ fragment RequisitionDetailLine on RequisitionLineNode {
   }
   # The customer's available stock as requested (label.customer-soh).
   availableStockOnHand
+  # The customer's own months of stock, from their internal order line; null
+  # on a line with no linked order line (rules › customer months of stock).
+  linkedRequisitionLine {
+    itemStats {
+      availableMonthsOfStockOnHand
+    }
+  }
   # The Activity the customer is ordering this line for — carried across on the
   # requisition transfer (issue 595), so the supplier can see a line is meant
   # for a campaign rather than routine use.
