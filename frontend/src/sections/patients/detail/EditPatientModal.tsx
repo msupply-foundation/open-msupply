@@ -1,4 +1,10 @@
-import { createResource, createSignal, Show, type Component } from 'solid-js';
+import {
+  createMemo,
+  createResource,
+  createSignal,
+  Show,
+  type Component,
+} from 'solid-js';
 import { useNavigate } from '@solidjs/router';
 import { gated } from '../../../api/gated';
 import { t } from '../../../intl';
@@ -98,13 +104,15 @@ export const EditPatientModal: Component<EditPatientModalProps> = props => {
     policy?: InsurancePolicyFragment;
   }>();
 
-  const [policiesData, { refetch: refetchPolicies }] = createResource(
-    () =>
-      hasInsurance()
-        ? { storeId: props.storeId, nameId: props.patientId }
-        : undefined,
-    fetchInsurancePolicies
-  );
+  // Waits for the patient: the server errors on policies for an unknown id.
+  // A memo, so a re-read of the same patient doesn't refetch them.
+  const loadedPatientId = createMemo(() => node()?.id);
+  const [policiesData, { refetch: refetchPolicies }] = createResource(() => {
+    const patientId = loadedPatientId();
+    return hasInsurance() && patientId
+      ? { storeId: props.storeId, nameId: patientId }
+      : undefined;
+  }, fetchInsurancePolicies);
   const policies = () => gated(policiesData) ?? [];
 
   // Alt+N while this modal is open and the Insurance tab is active — the same
