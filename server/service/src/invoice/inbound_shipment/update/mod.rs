@@ -3594,9 +3594,8 @@ mod test {
         assert_eq!(freight.total_after_tax, 330.0);
         assert_eq!(freight.foreign_currency_price_before_tax, None);
 
-        // Back in the order's currency at 2.5, with the freight still holding the
-        // order's amount but priced at the order's own rate of 1.8 (#3018): saving the
-        // same rate again prices it at the shipment's rate, as it does the stock lines
+        // Back in the order's currency at a new rate: the edited freight is replaced by
+        // the order's amount × the new rate, as the stock lines' cost prices are
         service_provider
             .invoice_service
             .update_inbound_shipment(
@@ -3610,6 +3609,14 @@ mod test {
                 InboundShipmentType::InboundShipmentExternal,
             )
             .unwrap();
+        let freight = find(&order_service_line().id);
+        assert_eq!(freight.total_before_tax, 250.0);
+        assert_eq!(freight.total_after_tax, 275.0);
+        assert_eq!(freight.foreign_currency_price_before_tax, Some(100.0));
+
+        // With the freight still holding the order's amount but priced at the order's
+        // own rate of 1.8 (#3018): saving the same rate again prices it at the
+        // shipment's rate, as it does the stock lines
         line_repo
             .upsert_one(&InvoiceLineRow {
                 total_before_tax: 180.0,
