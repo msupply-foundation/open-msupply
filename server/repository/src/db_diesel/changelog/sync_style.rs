@@ -525,6 +525,12 @@ impl ChangelogTableName {
                 transport: V5,
                 multi_device_site: false,
             },
+            Warning => SyncStyle {
+                authoring: vec![Central],
+                distribution: vec![D::Central],
+                transport: V5,
+                multi_device_site: false,
+            },
             LocationType => SyncStyle {
                 authoring: vec![Central],
                 distribution: vec![D::Central],

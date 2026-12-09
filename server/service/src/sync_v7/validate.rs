@@ -397,6 +397,18 @@ mod tests {
             ),
             Err(ValidationError::CentralOnlyEditableByCentral)
         );
+        assert_eq!(
+            validate_on_central(
+                &SyncBufferRow {
+                    source_site_id: 2,
+                    ..Default::default()
+                },
+                &Warning,
+                &source_site_stores,
+                false,
+            ),
+            Err(ValidationError::CentralOnlyEditableByCentral)
+        );
 
         // Sync style: Remote — store_id must be active on the source site.
         assert_eq!(
