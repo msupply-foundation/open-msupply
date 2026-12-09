@@ -339,7 +339,24 @@ pub fn get_usage_map(
         item.adjusted += adjustment_row.quantity;
     }
 
+    for usage in usage_map.values_mut() {
+        net_negative_consumption_into_adjustments(usage);
+    }
+
     Ok(usage_map)
+}
+
+/// Consumption rows are signed, so a cancellation nets against its original. When the
+/// original is in an earlier period, this period is left with negative consumption: the
+/// stock came back but nothing went out. Consumed (and the AMC built on it) can't be
+/// negative, so show that stock as a positive adjustment instead. Flooring it at zero
+/// would lose it, and the final balance (opening + received - consumed + adjusted) would
+/// no longer match stock on hand.
+fn net_negative_consumption_into_adjustments(usage: &mut UsageStats) {
+    if usage.consumed < 0.0 {
+        usage.adjusted -= usage.consumed;
+        usage.consumed = 0.0;
+    }
 }
 
 fn get_low_stock_status(final_balance: f64, maximum_quantity: f64) -> RnRFormLowStock {

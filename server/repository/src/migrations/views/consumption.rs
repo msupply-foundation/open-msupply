@@ -36,7 +36,9 @@ impl ViewMigrationFragment for ViewMigration {
                     -- take abs() of it: stock coming back on a shipment or prescription takes its
                     -- quantity off again. That is how a cancellation nets to zero, both the reversal
                     -- cancelling a prescription creates and a legacy mSupply cancellation's negative
-                    -- lines, which arrive as stock in. mSupply's aggregator sums the same way.
+                    -- lines, which arrive as stock in. mSupply's aggregator also sums signed
+                    -- quantities (it counts supplier credits too, which this view leaves out).
+                    -- Rows are signed, so readers floor a total at zero where they add it up.
                     -(COALESCE(stock_movement.quantity, 0)) AS quantity,
                     {utc_datetime_to_local_date} AS date,
                     stock_movement.invoice_type AS invoice_type,

@@ -232,6 +232,14 @@ fn get_consumption_map(
         *item_total_consumption += consumption_row.quantity;
     }
 
+    // Rows are signed, so a cancellation nets against its original, but one dated in this
+    // window whose original is outside it leaves the total below zero. Consumption can't be
+    // negative: floor the total, as mSupply's getItemConsumption does, so AMC, months of stock
+    // and suggested quantities never go negative.
+    for item_total_consumption in consumption_map.values_mut() {
+        *item_total_consumption = f64::max(*item_total_consumption, 0.0);
+    }
+
     Ok(consumption_map)
 }
 
@@ -554,6 +562,101 @@ mod test {
             item_stats[1].average_monthly_consumption,
             test_item_stats::item2_amc_1_months_period_end_date()
         );
+    }
+
+    #[actix_rt::test]
+    async fn test_item_stats_cancellation_floors_consumption() {
+        use repository::{
+            InvoiceLineRow, InvoiceLineType, InvoiceRow, InvoiceStatus, InvoiceType,
+            mock::{item_query_test1, item_query_test2},
+            test_db::setup_all_with_data,
+        };
+
+        let prescription = |id: &str, picked: NaiveDate| InvoiceRow {
+            id: id.to_string(),
+            name_id: "name_store_b".to_string(),
+            store_id: mock_store_a().id,
+            r#type: InvoiceType::Prescription,
+            status: InvoiceStatus::Verified,
+            picked_datetime: picked.and_hms_opt(10, 0, 0),
+            ..Default::default()
+        };
+        let line = |invoice_id: &str, item_id: String, r#type, number_of_packs| InvoiceLineRow {
+            id: format!("{invoice_id}_line"),
+            invoice_id: invoice_id.to_string(),
+            item_id,
+            pack_size: 1.0,
+            number_of_packs,
+            r#type,
+            ..Default::default()
+        };
+        let date = |m, d| NaiveDate::from_ymd_opt(2024, m, d).unwrap();
+
+        let (_, connection, _, _) = setup_all_with_data(
+            "test_item_stats_cancellation_floors_consumption",
+            MockDataInserts::none().stores().name_store_joins().items(),
+            MockData {
+                invoices: vec![
+                    // Item 1: dispensed before the window, cancelled inside it
+                    prescription(
+                        "item1_dispensed",
+                        NaiveDate::from_ymd_opt(2023, 12, 1).unwrap(),
+                    ),
+                    prescription("item1_reversal", date(1, 10)),
+                    // Item 2: dispensed 10 and 4 of it returned, both inside the window
+                    prescription("item2_dispensed", date(1, 5)),
+                    prescription("item2_reversal", date(1, 6)),
+                ],
+                invoice_lines: vec![
+                    line(
+                        "item1_dispensed",
+                        item_query_test1().id,
+                        InvoiceLineType::StockOut,
+                        40.0,
+                    ),
+                    line(
+                        "item1_reversal",
+                        item_query_test1().id,
+                        InvoiceLineType::StockIn,
+                        40.0,
+                    ),
+                    line(
+                        "item2_dispensed",
+                        item_query_test2().id,
+                        InvoiceLineType::StockOut,
+                        10.0,
+                    ),
+                    line(
+                        "item2_reversal",
+                        item_query_test2().id,
+                        InvoiceLineType::StockIn,
+                        4.0,
+                    ),
+                ],
+                ..Default::default()
+            },
+        )
+        .await;
+
+        let mut item_stats = super::get_item_stats(
+            &connection,
+            &mock_store_a().id,
+            Some(1.0),
+            vec![item_query_test1().id, item_query_test2().id],
+            Some(date(1, 31)),
+        )
+        .unwrap();
+        item_stats.sort_by(|a, b| a.item_id.cmp(&b.item_id));
+
+        // Item 1's window holds only the reversal (-40): consumption and AMC floor at 0
+        assert_eq!(item_stats[0].item_id, item_query_test1().id);
+        assert_eq!(item_stats[0].total_consumption, 0.0);
+        assert_eq!(item_stats[0].average_monthly_consumption, 0.0);
+
+        // Item 2's rows still net: 10 - 4
+        assert_eq!(item_stats[1].item_id, item_query_test2().id);
+        assert_eq!(item_stats[1].total_consumption, 6.0);
+        assert_eq!(item_stats[1].average_monthly_consumption, 6.0);
     }
 
     #[actix_rt::test]

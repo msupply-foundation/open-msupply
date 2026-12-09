@@ -29,7 +29,8 @@ pub fn generate_suggested_quantity(
         max_months_of_stock,
     }: GenerateSuggestedQuantity,
 ) -> f64 {
-    if forecast_monthly_consumption == 0.0 {
+    // No demand, or a negative one (an AMC that isn't floored), means nothing to order
+    if forecast_monthly_consumption <= 0.0 {
         return 0.0;
     }
     let months_of_stock = available_stock_on_hand / forecast_monthly_consumption;
@@ -181,4 +182,25 @@ pub fn generate_requisition_lines(
         .collect::<Result<Vec<_>, _>>()?;
 
     Ok(lines)
+}
+
+#[cfg(test)]
+mod test {
+    use super::*;
+
+    #[test]
+    fn suggested_quantity_with_no_or_negative_demand_is_zero() {
+        let input = |forecast_monthly_consumption| GenerateSuggestedQuantity {
+            forecast_monthly_consumption,
+            available_stock_on_hand: 100.0,
+            min_months_of_stock: 0.0,
+            max_months_of_stock: 3.0,
+        };
+
+        assert_eq!(generate_suggested_quantity(input(0.0)), 0.0);
+        // Not -130: a negative demand orders nothing
+        assert_eq!(generate_suggested_quantity(input(-10.0)), 0.0);
+        // A positive demand still orders up to the maximum: 3 * 50 - 100
+        assert_eq!(generate_suggested_quantity(input(50.0)), 50.0);
+    }
 }

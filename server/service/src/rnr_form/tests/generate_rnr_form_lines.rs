@@ -192,6 +192,79 @@ mod generate_rnr_form_lines {
     }
 
     #[actix_rt::test]
+    async fn test_get_usage_map_cancellation_of_earlier_period() {
+        // A prescription dispensed 4 in December and was cancelled in January, so its
+        // reversal (+4) is in this period but the original isn't. With the outbound's 3 the
+        // period's consumption rows add up to -1.
+        let prescription = |id: &str, picked: NaiveDate| InvoiceRow {
+            id: id.to_string(),
+            name_id: "name_store_b".to_string(),
+            store_id: mock_store_a().id,
+            r#type: InvoiceType::Prescription,
+            status: InvoiceStatus::Verified,
+            picked_datetime: picked.and_hms_opt(10, 0, 0),
+            ..Default::default()
+        };
+        let line = |invoice_id: &str, r#type: InvoiceLineType| InvoiceLineRow {
+            id: format!("{invoice_id}_line"),
+            invoice_id: invoice_id.to_string(),
+            item_id: item_query_test1().id,
+            pack_size: 1.0,
+            number_of_packs: 4.0,
+            r#type,
+            ..Default::default()
+        };
+
+        let (_, connection, _, _) = setup_all_with_data(
+            "test_get_usage_map_cancellation_of_earlier_period",
+            MockDataInserts::none().stores().name_store_joins().items(),
+            MockData {
+                invoices: vec![
+                    invoice_outbound(),
+                    prescription(
+                        "december_prescription",
+                        NaiveDate::from_ymd_opt(2023, 12, 20).unwrap(),
+                    ),
+                    prescription(
+                        "january_reversal",
+                        NaiveDate::from_ymd_opt(2024, 1, 10).unwrap(),
+                    ),
+                ],
+                invoice_lines: vec![
+                    // -3 on the 9th
+                    invoice_line_outbound(),
+                    line("december_prescription", InvoiceLineType::StockOut),
+                    line("january_reversal", InvoiceLineType::StockIn),
+                ],
+                ..MockData::default()
+            },
+        )
+        .await;
+
+        let result = get_usage_map(
+            &connection,
+            &mock_store_a().id,
+            Some(EqualFilter::equal_to(item_query_test1().id)),
+            31,
+            &NaiveDate::from_ymd_opt(2024, 1, 31).unwrap(),
+        )
+        .unwrap();
+        let usage = result.get(&item_query_test1().id).unwrap();
+
+        // Consumed can't go below zero: the stock that came back shows as an adjustment
+        assert_eq!(
+            usage,
+            &UsageStats {
+                consumed: 0.0,
+                replenished: 0.0,
+                adjusted: 1.0,
+            }
+        );
+        // ...and the balance still moves by what really moved in the period: -3 + 4
+        assert_eq!(usage.replenished - usage.consumed + usage.adjusted, 1.0);
+    }
+
+    #[actix_rt::test]
     async fn test_get_opening_balance() {
         let (_, connection, _, _) = setup_all_with_data(
             "test_get_opening_balance",
