@@ -4147,6 +4147,7 @@
   "report-code.outbound-shipments": "Outbound Shipments",
   "report-code.pending-encounters": "Pending Encounters",
   "report-code.prescription-receipt": "Dispensing Receipt",
+  "report-code.prescription-request": "Prescription",
   "report-code.repack": "Repack",
   "report-code.requisition": "Requisition",
   "report-code.stock-delivery-record": "Stock & Delivery Record",

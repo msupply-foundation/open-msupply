@@ -4220,6 +4220,7 @@
   "report-code.outbound-shipments": "بهر ته لېږدول",
   "report-code.pending-encounters": "پاتې لیدنې",
   "report-code.prescription-receipt": "د نسخې رسید",
+  "report-code.prescription-request": "نسخه",
   "report-code.repack": "بیا ډک کړئ",
   "report-code.requisition": "غوښتنه",
   "report-code.stock-delivery-record": "د موجودي توکو د سپارلو سند",

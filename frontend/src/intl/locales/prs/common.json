@@ -4220,6 +4220,7 @@
   "report-code.outbound-shipments": "محموله‌های خروجی",
   "report-code.pending-encounters": "رویارویی‌های معلق",
   "report-code.prescription-receipt": "رسید نسخه",
+  "report-code.prescription-request": "نسخه",
   "report-code.repack": "بسته بندی دوباره",
   "report-code.requisition": "درخواست",
   "report-code.stock-delivery-record": "سند تسلیمی موجودی",
