@@ -291,7 +291,7 @@ export type LineStats = Extract<
   { __typename: 'ResponseRequisitionStatsNode' }
 >;
 
-// What the stats tabs can show (OMS-REG-DIST-06.49, #2795). Only 'ready' has
+// What the stats tabs can show (OMS-REG-DIST-06.51, #2795). Only 'ready' has
 // figures: drawing the charts from missing stats would read as zero stock
 // ("There is currently no stock available"), which is false for a new line,
 // while the read is under way, and after it has failed.

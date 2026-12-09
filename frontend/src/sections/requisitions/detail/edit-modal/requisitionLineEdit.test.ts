@@ -10,7 +10,7 @@ import {
   type LineStats,
 } from './requisitionLineEdit';
 
-// The requisition line editor's "Our stock on hand" (OMS-REG-DIST-06.49,
+// The requisition line editor's "Our stock on hand" (OMS-REG-DIST-06.51,
 // #2795): the same figure
 // as the line table's column — stock ON HAND, at the table's display rounding
 // — in add mode and edit mode alike. graphqlFetch is mocked at the module
@@ -69,7 +69,7 @@ describe('buildAddPreview', () => {
   });
 });
 
-// The stats-tab charts (OMS-REG-DIST-06.49): the same figures as the figure
+// The stats-tab charts (OMS-REG-DIST-06.51): the same figures as the figure
 // rows and the table, and no chart at all while there are no stats to draw.
 const stats = {
   __typename: 'ResponseRequisitionStatsNode',
