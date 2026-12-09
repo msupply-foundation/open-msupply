@@ -130,6 +130,48 @@ export const TABLES: {
     searchKey: 'label.username-or-store-code-contains',
     hasStatus: false,
   },
+  {
+    value: 'NAME_TAG',
+    labelKey: 'label.name-tags',
+    sheet: 'name_tag',
+    searchKey: 'label.name-contains',
+    hasStatus: false,
+  },
+  {
+    value: 'NAME_TAG_JOIN',
+    labelKey: 'label.names-with-tags',
+    sheet: 'name_tag_join',
+    searchKey: 'label.tag-name-or-name-code-contains',
+    hasStatus: false,
+  },
+  {
+    value: 'PERIOD_SCHEDULE',
+    labelKey: 'label.period-schedules',
+    sheet: 'period_schedule',
+    searchKey: 'label.name-contains',
+    hasStatus: false,
+  },
+  {
+    value: 'PERIOD',
+    labelKey: 'label.periods',
+    sheet: 'period',
+    searchKey: 'label.schedule-name-or-name-contains',
+    hasStatus: false,
+  },
+  {
+    value: 'PROGRAM_REQUISITION_SETTINGS',
+    labelKey: 'label.program-settings',
+    sheet: 'program_requisition_settings',
+    searchKey: 'label.program-name-or-tag-name-contains',
+    hasStatus: false,
+  },
+  {
+    value: 'PROGRAM_REQUISITION_ORDER_TYPE',
+    labelKey: 'label.order-types',
+    sheet: 'program_requisition_order_type',
+    searchKey: 'label.program-name-or-name-contains',
+    hasStatus: false,
+  },
 ];
 
 /** `undefined` for a table this screen doesn't know yet. */

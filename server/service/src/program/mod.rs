@@ -4,6 +4,8 @@ use crate::SingleRecordError;
 use repository::{PaginationOption, ProgramFilter, ProgramRow, ProgramSort, StorageConnection};
 
 pub mod query;
+pub mod upsert_order_type;
+pub mod upsert_settings;
 
 #[cfg(test)]
 mod test;

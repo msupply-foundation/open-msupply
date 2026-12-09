@@ -1878,6 +1878,12 @@ export enum CentralDataTableNode {
   MasterListNameJoin = 'MASTER_LIST_NAME_JOIN',
   Name = 'NAME',
   NameStoreJoin = 'NAME_STORE_JOIN',
+  NameTag = 'NAME_TAG',
+  NameTagJoin = 'NAME_TAG_JOIN',
+  Period = 'PERIOD',
+  PeriodSchedule = 'PERIOD_SCHEDULE',
+  ProgramRequisitionOrderType = 'PROGRAM_REQUISITION_ORDER_TYPE',
+  ProgramRequisitionSettings = 'PROGRAM_REQUISITION_SETTINGS',
   Store = 'STORE',
   Unit = 'UNIT',
   User = 'USER',
@@ -11249,6 +11255,14 @@ export type Queries = {
   serverVersion: Scalars['String']['output'];
   shippingMethods: ShippingMethodsResponse;
   stockCounts: StockCounts;
+  /**
+   * The stock lines matching `filter`, grouped by item: one group per item
+   * with at least one matching line, carrying the totals of those lines and
+   * (in `lines`) the lines themselves. Paged and sorted by group, so a page
+   * never splits an item and groups can be sorted by their totals.
+   * `totalCount` counts groups.
+   */
+  stockLineGroups: StockLineGroupsResponse;
   /** Query for "stock_line" entries */
   stockLines: StockLinesResponse;
   stockRelocation: StockRelocationResponse;
@@ -12048,6 +12062,14 @@ export type QueriesShippingMethodsArgs = {
 
 export type QueriesStockCountsArgs = {
   daysTillExpired?: InputMaybe<Scalars['Int']['input']>;
+  storeId: Scalars['String']['input'];
+  timezoneOffset?: InputMaybe<Scalars['Int']['input']>;
+};
+
+export type QueriesStockLineGroupsArgs = {
+  filter?: InputMaybe<StockLineFilterInput>;
+  page?: InputMaybe<PaginationInput>;
+  sort?: InputMaybe<Array<StockLineGroupSortInput>>;
   storeId: Scalars['String']['input'];
   timezoneOffset?: InputMaybe<Scalars['Int']['input']>;
 };
@@ -13656,6 +13678,57 @@ export type StockLineFilterInput = {
   storeId?: InputMaybe<EqualFilterStringInput>;
   vvmStatusId?: InputMaybe<EqualFilterStringInput>;
 };
+
+export type StockLineGroupConnector = {
+  __typename: 'StockLineGroupConnector';
+  nodes: Array<StockLineGroupNode>;
+  /** The number of groups (items), not lines */
+  totalCount: Scalars['Int']['output'];
+};
+
+export type StockLineGroupNode = {
+  __typename: 'StockLineGroupNode';
+  /** Σ available packs × pack size of the matching lines */
+  availableStockOnHand: Scalars['Float']['output'];
+  item: ItemNode;
+  itemId: Scalars['String']['output'];
+  /** The number of the item's lines that match the filter */
+  lineCount: Scalars['Int']['output'];
+  /**
+   * The item's lines that match the query's filter. Every group on the page
+   * is answered by one query.
+   */
+  lines: StockLineConnector;
+  /** Σ packs × pack size of the matching lines */
+  stockOnHand: Scalars['Float']['output'];
+  /** Σ packs × cost price per pack of the matching lines */
+  totalValue: Scalars['Float']['output'];
+};
+
+export type StockLineGroupNodeLinesArgs = {
+  sort?: InputMaybe<Array<StockLineSortInput>>;
+};
+
+export enum StockLineGroupSortFieldInput {
+  AvailableStockOnHand = 'availableStockOnHand',
+  ItemCode = 'itemCode',
+  ItemName = 'itemName',
+  LineCount = 'lineCount',
+  StockOnHand = 'stockOnHand',
+  TotalValue = 'totalValue',
+}
+
+export type StockLineGroupSortInput = {
+  /**
+   * Sort query result is sorted descending or ascending (if not provided the default is
+   * ascending)
+   */
+  desc?: InputMaybe<Scalars['Boolean']['input']>;
+  /** Sort query result by `key` */
+  key: StockLineGroupSortFieldInput;
+};
+
+export type StockLineGroupsResponse = StockLineGroupConnector;
 
 export type StockLineIsOnHold = InsertOutboundShipmentLineErrorInterface &
   InsertPrescriptionLineErrorInterface &

@@ -1,11 +1,12 @@
 use repository::EqualFilter;
 use repository::{
-    RepositoryError, StockLine, StockLineFilter, StockLineRepository, StorageConnectionManager,
+    Pagination, RepositoryError, StockLine, StockLineFilter, StockLineRepository, StockLineSort,
+    StorageConnectionManager,
 };
 
 use async_graphql::dataloader::*;
 use async_graphql::*;
-use std::collections::HashMap;
+use std::{collections::HashMap, sync::Arc};
 
 pub struct StockLineByLocationIdLoader {
     pub connection_manager: StorageConnectionManager,
@@ -186,5 +187,77 @@ mod tests {
                 .iter()
                 .all(|sl| sl.stock_line_row.store_id == mock_store_a().id)
         );
+    }
+}
+
+/// What a page of stock-line groups (`stockLineGroups`) was built from: its
+/// store and filter. A group's lines are the lines matching the same filter.
+#[derive(Clone, PartialEq, Eq, Hash)]
+pub struct StockLineGroupScope {
+    pub store_id: String,
+    pub filter: StockLineFilter,
+}
+
+/// One group's lines: the item's lines matching the group's scope, in `sort`
+/// order. The scope is shared by every group on the page, so the loader can
+/// fetch all their lines in one query.
+#[derive(Clone, PartialEq, Eq, Hash)]
+pub struct StockLinesInGroupLoaderInput {
+    pub item_id: String,
+    pub scope: Arc<StockLineGroupScope>,
+    pub sort: Option<StockLineSort>,
+}
+
+pub struct StockLinesInGroupLoader {
+    pub connection_manager: StorageConnectionManager,
+}
+
+impl Loader<StockLinesInGroupLoaderInput> for StockLinesInGroupLoader {
+    type Value = Vec<StockLine>;
+    type Error = RepositoryError;
+
+    async fn load(
+        &self,
+        inputs: &[StockLinesInGroupLoaderInput],
+    ) -> Result<HashMap<StockLinesInGroupLoaderInput, Self::Value>, Self::Error> {
+        let connection = self.connection_manager.connection()?;
+        let repo = StockLineRepository::new(&connection);
+
+        // The registry is shared across requests, so a batch can mix pages:
+        // one query per distinct scope and sort, over all of its items.
+        let mut items_by_query =
+            HashMap::<(Arc<StockLineGroupScope>, Option<StockLineSort>), Vec<String>>::new();
+        for input in inputs {
+            items_by_query
+                .entry((input.scope.clone(), input.sort.clone()))
+                .or_default()
+                .push(input.item_id.clone());
+        }
+
+        let mut result_map = HashMap::new();
+        for ((scope, sort), item_ids) in items_by_query {
+            let filter = scope
+                .filter
+                .clone()
+                .item_id(EqualFilter::equal_any(util::dedup_iter(item_ids)));
+            let lines = repo.query(
+                Pagination::all(),
+                Some(filter),
+                sort.clone(),
+                Some(scope.store_id.clone()),
+            )?;
+
+            for line in lines {
+                result_map
+                    .entry(StockLinesInGroupLoaderInput {
+                        item_id: line.item_row.id.clone(),
+                        scope: scope.clone(),
+                        sort: sort.clone(),
+                    })
+                    .or_insert(Vec::new())
+                    .push(line);
+            }
+        }
+        Ok(result_map)
     }
 }

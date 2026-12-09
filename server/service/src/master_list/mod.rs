@@ -8,6 +8,7 @@ use repository::{
     MasterListSort, PaginationOption, RepositoryError, StorageConnection,
 };
 
+pub mod program;
 pub mod query;
 pub mod query_lines;
 pub mod upsert;
