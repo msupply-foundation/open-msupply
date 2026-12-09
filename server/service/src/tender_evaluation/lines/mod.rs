@@ -24,6 +24,9 @@ pub enum TenderEvaluationLineView {
     LinesWithNoQuotes,
     /// The lines with at least one quote not evaluated.
     QuotesStillToEvaluate,
+    /// The lines with quotes the evaluators aren't done with: no preferred quote, and not every
+    /// quote disqualified (`EvaluationLine::is_reviewed`).
+    NotReviewed,
     /// The lines with quotes and no preferred quote.
     NoPreferredQuoteYet,
     /// The lines with a preferred quote and another quote, not disqualified, with a lower
@@ -40,6 +43,7 @@ impl TenderEvaluationLineView {
             TenderEvaluationLineView::QuotesStillToEvaluate => {
                 line.quotes.iter().any(|quote| !quote.is_evaluated())
             }
+            TenderEvaluationLineView::NotReviewed => line.has_quotes() && !line.is_reviewed(),
             TenderEvaluationLineView::NoPreferredQuoteYet => {
                 line.has_quotes() && line.preferred_quote().is_none()
             }
@@ -69,6 +73,14 @@ pub struct TenderEvaluationSummary {
     /// The lines with at least one acceptable quote: a direct-contracting tender's summary
     /// counts these in place of the lines with a preferred quote.
     pub lines_with_acceptable_quote: u32,
+    /// The lines the `NotReviewed` view lists.
+    pub lines_not_reviewed: u32,
+    /// The lines the `CheapestQuoteNotPreferred` view lists.
+    pub lines_cheapest_not_preferred: u32,
+    /// The lines the `NoPreferredQuoteYet` view lists.
+    pub lines_no_preferred_quote_yet: u32,
+    /// The lines the `QuotesStillToEvaluate` view lists.
+    pub lines_quotes_still_to_evaluate: u32,
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -122,14 +134,24 @@ fn summary(lines: &[EvaluationLine]) -> TenderEvaluationSummary {
     let count = |listed: fn(&EvaluationLine) -> bool| {
         lines.iter().filter(|line| listed(line)).count() as u32
     };
+    // Each Show option's count is what its view lists, so the two can't disagree.
+    let view_count = |view: TenderEvaluationLineView| {
+        lines.iter().filter(|line| view.lists(line)).count() as u32
+    };
     TenderEvaluationSummary {
         line_count: lines.len() as u32,
-        lines_with_no_quotes: count(|line| !line.has_quotes()),
+        lines_with_no_quotes: view_count(TenderEvaluationLineView::LinesWithNoQuotes),
         lines_with_quotes: count(EvaluationLine::has_quotes),
         evaluated_lines: count(EvaluationLine::is_evaluated),
         lines_with_preferred_quote: count(|line| {
             line.preferred_quote_state == PreferredQuoteState::Preferred
         }),
         lines_with_acceptable_quote: count(|line| line.acceptable_count > 0),
+        lines_not_reviewed: view_count(TenderEvaluationLineView::NotReviewed),
+        lines_cheapest_not_preferred: view_count(
+            TenderEvaluationLineView::CheapestQuoteNotPreferred,
+        ),
+        lines_no_preferred_quote_yet: view_count(TenderEvaluationLineView::NoPreferredQuoteYet),
+        lines_quotes_still_to_evaluate: view_count(TenderEvaluationLineView::QuotesStillToEvaluate),
     }
 }

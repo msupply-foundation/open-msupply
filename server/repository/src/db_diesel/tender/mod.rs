@@ -29,5 +29,11 @@ pub use tender_row::*;
 pub use tender_supplier::*;
 pub use tender_supplier_row::*;
 
+/// How many ids one tender statement names at most. SQLite binds each id of an `IN (…)` list as
+/// its own parameter, and a long tender's lines run to thousands of ids, so a longer list is sent
+/// a batch at a time: well within SQLite's limit on a statement's parameters (32,766 since 3.32),
+/// and few enough statements that the batching costs nothing noticeable.
+pub const TENDER_IDS_PER_STATEMENT: usize = 500;
+
 #[cfg(test)]
 mod tests;

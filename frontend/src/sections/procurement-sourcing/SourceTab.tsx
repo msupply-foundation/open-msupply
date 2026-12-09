@@ -3,6 +3,7 @@ import {
   createMemo,
   createResource,
   createSignal,
+  For,
   on,
   onCleanup,
   Match,
@@ -52,9 +53,11 @@ import { notCounted, type TrackSave } from '../procurement/frame/saveTracker';
 import { useTenderPage } from '../procurement/frame/TenderPageContext';
 import { ToConfirmNotice } from '../procurement/frame/ToConfirmNotice';
 import { browserTimezoneOffsetHours } from '../procurement-overview/tenderOverview';
+import { closingDateOnHshNote } from '../procurement/frame/tenderDetails';
 import { AddSuppliersWindow } from './AddSuppliersWindow';
 import { ConfirmTenderWindow } from './ConfirmTenderWindow';
 import { PageNoticeAlert } from '../procurement/frame/PageNoticeAlert';
+import { createDeadlineClock } from './deadlineClock';
 import {
   downloadQuoteTemplate,
   QuoteTemplateWindow,
@@ -93,7 +96,7 @@ import { ReturnToPlanningWindow } from './StatusMoveWindows';
 import { UploadToHshWindow } from './UploadToHshWindow';
 import { UploadedToHshButton } from './UploadedToHshButton';
 import {
-  checkMovedTender,
+  checkChangedTender,
   checksAgainOnReturn,
   hshPublication,
   publishedNotice,
@@ -111,7 +114,10 @@ import {
   hshUploadProgress,
   isUploadedToHsh,
   lostDownloadLanded,
+  notLoadedLines,
   showsUploadAction,
+  uploadStoppedByDeadline,
+  showsDeadlineWarning,
 } from './hsh';
 import {
   CheckTenderOnHsh,
@@ -162,6 +168,7 @@ const REMOVE_REASON_ID = 'tender-suppliers-remove-reason';
 const ADD_REASON_ID = 'tender-suppliers-add-reason';
 const ROW_TEMPLATE_REASON_ID = 'tender-supplier-template-reason';
 const DOWNLOAD_REASON_ID = 'tender-source-download-reason';
+const UPLOAD_REASON_ID = 'tender-source-upload-reason';
 
 // The tab's own changes, for the header's save status (saveTracker.ts): the
 // route chosen on the tab, and Remove. The Change route window keeps its own
@@ -262,7 +269,8 @@ export const SourceTab: Component = () => {
   // checked each time the tab opens, as the tab mounts on opening, once an
   // upload completes, and while the tender is a draft on HSH, each time the
   // user comes back to the tab. Read without suspending: the tab is open. A
-  // check that finds the tender published moves it to Advertised, so the
+  // check that finds the tender published moves it to Advertised, and one
+  // that finds HSH's closing date changed saves it as the deadline, so the
   // page's tender is read again.
   // When the last check started, so coming back to the tab doesn't check
   // again within a short gap of it.
@@ -349,9 +357,9 @@ export const SourceTab: Component = () => {
   createEffect(
     on(hshCheck, check => {
       if (
-        checkMovedTender(
+        checkChangedTender(
           check,
-          untrack(() => page.tender()?.status)
+          untrack(() => page.tender())
         )
       )
         page.refetch();
@@ -482,13 +490,7 @@ export const SourceTab: Component = () => {
       status()
     );
   const change = () =>
-    routeChange(
-      sendRoute(),
-      status(),
-      canMutate(),
-      canConfirm(),
-      uploadStarted()
-    );
+    routeChange(sendRoute(), status(), canMutate(), canConfirm());
   const [routeWindowOpen, setRouteWindowOpen] = createSignal(false);
   const [choosing, setChoosing] = createSignal(false);
 
@@ -732,10 +734,13 @@ export const SourceTab: Component = () => {
     noSuppliers() &&
     sendRoute() === 'OTHER' &&
     addAction().shown;
-  const now = () => new Date();
   // HSH's closing date once a check has read it, as it can be changed there.
   const closing = () =>
     hshCheck()?.closingDatetime ?? page.tender()?.responseDeadlineDatetime;
+  // The time, read again the moment the deadline passes, so the stage, the
+  // passed-deadline warning, Download bids and the dates card change while
+  // the tab is open.
+  const now = createDeadlineClock(closing);
   const stage = () =>
     hshStage(
       status(),
@@ -744,6 +749,8 @@ export const SourceTab: Component = () => {
       hshCheck()?.state === 'CLOSED',
       onHsh()
     );
+  const deadlineStopsUpload = () =>
+    uploadStoppedByDeadline(stage(), deadlinePassed(closing(), now()));
   const card = () => {
     const node = page.tender();
     return node && status() !== 'PLANNING'
@@ -754,14 +761,18 @@ export const SourceTab: Component = () => {
   // say: HSH couldn't be read, or holds the tender withdrawn or cancelled.
   const chip = () => hshChip(hshCheck());
   // Once bids are ready to download, the band holds only Open on Health
-  // Supply Hub (no closing note), and the table's toolbar has no search box:
-  // nothing to search until bids are downloaded (hsh ui-surface H2).
+  // Supply Hub, with no closing note (hsh ui-surface H2).
   const linkOnlyBand = () => bandOnlyOpensHsh(hshPage(), stage());
   const closesOn = () =>
     linkOnlyBand()
       ? undefined
       : hshClosesOn(hshCheck(), page.tender()?.responseDeadlineDatetime);
   const hshUrl = () => page.tender()?.hshUrl ?? undefined;
+  // What the latest download couldn't load (hsh ui-surface H4), but while the
+  // download's own notice lists it.
+  const notLoaded = createMemo(() =>
+    notLoadedLines(page.tender(), page.notice())
+  );
 
   // Download bids (hsh rules § downloading quotes), at once, as the tenders
   // prototype has it. A refusal shows in the band, with Health Supply Hub's
@@ -951,6 +962,7 @@ export const SourceTab: Component = () => {
                 <PageNoticeAlert
                   notice={shown()}
                   onDismiss={() => page.setNotice(undefined)}
+                  dismissible={!shown().keptOnStagePage}
                 />
               </div>
             )}
@@ -968,7 +980,24 @@ export const SourceTab: Component = () => {
           </Text>
           <Text data-testid="tender-source-stage-line">{pageText().line}</Text>
           <Show when={hshPage() && card()}>
-            {shown => <DatesCardView card={shown()} />}
+            {shown => (
+              <DatesCardView
+                card={shown()}
+                note={closingDateOnHshNote(page.tender())}
+              />
+            )}
+          </Show>
+          <Show
+            when={
+              hshPage() &&
+              showsDeadlineWarning(deadlineStopsUpload(), canMutate())
+            }
+          >
+            <div class={styles.stageNote} id={UPLOAD_REASON_ID}>
+              <Alert severity="warning" testId="tender-source-deadline-passed">
+                {t('tender.sourcing.upload-deadline-passed')}
+              </Alert>
+            </div>
           </Show>
           <Show when={hshPage() && stage() === 'planning' && confirmAction()}>
             {action => (
@@ -999,6 +1028,10 @@ export const SourceTab: Component = () => {
               <Button
                 variant="primary"
                 icon={<UploadIcon />}
+                disabled={deadlineStopsUpload()}
+                aria-describedby={
+                  deadlineStopsUpload() ? UPLOAD_REASON_ID : undefined
+                }
                 data-testid="tender-source-upload"
                 onClick={() => setUploadOpen(true)}
               >
@@ -1074,14 +1107,21 @@ export const SourceTab: Component = () => {
           {row => (
             <>
               <Show when={row().kind === 'confirmed'}>
-                <Text data-testid="tender-source-confirmed-line">
-                  {confirmedLine(
-                    confirmedTender()?.confirmedBy?.username ?? '',
-                    confirmedTender()?.confirmedDatetime
-                      ? localisedDateTime(confirmedTender()!.confirmedDatetime!)
-                      : ''
-                  )}
-                </Text>
+                {/* Who confirmed it, sending it yourself. On HSH the stage
+                    page says what comes next, and Plan and the log say who
+                    confirmed it. */}
+                <Show when={sendRoute() !== 'HSH'}>
+                  <Text data-testid="tender-source-confirmed-line">
+                    {confirmedLine(
+                      confirmedTender()?.confirmedBy?.username ?? '',
+                      confirmedTender()?.confirmedDatetime
+                        ? localisedDateTime(
+                            confirmedTender()!.confirmedDatetime!
+                          )
+                        : ''
+                    )}
+                  </Text>
+                </Show>
                 <Show
                   when={showsReturnToPlanning(
                     status(),
@@ -1161,7 +1201,7 @@ export const SourceTab: Component = () => {
                         : '',
                       deadlinePassed(
                         page.tender()?.responseDeadlineDatetime,
-                        new Date()
+                        now()
                       )
                     )}
                   </Text>
@@ -1183,6 +1223,28 @@ export const SourceTab: Component = () => {
               />
             </div>
           )}
+        </Show>
+        {/* What the latest download couldn't load, until a later download
+            loads it: kept on the tender, so it shows each time the tab
+            opens. */}
+        <Show when={notLoaded().length > 0}>
+          {/* A standing condition, so not announced (`announce={false}`,
+              no live region): it is quiet page content that a screen reader
+              reads when the user reaches it, not on every visit. The
+              download's own notice is the alert when it happens. */}
+          <div class={styles.note}>
+            {/* Drawn as the download's notice is, which it outlasts. */}
+            <Alert
+              severity="warning"
+              testId="tender-source-not-loaded"
+              announce={false}
+            >
+              <strong>{t('tender.sourcing.hsh-not-loaded-heading')}</strong>
+              <ul data-testid="tender-source-not-loaded-details">
+                <For each={notLoaded()}>{line => <li>{line}</li>}</For>
+              </ul>
+            </Alert>
+          </div>
         </Show>
         {/* The step note, the page's "To confirm" notice as Plan's and
             Items' are. */}
@@ -1241,7 +1303,9 @@ export const SourceTab: Component = () => {
             filters={
               <>
                 {routeLine()}
-                <Show when={!linkOnlyBand()}>
+                {/* Nothing to search on Health Supply Hub's stage page: no
+                    supplier is listed until bids are downloaded. */}
+                <Show when={!hshPage()}>
                   <SearchField
                     label={t('placeholder.search-by-name-or-code')}
                     placeholder={t('placeholder.search-by-name-or-code')}

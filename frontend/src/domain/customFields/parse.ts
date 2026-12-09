@@ -36,8 +36,9 @@ export interface OrderedOption {
  * deleted parent leaves its children as orphans, which the walkers already
  * treat as roots.
  */
-export const liveOptions = (options: CustomFieldOption[]): CustomFieldOption[] =>
-  options.filter(option => !option.deletedDatetime);
+export const liveOptions = (
+  options: CustomFieldOption[]
+): CustomFieldOption[] => options.filter(option => !option.deletedDatetime);
 
 export const orderOptionsHierarchically = (
   options: CustomFieldOption[]
@@ -225,8 +226,15 @@ export const filterQueryIds = (
   return [...out];
 };
 
-export const resolveOptionName = (def: CustomFieldDef, id: string): string =>
-  def.options.find(o => o.id === id)?.name ?? id;
+// undefined for an id no option resolves — the caller decides what that reads
+// as (display › optionDisplayName); the raw id is never shown. It is what a
+// legacy category deleted in mSupply before the move to OMS leaves behind (no
+// option ever synced for it, #12366), or an option that hasn't synced yet.
+// OMS-authored options are only soft-deleted, so their names keep resolving.
+export const resolveOptionName = (
+  def: CustomFieldDef,
+  id: string
+): string | undefined => def.options.find(o => o.id === id)?.name;
 
 // The interpreter's NORMAL FORM: the closed value-type vocabulary as a
 // discriminated union. `unsupported` is the designed degradation path (a mode a

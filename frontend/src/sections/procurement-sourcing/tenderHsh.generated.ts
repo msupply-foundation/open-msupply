@@ -111,12 +111,13 @@ export type CheckTenderOnHshResult = {
   tender: {
   id: string;
   status: "PLANNING" | "CONFIRMED" | "ADVERTISED" | "RESPONSES_RECEIVED" | "EVALUATION" | "NEGOTIATION_AND_AWARD" | "FINALISED";
+  responseDeadlineDatetime: string | null;
 };
 });
 };
 
 export const CheckTenderOnHsh = {
-  query: "mutation checkTenderOnHsh($storeId: String!, $input: CheckTenderOnHshInput!, $timezoneOffset: Int) {\n  checkTenderOnHsh(\n    storeId: $storeId\n    input: $input\n    timezoneOffset: $timezoneOffset\n  ) {\n    __typename\n    ... on CheckTenderOnHshError {\n      error {\n        __typename\n        description\n      }\n    }\n    ... on TenderHshCheckNode {\n      state\n      failureDescription\n      publishedDatetime\n      closingDatetime\n      tender {\n        id\n        status\n      }\n    }\n  }\n}",
+  query: "mutation checkTenderOnHsh($storeId: String!, $input: CheckTenderOnHshInput!, $timezoneOffset: Int) {\n  checkTenderOnHsh(\n    storeId: $storeId\n    input: $input\n    timezoneOffset: $timezoneOffset\n  ) {\n    __typename\n    ... on CheckTenderOnHshError {\n      error {\n        __typename\n        description\n      }\n    }\n    ... on TenderHshCheckNode {\n      state\n      failureDescription\n      publishedDatetime\n      closingDatetime\n      tender {\n        id\n        status\n        responseDeadlineDatetime\n      }\n    }\n  }\n}",
 } as TypedDocument<CheckTenderOnHshResult, CheckTenderOnHshVariables>;
 
 export type DownloadTenderQuotesFromHshVariables = {

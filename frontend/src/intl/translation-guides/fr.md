@@ -97,6 +97,11 @@ Where this file and the glossary disagree, the glossary wins. Fix this file to m
 - **packs (a count shown as "80 packs of 50 Vial")** → _Conditionnements_, not _Nb de cond._
 - **Line# / Internal Line ID** (quote template column names) stay in English
 
+### Terms settled in the v3.5.0-RC gap fill (2026-12-09)
+
+- **procurement officer** → _agent des achats_, paired with _approbateur des achats_ (to confirm with the PMs: _chargé des achats_ and _responsable des achats_ are the alternatives)
+- **bid template** → _modèle d'offre_, as the existing `tender.sourcing.*_bid` strings say; the bid vs quote question below still stands
+
 ## `fr-DJ` (Djibouti) watch list
 
 `fr-DJ` is a hand-maintained overlay. The skill never writes to it. When a new French string

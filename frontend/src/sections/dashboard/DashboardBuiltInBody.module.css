@@ -1,0 +1,9 @@
+/*
+ * The "no summaries" message (OMS-REG-DB-01.69) sits above the card grid,
+ * which still holds the Hidden panels card. EmptyState fills the height it is
+ * given; this wrapper gives it none, so the message takes only its own height
+ * and the card stays in view beneath it, on a phone too.
+ */
+.noWidgets {
+  margin-block-end: var(--space-4);
+}

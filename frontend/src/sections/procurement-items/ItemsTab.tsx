@@ -26,6 +26,7 @@ import { FilterBar } from '@/ui/elements/selectors/FilterBar';
 import { DataTable, type Column } from '@/ui/elements/table/DataTable';
 import { createRowDrag } from '@/ui/elements/table/createRowDrag';
 import { createLatestSaves } from '@/domain/debouncedEdit';
+import type { LinesOutcome } from '@/domain/selection';
 import { RowDragHandle } from '@/ui/elements/table/RowDragHandle';
 import { getNumberCell, getTextCell } from '@/ui/elements/table/tableHelpers';
 import { Text } from '@/ui/elements/typography/Text';
@@ -53,7 +54,8 @@ import {
   addItemsReason,
   arrivalFromConfirm,
   canChangeLines,
-  deleteRefusals,
+  deleteKept,
+  deleteOutcome,
   dropIndexLineNumber,
   duplicateBadge,
   emptyState,
@@ -460,33 +462,35 @@ export const ItemsTab: Component = () => {
     return false;
   };
 
+  // The server's answer, or undefined when the request didn't go through (the
+  // error modal says why). Deleted lines leave the selection.
   const sendDelete = async (
-    toDelete: readonly TenderLine[]
-  ): Promise<WindowOutcome<string[]>> => {
-    const ids = toDelete.map(line => line.id);
+    ids: string[]
+  ): Promise<LinesOutcome | undefined> => {
     const result = await graphqlFetch(DeleteTenderLines, {
       storeId: page.storeId,
       ids,
     });
-    if (result.kind !== 'success') return { kind: 'failed' };
-    const refusals = deleteRefusals(result.data.deleteTenderLines);
+    if (result.kind !== 'success') return undefined;
     const deleted = new Set(
       result.data.deleteTenderLines
         .filter(outcome => outcome.response.__typename === 'DeleteResponse')
         .map(outcome => outcome.id)
     );
     setSelectedIds(selectedIds().filter(id => !deleted.has(id)));
-    return refusals.length > 0
-      ? { kind: 'refused', refusal: refusals }
-      : { kind: 'done' };
+    return deleteOutcome(result.data.deleteTenderLines);
   };
-  const deleteLines = async (
-    toDelete: readonly TenderLine[]
-  ): Promise<WindowOutcome<string[]>> => {
-    const deleting = sendDelete(toDelete);
-    await page.saves.track(DELETE_SAVE_KEY, deleting.then(isDone));
+  // Re-reads the list before the window closes, so the deleted rows are gone
+  // by the time it does.
+  const deleteLines = async (ids: string[]): Promise<LinesOutcome> => {
+    const deleting = sendDelete(ids);
+    await page.saves.track(
+      DELETE_SAVE_KEY,
+      deleting.then(outcome => outcome !== undefined && deleteKept(outcome))
+    );
     const outcome = await deleting;
-    if (outcome.kind !== 'failed') await refetch();
+    if (outcome === undefined) return { applied: 0 };
+    await refetch();
     return outcome;
   };
 
@@ -890,7 +894,7 @@ export const ItemsTab: Component = () => {
         {deletingLines => (
           <DeleteLinesWindow
             lines={deletingLines()}
-            onDelete={() => deleteLines(deletingLines())}
+            onDelete={deleteLines}
             onClose={() => setDeleteWindow(undefined)}
           />
         )}

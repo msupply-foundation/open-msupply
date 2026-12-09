@@ -2,8 +2,8 @@ use std::collections::{HashMap, HashSet};
 
 use repository::{
     EqualFilter, Item, ItemFilter, ItemRepository, RepositoryError, StorageConnection,
-    TenderLineFilter, TenderLineRepository, TenderLineRow, TenderLineRowRepository, TenderRow,
-    TenderStatus,
+    TENDER_IDS_PER_STATEMENT, TenderLineFilter, TenderLineRepository, TenderLineRow,
+    TenderLineRowRepository, TenderRow, TenderStatus,
 };
 
 use crate::tender::common::{TenderLookupError, find_store_tender};
@@ -76,14 +76,21 @@ pub(crate) fn items_by_id(
     connection: &StorageConnection,
     item_ids: Vec<String>,
 ) -> Result<HashMap<String, Item>, RepositoryError> {
-    if item_ids.is_empty() {
-        return Ok(HashMap::new());
+    let repository = ItemRepository::new(connection);
+    let mut items = HashMap::with_capacity(item_ids.len());
+    // A long tender's items are read a batch at a time, as its lines are.
+    for chunk in item_ids.chunks(TENDER_IDS_PER_STATEMENT) {
+        let found = repository.query_by_filter(
+            ItemFilter::new().id(EqualFilter::equal_any(chunk.to_vec())),
+            None,
+        )?;
+        items.extend(
+            found
+                .into_iter()
+                .map(|item| (item.item_row.id.clone(), item)),
+        );
     }
-    Ok(ItemRepository::new(connection)
-        .query_by_filter(ItemFilter::new().id(EqualFilter::equal_any(item_ids)), None)?
-        .into_iter()
-        .map(|item| (item.item_row.id.clone(), item))
-        .collect())
+    Ok(items)
 }
 
 /// The item details a line shows (spec/procurement/rules.md, "Freezing item details at
@@ -172,6 +179,23 @@ pub(crate) fn renumber_lines(
             line_number: *line_number,
             ..line.clone()
         })?;
+    }
+    Ok(())
+}
+
+/// Renumbers the tender's lines from 1 in their order, once some have been deleted. Each line
+/// that moves goes to a lower number, and taking the lines lowest first that number is always
+/// free by then, so the numbers stay unique at every step.
+pub(crate) fn close_line_number_gaps(
+    connection: &StorageConnection,
+    tender_id: &str,
+) -> Result<(), RepositoryError> {
+    let repository = TenderLineRowRepository::new(connection);
+    for (index, line) in tender_lines(connection, tender_id)?.iter().enumerate() {
+        let line_number = index as i64 + 1;
+        if line.line_number != line_number {
+            repository.update_line_number(&line.id, line_number)?;
+        }
     }
     Ok(())
 }
