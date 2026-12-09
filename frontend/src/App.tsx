@@ -45,11 +45,14 @@ import { supplierReturnsRoutes } from './sections/supplier-returns';
 import { stockRoutes } from './sections/stock';
 import { outboundShipmentsRoutes } from './sections/outbound-shipments';
 import { inboundShipmentsRoutes } from './sections/inbound-shipments';
+import { purchaseOrdersRoutes } from './sections/purchase-orders';
 import { internalOrdersRoutes } from './sections/internal-orders';
 import { requisitionsRoutes } from './sections/requisitions';
 import { rnrFormsRoutes } from './sections/rnr-forms';
 import { itemsRoutes } from './sections/items';
+import { assetCatalogueRoutes } from './sections/asset-catalogue';
 import { patientsRoutes } from './sections/patients';
+import { encountersRoutes } from './sections/encounters';
 import { cliniciansRoutes } from './sections/clinicians';
 import { coldChainSensorsRoutes } from './sections/cold-chain-sensors';
 import { coldChainMonitoringRoutes } from './sections/cold-chain-monitoring';
@@ -58,13 +61,17 @@ import { prescriptionsRoutes } from './sections/prescriptions';
 import { prescriptionRequestsRoutes } from './sections/prescription-requests';
 import { masterListsRoutes } from './sections/master-lists';
 import { campaignsRoutes } from './sections/campaigns';
+import { manageReportsRoutes } from './sections/manage-reports';
 import { reportsRoutes } from './sections/reports';
 import { settingsRoutes } from './sections/settings';
 import { sitesRoutes } from './sections/sites';
 import { helpRoutes, helpDocumentsRoutes } from './sections/help';
 import { globalPreferencesRoutes } from './sections/global-preferences';
 import { customFieldsRoutes } from './sections/custom-fields';
+import { demographicsRoutes } from './sections/demographics';
+import { immunisationProgramsRoutes } from './sections/immunisation-programs';
 import { syncMessageRoutes } from './sections/sync-message';
+import { pluginManagementRoutes } from './sections/plugin-management';
 import { ShellLayout } from './nav/ShellLayout';
 import { EntryPage } from './nav/EntryPage';
 import { LoginPage } from './auth/LoginPage';
@@ -74,8 +81,11 @@ import { Alert } from './ui/elements/feedback/Alert';
 import { Button } from './ui/elements/buttons/Button';
 import { UnexpectedErrorModal } from './UnexpectedErrorModal';
 import { StaleBundleModal } from './StaleBundleModal';
+import { ManualScanInput } from './platform/ManualScanInput';
+import { CameraScanOverlay } from './platform/CameraScanOverlay';
 import { startStaleBundleWatch } from './staleBundle';
 import { PluginGate } from './plugins/PluginGate';
+import { LegacyTableImportGate } from './legacyTableImport/LegacyTableImportGate';
 import { pluginPageRoutes } from './plugins/pluginPages';
 import styles from './ui/styles/shared.module.css';
 
@@ -108,9 +118,12 @@ const sectionRoutes: Record<string, () => JSX.Element> = {
   'replenishment/internal-order': internalOrdersRoutes,
   'replenishment/r-and-r-forms': rnrFormsRoutes,
   'replenishment/inbound-shipment': inboundShipmentsRoutes,
+  'replenishment/purchase-order': purchaseOrdersRoutes,
+  'catalogue/assets': assetCatalogueRoutes,
   'catalogue/items': itemsRoutes,
   'catalogue/master-lists': masterListsRoutes,
   'dispensary/patients': patientsRoutes,
+  'dispensary/encounter': encountersRoutes,
   'dispensary/clinicians': cliniciansRoutes,
   // ONE section, TWO destinations: the same list and detail screens, differing
   // only in whether the list is pinned to the active store (spec/cold-chain-
@@ -127,9 +140,15 @@ const sectionRoutes: Record<string, () => JSX.Element> = {
   'manage/global-preferences': globalPreferencesRoutes,
   help: helpRoutes,
   'manage/campaigns': campaignsRoutes,
+  'manage/reports': manageReportsRoutes,
   'manage/help-documents': helpDocumentsRoutes,
   'manage/custom-fields': customFieldsRoutes,
+  'manage/indicators-demographics': demographicsRoutes,
+  // The central server's immunisation catalogue (spec/immunisation-programs):
+  // the program list and each program's course list, under Programs.
+  'programs/immunisations': immunisationProgramsRoutes,
   'manage/sync-message': syncMessageRoutes,
+  'manage/plugins': pluginManagementRoutes,
   // The central server's facility register (spec/names S5) — the third list
   // over the name entity, under Manage rather than a store-scoped section.
   'manage/stores': facilityRegisterRoutes,
@@ -275,66 +294,73 @@ export const App: Component = () => {
                 waited for — it is a render-time input to each contribution's
                 visibility gate. */}
             <PluginGate>
-              {/* `routerBase` matches Vite's `base` config so the same build
+              {/* The one-time import of the React front end's table layouts
+                  (#2072) finishes before the first screen renders, so it
+                  opens with the imported layouts. Inside the session, and
+                  tracking the user, because the re-login modal can sign a
+                  different user in without unmounting this: that user's
+                  import runs with the screen left in place. */}
+              <LegacyTableImportGate>
+                {/* `routerBase` matches Vite's `base` config so the same build
                 can be mounted at a non-root path — the deployed /rc/ track,
                 and every branch deploy, which build-and-deploy.sh mounts at
                 its own BASE_PATH ('/pr-123/'). It is shared with
                 storeRelativePath, which has to take the same prefix back OFF
                 the location — the router never does that itself (#1141). */}
-              <Router base={routerBase}>
-                {/* Store guard wraps the routed app shell; the shell mounts once and
+                <Router base={routerBase}>
+                  {/* Store guard wraps the routed app shell; the shell mounts once and
                   pages swap inside it. One route per nav destination renders its
                   (empty) entry page until a real section is registered above. */}
-                <Route path="/:storeId" component={StoreGuardLayout}>
-                  <Route path="/" component={ShellLayout}>
-                    {/* Home: the store root IS the landing screen
+                  <Route path="/:storeId" component={StoreGuardLayout}>
+                    <Route path="/" component={ShellLayout}>
+                      {/* Home: the store root IS the landing screen
                       (spec/dashboard S1, spec/navigation § the registry). One
                       screen, one URL — the nav entry, the brand mark and a
                       bare store link all resolve here. */}
-                    <Route path="/" component={DashboardPage} />
-                    {/* Bookmarks and links made before Home moved off its own
+                      <Route path="/" component={DashboardPage} />
+                      {/* Bookmarks and links made before Home moved off its own
                       segment. Without this the old address falls through to
                       the not-found catch-all below, which is a worse answer
                       than the screen the user asked for. */}
-                    <Route
-                      /* The shared constant, not a literal: validate.ts
+                      <Route
+                        /* The shared constant, not a literal: validate.ts
                          reserves this path against plugin pages through the
                          same export, so the redirect and the reservation
                          cannot drift apart. */
-                      path={`/${DASHBOARD_LEGACY_PATH}`}
-                      component={DashboardRedirect}
-                    />
-                    {/* Likewise for the dispensing vertical's old segment
+                        path={`/${DASHBOARD_LEGACY_PATH}`}
+                        component={DashboardRedirect}
+                      />
+                      {/* Likewise for the dispensing vertical's old segment
                       (issue #551) — both the list and any detail beneath it,
                       and likewise through the reserved constant. */}
-                    <Route
-                      path={`/${DISPENSING_LEGACY_PATH}/*rest`}
-                      component={DispensingRedirect}
-                    />
-                    <Route
-                      path={`/${DISPENSING_LEGACY_PATH}`}
-                      component={DispensingRedirect}
-                    />
-                    <For each={Object.entries(sectionRoutes)}>
-                      {([path, routes]) => (
-                        <Route path={`/${path}`}>{routes()}</Route>
-                      )}
-                    </For>
-                    <For
-                      each={navDestinations.filter(
-                        // Home's route is the `/` above, not a generated one:
-                        // its path is '' and would generate a second `/`.
-                        dest => dest.path !== '' && !sectionRoutes[dest.path]
-                      )}
-                    >
-                      {dest => (
-                        <Route
-                          path={`/${dest.path}`}
-                          component={() => <EntryPage dest={dest} />}
-                        />
-                      )}
-                    </For>
-                    {/* Plugin-contributed pages (spec/plugins/rules.md § pages
+                      <Route
+                        path={`/${DISPENSING_LEGACY_PATH}/*rest`}
+                        component={DispensingRedirect}
+                      />
+                      <Route
+                        path={`/${DISPENSING_LEGACY_PATH}`}
+                        component={DispensingRedirect}
+                      />
+                      <For each={Object.entries(sectionRoutes)}>
+                        {([path, routes]) => (
+                          <Route path={`/${path}`}>{routes()}</Route>
+                        )}
+                      </For>
+                      <For
+                        each={navDestinations.filter(
+                          // Home's route is the `/` above, not a generated one:
+                          // its path is '' and would generate a second `/`.
+                          dest => dest.path !== '' && !sectionRoutes[dest.path]
+                        )}
+                      >
+                        {dest => (
+                          <Route
+                            path={`/${dest.path}`}
+                            component={() => <EntryPage dest={dest} />}
+                          />
+                        )}
+                      </For>
+                      {/* Plugin-contributed pages (spec/plugins/rules.md § pages
                       & navigation): one route per page a loaded plugin
                       declares — the set is settled here, since PluginGate has
                       already opened. Each component is the host frame around
@@ -342,36 +368,48 @@ export const App: Component = () => {
                       reactive routeAccess verdict, exactly as for the routes
                       above. A plugin nav group has no path and no route: an
                       unclaimed prefix falls to the catch-all below. */}
-                    <For each={pluginPageRoutes()}>
-                      {route => (
-                        <Route
-                          /* Exact path AND everything below it: paths below a
+                      <For each={pluginPageRoutes()}>
+                        {route => (
+                          <Route
+                            /* Exact path AND everything below it: paths below a
                              page are the page's own to interpret (sdk-contract
                              § Paths) — a plugin's record screen at
                              `.../count/item-7` must mount the page, not fall
                              through to the not-found catch-all the highlight
                              and tab title already disown. */
-                          path={[`/${route.path}`, `/${route.path}/*`]}
-                          component={route.Component}
-                        />
-                      )}
-                    </For>
-                    {/* Catch-all inside the shell: an unknown in-store path is
+                            path={[`/${route.path}`, `/${route.path}/*`]}
+                            component={route.Component}
+                          />
+                        )}
+                      </For>
+                      {/* Catch-all inside the shell: an unknown in-store path is
                       the not-found page (no destination), which keeps the app
                       bar — and so the menu — reachable. */}
-                    <Route path="*" component={() => <EntryPage />} />
+                      <Route path="*" component={() => <EntryPage />} />
+                    </Route>
                   </Route>
-                </Route>
-                <Route
-                  path="*"
-                  component={() => <Navigate href={resolveStorePath} />}
-                />
-              </Router>
-              <ReLoginModal />
+                  <Route
+                    path="*"
+                    component={() => <Navigate href={resolveStorePath} />}
+                  />
+                </Router>
+                <ReLoginModal />
+              </LegacyTableImportGate>
             </PluginGate>
           </Show>
         </Match>
       </Switch>
+      {/* Manual barcode input (spec/settings § Devices — barcode scanner):
+          mounted once for the whole app because any screen that scans can
+          raise it, and it must sit ABOVE the screen that is scanning (the
+          receiving strip, a line editor) without covering what a scan just
+          filled in. Renders nothing unless
+          the manual source has opened the prompt. */}
+      <ManualScanInput />
+      {/* The camera scan's UI (platform/barcodeSources/camera.ts): the
+          preview is drawn behind the WebView, so this hides the app and is
+          all that shows over the camera while a scan runs. */}
+      <CameraScanOverlay />
       {/* On top of everything, including other modals. */}
       <UnexpectedErrorModal />
       <StaleBundleModal />

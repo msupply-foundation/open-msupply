@@ -11,18 +11,18 @@ pub mod validate;
 use generate::generate;
 use validate::validate;
 
+use crate::NullableUpdate;
 use crate::activity_log::{activity_log_entry, log_type_from_invoice_status};
 use crate::custom_field::CustomFieldPatchProblem;
 use crate::invoice::outbound_shipment::update::generate::GenerateResult;
 use crate::invoice::query::get_invoice;
-use crate::invoice_line::stock_out_line::{
-    delete::{delete_stock_out_line, DeleteStockOutLine, DeleteStockOutLineError},
-    StockOutType,
-};
 use crate::invoice_line::ShipmentTaxUpdate;
+use crate::invoice_line::stock_out_line::{
+    StockOutType,
+    delete::{DeleteStockOutLine, DeleteStockOutLineError, delete_stock_out_line},
+};
 use crate::processors::ProcessorType::RequisitionAutoFinalise;
 use crate::service_provider::ServiceContext;
-use crate::NullableUpdate;
 
 #[derive(Clone, Debug, PartialEq)]
 pub enum UpdateOutboundShipmentStatus {
@@ -44,6 +44,9 @@ pub struct UpdateOutboundShipment {
     pub currency_rate: Option<f64>,
     pub expected_delivery_date: Option<NullableUpdate<NaiveDate>>,
     pub shipping_method_id: Option<NullableUpdate<String>>,
+    /// The campaign this shipment issues for (null = routine). Existing lines
+    /// are left as they are.
+    pub campaign_id: Option<NullableUpdate<String>>,
     pub backdated_datetime: Option<DateTime<Utc>>,
     /// Patch of customFields key -> value merged into `invoice.custom_fields`
     /// (a JSON `null` deletes that key; keys absent from the patch are left
@@ -62,6 +65,7 @@ pub enum UpdateOutboundShipmentError {
     CannotIssueInForeignCurrency,
     OtherPartyDoesNotExist,
     ShippingMethodDoesNotExist,
+    CampaignDoesNotExist,
     /// A customFields patch key is not a visible outbound shipment property.
     UnknownPropertyKey(String),
     /// A customFields patch gives a defined property a value of the wrong
@@ -256,28 +260,29 @@ impl UpdateOutboundShipment {
 mod test {
     use chrono::NaiveDate;
     use repository::{
+        ActivityLogRowRepository, ActivityLogType, ChangelogCondition, ChangelogRepository,
+        CursorAndLimit, InvoiceLineRow, InvoiceLineRowRepository, InvoiceLineType, InvoiceRow,
+        InvoiceRowRepository, InvoiceStatus, InvoiceType, NameRow, NameStoreJoinRow, PreferenceRow,
+        PreferenceRowRepository, StockLineRow, StockLineRowRepository, StorageConnection,
         mock::{
-            mock_inbound_shipment_a, mock_item_a, mock_name_a, mock_outbound_shipment_b,
-            mock_outbound_shipment_c, mock_outbound_shipment_on_hold,
-            mock_outbound_shipment_picked, mock_store_a, mock_store_c, MockData, MockDataInserts,
+            MockData, MockDataInserts, currency_a, currency_b, mock_campaign_a,
+            mock_inbound_shipment_a, mock_item_a, mock_item_service_item, mock_name_a,
+            mock_outbound_shipment_b, mock_outbound_shipment_c, mock_outbound_shipment_on_hold,
+            mock_outbound_shipment_picked, mock_store_a, mock_store_c,
         },
         test_db::setup_all_with_data,
-        ActivityLogRowRepository, ActivityLogType, InvoiceLineRow, InvoiceLineRowRepository,
-        InvoiceLineType, InvoiceRow, InvoiceRowRepository, InvoiceStatus, InvoiceType, NameRow,
-        NameStoreJoinRow, PreferenceRow, PreferenceRowRepository, StockLineRow,
-        StockLineRowRepository, StorageConnection,
     };
 
     use crate::{
+        NullableUpdate,
         invoice::outbound_shipment::update::{
             UpdateOutboundShipment, UpdateOutboundShipmentStatus,
         },
         invoice_line::ShipmentTaxUpdate,
         service_provider::ServiceProvider,
-        NullableUpdate,
     };
 
-    use super::{backdated_datetime_change, UpdateOutboundShipmentError};
+    use super::{UpdateOutboundShipmentError, backdated_datetime_change};
 
     type ServiceError = UpdateOutboundShipmentError;
 
@@ -707,6 +712,7 @@ mod test {
                 currency_rate: _,
                 expected_delivery_date,
                 shipping_method_id: _,
+                campaign_id: _,
                 backdated_datetime: _,
                 custom_fields: _,
             } = get_update();
@@ -1884,5 +1890,316 @@ mod test {
             .unwrap();
         assert_eq!(after.status, InvoiceStatus::Picked);
         assert!(!after.on_hold);
+    }
+
+    #[actix_rt::test]
+    async fn update_outbound_shipment_campaign() {
+        fn invoice() -> InvoiceRow {
+            InvoiceRow {
+                id: "outbound_campaign".to_string(),
+                name_id: mock_name_a().id,
+                store_id: mock_store_a().id,
+                r#type: InvoiceType::OutboundShipment,
+                ..Default::default()
+            }
+        }
+
+        let (_, connection, connection_manager, _) = setup_all_with_data(
+            "update_outbound_shipment_campaign",
+            MockDataInserts::all(),
+            MockData {
+                invoices: vec![invoice()],
+                ..Default::default()
+            },
+        )
+        .await;
+        let service_provider = ServiceProvider::new(connection_manager);
+        let context = service_provider
+            .context(mock_store_a().id, "".to_string())
+            .unwrap();
+        let service = service_provider.invoice_service;
+        let campaign = |value: Option<String>| UpdateOutboundShipment {
+            id: invoice().id,
+            campaign_id: Some(NullableUpdate { value }),
+            ..Default::default()
+        };
+        let saved_campaign = || {
+            InvoiceRowRepository::new(&connection)
+                .find_one_by_id(&invoice().id)
+                .unwrap()
+                .unwrap()
+                .campaign_id
+        };
+
+        assert_eq!(
+            service
+                .update_outbound_shipment(&context, campaign(Some("not_a_campaign".to_string()))),
+            Err(ServiceError::CampaignDoesNotExist)
+        );
+
+        service
+            .update_outbound_shipment(&context, campaign(Some(mock_campaign_a().id)))
+            .unwrap();
+        assert_eq!(saved_campaign(), Some(mock_campaign_a().id));
+
+        // A patch without the field leaves it alone
+        service
+            .update_outbound_shipment(
+                &context,
+                UpdateOutboundShipment {
+                    id: invoice().id,
+                    comment: Some("comment".to_string()),
+                    ..Default::default()
+                },
+            )
+            .unwrap();
+        assert_eq!(saved_campaign(), Some(mock_campaign_a().id));
+
+        service
+            .update_outbound_shipment(&context, campaign(None))
+            .unwrap();
+        assert_eq!(saved_campaign(), None);
+    }
+
+    #[actix_rt::test]
+    async fn update_outbound_shipment_currency_change_reprices_service_lines() {
+        // #2997: a new currency or rate re-prices every line, service charges included.
+        // The shipment's tax rate still only applies to its stock lines.
+        fn customer() -> NameRow {
+            NameRow {
+                id: "fx_customer".to_string(),
+                ..Default::default()
+            }
+        }
+
+        fn customer_join() -> NameStoreJoinRow {
+            NameStoreJoinRow {
+                id: "fx_customer_join".to_string(),
+                name_id: customer().id,
+                store_id: mock_store_a().id,
+                name_is_customer: true,
+                ..Default::default()
+            }
+        }
+
+        fn invoice() -> InvoiceRow {
+            InvoiceRow {
+                id: "fx_outbound".to_string(),
+                name_id: customer().id,
+                store_id: mock_store_a().id,
+                r#type: InvoiceType::OutboundShipment,
+                status: InvoiceStatus::New,
+                currency_id: Some(currency_b().id),
+                currency_rate: 0.5,
+                tax_percentage: Some(10.0),
+                ..Default::default()
+            }
+        }
+
+        fn line(
+            id: &str,
+            r#type: InvoiceLineType,
+            item_id: String,
+            before: f64,
+            tax: f64,
+        ) -> InvoiceLineRow {
+            let is_service = r#type == InvoiceLineType::Service;
+            InvoiceLineRow {
+                id: id.to_string(),
+                invoice_id: invoice().id,
+                item_id,
+                r#type,
+                pack_size: 1.0,
+                number_of_packs: if is_service { 0.0 } else { 10.0 },
+                total_before_tax: before,
+                total_after_tax: before * (1.0 + tax / 100.0),
+                tax_percentage: Some(tax),
+                // Priced at the shipment's opening rate of 0.5
+                foreign_currency_price_before_tax: Some(before / 0.5),
+                ..Default::default()
+            }
+        }
+
+        let stock_line = || {
+            line(
+                "fx_outbound_stock",
+                InvoiceLineType::StockOut,
+                mock_item_a().id,
+                100.0,
+                10.0,
+            )
+        };
+        let service_line = || {
+            line(
+                "fx_outbound_service",
+                InvoiceLineType::Service,
+                mock_item_service_item().id,
+                50.0,
+                15.0,
+            )
+        };
+
+        let (_, connection, connection_manager, _) = setup_all_with_data(
+            "update_outbound_shipment_currency_change_reprices_service_lines",
+            MockDataInserts::all(),
+            MockData {
+                names: vec![customer()],
+                name_store_joins: vec![customer_join()],
+                invoices: vec![invoice()],
+                invoice_lines: vec![stock_line(), service_line()],
+                ..Default::default()
+            },
+        )
+        .await;
+
+        let service_provider = ServiceProvider::new(connection_manager);
+        let context = service_provider
+            .context(mock_store_a().id, "".to_string())
+            .unwrap();
+        let service = service_provider.invoice_service;
+        let line_repo = InvoiceLineRowRepository::new(&connection);
+        let find = |id: &str| line_repo.find_one_by_id(id).unwrap().unwrap();
+
+        // Save the currency again at a new rate
+        service
+            .update_outbound_shipment(
+                &context,
+                UpdateOutboundShipment {
+                    id: invoice().id,
+                    currency_id: Some(currency_b().id),
+                    currency_rate: Some(2.0),
+                    ..Default::default()
+                },
+            )
+            .unwrap();
+
+        let stock = find(&stock_line().id);
+        assert_eq!(stock.foreign_currency_price_before_tax, Some(50.0));
+        assert_eq!(stock.tax_percentage, Some(10.0));
+
+        let service_charge = find(&service_line().id);
+        assert_eq!(service_charge.foreign_currency_price_before_tax, Some(25.0));
+        assert_eq!(service_charge.tax_percentage, Some(15.0));
+        assert_eq!(
+            service_charge.total_after_tax,
+            service_line().total_after_tax
+        );
+
+        // A new rate on its own re-prices them too
+        service
+            .update_outbound_shipment(
+                &context,
+                UpdateOutboundShipment {
+                    id: invoice().id,
+                    currency_rate: Some(4.0),
+                    ..Default::default()
+                },
+            )
+            .unwrap();
+        assert_eq!(
+            find(&stock_line().id).foreign_currency_price_before_tax,
+            Some(25.0)
+        );
+        assert_eq!(
+            find(&service_line().id).foreign_currency_price_before_tax,
+            Some(12.5)
+        );
+
+        // The shipment's tax rate changes its stock lines, not its service charges
+        service
+            .update_outbound_shipment(
+                &context,
+                UpdateOutboundShipment {
+                    id: invoice().id,
+                    tax: Some(ShipmentTaxUpdate {
+                        percentage: Some(20.0),
+                    }),
+                    ..Default::default()
+                },
+            )
+            .unwrap();
+        let stock = find(&stock_line().id);
+        assert_eq!(stock.tax_percentage, Some(20.0));
+        assert_eq!(stock.total_after_tax, 120.0);
+        assert_eq!(
+            find(&service_line().id),
+            InvoiceLineRow {
+                foreign_currency_price_before_tax: Some(12.5),
+                ..service_line()
+            }
+        );
+
+        // A save that changes no line's price writes no line, so nothing extra syncs
+        let changelog = ChangelogRepository::new(&connection);
+        let changelog_mark = changelog.max_cursor().unwrap();
+        service
+            .update_outbound_shipment(
+                &context,
+                UpdateOutboundShipment {
+                    id: invoice().id,
+                    comment: Some("no line changes".to_string()),
+                    currency_id: Some(currency_b().id),
+                    currency_rate: Some(4.0),
+                    ..Default::default()
+                },
+            )
+            .unwrap();
+        let changed: Vec<String> = changelog
+            .query(
+                ChangelogCondition::True(),
+                CursorAndLimit {
+                    cursor: changelog_mark as i64,
+                    limit: 1000,
+                },
+            )
+            .unwrap()
+            .rows
+            .into_iter()
+            .map(|row| row.record_id)
+            .collect();
+        assert!(!changed.contains(&stock_line().id), "{changed:?}");
+        assert!(!changed.contains(&service_line().id), "{changed:?}");
+
+        // A rate that can't be divided by (the outbound API accepts one) gives no
+        // foreign price, rather than infinity
+        service
+            .update_outbound_shipment(
+                &context,
+                UpdateOutboundShipment {
+                    id: invoice().id,
+                    currency_rate: Some(0.0),
+                    ..Default::default()
+                },
+            )
+            .unwrap();
+        assert_eq!(
+            find(&stock_line().id).foreign_currency_price_before_tax,
+            None
+        );
+        assert_eq!(
+            find(&service_line().id).foreign_currency_price_before_tax,
+            None
+        );
+
+        // Back to the home currency: no line has a foreign price
+        service
+            .update_outbound_shipment(
+                &context,
+                UpdateOutboundShipment {
+                    id: invoice().id,
+                    currency_id: Some(currency_a().id),
+                    currency_rate: Some(1.0),
+                    ..Default::default()
+                },
+            )
+            .unwrap();
+        assert_eq!(
+            find(&stock_line().id).foreign_currency_price_before_tax,
+            None
+        );
+        assert_eq!(
+            find(&service_line().id).foreign_currency_price_before_tax,
+            None
+        );
     }
 }

@@ -1,5 +1,5 @@
 use super::legacy_deletes_on_v7_remote::{
-    is_v7_remote, rewrite_failed_legacy_deletes_as_v7, LegacyDelete,
+    LegacyDelete, is_v7_remote, rewrite_failed_legacy_deletes_as_v7,
 };
 use crate::migrations::*;
 
@@ -96,7 +96,7 @@ mod test {
         migrations::{v3_03_04::V3_03_04, *},
         test_db::*,
     };
-    use diesel::{connection::SimpleConnection, prelude::*, sql_query, RunQueryDsl};
+    use diesel::{RunQueryDsl, connection::SimpleConnection, prelude::*, sql_query};
 
     table! {
         sync_buffer (cursor) {
@@ -253,11 +253,23 @@ mod test {
             "V5_V6",
             "ERROR",
         );
-        insert_row(&connection, 2, delete("transact", "invoice"), "V5_V6", "ERROR");
+        insert_row(
+            &connection,
+            2,
+            delete("transact", "invoice"),
+            "V5_V6",
+            "ERROR",
+        );
         // The record is no longer here
         insert_row(&connection, 3, delete("transact", "gone"), "V5_V6", "ERROR");
         // Tables the v7 integration on a remote does not take
-        insert_row(&connection, 4, delete("purchase_order", "a"), "V5_V6", "ERROR");
+        insert_row(
+            &connection,
+            4,
+            delete("purchase_order", "a"),
+            "V5_V6",
+            "ERROR",
+        );
         insert_row(
             &connection,
             5,

@@ -8,7 +8,6 @@ import {
   type Component,
 } from 'solid-js';
 import { t } from '@/intl';
-import { formatNumber } from '@/intl/formatNumber';
 import { generateUUID } from '@/uuid';
 import { graphqlFetch } from '@/api/graphql';
 import { gated } from '@/api/gated';
@@ -16,6 +15,7 @@ import { Dialog } from '@/ui/elements/feedback/Dialog';
 import { Alert } from '@/ui/elements/feedback/Alert';
 import {
   CancelButton,
+  DialogAddLineButton,
   DialogSaveButton,
   SaveAndNextButton,
 } from '@/ui/elements/buttons/StandardButtons';
@@ -37,9 +37,10 @@ import {
   candidateLabel,
   canSaveLine,
   excludeAddedBatches,
-  isCandidateDisabled,
 } from './stockMovementLineEdit';
 import type { StockMovementLineFragment } from '../stockMovementDetail.generated';
+import { roundedText } from '@/intl/numberDisplay';
+import { Num } from '@/ui/elements/typography/Num';
 
 // The line editor (spec/stock-movements/ui-surface.md S3): one move per line —
 // item → batch → destination → quantity, progressively disclosed. Add mode
@@ -219,9 +220,10 @@ export const StockMovementLineEditModal: Component<
   };
 
   // Destination options honour the item's restricted storage type when set
-  // (rules § lines) — a hard narrowing, while the source location and held
-  // locations stay VISIBLE but disabled in place, labelled with the reason
-  // (ui-surface S3; OMS-REG-SMV-10.10).
+  // (rules § lines) — a hard narrowing, while the source location stays
+  // VISIBLE but disabled in place, labelled with the reason (ui-surface S3;
+  // OMS-REG-SMV-10.10). A held location is an ordinary destination: on hold
+  // stops issuing, not relocation, so stock is moved into quarantine here.
   const destinationOptions = createMemo(() => {
     const restrictedType = selectedBatch()?.restrictedLocationTypeId;
     const all = props.locations();
@@ -234,7 +236,6 @@ export const StockMovementLineEditModal: Component<
   ): string | undefined => {
     if (l.id === selectedBatch()?.sourceLocation?.id)
       return t('label.source-location');
-    if (l.onHold) return t('label.on-hold');
     return undefined;
   };
 
@@ -274,9 +275,9 @@ export const StockMovementLineEditModal: Component<
     if (result.kind !== 'success') return false; // global modal showed it
     const response = result.data.batchStockRelocationLine.upsert?.[0]?.response;
     if (response?.__typename === 'UpsertStockRelocationLineError') {
-      // The typed pair (NotEnoughStock / LocationOnHold — contract § lines)
-      // shows its description in place; the client gate makes them rare
-      // (a concurrent change while the dialog is open).
+      // The typed rejection (NotEnoughStock — contract § lines) shows its
+      // description in place; the client gate makes it rare (a concurrent
+      // change while the dialog is open).
       setError(response.error.description);
       return false;
     }
@@ -312,7 +313,11 @@ export const StockMovementLineEditModal: Component<
       title={isUpdate() ? t('heading.edit-line') : t('heading.add-line')}
       actionsLead={
         <Show when={error()}>
-          {message => <Alert severity="error">{message()}</Alert>}
+          {message => (
+            <Alert severity="error" testId="stock-movement-line-error">
+              {message()}
+            </Alert>
+          )}
         </Show>
       }
       actions={
@@ -329,12 +334,27 @@ export const StockMovementLineEditModal: Component<
               onClick={() => void onSaveAndNext()}
             />
           </Show>
-          <DialogSaveButton
-            data-testid="dialog-button-save"
-            disabled={!valid()}
-            loading={saving()}
-            onClick={() => void onSave()}
-          />
+          {/* The confirm names what it does: "Add line" while adding, the
+              standard Save while editing (ui-surface S3 › layout). Both are
+              icon-less plain confirms with Alt+S, from StandardButtons. */}
+          <Show
+            when={isUpdate()}
+            fallback={
+              <DialogAddLineButton
+                data-testid="dialog-button-save"
+                disabled={!valid()}
+                loading={saving()}
+                onClick={() => void onSave()}
+              />
+            }
+          >
+            <DialogSaveButton
+              data-testid="dialog-button-save"
+              disabled={!valid()}
+              loading={saving()}
+              onClick={() => void onSave()}
+            />
+          </Show>
         </>
       }
     >
@@ -368,7 +388,6 @@ export const StockMovementLineEditModal: Component<
             disabled={isUpdate()}
             itemToString={candidateLabel}
             itemToValue={o => o.stockLineId}
-            itemDisabled={isCandidateDisabled}
             focusTarget={batchFocus}
             renderItem={o => <span>{candidateLabel(o)}</span>}
             value={selectedBatch()?.stockLineId}
@@ -419,11 +438,13 @@ export const StockMovementLineEditModal: Component<
               <LocationVolumeSelect
                 label={t('label.destination-location')}
                 hideLabel
+                inputTestId="stock-movement-destination-input"
                 focusTarget={destinationFocus}
                 locations={destinationOptions()}
                 loading={props.locationsLoading()}
                 value={destinationId()}
                 itemDisabledReason={destinationDisabledReason}
+                itemNote={l => (l.onHold ? t('label.on-hold') : undefined)}
                 onChange={l => {
                   setPickedDestinationId(l?.id ?? null);
                   // Last field in the chain — the quantity is all that is
@@ -435,10 +456,10 @@ export const StockMovementLineEditModal: Component<
             </FieldRow>
             <FieldRow label={t('label.for-reference')}>
               <span data-testid="for-reference-field">
-                {t('label.pack-size')} {formatNumber(batch().packSize)}
+                {t('label.pack-size')} <Num value={batch().packSize} />
                 {' · '}
                 {t('label.packs-in-stock')}{' '}
-                {formatNumber(batch().totalNumberOfPacks)}
+                <Num value={batch().totalNumberOfPacks} />
               </span>
             </FieldRow>
             <FieldRow label={t('label.packs-to-move')}>
@@ -457,7 +478,7 @@ export const StockMovementLineEditModal: Component<
                 decimalLimit={10}
                 value={packs()}
                 helperText={t('messages.move-all-or-partial', {
-                  max: formatNumber(batch().availableNumberOfPacks),
+                  max: roundedText(batch().availableNumberOfPacks),
                 })}
                 onChange={value => setEnteredPacks(value ?? null)}
               />

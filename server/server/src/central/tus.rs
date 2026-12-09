@@ -24,17 +24,17 @@
 use std::{collections::HashMap, fmt::Display};
 
 use actix_web::{
+    HttpRequest, HttpResponse, ResponseError,
     dev::HttpServiceFactory,
     head,
     http::{
-        header::{HeaderMap, AUTHORIZATION},
         StatusCode,
+        header::{AUTHORIZATION, HeaderMap},
     },
     options, patch, post,
     web::{self, Bytes, Data, Payload},
-    HttpRequest, HttpResponse, ResponseError,
 };
-use base64::{prelude::BASE64_STANDARD, Engine};
+use base64::{Engine, prelude::BASE64_STANDARD};
 use chrono::Utc;
 use futures::StreamExt;
 use repository::{
@@ -46,10 +46,10 @@ use service::{
     settings::Settings,
     static_files::{InvalidFilePath, StaticFileCategory, StaticFileService},
     sync::{
-        api::{validate_site_auth, SyncApiSettings},
+        CentralServerConfig,
+        api::{SyncApiSettings, validate_site_auth},
         api_v6::SyncParsedErrorV6,
         sync_api_pause::is_sync_api_paused,
-        CentralServerConfig,
     },
     sync_v7::sync_on_central::validate_v7_site_auth,
 };
@@ -248,7 +248,7 @@ async fn patch_chunk(
             return Err(TusError::NotFound(format!(
                 "no partial file for {} — POST first",
                 file_id
-            )))
+            )));
         }
     };
 
@@ -419,22 +419,18 @@ fn create_stopgap_row(
     let record_id = require_metadata(meta, "record_id")?;
     let file_name = require_metadata(meta, "file_name")?;
 
+    // The uploader and version number are the origin site's; its row overwrites
+    // this one on sync, so the defaults stand in until then.
     let row = SyncFileReferenceRow {
         id: file_id.to_string(),
         file_name,
         table_name,
         record_id,
-        uploaded_bytes: 0,
-        downloaded_bytes: 0,
         total_bytes: upload_length as i32,
         status: SyncFileStatus::New,
-        error: None,
-        mime_type: None,
-        retries: 0,
-        retry_at: None,
         direction: SyncFileDirection::Upload,
         created_datetime: Utc::now().naive_utc(),
-        deleted_datetime: None,
+        ..Default::default()
     };
     SyncFileReferenceRowRepository::new(&ctx.connection)
         .upsert_without_changelog(&row)
@@ -666,10 +662,10 @@ mod tests {
     /// central's DB); otherwise the legacy `sync_v5_settings` metadata path runs.
     mod auth_dispatch {
         use super::*;
-        use actix_web::{http::header::AUTHORIZATION, test, App};
+        use actix_web::{App, http::header::AUTHORIZATION, test};
         use repository::{
-            migrations::Version, mock::MockDataInserts, test_db::setup_all, SiteRow,
-            SiteRowRepository, SyncVersion,
+            SiteRow, SiteRowRepository, SyncVersion, migrations::Version, mock::MockDataInserts,
+            test_db::setup_all,
         };
         use service::{settings::test_settings, sync::test_util_set_is_central_server};
 

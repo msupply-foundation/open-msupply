@@ -1,10 +1,10 @@
 use crate::store_preference::get_store_preferences;
 use chrono::Utc;
 use repository::{
-    vvm_status::vvm_status_log_row::VVMStatusLogRow, CurrencyFilter, CurrencyRepository,
-    EqualFilter, InvoiceLine, InvoiceLineFilter, InvoiceLineRepository, InvoiceLineType,
-    InvoiceRow, ItemFilter, ItemRepository, MasterList, MasterListFilter, MasterListRepository,
-    RepositoryError, StockLineRow, StorageConnection,
+    CurrencyFilter, CurrencyRepository, EqualFilter, InvoiceLine, InvoiceLineFilter,
+    InvoiceLineRepository, InvoiceLineType, InvoiceRow, ItemFilter, ItemRepository, MasterList,
+    MasterListFilter, MasterListRepository, RepositoryError, StockLineRow, StorageConnection,
+    vvm_status::vvm_status_log_row::VVMStatusLogRow,
 };
 use std::collections::HashSet;
 use util::uuid::uuid;
@@ -81,6 +81,11 @@ pub fn calculate_foreign_currency_total(
         .pop()
         .ok_or(RepositoryError::NotFound)?;
     if currency_id == currency.currency_row.id {
+        return Ok(None);
+    }
+    // A rate that can't be divided by (possible in synced data, or through the
+    // outbound API) gives no foreign price rather than infinity
+    if *currency_rate <= 0.0 {
         return Ok(None);
     }
 

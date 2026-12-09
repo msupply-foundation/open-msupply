@@ -1,18 +1,18 @@
 use super::{
-    invoice_line_row::invoice_line, invoice_line_stats, invoice_row::invoice, item_row::item,
-    location_row::location, reason_option_row::reason_option,
-    requisition_line::requisition_line_row::requisition_line, stock_line_row::stock_line, DBType,
-    DatetimeFilter, InvoiceLineRow, InvoiceLineStatsRow, InvoiceLineType, InvoiceRow, LocationRow,
-    ReasonOptionRow, StorageConnection,
+    DBType, DatetimeFilter, InvoiceLineRow, InvoiceLineStatsRow, InvoiceLineType, InvoiceRow,
+    LocationRow, ReasonOptionRow, StorageConnection, invoice_line_row::invoice_line,
+    invoice_line_stats, invoice_row::invoice, item_row::item, location_row::location,
+    reason_option_row::reason_option, requisition_line::requisition_line_row::requisition_line,
+    stock_line_row::stock_line,
 };
 
 use crate::{
+    EqualFilter, InvoiceStatus, InvoiceType, ItemRow, Pagination, Sort, StockLineRow, StringFilter,
     diesel_macros::{
         apply_date_time_filter, apply_equal_filter, apply_sort, apply_sort_asc_nulls_last,
         apply_sort_no_case, apply_string_filter, apply_string_or_filter,
     },
     repository_error::RepositoryError,
-    EqualFilter, InvoiceStatus, InvoiceType, ItemRow, Pagination, Sort, StockLineRow, StringFilter,
 };
 
 use diesel::{dsl::IntoBoxed, prelude::*};
@@ -91,6 +91,7 @@ pub struct InvoiceLineFilter {
     pub invoice_type: Option<EqualFilter<InvoiceType>>,
     pub invoice_status: Option<EqualFilter<InvoiceStatus>>,
     pub stock_line_id: Option<EqualFilter<String>>,
+    pub purchase_order_line_id: Option<EqualFilter<String>>,
     pub picked_datetime: Option<DatetimeFilter>,
     pub delivered_datetime: Option<DatetimeFilter>,
     pub verified_datetime: Option<DatetimeFilter>,
@@ -163,6 +164,11 @@ impl InvoiceLineFilter {
 
     pub fn stock_line_id(mut self, filter: EqualFilter<String>) -> Self {
         self.stock_line_id = Some(filter);
+        self
+    }
+
+    pub fn purchase_order_line_id(mut self, filter: EqualFilter<String>) -> Self {
+        self.purchase_order_line_id = Some(filter);
         self
     }
 
@@ -359,6 +365,7 @@ fn create_filtered_query(filter: Option<InvoiceLineFilter>) -> BoxedInvoiceLineQ
             invoice_type,
             invoice_status,
             stock_line_id,
+            purchase_order_line_id,
             picked_datetime,
             delivered_datetime,
             verified_datetime,
@@ -390,6 +397,11 @@ fn create_filtered_query(filter: Option<InvoiceLineFilter>) -> BoxedInvoiceLineQ
         apply_equal_filter!(query, invoice_type, invoice::type_);
         apply_equal_filter!(query, invoice_status, invoice::status);
         apply_equal_filter!(query, stock_line_id, stock_line::id);
+        apply_equal_filter!(
+            query,
+            purchase_order_line_id,
+            invoice_line::purchase_order_line_id
+        );
         apply_equal_filter!(query, reason_option, reason_option::reason);
         apply_date_time_filter!(query, picked_datetime, invoice::picked_datetime);
         apply_date_time_filter!(query, delivered_datetime, invoice::delivered_datetime);
@@ -506,13 +518,13 @@ impl InvoiceLineType {
 mod test {
     use super::*;
     use crate::{
+        InvoiceLineRow, InvoiceRow, InvoiceType, RequisitionLineRow,
         mock::{
-            mock_item_a, mock_item_b, mock_item_c, mock_name_a, mock_store_a, MockData,
-            MockDataInserts,
+            MockData, MockDataInserts, mock_item_a, mock_item_b, mock_item_c, mock_name_a,
+            mock_store_a,
         },
         requisition_row::{RequisitionRow, RequisitionType},
         test_db::setup_all_with_data,
-        InvoiceLineRow, InvoiceRow, InvoiceType, RequisitionLineRow,
     };
 
     /// Sorting by requested quantity reads the linked requisition's line for
@@ -608,5 +620,91 @@ mod test {
             }),
             vec!["sort_line_unordered", "sort_line_b", "sort_line_a"]
         );
+    }
+
+    /// open-msupply#5793: the foreign currency total adds up each line's foreign price
+    /// with that line's own tax. A service charge has its own tax rate, so applying
+    /// any one line's rate to the whole shipment is wrong, and on SQLite which line
+    /// it picked depended on the order the lines were written.
+    #[actix_rt::test]
+    async fn test_invoice_stats_foreign_total_uses_each_lines_tax() {
+        let invoice = |id: &str| InvoiceRow {
+            id: id.to_string(),
+            name_id: mock_name_a().id,
+            store_id: mock_store_a().id,
+            r#type: InvoiceType::OutboundShipment,
+            ..Default::default()
+        };
+        // 100 at no tax, and a 40 service charge at 25% tax: 100 + 50 = 150
+        let stock = |id: &str, invoice_id: &str, foreign: Option<f64>| InvoiceLineRow {
+            id: id.to_string(),
+            invoice_id: invoice_id.to_string(),
+            item_id: mock_item_a().id,
+            r#type: InvoiceLineType::StockOut,
+            total_before_tax: 100.0,
+            total_after_tax: 100.0,
+            tax_percentage: Some(0.0),
+            foreign_currency_price_before_tax: foreign,
+            ..Default::default()
+        };
+        let service = |id: &str, invoice_id: &str, foreign: Option<f64>| InvoiceLineRow {
+            id: id.to_string(),
+            invoice_id: invoice_id.to_string(),
+            item_id: mock_item_b().id,
+            r#type: InvoiceLineType::Service,
+            total_before_tax: 40.0,
+            total_after_tax: 50.0,
+            tax_percentage: Some(25.0),
+            foreign_currency_price_before_tax: foreign,
+            ..Default::default()
+        };
+
+        let (_, connection, _, _) = setup_all_with_data(
+            "test_invoice_stats_foreign_total_uses_each_lines_tax",
+            MockDataInserts::none().names().stores().units().items(),
+            MockData {
+                invoices: vec![
+                    invoice("stats_stock_first"),
+                    invoice("stats_service_first"),
+                    invoice("stats_home_currency"),
+                    invoice("stats_partly_foreign"),
+                ],
+                invoice_lines: vec![
+                    stock("stats_a_stock", "stats_stock_first", Some(100.0)),
+                    service("stats_a_service", "stats_stock_first", Some(40.0)),
+                    service("stats_b_service", "stats_service_first", Some(40.0)),
+                    stock("stats_b_stock", "stats_service_first", Some(100.0)),
+                    stock("stats_c_stock", "stats_home_currency", None),
+                    service("stats_c_service", "stats_home_currency", None),
+                    stock("stats_d_stock", "stats_partly_foreign", Some(100.0)),
+                    service("stats_d_service", "stats_partly_foreign", None),
+                ],
+                ..Default::default()
+            },
+        )
+        .await;
+
+        let foreign_total = |invoice_id: &str| {
+            InvoiceLineRepository::new(&connection)
+                .stats(&[invoice_id.to_string()])
+                .unwrap()
+                .pop()
+                .unwrap()
+                .foreign_currency_total_after_tax
+        };
+
+        assert_eq!(foreign_total("stats_stock_first"), Some(150.0));
+        assert_eq!(foreign_total("stats_service_first"), Some(150.0));
+        // Only the untaxed stock line has a foreign price, so the service charge's tax
+        // isn't applied to it. Applying the invoice's overall tax ratio, as the
+        // Postgres view did, gave 100 * 150 / 140 = 107.14.
+        assert_eq!(foreign_total("stats_partly_foreign"), Some(100.0));
+        // No line has a foreign price (home currency): unchanged by #5793's fix
+        let home = foreign_total("stats_home_currency");
+        if cfg!(feature = "postgres") {
+            assert_eq!(home, Some(0.0));
+        } else {
+            assert_eq!(home, None);
+        }
     }
 }

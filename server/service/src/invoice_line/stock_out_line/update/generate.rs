@@ -1,14 +1,15 @@
 use super::{BatchPair, UpdateStockOutLine, UpdateStockOutLineError};
 use crate::{
     invoice::common::{
-        calculate_total_after_tax, generate_vvm_status_log, GenerateVVMStatusLogInput,
+        GenerateVVMStatusLogInput, calculate_foreign_currency_total, calculate_total_after_tax,
+        generate_vvm_status_log,
     },
     invoice_line::{stock_in_line::get_existing_vvm_status_log_id, stock_out_line::StockOutType},
     service_provider::ServiceContext,
 };
 use repository::{
-    vvm_status::vvm_status_log_row::VVMStatusLogRow, InvoiceLineRow, InvoiceRow, InvoiceStatus,
-    ItemRow, StockLine, StockLineRow,
+    InvoiceLineRow, InvoiceRow, InvoiceStatus, ItemRow, StockLine, StockLineRow,
+    vvm_status::vvm_status_log_row::VVMStatusLogRow,
 };
 
 pub struct GenerateResult {
@@ -43,12 +44,19 @@ pub fn generate(
         ),
     };
 
-    let new_line = generate_line(
+    let mut new_line = generate_line(
         input.clone(),
         existing_line,
         item_row,
         batch_pair.main_batch.stock_line_row.clone(),
     );
+    // The line's foreign price follows its new total, at the shipment's rate (#2997)
+    new_line.foreign_currency_price_before_tax = calculate_foreign_currency_total(
+        &ctx.connection,
+        new_line.total_before_tax,
+        invoice.currency_id.clone(),
+        &invoice.currency_rate,
+    )?;
 
     let vvm_status_log_option = if let Some(vvm_status_id) = input.vvm_status_id {
         if vvm_status_changed {
@@ -162,6 +170,7 @@ fn generate_line(
         item_variant_id,
         vvm_status_id,
         volume_per_pack,
+        barcode,
         ..
     }: StockLineRow,
 ) -> InvoiceLineRow {
@@ -220,6 +229,8 @@ fn generate_line(
             .as_ref()
             .map(|u| u.value.clone())
             .unwrap_or(existing_transfer_comment),
+        // Follows the stock line it issues. Copying a barcode never proposes one.
+        barcode,
     };
 
     if let Some(number_of_packs) = input.number_of_packs {

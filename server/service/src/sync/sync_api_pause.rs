@@ -3,8 +3,8 @@
 //! the paused state; everything that moves records or files returns a typed `SyncApiPaused`.
 
 use repository::{
-    migrations::Version, KeyType, KeyValueStoreRepository, RepositoryError, StorageConnection,
-    SystemLogType, UserAccountRowRepository,
+    KeyType, KeyValueStoreRepository, RepositoryError, StorageConnection, SystemLogType,
+    UserAccountRowRepository, migrations::Version,
 };
 
 use crate::{
@@ -13,7 +13,7 @@ use crate::{
     subscription::SubscriptionTrigger,
 };
 
-use super::{maintenance_mode::is_maintenance_mode, CentralServerConfig};
+use super::{CentralServerConfig, maintenance_mode::is_maintenance_mode};
 
 #[derive(Debug, PartialEq)]
 pub enum SetSyncApiPausedError {
@@ -100,15 +100,15 @@ pub fn set_sync_api_paused(
 #[cfg(test)]
 mod test {
     use repository::{
-        mock::{mock_user_account_a, MockDataInserts},
         SystemLogType,
+        mock::{MockDataInserts, mock_user_account_a},
     };
 
     use super::*;
     use crate::{
         sync::test_util_set_is_central_server,
         test_helpers::{
-            setup_all_and_service_provider, wait_for_system_log_messages, ServiceTestContext,
+            ServiceTestContext, setup_all_and_service_provider, wait_for_system_log_messages,
         },
     };
 

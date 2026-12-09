@@ -1,10 +1,10 @@
 use crate::custom_field::CustomFieldPatchProblem;
 use crate::{
+    NullableUpdate,
     activity_log::{activity_log_entry, log_type_from_invoice_status},
     invoice::{query::get_invoice, stock_effect::StockEffect},
     processors::ProcessorType,
     service_provider::ServiceContext,
-    NullableUpdate,
 };
 use chrono::{Duration, NaiveDateTime, Utc};
 use repository::{
@@ -237,22 +237,22 @@ impl From<RepositoryError> for UpdatePrescriptionError {
 mod test {
     use chrono::NaiveDate;
     use repository::{
-        mock::{
-            mock_inbound_shipment_a, mock_patient, mock_patient_b, mock_prescription_a,
-            mock_prescription_verified, mock_stock_line_a, mock_store_a, mock_store_b, MockData,
-            MockDataInserts,
-        },
-        test_db::setup_all_with_data,
         ActivityLogRowRepository, ActivityLogType, ClinicianRow, ClinicianStoreJoinRow,
         EqualFilter, InvoiceFilter, InvoiceLineRow, InvoiceLineRowRepository, InvoiceLineType,
         InvoiceRepository, InvoiceRow, InvoiceRowRepository, InvoiceStatus, InvoiceType,
         StockLineRow, StockLineRowRepository,
+        mock::{
+            MockData, MockDataInserts, mock_inbound_shipment_a, mock_patient, mock_patient_b,
+            mock_prescription_a, mock_prescription_verified, mock_stock_line_a, mock_store_a,
+            mock_store_b,
+        },
+        test_db::setup_all_with_data,
     };
 
     use crate::{
+        NullableUpdate,
         invoice::prescription::{UpdatePrescription, UpdatePrescriptionStatus},
         service_provider::ServiceProvider,
-        NullableUpdate,
     };
 
     use super::UpdatePrescriptionError;
@@ -537,6 +537,7 @@ mod test {
             linked_invoice_line_id: None,
             legacy_goods_received_line_id: None,
             transfer_comment: None,
+            barcode: None,
         };
 
         invoice_line_row_repo.upsert_one(&invoice_line).unwrap();

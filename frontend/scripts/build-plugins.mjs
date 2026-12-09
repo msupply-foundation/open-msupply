@@ -1,7 +1,7 @@
 /*
  * Build + pack frontend plugins.
  *
- * For each discovered plugin (in-repo `examples/*` and `plugins/*`, plus
+ * For each discovered plugin (in-repo `plugins/examples/*` and `plugins/*`, plus
  * anything named by OMS_PLUGIN_DIRS) this:
  *   1. builds it to a single-file ES module
  *      `dist/frontend_plugins/{code}/{code}.js`
@@ -13,7 +13,11 @@
  *      halves go in its own bundle and nobody else's; a plugin's BACKEND half
  *      (`plugins/<dir>/backend`, BoaJS code) is built here too, from its own
  *      source, through `vite/backendPluginBuild.ts` — so ONE command produces
- *      a country plugin's whole bundle;
+ *      a country plugin's whole bundle. A plugin with a FORM half
+ *      (`forms/forms.json`) has its current schema versions emitted from
+ *      their TypeScript types before anything builds, and its declaration,
+ *      schema versions and event rules packed into the same bundle's
+ *      `form_plugins` list (vite/formPlugins.ts);
  *   3. writes `dist/frontend_plugins/metadata.json`, the
  *      `frontendPluginMetadata` discovery response, so the built app can load
  *      them through its production path without a server.
@@ -49,6 +53,13 @@ import { build } from 'vite';
 import { HOST_RUNTIME } from '../src/plugin-sdk/apiVersion.ts';
 import { pluginViteConfig } from '../vite/pluginBuild.ts';
 import { backendPluginViteConfig } from '../vite/backendPluginBuild.ts';
+import {
+  emitFormSchemas,
+  packFormPlugin,
+  readFormsDeclaration,
+} from '../vite/formPlugins.ts';
+import { checkFormVersions } from '../vite/formVersionChecks.ts';
+import { envPluginDirs, inRepoPluginDirs } from './pluginDirs.mjs';
 
 const OUT_DIR = 'dist/frontend_plugins';
 const BACKEND_OUT_DIR = 'dist/backend_plugins';
@@ -158,15 +169,7 @@ const buildBackendPlugin = plugin =>
 
 const discoverBackendPlugins = () => {
   const found = [];
-  // Both roots, like the frontend walk: `examples/*` proves the mechanism,
-  // `plugins/*` holds the real country plugins.
-  for (const [root, entry] of ['examples', 'plugins'].flatMap(root =>
-    existsSync(root)
-      ? readdirSync(root, { withFileTypes: true }).map(e => [root, e])
-      : []
-  )) {
-    if (!entry.isDirectory()) continue;
-    const dir = join(root, entry.name);
+  for (const dir of inRepoPluginDirs()) {
     const manifest = readBackendManifest(join(dir, 'backend'));
     if (!manifest) continue;
     /*
@@ -183,6 +186,20 @@ const discoverBackendPlugins = () => {
         `${dir}: the two halves declare different plugin codes — ` +
           `"${frontend.code}" (package.json) vs "${manifest.code}" ` +
           '(backend/package.json). Two halves of one plugin share one code.'
+      );
+    }
+    /*
+     * And one version. A plugin is released, listed and installed as one
+     * bundle, so it has one version line (the bundle portal keys on it - see
+     * .github/scripts/publish-bundles.mjs); two halves numbered apart would
+     * leave "which civ_plugins is this?" with two answers.
+     */
+    if (frontend && frontend.version !== manifest.version) {
+      throw new Error(
+        `${dir}: the two halves declare different versions — ` +
+          `${frontend.version} (package.json) vs ${manifest.version} ` +
+          '(backend/package.json). Two halves of one plugin share one version; ' +
+          'bump them together.'
       );
     }
     found.push(manifest);
@@ -204,25 +221,10 @@ const packBackendPlugin = plugin => {
   /* eslint-enable camelcase */
 };
 
-const discoverPlugins = () => {
-  const dirs = [];
-  // The reference plugins and the in-repo country plugins — the same pair the
-  // dev loop walks (vite/devPlugins.ts).
-  for (const inRepo of ['examples', 'plugins']) {
-    if (!existsSync(inRepo)) continue;
-    for (const entry of readdirSync(inRepo, { withFileTypes: true })) {
-      if (entry.isDirectory()) dirs.push(join(inRepo, entry.name));
-    }
-  }
-  // Out-of-tree plugin checkouts (the civ-plugins dev loop), comma- or
-  // colon-separated.
-  for (const dir of (process.env.OMS_PLUGIN_DIRS ?? '')
-    .split(/[,:]/)
-    .filter(Boolean)) {
-    dirs.push(dir);
-  }
-  return dirs.map(readManifest).filter(Boolean);
-};
+const discoverPlugins = () =>
+  // The reference plugins and the in-repo country plugins, then any
+  // out-of-tree plugin checkouts (the civ-plugins dev loop).
+  [...inRepoPluginDirs(), ...envPluginDirs()].map(readManifest).filter(Boolean);
 
 const buildPlugin = plugin =>
   build(
@@ -288,7 +290,7 @@ const packPlugin = plugin => {
      *
      * The plugin-API integer is NOT packed alongside it. That gate is
      * module-side and stays there (spec/plugins/sdk-contract.md § versioning):
-     * `examples/api_too_new` declares 999 in its MODULE and is refused by the
+     * `plugins/examples/api_too_new` declares 999 in its MODULE and is refused by the
      * loader after the bundle evaluates, which is the gate that fixture exists
      * to exercise.
      *
@@ -339,6 +341,48 @@ if (plugins.length === 0 && backendPlugins.length === 0) {
   process.exit(0);
 }
 
+/*
+ * The FORM halves, before anything builds: each type's current schema
+ * version is re-emitted from its TypeScript type, so the bundle cannot carry
+ * a schema its type no longer describes, and a type that does not emit fails
+ * the run before any vite build starts. The emit also writes each type's
+ * `versions.ts` and fails on an archived type that no longer generates its
+ * frozen file. Then the versioning checks (vite/formVersionChecks.ts): every
+ * event-rule path is a field of the current schema, every migration step
+ * covers the differences it spans, and every earlier version's fixture
+ * migrates to a valid current document. This is the step CI runs and
+ * `pnpm plugin:install` runs before installing, so a plugin failing them is
+ * never packed or installed. What is packed is the files on disk;
+ * `pnpm forms:check` (part of `pnpm check`) is what fails a change to a type
+ * whose re-emitted schema was not committed with it.
+ */
+const formPlugins = [];
+for (const plugin of plugins) {
+  const declaration = readFormsDeclaration(plugin.dir);
+  if (!declaration) continue;
+  const emitted = await emitFormSchemas(plugin.dir, declaration, {
+    check: false,
+    pluginCode: plugin.code,
+  });
+  if (emitted.problems.length > 0) {
+    throw new Error(
+      `${plugin.code}: cannot emit its form schemas:\n  - ` +
+        emitted.problems.join('\n  - ')
+    );
+  }
+  for (const file of emitted.written) {
+    console.info(`[build-plugins] emitted ${file}`);
+  }
+  const versioning = await checkFormVersions(plugin.dir, declaration);
+  if (versioning.length > 0) {
+    throw new Error(
+      `${plugin.code}: its form versions do not fit together:\n  - ` +
+        versioning.join('\n  - ')
+    );
+  }
+  formPlugins.push({ plugin, declaration });
+}
+
 for (const plugin of plugins) await buildPlugin(plugin);
 // Every one that has source, which is all of them bar a bundle that arrived
 // pre-built (readBackendManifest).
@@ -360,6 +404,13 @@ for (const [i, row] of backendRows.entries()) {
   }
 }
 
+// The form halves' rows: the declaration, every schema version file with its
+// content-hash id, and the event rules — validated as they are read, so a
+// bundle the install would refuse is never written.
+const formRows = formPlugins.map(({ plugin, declaration }) =>
+  packFormPlugin(plugin.code, plugin.dir, declaration)
+);
+
 /*
  * ONE BUNDLE PER PLUGIN, keyed by plugin code — never a shared one.
  *
@@ -377,6 +428,11 @@ for (const [i, row] of backendRows.entries()) {
  * together. A plugin with only one half (frontend-only like the examples,
  * backend-only like BES) simply gets a bundle with one populated list;
  * nothing here requires a pair.
+ *
+ * A form half joins its plugin's bundle the same way, keyed by the frontend
+ * manifest's code, as a third list. `form_plugins` is optional in the Rust
+ * `PluginBundle`, so a plugin without one packs no such key at all, and its
+ * bundle is byte-for-byte what it would be without form support.
  */
 const bundles = new Map();
 /* eslint-disable camelcase -- Rust PluginBundle's field names. */
@@ -389,6 +445,9 @@ const bundleFor = code => {
 };
 for (const { row } of packed) bundleFor(row.code).frontend_plugins.push(row);
 for (const row of backendRows) bundleFor(row.code).backend_plugins.push(row);
+for (const row of formRows) {
+  (bundleFor(row.plugin_code).form_plugins ??= []).push(row);
+}
 /* eslint-enable camelcase */
 
 mkdirSync(OUT_DIR, { recursive: true });
@@ -429,16 +488,29 @@ for (const [i, row] of backendRows.entries()) {
       `${(bytes / 1024).toFixed(1)} KB  ${origin}  [${row.types.join(', ')}]`
   );
 }
+for (const row of formRows) {
+  const versions = row.document_types.reduce(
+    (sum, entry) => sum + entry.versions.length,
+    0
+  );
+  console.info(
+    `[build-plugins] ${row.plugin_code}  forms  ` +
+      `${row.document_types.length} document type(s), ${versions} schema ` +
+      `version(s)  [${row.program_keys.join(', ')}]`
+  );
+}
 for (const [code, bundle] of bundles) {
   // Either count may be 0: a plugin ships a frontend half, a backend half, or
   // both, and all three are ordinary.
   const rows =
     `${bundle.frontend_plugins.length} frontend + ` +
-    `${bundle.backend_plugins.length} backend`;
+    `${bundle.backend_plugins.length} backend` +
+    (bundle.form_plugins ? ` + ${bundle.form_plugins.length} form` : '');
   console.info(`[build-plugins] ${join(BUNDLE_DIR, `${code}.json`)}  ${rows}`);
 }
 console.info(
   `[build-plugins] packed ${packed.length} frontend + ${backendRows.length} ` +
-    `backend into ${bundles.size} per-plugin bundle(s); round-trip verified; ` +
-    `wrote ${BUNDLE_DIR}/ + ${OUT_DIR}/metadata.json`
+    `backend + ${formRows.length} form into ${bundles.size} per-plugin ` +
+    `bundle(s); round-trip verified; wrote ${BUNDLE_DIR}/ + ` +
+    `${OUT_DIR}/metadata.json`
 );

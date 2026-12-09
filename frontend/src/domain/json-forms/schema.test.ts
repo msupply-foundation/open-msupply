@@ -139,7 +139,7 @@ describe('parseArgumentSchema — item-list shape', () => {
     });
   });
 
-  it('maps ProgramSearch with its option flags (AC-R12)', () => {
+  it('maps ProgramSearch with its option flags (OMS-REG-RPT-10.22)', () => {
     const parsed = parseArgumentSchema({
       jsonSchema: {
         properties: {
@@ -369,6 +369,7 @@ describe('parseArgumentSchema — numbers, dates, readOnly, required', () => {
       required: false,
       dateTime: false,
       dateOnly: false,
+      monthOnly: false,
       dateAsEndOfDay: false,
       disableFuture: false,
       minKey: undefined,
@@ -411,13 +412,78 @@ describe('cleanArguments', () => {
     expect(cleanArguments(fields, { monthsOverstock: '.' })).toEqual({});
   });
 
-  it('omits a cleared enum choice entirely (AC-R19 via AC-R8)', () => {
+  it('omits a cleared enum choice entirely (OMS-REG-RPT-10.42 via OMS-REG-RPT-10.15)', () => {
     // Clearing an enum pick writes its key undefined in the form store; the
     // submitted arguments must omit the key, not send an empty value.
     const enumFields = parseArgumentSchema(itemListSchema);
     expect(
       cleanArguments(enumFields, { venCategory: undefined, sort: 'name' })
     ).toEqual({ sort: 'name' });
+  });
+
+  it('sends a field whose schema declares default: null as null when left empty (OMS-REG-RPT-10.16)', () => {
+    // Afghanistan's Vaccine Utilisation month: its SQL binds $month, which
+    // must be present (null = the current month), as the React UI sends it.
+    const monthFields = parseArgumentSchema({
+      jsonSchema: {
+        type: 'object',
+        allOf: [{ $ref: '#/definitions/Filters' }],
+        definitions: {
+          Filters: {
+            properties: {
+              month: {
+                format: 'date-time',
+                type: ['string', 'null'],
+                default: null,
+              },
+            },
+          },
+        },
+      },
+      uiSchema: {
+        type: 'VerticalLayout',
+        elements: [{ type: 'Control', scope: '#/properties/month' }],
+      },
+    });
+    const seed = seedDefaults(monthFields, {});
+    expect(seed.month).toBeNull();
+    expect(cleanArguments(monthFields, { month: null })).toEqual({
+      month: null,
+    });
+    // Cleared after picking, or absent from a reopened form: still null.
+    expect(cleanArguments(monthFields, { month: '' })).toEqual({ month: null });
+    expect(cleanArguments(monthFields, {})).toEqual({ month: null });
+    expect(
+      cleanArguments(monthFields, { month: '2026-09-30T12:00:00.000Z' })
+    ).toEqual({ month: '2026-09-30T12:00:00.000Z' });
+  });
+
+  it('edits a monthOnly date-time element as a month, submitted as its 1st (OMS-REG-RPT-10.44)', () => {
+    // Afghanistan's Vaccine Utilisation month (its arguments_ui.json).
+    const [month] = parseArgumentSchema({
+      jsonSchema: {
+        type: 'object',
+        properties: {
+          month: { format: 'date-time', type: ['string', 'null'] },
+        },
+      },
+      uiSchema: {
+        type: 'VerticalLayout',
+        elements: [
+          {
+            type: 'Control',
+            scope: '#/properties/month',
+            options: { monthOnly: true },
+          },
+        ],
+      },
+    });
+    if (month.kind !== 'date') throw new Error('expected date');
+    expect(month).toMatchObject({ dateTime: true, monthOnly: true });
+    // The React UI's startOfMonth(picked).toISOString().
+    expect(dateArgumentValue(month, '2026-10-01')).toBe(
+      new Date(2026, 9, 1).toISOString()
+    );
   });
 });
 
@@ -555,9 +621,9 @@ describe('seedDefaults', () => {
   });
 });
 
-// The five search/cascade controls (AC-R13–R17), shaped like the shipped
-// schemas that use them: the standard outbound-shipments NameSearch, the
-// Afghanistan stock-delivery-record ItemSearch (with its control-less
+// The five search/cascade controls (OMS-REG-RPT-10.25–.35), shaped like the
+// shipped schemas that use them: the standard outbound-shipments NameSearch,
+// the Afghanistan stock-delivery-record ItemSearch (with its control-less
 // `itemName` companion property), the Niger inventory_adjustments
 // ReasonOptionSearch, the standard per-period reports' two PeriodSearch modes,
 // and the Congo quarterly requisition's ScheduleForm.
@@ -611,10 +677,10 @@ const searchControlsSchema = {
   },
 };
 
-describe('parseArgumentSchema — search controls (AC-R13–R17)', () => {
+describe('parseArgumentSchema — search controls (OMS-REG-RPT-10.25–.35)', () => {
   const fields = parseArgumentSchema(searchControlsSchema);
 
-  it('maps NameSearch with its party role (AC-R13)', () => {
+  it('maps NameSearch with its party role (OMS-REG-RPT-10.25)', () => {
     expect(byKey(fields, 'otherPartyId')).toEqual({
       kind: 'nameSearch',
       key: 'otherPartyId',
@@ -646,7 +712,7 @@ describe('parseArgumentSchema — search controls (AC-R13–R17)', () => {
     });
   });
 
-  it('maps ItemSearch, carrying required (AC-R14)', () => {
+  it('maps ItemSearch, carrying required (OMS-REG-RPT-10.28)', () => {
     expect(byKey(fields, 'itemId')).toEqual({
       kind: 'itemSearch',
       key: 'itemId',
@@ -656,11 +722,11 @@ describe('parseArgumentSchema — search controls (AC-R13–R17)', () => {
     });
   });
 
-  it('maps ReasonOptionSearch (AC-R15)', () => {
+  it('maps ReasonOptionSearch (OMS-REG-RPT-10.30)', () => {
     expect(byKey(fields, 'reasonOptionId').kind).toBe('reasonOption');
   });
 
-  it('maps both PeriodSearch modes with their option flags (AC-R16)', () => {
+  it('maps both PeriodSearch modes with their option flags (OMS-REG-RPT-10.31)', () => {
     expect(byKey(fields, 'periodId')).toEqual({
       kind: 'periodSearch',
       key: 'periodId',
@@ -677,7 +743,7 @@ describe('parseArgumentSchema — search controls (AC-R13–R17)', () => {
     });
   });
 
-  it('maps ScheduleForm (AC-R17)', () => {
+  it('maps ScheduleForm (OMS-REG-RPT-10.35)', () => {
     expect(byKey(fields, 'schedule')).toEqual({
       kind: 'scheduleForm',
       key: 'schedule',
@@ -686,7 +752,7 @@ describe('parseArgumentSchema — search controls (AC-R13–R17)', () => {
     });
   });
 
-  it('collects required cascade keys from the schema, Congo-style (AC-R17)', () => {
+  it('collects required cascade keys from the schema, Congo-style (OMS-REG-RPT-10.35)', () => {
     // The Congo quarterly requisition marks after/before/programId required —
     // keys OUTSIDE the element's own scope, but rendered by the cascade, so
     // they gate OK. scheduleId/periodId stay optional there.
@@ -713,7 +779,7 @@ describe('parseArgumentSchema — search controls (AC-R13–R17)', () => {
   });
 });
 
-describe('periodSearchWrites (AC-R16)', () => {
+describe('periodSearchWrites (OMS-REG-RPT-10.31)', () => {
   const period = {
     id: 'p1',
     startDate: '2026-06-01',
@@ -745,7 +811,7 @@ describe('periodSearchWrites (AC-R16)', () => {
   });
 });
 
-describe('scheduleCascadeWrites (AC-R17)', () => {
+describe('scheduleCascadeWrites (OMS-REG-RPT-10.35)', () => {
   it('a program pick wipes everything downstream', () => {
     expect(scheduleCascadeWrites.program('prog-1')).toEqual({
       programId: 'prog-1',
@@ -801,10 +867,10 @@ describe('instantToLocalDate', () => {
   });
 });
 
-// The customer-returns shape (AC-R18): date-time properties whose elements ask
-// for date-only entry, end-of-day widening on the "to" bound, no-future, and
-// live sibling min/max scope refs — the exact options the standard shipments /
-// returns / adjustments / encounters schemas carry.
+// The customer-returns shape (OMS-REG-RPT-10.40): date-time properties whose
+// elements ask for date-only entry, end-of-day widening on the "to" bound,
+// no-future, and live sibling min/max scope refs — the exact options the
+// standard shipments / returns / adjustments / encounters schemas carry.
 const dateOptionsSchema = {
   jsonSchema: {
     type: 'object',
@@ -842,7 +908,7 @@ const dateOptionsSchema = {
   },
 };
 
-describe('date options (AC-R18)', () => {
+describe('date options (OMS-REG-RPT-10.40)', () => {
   const fields = parseArgumentSchema(dateOptionsSchema);
   const dateByKey = (key: string) => {
     const field = byKey(fields, key);
@@ -876,6 +942,7 @@ describe('date options (AC-R18)', () => {
     expect(plain).toMatchObject({
       dateTime: false,
       dateOnly: false,
+      monthOnly: false,
       dateAsEndOfDay: false,
       disableFuture: false,
       minKey: undefined,
@@ -972,7 +1039,72 @@ describe('date options (AC-R18)', () => {
   });
 });
 
-describe('read-only marking — both wire homes (AC-R6)', () => {
+// A month-only field with sibling bounds (OMS-REG-RPT-10.44): the bounds
+// compare by month — a month holding any in-range day is in range, so a
+// sibling bound falling mid-month doesn't reject the month's 1st — the same
+// rule the picker grid and DateField's typed path apply.
+const monthOptionsSchema = {
+  jsonSchema: {
+    type: 'object',
+    properties: {
+      month: { type: 'string', format: 'date-time' },
+      start: { type: 'string', format: 'date-time' },
+    },
+  },
+  uiSchema: {
+    elements: [
+      {
+        type: 'Control',
+        scope: '#/properties/month',
+        label: 'Month',
+        options: {
+          monthOnly: true,
+          min: '#/properties/start',
+          disableFuture: true,
+        },
+      },
+    ],
+  },
+};
+
+describe('month options (OMS-REG-RPT-10.44)', () => {
+  const fields = parseArgumentSchema(monthOptionsSchema);
+  const month = byKey(fields, 'month');
+  if (month.kind !== 'date') throw new Error('expected date');
+  // Device-local midnights, so the instant reads back as the same day.
+  const at = (monthIndex: number, day: number) =>
+    new Date(2026, monthIndex, day).toISOString();
+
+  it('accepts the month holding a mid-month min bound', () => {
+    // min = 15 Oct; the submitted 1 Oct is in range by month.
+    const values = { month: at(9, 1), start: at(9, 15) };
+    expect(dateFieldViolation(month, values, '2026-11-03')).toBeUndefined();
+  });
+
+  it('accepts the month holding a mid-month max bound', () => {
+    // The value is the 1st; the max sibling falls on the 3rd — same month.
+    const values = { month: at(10, 1), start: at(10, 3) };
+    expect(dateFieldViolation(month, values, '2026-11-03')).toBeUndefined();
+  });
+
+  it('flags a month before the min bound', () => {
+    const values = { month: at(8, 1), start: at(9, 15) };
+    expect(dateFieldViolation(month, values, '2026-11-03')).toBe('min');
+  });
+
+  it('accepts the current month against a today ceiling', () => {
+    // disableFuture caps at today = 3 Nov; the 1 Nov value is that month.
+    const values = { start: undefined, month: at(10, 1) };
+    expect(dateFieldViolation(month, values, '2026-11-03')).toBeUndefined();
+  });
+
+  it('flags a month after today when future days are disallowed', () => {
+    const values = { start: undefined, month: at(11, 1) };
+    expect(dateFieldViolation(month, values, '2026-11-03')).toBe('future');
+  });
+});
+
+describe('read-only marking — both wire homes (OMS-REG-RPT-10.11)', () => {
   // stock-status / item-usage mark read-only on the uiSchema element
   // (options.readonly, lowercase); expiring-items uses the jsonSchema property
   // keyword (readOnly). Both must render disabled-but-submitted.
