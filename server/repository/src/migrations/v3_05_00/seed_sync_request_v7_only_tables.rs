@@ -154,7 +154,7 @@ mod tests {
         )
         .unwrap();
 
-        sql_query("SELECT description, pull_filter, push_filter FROM sync_request WHERE pull_filter IS NOT NULL")
+        sql_query("SELECT description, pull_filter, push_filter FROM sync_request")
             .load(connection.lock().connection())
             .unwrap()
     }

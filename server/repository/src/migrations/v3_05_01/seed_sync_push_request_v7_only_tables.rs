@@ -1,10 +1,10 @@
-// On sites that switched from sync v6 to v7 before 3.5.0, pushes the rows they wrote to
-// v7-only tables before switching, which the v6 push cursor skipped. From 3.5.0 the
+// On sites that switched from sync v6 to v7 before 3.5.1, pushes the rows they wrote to
+// v7-only tables before switching, which the v6 push cursor skipped. From 3.5.1 the
 // switch queues this itself (`service::sync_v7::catch_up`).
 //
-// Stops at the v6 push cursor (nothing writes it after the switch), except line tables,
-// which go whole so a line written after the switch comes with its parent. Skips sites
-// still on v6, fresh v7 sites, central, and sites with no v6 push cursor.
+// Each table goes whole, as at the switch, so a line written after the switch comes with
+// its parent. Skips sites still on v6, fresh v7 sites, central, and sites with no v6 push
+// cursor.
 
 use crate::{
     ChangelogCondition, ChangelogTableName, FilterBuilder,
@@ -30,46 +30,29 @@ impl MigrationFragment for Migrate {
         if !key_value_int(connection, "SYNC_PULL_CURSOR_V6")?.is_some_and(|c| c > 0) {
             return Ok(());
         }
-        let Some(v6_push) = key_value_int(connection, "SYNC_PUSH_CURSOR_V6")?.filter(|c| *c > 0)
-        else {
+        if !key_value_int(connection, "SYNC_PUSH_CURSOR_V6")?.is_some_and(|c| c > 0) {
             return Ok(());
-        };
-        // The push cursor v7 started from at the switch: v6 cursors sit one past the last
-        // row seen (`adjust_v6_cursor` in the service crate).
-        let pushed_up_to = (v6_push - 1) as i64;
+        }
 
         for table in SITE_WRITTEN_V7_TABLES {
             let whole = ChangelogCondition::table_name::equal(table.clone());
-            let filter = if PUSHED_WHOLE.contains(&table) {
-                whole
-            } else {
-                ChangelogCondition::And(vec![
-                    whole,
-                    ChangelogCondition::cursor::lower_than_or_equal(pushed_up_to),
-                ])
-            };
-            seed_sync_push_request(connection, table, filter)?;
+            seed_sync_push_request(connection, table, whole)?;
         }
 
         Ok(())
     }
 }
 
-/// Fixed as of 3.5.0, not read off `sync_style()`. Leaves out `consumption_estimate` and
-/// `common_medicine`: new in 3.5.0, so these sites only wrote them after switching.
-const SITE_WRITTEN_V7_TABLES: [ChangelogTableName; 6] = [
+/// Fixed as of 3.5.1, not read off `sync_style()`. Leaves out `consumption_estimate`:
+/// only central writes it.
+const SITE_WRITTEN_V7_TABLES: [ChangelogTableName; 7] = [
     ChangelogTableName::StockRelocation,
     ChangelogTableName::StockRelocationLine,
     ChangelogTableName::PrescriptionRequest,
     ChangelogTableName::PrescriptionRequestLine,
     ChangelogTableName::BarcodeProposal,
     ChangelogTableName::TemperatureSummary,
-];
-
-/// Pushed whole (see the top of the file).
-const PUSHED_WHOLE: [ChangelogTableName; 2] = [
-    ChangelogTableName::StockRelocationLine,
-    ChangelogTableName::PrescriptionRequestLine,
+    ChangelogTableName::CommonMedicine,
 ];
 
 // Inline keys: on Postgres the id column is an enum. A subquery so a missing row is null.
@@ -91,7 +74,7 @@ fn key_value_int(connection: &StorageConnection, key: &'static str) -> anyhow::R
 mod tests {
     use crate::{
         ChangelogCondition, ChangelogTableName, FilterBuilder,
-        migrations::{v3_04_01::V3_04_01, v3_05_00::V3_05_00, *},
+        migrations::{v3_04_01::V3_04_01, v3_05_01::V3_05_01, *},
         test_db::*,
     };
     use diesel::{connection::SimpleConnection, prelude::*, sql_query, sql_types::Text};
@@ -131,7 +114,7 @@ mod tests {
 
         migrate(
             &connection,
-            Some(V3_05_00.version()),
+            Some(V3_05_01.version()),
             MigrationConfig::default(),
         )
         .unwrap();
@@ -157,7 +140,7 @@ mod tests {
     async fn migration_seed_sync_push_request_on_site_that_switched() {
         let seeded = migrate_with_kv("migration_seed_sync_push_request_switched", SWITCHED).await;
 
-        assert_eq!(seeded.len(), 6);
+        assert_eq!(seeded.len(), 7);
         for table in [
             ChangelogTableName::StockRelocation,
             ChangelogTableName::StockRelocationLine,
@@ -165,23 +148,14 @@ mod tests {
             ChangelogTableName::PrescriptionRequestLine,
             ChangelogTableName::BarcodeProposal,
             ChangelogTableName::TemperatureSummary,
+            ChangelogTableName::CommonMedicine,
         ] {
             let request = seeded
                 .iter()
                 .find(|s| s.description.contains(&format!("\"{table}\"")))
                 .unwrap_or_else(|| panic!("no push request for {table}"));
             assert_eq!(request.pull_filter, None);
-            // Up to one before the v6 push cursor, line tables whole
-            let pushed = match table {
-                ChangelogTableName::StockRelocationLine
-                | ChangelogTableName::PrescriptionRequestLine => {
-                    ChangelogCondition::table_name::equal(table.clone())
-                }
-                _ => ChangelogCondition::And(vec![
-                    ChangelogCondition::table_name::equal(table.clone()),
-                    ChangelogCondition::cursor::lower_than_or_equal(50),
-                ]),
-            };
+            let pushed = ChangelogCondition::table_name::equal(table.clone());
             assert_eq!(
                 request.push_filter.as_deref(),
                 Some(serde_json::to_string(&pushed).unwrap().as_str())

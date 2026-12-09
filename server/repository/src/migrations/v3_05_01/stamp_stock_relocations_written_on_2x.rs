@@ -36,7 +36,7 @@ impl MigrationFragment for Migrate {
 #[cfg(test)]
 mod tests {
     use crate::{
-        migrations::{v3_04_01::V3_04_01, v3_05_00::V3_05_00, *},
+        migrations::{v3_04_01::V3_04_01, v3_05_01::V3_05_01, *},
         test_db::*,
     };
     use diesel::{connection::SimpleConnection, prelude::*};
@@ -92,7 +92,7 @@ mod tests {
     fn run(connection: &StorageConnection) {
         migrate(
             connection,
-            Some(V3_05_00.version()),
+            Some(V3_05_01.version()),
             MigrationConfig::default(),
         )
         .unwrap();
