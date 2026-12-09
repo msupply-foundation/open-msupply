@@ -8,12 +8,10 @@
 
 use crate::{
     ChangelogCondition, ChangelogTableName, FilterBuilder,
-    migrations::{helpers::seed_sync_push_request, *},
-};
-use diesel::{
-    dsl::sql,
-    prelude::*,
-    sql_types::{Integer, Nullable, Text},
+    migrations::{
+        helpers::{key_value_int, seed_sync_push_request, sync_version},
+        *,
+    },
 };
 
 pub(crate) struct Migrate;
@@ -54,21 +52,6 @@ const SITE_WRITTEN_V7_TABLES: [ChangelogTableName; 7] = [
     ChangelogTableName::TemperatureSummary,
     ChangelogTableName::CommonMedicine,
 ];
-
-// Inline keys: on Postgres the id column is an enum. A subquery so a missing row is null.
-fn sync_version(connection: &StorageConnection) -> anyhow::Result<Option<String>> {
-    Ok(diesel::select(sql::<Nullable<Text>>(
-        "(SELECT value_string FROM key_value_store WHERE id = 'SETTINGS_SYNC_VERSION')",
-    ))
-    .get_result(connection.lock().connection())?)
-}
-
-fn key_value_int(connection: &StorageConnection, key: &'static str) -> anyhow::Result<Option<i32>> {
-    Ok(diesel::select(sql::<Nullable<Integer>>(&format!(
-        "(SELECT value_int FROM key_value_store WHERE id = '{key}')"
-    )))
-    .get_result(connection.lock().connection())?)
-}
 
 #[cfg(test)]
 mod tests {

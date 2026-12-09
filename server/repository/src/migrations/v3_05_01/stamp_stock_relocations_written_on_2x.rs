@@ -81,6 +81,8 @@ mod tests {
                     ('stock_relocation', 'relocation_received', 'UPSERT', 'store_a', TRUE, NULL),
                     -- Another site's store
                     ('stock_relocation', 'relocation_other_site', 'UPSERT', 'store_b', FALSE, NULL),
+                    -- Already has a site id
+                    ('stock_relocation', 'relocation_stamped', 'UPSERT', 'store_a', FALSE, {OTHER_SITE_ID}),
                     -- Not a stock relocation
                     ('invoice', 'invoice_2x', 'UPSERT', 'store_a', FALSE, NULL);
                  {key_values}"
@@ -103,6 +105,7 @@ mod tests {
         "line_2x",
         "relocation_received",
         "relocation_other_site",
+        "relocation_stamped",
         "invoice_2x",
     ];
 
@@ -143,6 +146,7 @@ mod tests {
                 ("line_2x", Some(SITE_ID)),
                 ("relocation_received", None),
                 ("relocation_other_site", None),
+                ("relocation_stamped", Some(OTHER_SITE_ID)),
                 ("invoice_2x", None),
             ])
         );
@@ -169,8 +173,70 @@ mod tests {
                 ("line_2x", None),
                 ("relocation_received", None),
                 ("relocation_other_site", None),
+                ("relocation_stamped", Some(OTHER_SITE_ID)),
                 ("invoice_2x", None),
             ])
+        );
+    }
+
+    /// The push only sends rows with the site's own id, so the 2.x rows reach central
+    /// only because the stamp runs before the push migration's requests are used.
+    #[actix_rt::test]
+    async fn migration_stamped_stock_relocations_are_pushed() {
+        use crate::{ChangelogCondition, ChangelogFilter, ChangelogRepository, CursorAndLimit};
+        use diesel::{sql_query, sql_types::Text};
+
+        #[derive(QueryableByName)]
+        struct Seeded {
+            #[diesel(sql_type = Text)]
+            push_filter: String,
+        }
+
+        // A site that switched to v7 before this migration
+        let connection = setup(
+            "migration_stamped_stock_relocations_pushed",
+            &format!(
+                "DELETE FROM key_value_store WHERE id IN ('SETTINGS_SYNC_VERSION', 'SYNC_PULL_CURSOR_V6');
+                 INSERT INTO key_value_store (id, value_string) VALUES ('SETTINGS_SYNC_VERSION', 'V7');
+                 INSERT INTO key_value_store (id, value_int) VALUES
+                    ('SETTINGS_SYNC_SITE_ID', {SITE_ID}),
+                    ('SYNC_PULL_CURSOR_V6', 101),
+                    ('SYNC_PUSH_CURSOR_V6', 51);"
+            ),
+        )
+        .await;
+
+        // To the current version: ChangelogRepository reads the current schema
+        migrate(&connection, None, MigrationConfig::default()).unwrap();
+
+        let requested =
+            sql_query("SELECT push_filter FROM sync_request WHERE push_filter IS NOT NULL")
+                .load::<Seeded>(connection.lock().connection())
+                .unwrap()
+                .into_iter()
+                .map(|seeded| serde_json::from_str(&seeded.push_filter).unwrap())
+                .collect();
+        let mut pushed: Vec<String> = ChangelogRepository::new(&connection)
+            .query(
+                ChangelogCondition::And(vec![
+                    ChangelogFilter::all_data_edited_on_site(SITE_ID),
+                    ChangelogCondition::Or(requested),
+                ]),
+                CursorAndLimit {
+                    cursor: 0,
+                    limit: 1000,
+                },
+            )
+            .unwrap()
+            .rows
+            .into_iter()
+            .map(|row| row.record_id)
+            .collect();
+        pushed.sort();
+
+        assert_eq!(
+            pushed,
+            vec!["line_2x".to_string(), "relocation_2x".to_string()]
         );
     }
 }
