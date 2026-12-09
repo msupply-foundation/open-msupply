@@ -238,9 +238,9 @@ mod test {
     use chrono::NaiveDate;
     use repository::{
         ActivityLogRowRepository, ActivityLogType, ClinicianRow, ClinicianStoreJoinRow,
-        EqualFilter, InvoiceFilter, InvoiceLineRow, InvoiceLineRowRepository, InvoiceLineType,
-        InvoiceRepository, InvoiceRow, InvoiceRowRepository, InvoiceStatus, InvoiceType,
-        StockLineRow, StockLineRowRepository,
+        ConsumptionFilter, ConsumptionRepository, EqualFilter, InvoiceFilter, InvoiceLineRow,
+        InvoiceLineRowRepository, InvoiceLineType, InvoiceRepository, InvoiceRow,
+        InvoiceRowRepository, InvoiceStatus, InvoiceType, StockLineRow, StockLineRowRepository,
         mock::{
             MockData, MockDataInserts, mock_inbound_shipment_a, mock_patient, mock_patient_b,
             mock_prescription_a, mock_prescription_verified, mock_stock_line_a, mock_store_a,
@@ -511,7 +511,7 @@ mod test {
             location_id: None,
             expiry_date: None,
             manufacture_date: None,
-            pack_size: 0.0,
+            pack_size: mock_stock_line_a().pack_size,
             cost_price_per_pack: 0.0,
             sell_price_per_pack: 0.0,
             total_before_tax: 0.0,
@@ -587,6 +587,32 @@ mod test {
             .unwrap();
         let expected_stock_line_totals = calculate_expected_stock_line_totals(&invoice_lines);
 
+        // What the consumption view counts for this prescription's items, which AMC, R&R
+        // forms and suggested quantities are built on
+        let item_ids: Vec<String> = invoice_lines
+            .iter()
+            .map(|line| line.item_id.clone())
+            .collect();
+        let consumed = || -> f64 {
+            ConsumptionRepository::new(&connection)
+                .query(Some(ConsumptionFilter {
+                    store_id: Some(EqualFilter::equal_to(mock_store_a().id)),
+                    item_id: Some(EqualFilter::equal_any(item_ids.clone())),
+                    ..Default::default()
+                }))
+                .unwrap()
+                .iter()
+                .map(|row| row.quantity)
+                .sum()
+        };
+        let issued: f64 = invoice_lines
+            .iter()
+            .filter(|line| line.r#type == InvoiceLineType::StockOut)
+            .map(|line| line.number_of_packs * line.pack_size)
+            .sum();
+        assert!(issued > 0.0);
+        let consumed_before = consumed();
+
         service
             .update_prescription(
                 &context,
@@ -624,6 +650,8 @@ mod test {
             },
         );
         assert!(result.is_ok());
+        assert_eq!(consumed(), consumed_before + issued);
+
         let result = service.update_prescription(
             &context,
             UpdatePrescription {
@@ -633,6 +661,10 @@ mod test {
             },
         );
         assert!(result.is_ok());
+
+        // A cancelled prescription is no consumption: its reversal takes back what it issued,
+        // rather than counting it a second time (#2786)
+        assert_eq!(consumed(), consumed_before);
 
         let reverse_prescription = InvoiceRepository::new(&connection)
             .query_one(

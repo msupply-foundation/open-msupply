@@ -162,27 +162,35 @@ fn calculate_consumption(
     adjusted_days_out_of_stock: f64,
 ) -> ConsumptionHistory {
     // https://github.com/openmsupply/remote-server/issues/972
-    let total_consumption_amc = consumption_rows.iter().fold(0.0, |sum, row| {
-        if within_range(&start_of_amc_lookup, &end_of_amc_lookup, &row.date) {
-            sum + row.quantity
-        } else {
-            sum
-        }
-    });
+    // Rows are signed (a cancellation is negative), so a total can fall below zero when a
+    // cancellation's original is outside the range: floor both totals at zero.
+    let total_consumption_amc = consumption_rows
+        .iter()
+        .fold(0.0, |sum, row| {
+            if within_range(&start_of_amc_lookup, &end_of_amc_lookup, &row.date) {
+                sum + row.quantity
+            } else {
+                sum
+            }
+        })
+        .max(0.0);
 
     let amc_months = (end_of_amc_lookup - start_of_amc_lookup).num_days() as f64 / days_in_month;
 
-    let consumption = consumption_rows.iter().fold(0.0, |sum, row| {
-        if within_range(
-            &start_of_consumption_lookup,
-            &end_of_consumption_lookup,
-            &row.date,
-        ) {
-            sum + row.quantity
-        } else {
-            sum
-        }
-    }) as u32;
+    let consumption = consumption_rows
+        .iter()
+        .fold(0.0, |sum, row| {
+            if within_range(
+                &start_of_consumption_lookup,
+                &end_of_consumption_lookup,
+                &row.date,
+            ) {
+                sum + row.quantity
+            } else {
+                sum
+            }
+        })
+        .max(0.0) as u32;
 
     ConsumptionHistory {
         consumption,
@@ -363,6 +371,40 @@ mod tests {
                 average_monthly_consumption: 80_f64
                     / amc_months_helper(end_of_amc, amc_start, days_in_month)
                     * adjust_for_dos,
+                date: end_date
+            }
+        );
+
+        // A cancellation whose original is outside the range leaves a negative total there:
+        // both the month's consumption and the AMC floor at zero, so they agree
+        let cancellation_rows = vec![
+            ConsumptionRow {
+                date: NaiveDate::from_ymd_opt(2021, 1, 10).unwrap(),
+                quantity: -40.0,
+                ..Default::default()
+            },
+            ConsumptionRow {
+                date: NaiveDate::from_ymd_opt(2020, 11, 11).unwrap(),
+                quantity: 10.0,
+                ..Default::default()
+            },
+        ];
+        assert_eq!(
+            calculate_consumption(
+                ConsumptionHistoryPoint {
+                    reference_date: end_date,
+                    start_of_consumption_lookup: start_date,
+                    end_of_consumption_lookup: end_date,
+                    start_of_amc_lookup: amc_start,
+                    end_of_amc_lookup: end_of_amc,
+                },
+                &cancellation_rows,
+                days_in_month,
+                adjust_for_dos
+            ),
+            ConsumptionHistory {
+                consumption: 0,
+                average_monthly_consumption: 0.0,
                 date: end_date
             }
         );
