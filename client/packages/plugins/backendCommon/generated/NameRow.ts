@@ -35,6 +35,10 @@ export type NameRow = {
   deleted_datetime: string | null;
   hsh_code: string | null;
   hsh_name: string | null;
+  /**
+   * The HSH organisation this name is linked to, set in legacy mSupply
+   */
+  hsh_id: string | null;
   margin: number | null;
   freight_factor: number | null;
   currency_id: string | null;
