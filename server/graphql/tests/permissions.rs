@@ -5,9 +5,11 @@ use graphql_cold_chain::{ColdChainMutations, ColdChainQueries};
 use graphql_core::test_helpers::{setup_graphql_test, setup_graphql_test_with_data};
 use repository::{
     InvoiceRow, InvoiceType, PermissionType, StorageConnectionManager, UserPermissionRow,
+    UserPermissionRowRepository,
     mock::{
-        MockData, MockDataInserts, mock_inbound_shipment_a, mock_name_a, mock_outbound_shipment_a,
-        mock_prescription_a, mock_purchase_order_a, mock_store_a, mock_supplier_return_a,
+        MockData, MockDataInserts, mock_inbound_shipment_a, mock_item_b, mock_name_a,
+        mock_outbound_shipment_a, mock_prescription_a, mock_purchase_order_a, mock_store_a,
+        mock_store_b, mock_supplier_return_a,
     },
 };
 use service::{
@@ -1790,4 +1792,77 @@ async fn test_graphql_permissions_by_invoice() {
     let missing = run(draft("store_b", "no_such_invoice")).await;
     refused_for(&existing);
     assert_eq!(existing["errors"], missing["errors"]);
+}
+
+/// A user who can view an outbound shipment but not edit it opens a line read-only, so they
+/// get the batches the shipment issued, not the store's other stock of the item with its
+/// quantities and prices. That's for picking from, which needs the edit permission (#2454).
+#[actix_rt::test]
+async fn test_graphql_draft_stock_out_lines_view_only_gets_issued_batches() {
+    let permission = |permission: PermissionType| UserPermissionRow {
+        id: format!("dummy_user_{permission:?}"),
+        user_id: "dummy_user".to_string(),
+        store_id: Some(mock_store_b().id),
+        permission,
+        context_id: None,
+    };
+    let (_, connection, connection_manager, settings) = setup_graphql_test_with_data(
+        full_query(),
+        full_mutation(),
+        "test_graphql_draft_stock_out_lines_view_only_gets_issued_batches",
+        MockDataInserts::all(),
+        MockData {
+            user_permissions: vec![
+                permission(PermissionType::StoreAccess),
+                permission(PermissionType::OutboundShipmentQuery),
+            ],
+            ..Default::default()
+        },
+    )
+    .await;
+
+    // The shipment has one line for item_b, and store_b has another batch of it available.
+    let query = format!(
+        r#"query Query {{
+              draftStockOutLines(storeId: "{}", itemId: "{}", invoiceId: "{}") {{
+                draftLines {{ stockLineId numberOfPacks }}
+              }}
+            }}"#,
+        mock_store_b().id,
+        mock_item_b().id,
+        mock_outbound_shipment_a().id
+    );
+    let run = || {
+        let mut service_provider = ServiceProvider::new(connection_manager.clone());
+        service_provider.validation_service = Box::new(RealPermissions);
+        let query = query.replace('\"', "\\\"");
+        let settings = &settings;
+        async move {
+            graphql_core::test_helpers::run_test_gql_query(
+                settings,
+                &query,
+                &None,
+                Some(service_provider),
+            )
+            .await
+        }
+    };
+    let draft_lines = |result: &serde_json::Value| {
+        result["data"]["draftStockOutLines"]["draftLines"]
+            .as_array()
+            .unwrap_or_else(|| panic!("no draft lines: {result}"))
+            .clone()
+    };
+
+    let view_only = draft_lines(&run().await);
+    assert_eq!(view_only.len(), 1, "{view_only:?}");
+    assert!(view_only[0]["numberOfPacks"].as_f64().unwrap() > 0.0);
+
+    // With the edit permission, the other available batch is offered too
+    UserPermissionRowRepository::new(&connection)
+        .upsert_one(&permission(PermissionType::OutboundShipmentMutate))
+        .unwrap();
+    let editor = draft_lines(&run().await);
+    assert_eq!(editor.len(), 2, "{editor:?}");
+    assert_eq!(editor[0], view_only[0]);
 }

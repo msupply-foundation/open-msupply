@@ -16,12 +16,13 @@ use graphql_types::types::{
 };
 use repository::{
     DateFilter, DatetimeFilter, EqualFilter, InvoiceLineFilter, InvoiceLineSort,
-    InvoiceLineSortField, InvoiceLineType, InvoiceStatus, InvoiceType, PaginationOption,
-    StringFilter,
+    InvoiceLineSortField, InvoiceLineType, InvoiceRowRepository, InvoiceStatus, InvoiceType,
+    PaginationOption, StringFilter,
 };
 use service::{
     auth::{
-        Resource, ResourceAccessRequest, invoice_lines_resources, store_invoice_view_resources,
+        AuthError, Resource, ResourceAccessRequest, invoice_lines_resources, invoice_view_resource,
+        stock_out_edit_resource,
     },
     invoice_line::query::GetInvoiceLinesError,
 };
@@ -244,13 +245,15 @@ pub fn draft_outbound_lines(
     // invoice's own kind, not to edit it: a view-only user opens a line read-only (#2454).
     // Saving checks the edit permission. An ID that isn't an invoice in this store falls back
     // to the outbound permission, and the service then returns not found.
-    let resource = {
+    let invoice = {
         let connection = ctx.service_provider().connection()?;
-        store_invoice_view_resources(&connection, store_id, &[invoice_id.to_string()])?
+        InvoiceRowRepository::new(&connection).find_one_by_id(invoice_id)?
     }
-    .into_iter()
-    .next()
-    .unwrap_or(Resource::QueryOutboundShipment);
+    .filter(|invoice| invoice.store_id == store_id);
+    let resource = invoice
+        .as_ref()
+        .map(invoice_view_resource)
+        .unwrap_or(Resource::QueryOutboundShipment);
 
     let user = validate_auth(
         ctx,
@@ -261,11 +264,28 @@ pub fn draft_outbound_lines(
         },
     )?;
 
+    // The store's other batches, with their stock and prices, are there to pick from, so only
+    // a user who can change the lines gets them. One who can only view gets the batches the
+    // invoice issued, which is all the read-only view shows (#2454).
+    let include_available_stock = match invoice
+        .as_ref()
+        .and_then(|invoice| stock_out_edit_resource(&invoice.r#type))
+    {
+        Some(edit_resource) => has_access(ctx, edit_resource, store_id)?,
+        None => false,
+    };
+
     let service_provider = ctx.service_provider();
     let service_ctx = service_provider.context(store_id.to_string(), user.user_id)?;
     let service = &service_provider.invoice_line_service;
 
-    let result = service.get_draft_stock_out_lines(&service_ctx, store_id, item_id, invoice_id);
+    let result = service.get_draft_stock_out_lines(
+        &service_ctx,
+        store_id,
+        item_id,
+        invoice_id,
+        include_available_stock,
+    );
 
     if let Ok((draft_lines, item_data)) = result {
         Ok(DraftStockOutItemData {
@@ -279,5 +299,29 @@ pub fn draft_outbound_lines(
         let formatted_error = format!("{err:#?}");
         log::error!("Draft outbound lines generation error: {formatted_error}");
         Err(list_error_to_gql_err(err))
+    }
+}
+
+/// Whether the user may use `resource` in the store, without refusing the request when they
+/// can't.
+fn has_access(ctx: &Context<'_>, resource: Resource, store_id: &str) -> Result<bool> {
+    let service_provider = ctx.service_provider();
+    let service_ctx = service_provider.basic_context()?;
+    match service_provider.validation_service.validate(
+        &service_ctx,
+        ctx.get_auth_data(),
+        &ctx.get_auth_token(),
+        &ctx.get_override_user_id(),
+        &ResourceAccessRequest {
+            resource,
+            store_id: Some(store_id.to_string()),
+            require_central_standalone: false,
+        },
+    ) {
+        Ok(_) => Ok(true),
+        Err(AuthError::Denied(_)) => Ok(false),
+        Err(AuthError::InternalError(err)) => {
+            Err(StandardGraphqlError::InternalError(err).extend())
+        }
     }
 }

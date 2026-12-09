@@ -32,6 +32,21 @@ pub fn invoice_kind_view_resource(
     }
 }
 
+/// The permission to change the stock-out lines of one kind of invoice: the one saving them
+/// checks. `None` for a kind that doesn't issue stock from a store's batches.
+pub fn stock_out_edit_resource(invoice_type: &InvoiceType) -> Option<Resource> {
+    match invoice_type {
+        InvoiceType::OutboundShipment => Some(Resource::MutateOutboundShipment),
+        InvoiceType::Prescription => Some(Resource::MutatePrescription),
+        InvoiceType::SupplierReturn => Some(Resource::MutateSupplierReturn),
+        InvoiceType::InboundShipment
+        | InvoiceType::CustomerReturn
+        | InvoiceType::InventoryAddition
+        | InvoiceType::InventoryReduction
+        | InvoiceType::Repack => None,
+    }
+}
+
 /// The view permission for one invoice.
 pub fn invoice_view_resource(invoice: &InvoiceRow) -> Resource {
     invoice_kind_view_resource(&invoice.r#type, invoice.purchase_order_id.is_some())
