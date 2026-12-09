@@ -173,6 +173,7 @@ diesel_string_enum! {
         VaccineCourseDose,
         VaccineCourseItem,
         VaccineCourseStoreConfig,
+        Warning,
         // Fallback for a table this site doesn't recognise (e.g. a newer central
         // pushing a table added after this site's version). The raw name is preserved
         // so the record lands in the sync buffer under its real table name and is simply

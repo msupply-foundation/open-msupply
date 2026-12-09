@@ -3,7 +3,8 @@
    and the body's edge padding at the sides; the open tab's own top padding
    is the gap under them). On the open tab's own ground: the body's shade
    over Plan's and Summary's panels, white over a table page, so a notice
-   above a white table is not in a grey band of its own. */
+   above a white table is not in a grey band of its own. The Evaluate tab's
+   own notice uses this class too, so the two line up and can't drift. */
 .notices {
   display: flex;
   flex: none;

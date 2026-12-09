@@ -212,7 +212,8 @@ fn translate_delete(
         | ChangelogTableName::VaccineCourse
         | ChangelogTableName::VaccineCourseDose
         | ChangelogTableName::VaccineCourseItem
-        | ChangelogTableName::VaccineCourseStoreConfig => {
+        | ChangelogTableName::VaccineCourseStoreConfig
+        | ChangelogTableName::Warning => {
             return Err(Error::DeleteTranslatorNotFound(table_name.clone()));
         }
         // A table this site doesn't recognise (e.g. added on a newer central). Such
@@ -710,6 +711,90 @@ mod test {
         let (result, error) = buffer_result(&connection, 1);
         assert_eq!(result, Some(IntegrationResult::Success));
         assert_eq!(error, None);
+    }
+
+    /// A v7 site on 3.4 holds a warning it didn't know (pending) and the item warning that
+    /// failed without it. Upgrading moves the item warning back to pending, so the next sync
+    /// saves both, though central won't send the item warning again.
+    #[actix_rt::test]
+    async fn upgrade_saves_item_warnings_that_failed_without_their_warning() {
+        use repository::{
+            ItemWarningJoinRow, ItemWarningJoinRowRepository, WarningRow, WarningRowRepository,
+            migrations::{MigrationConfig, Version, migrate},
+            test_db::{SetupOption, SetupResult, setup_test},
+        };
+
+        let SetupResult { connection, .. } = setup_test(SetupOption {
+            db_name: "upgrade_saves_item_warnings_that_failed_without_their_warning",
+            version: Some(Version::from_str("3.4.2")),
+            ..Default::default()
+        })
+        .await;
+
+        let warning = WarningRow {
+            id: "warning_a".to_string(),
+            warning_text: "Avoid alcohol".to_string(),
+            code: "ALC".to_string(),
+        };
+        let item_warning = ItemWarningJoinRow {
+            id: "item_warning_a".to_string(),
+            item_id: "item_a".to_string(),
+            warning_id: warning.id.clone(),
+            priority: true,
+        };
+        let json = |value: serde_json::Value| value.to_string().replace('\'', "''");
+        connection
+            .batch_execute(&format!(
+                r#"
+                INSERT INTO key_value_store (id, value_int) VALUES
+                    ('SETTINGS_SYNC_SITE_ID', {SITE_ID}),
+                    ('SETTINGS_SYNC_CENTRAL_SERVER_SITE_ID', {SOURCE_SITE_ID});
+                INSERT INTO item (id, name, code, default_pack_size, type, legacy_record) VALUES
+                    ('item_a', 'Item A', 'A', 1, 'STOCK', '');
+                INSERT INTO item_link (id, item_id) VALUES ('item_a', 'item_a');
+                INSERT INTO sync_buffer (record_id, received_datetime, integration_datetime,
+                    integration_result, integration_error, table_name, action, data, sync_version,
+                    source_site_id, is_integrated) VALUES
+                    ('item_warning_a', '2026-01-01 00:00:00', '2026-01-01 00:00:00', 'ERROR',
+                        'FOREIGN KEY constraint failed', 'item_warning_join', 'UPSERT', '{item_warning}',
+                        'V7', {SOURCE_SITE_ID}, TRUE),
+                    ('warning_a', '2026-01-02 00:00:00', NULL, NULL, NULL, 'warning', 'UPSERT',
+                        '{warning}', 'V7', {SOURCE_SITE_ID}, FALSE);
+                "#,
+                item_warning = json(serde_json::to_value(&item_warning).unwrap()),
+                warning = json(serde_json::to_value(&warning).unwrap()),
+            ))
+            .unwrap();
+
+        migrate(&connection, None, MigrationConfig::default()).unwrap();
+
+        let active_stores = ActiveStoresOnSite::get(&connection).unwrap();
+        validate_translate_integrate(
+            &connection,
+            None,
+            SOURCE_SITE_ID,
+            None,
+            SyncContext::Remote {
+                is_initialising: false,
+                active_stores,
+                is_multi_device: false,
+            },
+            false,
+        )
+        .unwrap();
+
+        assert_eq!(
+            WarningRowRepository::new(&connection)
+                .find_one_by_id(&warning.id)
+                .unwrap(),
+            Some(warning)
+        );
+        assert_eq!(
+            ItemWarningJoinRowRepository::new(&connection)
+                .find_one_by_id(&item_warning.id)
+                .unwrap(),
+            Some(item_warning)
+        );
     }
 
     #[actix_rt::test]

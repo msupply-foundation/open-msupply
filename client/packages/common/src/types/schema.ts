@@ -213,6 +213,7 @@ export enum ActivityLogNodeType {
   StockSellPriceChange = 'STOCK_SELL_PRICE_CHANGE',
   TenderAdvertised = 'TENDER_ADVERTISED',
   TenderAdvertisingRouteChanged = 'TENDER_ADVERTISING_ROUTE_CHANGED',
+  TenderClosingDateChangedOnHsh = 'TENDER_CLOSING_DATE_CHANGED_ON_HSH',
   TenderConfirmed = 'TENDER_CONFIRMED',
   TenderCreated = 'TENDER_CREATED',
   TenderDeleted = 'TENDER_DELETED',
@@ -14961,6 +14962,11 @@ export enum TenderEvaluationLineView {
    */
   CheapestQuoteNotPreferred = 'CHEAPEST_QUOTE_NOT_PREFERRED',
   LinesWithNoQuotes = 'LINES_WITH_NO_QUOTES',
+  /**
+   * The lines with quotes the evaluators aren't done with: no preferred quote, and not every
+   * quote disqualified
+   */
+  NotReviewed = 'NOT_REVIEWED',
   /** The lines with quotes and no preferred quote */
   NoPreferredQuoteYet = 'NO_PREFERRED_QUOTE_YET',
   /** The lines with at least one quote not evaluated */
@@ -15093,6 +15099,14 @@ export type TenderEvaluationSummaryNode = {
   /** The lines with quotes whose every quote is acceptable or disqualified */
   evaluatedLines: Scalars['Int']['output'];
   lineCount: Scalars['Int']['output'];
+  /** The lines the CHEAPEST_QUOTE_NOT_PREFERRED view lists */
+  linesCheapestNotPreferred: Scalars['Int']['output'];
+  /** The lines the NO_PREFERRED_QUOTE_YET view lists */
+  linesNoPreferredQuoteYet: Scalars['Int']['output'];
+  /** The lines the NOT_REVIEWED view lists */
+  linesNotReviewed: Scalars['Int']['output'];
+  /** The lines the QUOTES_STILL_TO_EVALUATE view lists */
+  linesQuotesStillToEvaluate: Scalars['Int']['output'];
   /**
    * The lines with at least one acceptable quote: a direct-contracting tender's summary
    * counts these in place of the lines with a preferred quote
@@ -15542,6 +15556,12 @@ export type TenderNode = {
   /** The reasons the tender can be finalised with at its status; none once finalised */
   finaliseReasons: Array<TenderFinaliseReason>;
   finalisedDatetime?: Maybe<Scalars['DateTime']['output']>;
+  /**
+   * What the latest download from Health Supply Hub couldn't load, or loaded without a
+   * detail. Each download replaces it, so it lists what is still missing until a later
+   * download loads it; empty before the first download
+   */
+  hshDownloadNotLoaded: Array<HshNotLoadedNode>;
   /**
    * When the tender's upload to Health Supply Hub started; blank until it has. From then on
    * part of it may be on HSH, so the tender is held as it is

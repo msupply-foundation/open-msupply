@@ -360,6 +360,15 @@ export const packDiffers = (line: PageLine, quote: LineQuote): boolean =>
 export const isShort = (line: PageLine, quote: LineQuote): boolean =>
   line.totalQuantity !== null && quote.offeredQuantity < line.totalQuantity;
 
+/** The quote offers more than the line's requested total quantity. */
+export const isOver = (line: PageLine, quote: LineQuote): boolean =>
+  line.totalQuantity !== null && quote.offeredQuantity > line.totalQuantity;
+
+/** The packs line under the offered quantity: not for single units, where
+ *  "1 pack" under "1 Ampoule" says the same thing twice. */
+export const showsPacks = (quote: LineQuote): boolean =>
+  quote.offeredPackSize !== 1;
+
 /**
  * The line's required shelf life in months, when the quote has less (rules
  * § comparing quotes); undefined when it has enough, or when either can't be

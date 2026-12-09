@@ -55,6 +55,27 @@ mod tests {
     use super::*;
     use repository::{mock::MockDataInserts, test_db::setup_all};
 
+    /// Warnings only come from legacy central, and reach v7 sites over v7, so v5/v6 never
+    /// send them on: not to legacy central, and not between OMS central and its sites.
+    #[test]
+    fn test_warning_not_sent_over_v5_or_v6() {
+        use crate::sync::translations::ToSyncRecordTranslationType::*;
+        use repository::{ChangelogRow, ChangelogTableName};
+
+        let row = ChangelogRow {
+            table_name: ChangelogTableName::Warning,
+            record_id: "warning_a".to_string(),
+            ..Default::default()
+        };
+        for r#type in [
+            PushToLegacyCentral,
+            PushToOmSupplyCentral,
+            PullFromOmSupplyCentral,
+        ] {
+            assert!(!WarningTranslation.should_translate_to_sync_record(&row, &r#type));
+        }
+    }
+
     #[actix_rt::test]
     async fn test_warning_translation() {
         use crate::sync::test::test_data::warning as test_data;

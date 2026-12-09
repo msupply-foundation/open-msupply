@@ -57,6 +57,9 @@ export interface PopoverProps {
    * children read is never a tear.
    */
   onOpen?: () => void;
+  /** Called each time the panel closes, however it closed: a click away,
+      Escape, the trigger again, or the `close()` its children are given. */
+  onClose?: () => void;
   /**
    * Open on hover (and focus) — for content bubbles whose trigger IS the
    * content (a status row, a comment icon), where hover reads more naturally
@@ -135,6 +138,7 @@ export const Popover = (props: PopoverProps) => {
         stopTracking = followAnchor(place);
       } else {
         stopTracking();
+        props.onClose?.();
       }
     });
   });

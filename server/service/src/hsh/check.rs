@@ -1,13 +1,14 @@
 //! Checking an uploaded tender on Health Supply Hub (spec/procurement/hsh/rules.md, "Checking
 //! HSH" and "Statuses HSH moves a tender through"). Open mSupply keeps no copy of HSH's state: a
 //! check reads it each time. A check that finds the tender published moves it to Advertised, and
-//! fills each invited supplier's date sent from HSH. An uploaded tender is a draft on HSH until
-//! the user publishes it there, so a check that finds a draft leaves the tender Confirmed and
-//! publishes nothing.
+//! fills each invited supplier's date sent from HSH. HSH owns an uploaded tender's closing date, so
+//! a check saves it as the tender's response deadline, on a draft too. An uploaded tender is a
+//! draft on HSH until the user publishes it there, so a check that finds a draft leaves the tender
+//! Confirmed and publishes nothing.
 
 use std::collections::HashMap;
 
-use chrono::{DateTime, FixedOffset, Utc};
+use chrono::{DateTime, FixedOffset, NaiveDateTime, SubsecRound, Utc};
 use repository::{
     ActivityLogType, EqualFilter, NameRowRepository, RepositoryError, TenderRow,
     TenderRowRepository, TenderStatus, TenderSupplierFilter, TenderSupplierRepository,
@@ -75,6 +76,14 @@ struct PublishedLog {
     status: String,
     #[serde(skip_serializing_if = "Option::is_none")]
     published_on_hsh: Option<DateTime<Utc>>,
+}
+
+/// The "closing date changed on HSH" log entry: the response deadline before the check, and the
+/// closing date HSH holds, which the check saved
+#[derive(Serialize)]
+#[serde(rename_all = "kebab-case")]
+struct ClosingDateLog {
+    response_deadline: Option<NaiveDateTime>,
 }
 
 /// Checks the uploaded tender on HSH, as the user in the store. `time_zone` is the user's, which
@@ -146,9 +155,9 @@ pub async fn check_tender_on_hsh(
     Ok(HshTenderCheck { tender, state })
 }
 
-/// Applies what HSH said about the tender: Advertised once HSH has published it, and each invited
-/// supplier's date sent from when HSH emailed its invitation. A draft on HSH leaves the tender at
-/// its status.
+/// Applies what HSH said about the tender: Advertised once HSH has published it, HSH's closing
+/// date as the response deadline, and each invited supplier's date sent from when HSH emailed its
+/// invitation. A draft on HSH leaves the tender at its status.
 pub fn apply_hsh_check(
     ctx: &ServiceContext,
     store_id: &str,
@@ -200,6 +209,7 @@ pub fn apply_hsh_check(
             } else {
                 tender
             };
+            let tender = save_closing_date(ctx, &repository, tender, tender_request)?;
 
             let unlinked_suppliers = fill_dates_sent(connection, &tender, summaries, time_zone)?;
 
@@ -212,6 +222,44 @@ pub fn apply_hsh_check(
             })
         })
         .map_err(|error: TransactionError<CheckTenderOnHshError>| error.to_inner_error())
+}
+
+/// Saves HSH's closing date as the tender's response deadline, where they differ, and logs the
+/// change with both dates. HSH owns the dates of an uploaded tender: its Extend Closing Date, or
+/// a correction there, can move it either way. A finalised tender keeps its deadline. Only whole
+/// seconds are compared, so a closing date HSH holds to a finer time than the deadline isn't saved
+/// again, and logged, on each check. HSH keeps microseconds; a deadline set on screen is to the
+/// minute, and one the upload sent may have held more digits than HSH kept.
+fn save_closing_date(
+    ctx: &ServiceContext,
+    repository: &TenderRowRepository,
+    tender: TenderRow,
+    tender_request: &HshTenderRequest,
+) -> Result<TenderRow, RepositoryError> {
+    let closing = tender_request.closing_datetime.naive_utc();
+    let unchanged = tender
+        .response_deadline_datetime
+        .is_some_and(|deadline| deadline.trunc_subsecs(0) == closing.trunc_subsecs(0));
+    if unchanged || tender.status == TenderStatus::Finalised {
+        return Ok(tender);
+    }
+    let changed = TenderRow {
+        response_deadline_datetime: Some(closing),
+        ..tender.clone()
+    };
+    repository.upsert_one(&changed)?;
+    activity_log_entry_with_diff(
+        ctx,
+        ActivityLogType::TenderClosingDateChangedOnHsh,
+        Some(changed.id.clone()),
+        Some(&ClosingDateLog {
+            response_deadline: tender.response_deadline_datetime,
+        }),
+        &ClosingDateLog {
+            response_deadline: changed.response_deadline_datetime,
+        },
+    )?;
+    Ok(changed)
 }
 
 /// What HSH said about the tender request

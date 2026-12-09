@@ -123,14 +123,23 @@
   max-inline-size: 100%;
 }
 
-/* The name is a flex item, so the cell's own ellipsis no longer reaches it:
-   it truncates itself to one line (the cell's title shows the full name). */
+/* The name wraps onto a second line rather than being cut to one, so two
+   suppliers whose names start alike stay apart; the column keeps its width.
+   Past two lines it ends in an ellipsis (the cell's title shows the full
+   name). The name clamps itself here rather than through the cell's
+   `wrapLines`, as Supplier comment does, because the decision badge sits
+   under the name in the same cell: clamped as a whole, the badge would count
+   as one of the two lines. */
 .supplierName {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  line-clamp: 2;
   min-inline-size: 0;
   max-inline-size: 100%;
   overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  overflow-wrap: anywhere;
+  white-space: normal;
 }
 
 /* A cell's two facts: the second muted beneath. */
@@ -179,11 +188,19 @@
   display: inline-flex;
 }
 
-.verdict[data-verdict='reject'] {
+/* Hover and press are named here and on the lit rules below, as on the lit
+   star: IconButton's own hover turns the icon grey and the border grey, and
+   with the same weight of selector which one wins would depend on which
+   stylesheet loads last. */
+.verdict[data-verdict='reject'],
+.verdict[data-verdict='reject']:hover,
+.verdict[data-verdict='reject']:active {
   color: var(--error-main);
 }
 
-.verdict[data-verdict='accept'] {
+.verdict[data-verdict='accept'],
+.verdict[data-verdict='accept']:hover,
+.verdict[data-verdict='accept']:active {
   color: var(--success-main);
 }
 
@@ -198,21 +215,42 @@
   margin-inline-start: -1px;
 }
 
-.verdict[data-verdict='reject'][data-lit] {
+.verdict[data-verdict='reject'][data-lit],
+.verdict[data-verdict='reject'][data-lit]:hover,
+.verdict[data-verdict='reject'][data-lit]:active {
   background: var(--error-main);
   border-color: var(--error-main);
   color: var(--primary-contrast);
 }
 
-.verdict[data-verdict='accept'][data-lit] {
+.verdict[data-verdict='accept'][data-lit],
+.verdict[data-verdict='accept'][data-lit]:hover,
+.verdict[data-verdict='accept'][data-lit]:active {
   background: var(--success-main);
   border-color: var(--success-main);
   color: var(--primary-contrast);
 }
 
-/* The star lit: the brand colour, as the Note's comment and a ticked box. */
-.star[data-lit] {
-  color: var(--primary-main);
+/* The star lit: the action blue, outline and star, as the Note with a
+   comment. Orange stays for problems on the line (no quotes, the quote
+   badges), so a lit star doesn't read as a warning. Hover and press are
+   named here too, so the button's own grey hover border can't take the blue
+   away whichever stylesheet loads last. */
+.star[data-lit][aria-pressed='true'],
+.star[data-lit][aria-pressed='true']:hover,
+.star[data-lit][aria-pressed='true']:active {
+  border-color: var(--secondary-main);
+  color: var(--secondary-main);
+}
+
+/* The quote details panel's star has its name beside it, "Preferred": that
+   is text, so lit it takes the action blue made for text, which is dark
+   enough to read (the star icon and the outline need less contrast than
+   text). */
+.star.starLabelled[data-lit][aria-pressed='true'],
+.star.starLabelled[data-lit][aria-pressed='true']:hover,
+.star.starLabelled[data-lit][aria-pressed='true']:active {
+  color: var(--secondary-text);
 }
 
 /* A rank or preferred mark the server's answer to a press on the line may
@@ -244,42 +282,94 @@
   gap: var(--space-2);
 }
 
-/* The Note: an icon button the size of the cross and tick, outlined with no
-   comment and in the brand colour with one (ui-surface EV2 › evaluator
-   comment). */
+/* The Note: a button boxed as the cross, tick and star are (the IconButton's
+   bordered small-field size), outlined with no comment and in the action blue
+   with one, as a lit star (ui-surface EV2 › evaluator comment). It opens a
+   Popover, so it is the Popover's own trigger button, drawn here to match.
+   Scoped under .note so it beats the Popover's bare trigger whichever
+   stylesheet loads last.
+   TO-DO: this copies the bordered IconButton's look, as Popover can't draw
+   its trigger as an IconButton yet. Use that once it can, and remove these
+   rules (#3233). */
 .note {
   display: inline-flex;
 }
 
-.noteTrigger {
+.note .noteTrigger {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  inline-size: 1.75rem;
-  block-size: 1.75rem;
+  flex-shrink: 0;
+  inline-size: var(--input-height-sm);
+  block-size: var(--input-height-sm);
   border: 1px solid var(--color-border-value);
   border-radius: var(--radius-md);
+  background: var(--bg-white);
   color: var(--text-secondary);
+  transition:
+    background-color var(--motion-fast) ease,
+    border-color var(--motion-fast) ease,
+    color var(--motion-fast) ease;
 }
 
-.noteTrigger svg {
-  inline-size: 1rem;
-  block-size: 1rem;
+.note .noteTrigger svg {
+  inline-size: 1.125rem;
+  block-size: 1.125rem;
 }
 
-.noteFilled {
-  border-color: var(--primary-main);
-  background: color-mix(in srgb, var(--primary-main) 12%, transparent);
-  color: var(--primary-main);
+/* Hover where the pointer can hover, and the same look while pressed on
+   touch, as a bordered IconButton. */
+@media (hover: hover) {
+  .note .noteTrigger:hover {
+    border-color: var(--gray-main);
+    background: color-mix(in srgb, var(--text-body) 8%, transparent);
+    color: var(--text-body);
+  }
 }
 
-/* The box the Note opens: the comment, then the common comments. */
+@media (hover: none) {
+  .note .noteTrigger:active {
+    border-color: var(--gray-main);
+    background: color-mix(in srgb, var(--text-body) 8%, transparent);
+    color: var(--text-body);
+  }
+}
+
+/* As the IconButton's small-field size: the small field's touch height. */
+@media (pointer: coarse) {
+  .note .noteTrigger {
+    inline-size: var(--input-height-sm-touch);
+    block-size: var(--input-height-sm-touch);
+  }
+}
+
+/* With a comment. Named with :hover and :active too, so it keeps its blue
+   while the pointer is over it. */
+.note .noteTrigger.noteFilled,
+.note .noteTrigger.noteFilled:hover,
+.note .noteTrigger.noteFilled:active {
+  border-color: var(--secondary-main);
+  background: color-mix(in srgb, var(--secondary-main) 12%, transparent);
+  color: var(--secondary-main);
+}
+
+/* The box the Note opens (a Stack): the comment, the common comments, then
+   Done. */
 .noteBox {
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-2);
   inline-size: 20rem;
   max-inline-size: 100%;
+}
+
+/* X, at the inline end of the comment field's label row. */
+.noteClose {
+  margin-inline-start: auto;
+}
+
+/* The label row is as tall as the label, and the small X is taller, so it
+   hangs below the row. A little space under the row keeps it off the
+   field's top edge. */
+.noteBox :has(> .noteClose) {
+  margin-block-end: var(--space-1);
 }
 
 .noteText {

@@ -39,6 +39,7 @@ pub const INTEGRATION_ORDER: &[ChangelogTableName] = &[
     ChangelogTableName::Unit,
     ChangelogTableName::UserAccount,
     ChangelogTableName::VVMStatus,
+    ChangelogTableName::Warning,
     ChangelogTableName::AssetCategory,
     ChangelogTableName::DemographicIndicator,
     ChangelogTableName::DocumentRegistry,
