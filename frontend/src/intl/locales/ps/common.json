@@ -3756,6 +3756,7 @@
   "messages.rnr-low-stock-mild": "ټیټ ذخیره: د اعظمي مقدار نیمایي څخه ښکته",
   "messages.rnr-low-stock-severe": "ټیټ ذخیره: د اعظمي مقدار له څلورمې برخې څخه ښکته",
   "messages.rnr-not-all-lines-confirmed": "ټولې کرښې د تایید په توګه په نښه شوي ندي. ایا تاسو ډاډه یاست چې نهایی کولو ته چمتو یاست؟",
+  "messages.save-line-to-see-stats": "کرښه خوندي کړئ او د دې ارقامو لیدلو لپاره یې بیا خلاص کړئ",
   "messages.saved": "خوندي شوی",
   "messages.saved-as-visited": "لکه څنګه چې لیدل شوي خوندي شوي.",
   "messages.scan-contains-invisible": "د {{count}} نه لیدونکي کرکټرونه لري — د کنټرول عکسونو په توګه ښودل شوي",
