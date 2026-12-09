@@ -5,6 +5,7 @@ use graphql_cold_chain::{ColdChainMutations, ColdChainQueries};
 use graphql_core::test_helpers::{setup_graphql_test, setup_graphql_test_with_data};
 use repository::{
     InvoiceRow, InvoiceType, PermissionType, StorageConnectionManager, UserPermissionRow,
+    UserPermissionRowRepository,
     mock::{
         MockData, MockDataInserts, mock_inbound_shipment_a, mock_name_a, mock_outbound_shipment_a,
         mock_prescription_a, mock_purchase_order_a, mock_store_a, mock_supplier_return_a,
@@ -1511,50 +1512,101 @@ async fn test_graphql_permissions_resource_mapping() {
     }
 }
 
-/// insertAssetLog records a status or temperature mapping entry, which "Change asset status"
-/// alone allows; it must not ask for "Add / edit assets" (#2522)
-#[actix_rt::test]
-async fn test_graphql_permissions_insert_asset_log() {
-    use graphql_asset::logs::{AssetLogMutations, AssetLogQueries};
+#[derive(MergedObject, Default, Clone)]
+struct AssetTestQuery(
+    graphql_asset::AssetQueries,
+    graphql_asset::logs::AssetLogQueries,
+);
 
-    let (_, _, connection_manager, settings) = setup_graphql_test(
-        AssetLogQueries,
-        AssetLogMutations,
-        "test_graphql_permissions_insert_asset_log",
-        MockDataInserts::none(),
+#[derive(MergedObject, Default, Clone)]
+struct AssetTestMutation(
+    graphql_asset::AssetMutations,
+    graphql_asset::logs::AssetLogMutations,
+);
+
+/// OMS-REG-CCE-06.53 (#2522): "Change asset status" alone lets a user record a status or a
+/// temperature mapping entry, and not add, edit or delete equipment. A user with neither it
+/// nor "Add / edit assets" can't record one either (OMS-REG-CCE-06.49). Checked against
+/// real permission rows.
+#[actix_rt::test]
+async fn test_graphql_permissions_asset_status_only() {
+    let permission = |permission: PermissionType| UserPermissionRow {
+        id: format!("dummy_user_{permission:?}"),
+        user_id: "dummy_user".to_string(),
+        store_id: Some(mock_store_a().id),
+        permission,
+        context_id: None,
+    };
+    let (_, connection, connection_manager, settings) = setup_graphql_test_with_data(
+        AssetTestQuery::default(),
+        AssetTestMutation::default(),
+        "test_graphql_permissions_asset_status_only",
+        MockDataInserts::all(),
+        MockData {
+            user_permissions: vec![
+                permission(PermissionType::StoreAccess),
+                permission(PermissionType::AssetQuery),
+                permission(PermissionType::AssetStatusMutate),
+            ],
+            ..Default::default()
+        },
     )
     .await;
 
-    for log_type in ["STATUS_UPDATE", "TEMPERATURE_MAPPING"] {
-        let test_service = TestService::new(ResourceAccessRequest {
-            resource: Resource::MutateAssetStatus,
-            store_id: Some("store_a".to_string()),
-            require_central_standalone: false,
-        });
-        let query = format!(
-            r#"mutation Mutation {{
-                  insertAssetLog(storeId: \"store_a\", input: {{id: \"\", assetId: \"\", type: {log_type}}}) {{
+    let run = |query: String| {
+        let settings = &settings;
+        let mut service_provider = ServiceProvider::new(connection_manager.clone());
+        service_provider.validation_service = Box::new(RealPermissions);
+        async move {
+            graphql_core::test_helpers::run_test_gql_query(
+                settings,
+                &query.replace('\"', "\\\""),
+                &None,
+                Some(service_provider),
+            )
+            .await
+        }
+    };
+    let insert_log = |log_type: &str| {
+        format!(
+            r#"mutation {{
+                  insertAssetLog(storeId: "store_a", input: {{ id: "new_log", assetId: "no_such_asset", type: {log_type} }}) {{
                     __typename
                   }}
                 }}"#
-        );
-        let result = graphql_core::test_helpers::run_test_gql_query(
-            &settings,
-            &query,
-            &None,
-            Some(service_provider(&test_service, &connection_manager)),
         )
-        .await;
+    };
+    let forbidden = |result: &serde_json::Value| result["errors"][0]["message"] == "Forbidden";
 
-        if !format!("{result}").contains("Just abort the request") {
-            panic!("Unexpected error for {log_type}: {result}");
-        }
-        assert_eq!(
-            None,
-            test_service.error(),
-            "Permission error for {log_type}"
-        );
+    for log_type in ["STATUS_UPDATE", "TEMPERATURE_MAPPING"] {
+        let result = run(insert_log(log_type)).await;
+        assert!(!forbidden(&result), "{log_type} was refused: {result}");
     }
+
+    for (name, query) in [
+        (
+            "insertAsset",
+            r#"mutation { insertAsset(storeId: "store_a", input: { id: "new_asset" }) { __typename } }"#,
+        ),
+        (
+            "updateAsset",
+            r#"mutation { updateAsset(storeId: "store_a", input: { id: "some_asset" }) { __typename } }"#,
+        ),
+        (
+            "deleteAsset",
+            r#"mutation { deleteAsset(storeId: "store_a", assetId: "some_asset") { __typename } }"#,
+        ),
+    ] {
+        let result = run(query.to_string()).await;
+        assert!(forbidden(&result), "{name} wasn't refused: {result}");
+    }
+
+    // Without "Change asset status" (and without "Add / edit assets")
+    UserPermissionRowRepository::new(&connection)
+        .delete(&permission(PermissionType::AssetStatusMutate).id)
+        .unwrap();
+    let result = run(insert_log("STATUS_UPDATE")).await;
+    assert!(forbidden(&result), "{result}");
 }
 
 /// The real permission check, as `dummy_user` with access control on. Test requests run with

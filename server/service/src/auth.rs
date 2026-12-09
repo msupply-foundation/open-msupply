@@ -917,13 +917,18 @@ fn all_permissions() -> HashMap<Resource, PermissionDSL> {
 
     map.insert(
         Resource::AddAsset,
-        PermissionDSL::Any(vec![
-            PermissionDSL::And(vec![PermissionDSL::Any(vec![
+        // Adding needs "Add / edit assets" (or adding by data matrix), in the store or as a
+        // central data editor. Store access alone isn't enough: "Change asset status" alone
+        // doesn't let a user add equipment (#2522).
+        PermissionDSL::And(vec![
+            PermissionDSL::Any(vec![
                 PermissionDSL::HasPermission(PermissionType::AssetMutate),
                 PermissionDSL::HasPermission(PermissionType::AssetMutateViaDataMatrix),
-            ])]),
-            PermissionDSL::HasStoreAccess,
-            PermissionDSL::HasPermission(PermissionType::EditCentralData),
+            ]),
+            PermissionDSL::Any(vec![
+                PermissionDSL::HasStoreAccess,
+                PermissionDSL::HasPermission(PermissionType::EditCentralData),
+            ]),
         ]),
     );
 
