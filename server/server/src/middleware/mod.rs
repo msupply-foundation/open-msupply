@@ -19,9 +19,13 @@ pub fn compress() -> actix_web::middleware::Compress {
     actix_web::middleware::Compress::default()
 }
 
-/// Request log for everything except `/graphql`, which `GraphQLRequestLogger` logs (with its
-/// own duration). `%D` is the time to serve the request in milliseconds; for `/graphql/ws` it
-/// is how long the WebSocket stayed open, not a response time.
+/// Request log for everything except `/graphql`, which `GraphQLRequestLogger` logs with its own
+/// duration (malformed `/graphql` requests and the playground's `GET` get no line from either).
+/// `%D` is milliseconds from when the request reaches this middleware until the last byte of the
+/// response is handed to the network, so it includes the client's download time: a large sync
+/// pull to a site on a slow link looks slow here even when the server was quick. Not comparable
+/// with the GraphQL duration, which is server work only. For `/graphql/ws` it is how long the
+/// WebSocket stayed open, not a response time.
 pub fn logger() -> actix_web::middleware::Logger {
     actix_web::middleware::Logger::new(r#""%r" FROM: "%{Referer}i" STATUS: %s DURATION: %Dms"#)
         .log_level(Level::Info)
