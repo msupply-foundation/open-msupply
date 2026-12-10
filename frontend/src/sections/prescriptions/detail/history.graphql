@@ -1,6 +1,7 @@
 # The patient's recently-prescribed history (spec/prescriptions/contract.md §
 # history): every other prescription of the patient past NEW, newest first,
-# capped at 20; the per-item merge is client-side.
+# capped at 20; the per-item merge is client-side. `status` marks a CANCELLED
+# record's rows (OMS-REG-DIS-03.85) — they stay listed, but never read as given.
 #
 # The top-level `type` argument does BOTH jobs, so it is the only type pin here.
 # It selects the PERMISSION — the server authorises this read against
@@ -26,6 +27,7 @@ query prescriptionHistory(
     ... on InvoiceConnector {
       nodes {
         id
+        status
         pickedDatetime
         createdDatetime
         clinician {

@@ -1,13 +1,13 @@
 use std::{
     future::Future,
     sync::{
-        atomic::{AtomicBool, Ordering},
         Arc,
+        atomic::{AtomicBool, Ordering},
     },
 };
 
 use crate::service_provider::ServiceProvider;
-use crate::sync::{is_initialised, maintenance_mode::is_maintenance_mode, CentralServerConfig};
+use crate::sync::{CentralServerConfig, is_initialised, maintenance_mode::is_maintenance_mode};
 
 use super::file_sync_driver::FileSyncTrigger;
 use super::sync_pause::is_sync_paused;

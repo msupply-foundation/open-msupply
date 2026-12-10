@@ -105,7 +105,7 @@ describe('validateLoadedModule', () => {
     }
   );
 
-  it('refuses a plugin built against a newer plugin API (AC-PLUG-V1)', () => {
+  it('refuses a plugin built against a newer plugin API (OMS-REG-PLG-01.10)', () => {
     // The api_too_new example's shape: valid in every other respect, so the
     // ONLY reason it is refused is the version gate.
     const tooNew = definePlugin({
@@ -145,7 +145,7 @@ describe('validateLoadedModule', () => {
     );
   });
 
-  it('loads a downlevel plugin with a warning (AC-PLUG-V2)', () => {
+  it('loads a downlevel plugin with a warning (OMS-REG-PLG-01.12)', () => {
     // Only meaningful once the host has moved past its floor; until then the
     // window is empty and there is nothing to assert but the boundary itself.
     if (PLUGIN_API_MIN_SUPPORTED >= PLUGIN_API_VERSION) {
@@ -192,11 +192,15 @@ describe('validateLoadedModule', () => {
       'dashboard.panel',
       'dashboard.stat',
       'dashboard.widget',
+      'encounter.form',
       'host.warningSuppression',
       'internalOrder.sidePanelSection',
       'internalOrderLine.column',
       'internalOrderLine.infoPanel',
+      'patient.form',
+      'patient.toolbarTrigger',
       'prescription.paymentForm',
+      'programEnrolment.form',
     ]);
   });
 
@@ -359,6 +363,228 @@ describe('validateLoadedModule', () => {
     expect(refusal(validateLoadedModule('demo', asModule(module)))).toContain(
       'names no warning to suppress'
     );
+  });
+
+  describe('the patient toolbar trigger slot', () => {
+    const onClick = () => undefined;
+    const withTrigger = (trigger: Record<string, unknown>) =>
+      asModule(
+        definePlugin({
+          manifest: {
+            code: 'demo',
+            version: '1.0.0',
+            pluginApiVersion: PLUGIN_API_VERSION,
+          },
+          contributions: [
+            { slot: 'patient.toolbarTrigger', id: 'follow-up', ...trigger },
+          ] as never,
+        })
+      );
+
+    it('accepts a label key and a handler, with an icon and a record gate', () => {
+      expect(
+        validateLoadedModule(
+          'demo',
+          withTrigger({
+            label: 'button.record-follow-up',
+            icon: Component,
+            visible: () => true,
+            onClick,
+          })
+        ).kind
+      ).toBe('ok');
+    });
+
+    it('refuses a trigger with no label or no handler', () => {
+      expect(
+        refusal(validateLoadedModule('demo', withTrigger({ onClick })))
+      ).toContain('"patient.toolbarTrigger/follow-up" has no label key');
+      expect(
+        refusal(validateLoadedModule('demo', withTrigger({ label: 'x' })))
+      ).toContain('has no onClick function');
+    });
+
+    it('refuses a trigger carrying a Component — the host draws it', () => {
+      expect(
+        refusal(
+          validateLoadedModule(
+            'demo',
+            withTrigger({ label: 'x', onClick, Component })
+          )
+        )
+      ).toContain('carries a Component');
+    });
+
+    it('refuses a visible or an icon that is not a function', () => {
+      expect(
+        refusal(
+          validateLoadedModule(
+            'demo',
+            withTrigger({ label: 'x', onClick, visible: true })
+          )
+        )
+      ).toContain('has a visible that is not a function');
+      expect(
+        refusal(
+          validateLoadedModule(
+            'demo',
+            withTrigger({ label: 'x', onClick, icon: 'plus' })
+          )
+        )
+      ).toContain('has an icon that is not a component');
+    });
+  });
+
+  describe('the document form slots', () => {
+    const withForms = (contributions: readonly unknown[]) =>
+      definePlugin({
+        manifest: {
+          code: 'demo',
+          version: '1.0.0',
+          pluginApiVersion: PLUGIN_API_VERSION,
+        },
+        contributions: contributions as never,
+      });
+
+    it('accepts a form naming the document type it renders, in each form slot', () => {
+      const module = withForms([
+        {
+          slot: 'programEnrolment.form',
+          id: 'enrolment',
+          documentType: 'DemoProgramEnrolment',
+          versions: ['DemoProgramEnrolment_v1'],
+          Component,
+        },
+        {
+          slot: 'encounter.form',
+          id: 'encounter',
+          documentType: 'DemoEncounter',
+          versions: ['DemoEncounter_v1'],
+          Component,
+        },
+      ]);
+      expect(validateLoadedModule('demo', asModule(module)).kind).toBe('ok');
+    });
+
+    it('accepts a patient form, keyed by the Patient type', () => {
+      const module = withForms([
+        {
+          slot: 'patient.form',
+          id: 'patient',
+          documentType: 'Patient',
+          versions: ['Patient_v1'],
+          Component,
+        },
+      ]);
+      expect(validateLoadedModule('demo', asModule(module)).kind).toBe('ok');
+    });
+
+    it('refuses a form naming no document type', () => {
+      const module = withForms([
+        { slot: 'encounter.form', id: 'encounter', Component },
+      ]);
+      expect(refusal(validateLoadedModule('demo', asModule(module)))).toContain(
+        '"encounter.form/encounter" names no document type to render'
+      );
+    });
+
+    it("refuses two of one plugin's forms for the same document type", () => {
+      const module = withForms([
+        {
+          slot: 'encounter.form',
+          id: 'first',
+          documentType: 'DemoEncounter',
+          versions: ['DemoEncounter_v1'],
+          Component,
+        },
+        {
+          slot: 'encounter.form',
+          id: 'second',
+          documentType: 'DemoEncounter',
+          versions: ['DemoEncounter_v1'],
+          Component,
+        },
+      ]);
+      expect(refusal(validateLoadedModule('demo', asModule(module)))).toContain(
+        'both render document type "DemoEncounter"'
+      );
+    });
+
+    it('lets one document type name be used in each form slot', () => {
+      // The pair is (slot, type): a category's slot never sees another
+      // category's documents, so the same name in two slots is no clash.
+      const module = withForms([
+        {
+          slot: 'programEnrolment.form',
+          id: 'enrolment',
+          documentType: 'Shared',
+          versions: ['Shared_v1'],
+          Component,
+        },
+        {
+          slot: 'encounter.form',
+          id: 'encounter',
+          documentType: 'Shared',
+          versions: ['Shared_v1'],
+          Component,
+        },
+      ]);
+      expect(validateLoadedModule('demo', asModule(module)).kind).toBe('ok');
+    });
+
+    describe('versioning', () => {
+      const encounter = (versioning: Record<string, unknown>) =>
+        withForms([
+          {
+            slot: 'encounter.form',
+            id: 'encounter',
+            documentType: 'DemoEncounter',
+            Component,
+            ...versioning,
+          },
+        ]);
+      const outcome = (versioning: Record<string, unknown>) =>
+        validateLoadedModule('demo', asModule(encounter(versioning)));
+
+      it('accepts versions with migrations and archived forms keyed by them', () => {
+        expect(
+          outcome({
+            versions: ['v1', 'v2', 'v3'],
+            migrations: [{ from: 1 }, { from: 2, to: 3 }, { from: 1, to: 3 }],
+            archived: { 1: Component, 2: Component },
+          }).kind
+        ).toBe('ok');
+      });
+
+      it('refuses a form that declares no versions, with one version or more', () => {
+        expect(refusal(outcome({}))).toContain('declares no versions');
+        expect(refusal(outcome({ migrations: [{ from: 1 }] }))).toContain(
+          'declares no versions'
+        );
+      });
+
+      it('refuses versions that are not distinct schema ids', () => {
+        expect(refusal(outcome({ versions: ['v1', 'v1'] }))).toContain(
+          'not a list of distinct schema ids'
+        );
+      });
+
+      it('refuses a step outside the versions', () => {
+        expect(
+          refusal(
+            outcome({ versions: ['v1', 'v2'], migrations: [{ from: 2 }] })
+          )
+        ).toContain('not within 1 to 2');
+      });
+
+      it('refuses an archived form for the current version', () => {
+        expect(
+          refusal(
+            outcome({ versions: ['v1', 'v2'], archived: { 2: Component } })
+          )
+        ).toContain('archived form for version 2');
+      });
+    });
   });
 
   it('refuses an empty contribution id', () => {
@@ -613,7 +839,7 @@ describe('validateLoadedModule — pages & nav sections', () => {
   // The placement is where new arms join additively; a shape or an id this
   // host does not provide is refused BY NAME, so a bundle built for a newer
   // surface degrades to a clear diagnostic instead of misregistering.
-  it('refuses an `in` id that is neither a plugin nav section nor a host section, naming the known set (AC-PLUG-P5)', () => {
+  it('refuses an `in` id that is neither a plugin nav section nor a host section, naming the known set (OMS-REG-PLG-04.11)', () => {
     expect(pagesRefusal([page({ nav: { in: 'no-such-section' } })])).toContain(
       "neither one of this plugin's nav sections nor a host section"
     );
@@ -638,5 +864,65 @@ describe('validateLoadedModule — pages & nav sections', () => {
     expect(pagesRefusal([page({ nav: { in: 42 } })])).toContain(
       'invalid "in" id'
     );
+  });
+});
+
+// The settings editor (spec/plugins/sdk-contract.md § the configuration
+// contribution; spec/plugin-management OMS-REG-MNG-07.49 depends on a loaded one).
+describe('validateLoadedModule — configuration', () => {
+  const withConfiguration = (configuration: unknown) => ({
+    ...wellFormed(),
+    configuration,
+  });
+
+  it('accepts an Editor with a JSON-serialisable default', () => {
+    const verdict = validateLoadedModule(
+      'demo',
+      asModule(
+        withConfiguration({
+          defaultConfig: { greeting: 'hi' },
+          Editor: Component,
+        })
+      )
+    );
+    expect(verdict.kind).toBe('ok');
+  });
+
+  it('accepts a bundle that declares no configuration', () => {
+    expect(validateLoadedModule('demo', asModule(wellFormed())).kind).toBe(
+      'ok'
+    );
+  });
+
+  it('refuses a configuration that is not an object', () => {
+    expect(
+      refusal(validateLoadedModule('demo', asModule(withConfiguration('x'))))
+    ).toBe('configuration is not an object');
+  });
+
+  it('refuses a configuration with no Editor component', () => {
+    expect(
+      refusal(
+        validateLoadedModule(
+          'demo',
+          asModule(withConfiguration({ defaultConfig: {} }))
+        )
+      )
+    ).toBe('configuration declares no Editor component');
+  });
+
+  it('refuses a default the host could never store', () => {
+    const circular: Record<string, unknown> = {};
+    circular['self'] = circular;
+    for (const defaultConfig of [undefined, circular, () => 1]) {
+      expect(
+        refusal(
+          validateLoadedModule(
+            'demo',
+            asModule(withConfiguration({ defaultConfig, Editor: Component }))
+          )
+        )
+      ).toBe('configuration.defaultConfig is not JSON-serialisable');
+    }
   });
 });

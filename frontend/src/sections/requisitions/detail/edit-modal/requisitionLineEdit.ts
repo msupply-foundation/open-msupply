@@ -1,9 +1,6 @@
 import { graphqlFetch } from '@/api/graphql';
 import { t } from '@/intl';
-import {
-  parseVaccineCourses,
-  type VaccineCourse,
-} from '@/domain/forecast';
+import type { ForecastLineFragment } from '@/domain/forecast';
 import {
   RequisitionItemStats,
   InsertRequisitionLine,
@@ -42,10 +39,9 @@ export type EditorLine = {
   approvedQuantity: number;
   remainingQuantityToSupply: number;
   alreadyIssued: number;
-  forecastTotalUnits: number | null;
-  /** The forecast's per-course breakdown (AC-LE13); empty on a forecast-less
-   *  line. */
-  vaccineCourses: VaccineCourse[];
+  /** The customer's forecast, copied by the transfer (OMS-REG-DIST-05.37);
+   *  null on an add-mode preview. */
+  forecast: ForecastLineFragment | null;
   /** The customer's volume snapshot on a storage-restricted transferred line
    *  (rules › volume guidance); null on a manual line. */
   availableVolumeAtLocationType: RequisitionDetailLineFragment['availableVolumeAtLocationType'];
@@ -76,8 +72,7 @@ export const unitsToMode = (
   units: number,
   mode: EntryMode,
   packSize: number
-): number =>
-  mode === 'packs' && packSize > 0 ? units / packSize : units;
+): number => (mode === 'packs' && packSize > 0 ? units / packSize : units);
 
 // A display value in the active mode → the stored units (× pack size).
 export const modeToUnits = (
@@ -86,14 +81,21 @@ export const modeToUnits = (
   packSize: number
 ): number => (mode === 'packs' ? value * packSize : value);
 
-// A read-only figure re-expressed in the active mode: rounded UP to a whole
-// number (spec S4 § layout — the same rounding as the stats-tab charts, so a
-// figure never disagrees with its bar). Time quantities never pass through.
+// A read-only figure re-expressed in the active mode, left unrounded: the
+// display rounding (<Num>) rounds it the way the line table does, so the
+// editor, its stats-tab bars and the table all show the same figure (#2795 —
+// rounding UP showed 1,308 for 1,307.1 units, more stock than the store has).
+// AMC alone rounds UP, as the table's AMC column does. Time quantities never
+// pass through.
 export const figureInMode = (
   units: number,
   mode: EntryMode,
-  packSize: number
-): number => Math.ceil(unitsToMode(units, mode, packSize));
+  packSize: number,
+  roundUp = false
+): number => {
+  const figure = unitsToMode(units, mode, packSize);
+  return roundUp ? Math.ceil(figure) : figure;
+};
 
 // --- Add-mode item preview ----------------------------------------------------
 
@@ -118,13 +120,14 @@ export const buildAddPreview = async (
     defaultPackSize: node.defaultPackSize,
     doses: node.doses,
     isVaccine: node.isVaccine,
-    ourStockOnHand: node.stats.availableStockOnHand,
+    // Stock ON HAND, as the edit mode and the table show — not the available
+    // stock (#2795).
+    ourStockOnHand: node.stats.stockOnHand,
     suggestedQuantity: 0,
     approvedQuantity: 0,
     remainingQuantityToSupply: 0,
     alreadyIssued: 0,
-    forecastTotalUnits: null,
-    vaccineCourses: [],
+    forecast: null,
     availableVolumeAtLocationType: null,
     supplyQuantity: 0,
     requestedQuantity: 0,
@@ -160,8 +163,7 @@ export const editorLineFromLine = (
   approvedQuantity: line.approvedQuantity,
   remainingQuantityToSupply: line.remainingQuantityToSupply,
   alreadyIssued: line.alreadyIssued,
-  forecastTotalUnits: line.forecastTotalUnits,
-  vaccineCourses: parseVaccineCourses(line.vaccineCourses),
+  forecast: line,
   availableVolumeAtLocationType: line.availableVolumeAtLocationType,
   supplyQuantity: line.supplyQuantity,
   requestedQuantity: line.requestedQuantity,
@@ -218,7 +220,8 @@ const mapUpdateError = (
     case 'CannotEditRequisition':
       return { kind: 'error', message: t('error.cannot-edit-requisition') };
     case 'RequisitionReasonNotProvided':
-      // The variance-reason guard (AC-LE8) — the editor flags the Reason field.
+      // The variance-reason guard (OMS-REG-DIST-06.34) — the editor flags the
+      // Reason field.
       return {
         kind: 'error',
         message: t('error.provide-reason-requisition'),
@@ -241,10 +244,7 @@ const updateLine = async (
   if (result.kind !== 'success') return { kind: 'failed' };
   const response = result.data.updateResponseRequisitionLine;
   if (response.__typename === 'RequisitionLineNode') return { kind: 'saved' };
-  return mapUpdateError(
-    response.error.__typename,
-    response.error.description
-  );
+  return mapUpdateError(response.error.__typename, response.error.description);
 };
 
 // ADD: the draft's first save realises the create — insert (the server births
@@ -283,13 +283,84 @@ export const saveExistingLine = (
 // --- Stats tabs (spec S4 § stats tabs) -----------------------------------------
 
 // Both summaries, computed server-side from the SAVED line. Keyed on the line
-// id — a not-yet-saved add-mode item has none (D75), and the tabs sit in
-// their empty state. An error answer (or a transport failure) reads the same
-// as no stats.
+// id — a not-yet-saved add-mode item has none (D75). An error answer (or a
+// transport failure) comes back as undefined, the same as no stats; the tabs
+// tell the two apart through statsTabState.
 export type LineStats = Extract<
   ResponseLineStatsResult['responseRequisitionStats'],
   { __typename: 'ResponseRequisitionStatsNode' }
 >;
+
+// What the stats tabs can show (OMS-REG-DIST-06.49, #2795). Only 'ready' has
+// figures: drawing the charts from missing stats would read as zero stock
+// ("There is currently no stock available"), which is false for a new line,
+// while the read is under way, and after it has failed.
+export type StatsTabState = 'unsaved' | 'loading' | 'failed' | 'ready';
+
+export const statsTabState = (
+  unsaved: boolean,
+  readState: 'unresolved' | 'pending' | 'ready' | 'refreshing' | 'errored',
+  stats: LineStats | undefined
+): StatsTabState => {
+  if (unsaved) return 'unsaved';
+  if (stats) return 'ready';
+  // The read finished without stats: fetchLineStats answers undefined for an
+  // error, and a thrown read lands in 'errored'.
+  if (readState === 'ready' || readState === 'errored') return 'failed';
+  return 'loading';
+};
+
+// A stats read tagged with the line it was made for. While the read is
+// re-run for a different line (Save & next, or picking another item that has
+// a line), the resource still holds the previous line's answer. statsForLine
+// drops that answer, so the tabs say they are loading instead of drawing the
+// previous item's stock under this one. A re-read of the same line (after a
+// save) keeps its figures until the new ones arrive.
+export type LineStatsRead = {
+  lineId: string;
+  stats: LineStats | undefined;
+};
+
+export const statsForLine = (
+  read: LineStatsRead | undefined,
+  lineId: string | undefined
+): LineStats | undefined =>
+  read && read.lineId === lineId ? read.stats : undefined;
+
+// The My store tab's figures, re-expressed in the active mode at the figure
+// rows' rounding, so a bar never disagrees with its figure or the table.
+export const myStoreFigures = (
+  stats: LineStats | undefined,
+  mode: EntryMode,
+  packSize: number
+) => {
+  const s = stats?.responseStoreStats;
+  const q = (units: number | undefined) =>
+    figureInMode(units ?? 0, mode, packSize);
+  return {
+    stockOnHand: q(s?.stockOnHand),
+    incomingStock: q(s?.incomingStock),
+    stockOnOrder: q(s?.stockOnOrder),
+    requested: q(s?.requestedQuantity),
+    otherRequested: q(s?.otherRequestedQuantity),
+  };
+};
+
+// The Customer tab's target-quantity figures: as the figure rows, with AMC
+// rounding UP (the table's AMC column).
+export const targetFigures = (
+  stats: LineStats | undefined,
+  mode: EntryMode,
+  packSize: number
+) => {
+  const s = stats?.requestStoreStats;
+  return {
+    amc: figureInMode(s?.averageMonthlyConsumption ?? 0, mode, packSize, true),
+    stockOnHand: figureInMode(s?.stockOnHand ?? 0, mode, packSize),
+    suggested: figureInMode(s?.suggestedQuantity ?? 0, mode, packSize),
+    maxMonths: s?.maxMonthsOfStock ?? 0,
+  };
+};
 
 export const fetchLineStats = async (
   storeId: string,

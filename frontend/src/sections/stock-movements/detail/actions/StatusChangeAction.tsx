@@ -38,9 +38,9 @@ export interface StatusChangeActionProps {
 // confirmation (D21/D22); the flipped chip / lifecycle indicator / button
 // label are the visible result.
 //
-// Rejections: the typed finalise pair (NotEnoughStock / LocationOnHold) show
-// their description; everything else is non-typed and mapped to translated
-// copy (stockMovementUpdate.advanceStatus) in the dialog's error phase.
+// Rejections: the typed finalise rejection (NotEnoughStock) shows its
+// description; everything else is non-typed and mapped to translated copy
+// (stockMovementUpdate.advanceStatus) in the dialog's error phase.
 type Phase = 'confirm' | 'working' | 'error';
 
 export const StatusChangeAction: Component<StatusChangeActionProps> = props => {
@@ -114,7 +114,9 @@ export const StatusChangeAction: Component<StatusChangeActionProps> = props => {
               })}
             >
               <Match when={phase() === 'error'}>
-                <Alert severity="error">{errorMessage()}</Alert>
+                <Alert severity="error" testId="stock-movement-status-error">
+                  {errorMessage()}
+                </Alert>
               </Match>
             </Switch>
           }
@@ -156,6 +158,7 @@ export const StatusChangeAction: Component<StatusChangeActionProps> = props => {
           open
           onClose={() => setNoLinesBlocked(false)}
           icon={<InfoIcon />}
+          testId="stock-movement-no-lines-notice"
           title={t('heading.cannot-do-that')}
           description={t('messages.no-lines')}
           actions={

@@ -21,9 +21,9 @@ import type { MovementStatus } from './stockMovementStatus';
 //   produce a domain rejection the user must act on; failures take the
 //   global unexpected-error path.
 //
-// - advanceStatus — the action with user-facing rejections. The typed pair
-//   (NotEnoughStock / LocationOnHold — contract § finalise) arrive on the
-//   response union and show their description; everything else is a
+// - advanceStatus — the action with user-facing rejections. The typed one
+//   (NotEnoughStock — contract § finalise) arrives on the response union
+//   and shows its description; everything else is a
 //   NON-typed GraphQL error (MovementHasNoLines, CannotReverseStatus, the
 //   LineValidation dumps) mapped by substring to translated copy.
 //
@@ -102,8 +102,8 @@ export const advanceStatus = async (
   const response = result.data.updateStockRelocation;
   if (response.__typename === 'StockRelocationNode')
     return { kind: 'saved', node: response };
-  // The typed finalise rejections (NotEnoughStock / LocationOnHold) — show
-  // the description; the offending line id is not carried on the wire
+  // The typed finalise rejection (NotEnoughStock) — show the description;
+  // the offending line id is not carried on the wire
   // (contract § finalise), so there is no row to stamp.
   return { kind: 'error', message: response.error.description };
 };

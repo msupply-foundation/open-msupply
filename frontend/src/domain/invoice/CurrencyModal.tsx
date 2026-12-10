@@ -1,6 +1,5 @@
-import { createResource, createSignal, Show, type Component } from 'solid-js';
+import { createSignal, Show, type Component } from 'solid-js';
 import { t } from '../../intl';
-import { graphqlFetch } from '../../api/graphql';
 import { Dialog } from '../../ui/elements/feedback/Dialog';
 import { Alert } from '../../ui/elements/feedback/Alert';
 import {
@@ -10,7 +9,7 @@ import {
 import { Select } from '../../ui/elements/selectors/Select';
 import { NumberField } from '../../ui/elements/inputs/NumberField';
 import { Spinner } from '../../ui/elements/feedback/Spinner';
-import { ActiveCurrencies } from './invoiceModals.generated';
+import { currenciesResource, currencyLabel } from '../currency';
 
 // The change-currency modal BOTH shipment verticals host (outbound S3 side
 // panel, inbound S3 charges): a non-home currency + its exchange rate, saved
@@ -49,14 +48,13 @@ const Body: Component<CurrencyModalProps> = props => {
   const [saving, setSaving] = createSignal(false);
   const [errorMessage, setErrorMessage] = createSignal<string>();
 
-  const [data] = createResource(async () => {
-    const result = await graphqlFetch(ActiveCurrencies, {});
-    return result.kind === 'success' &&
-      result.data.currencies.__typename === 'CurrencyConnector'
-      ? result.data.currencies.nodes
-      : [];
-  });
-  const currencies = () => data() ?? [];
+  // Choosing a currency fills in its rate, as the old UI and the purchase
+  // order's currency do (#2831); the user can still change it before saving.
+  const chooseCurrency = (id: string) => {
+    setCurrencyId(id);
+    const chosen = currenciesResource.noSuspense().find(c => c.id === id);
+    if (chosen) setRate(chosen.rate);
+  };
 
   const save = async () => {
     if (saving()) return;
@@ -98,22 +96,25 @@ const Body: Component<CurrencyModalProps> = props => {
         </>
       }
     >
-      <Show when={!data.loading} fallback={<Spinner center />}>
+      <Show when={!currenciesResource.loading()} fallback={<Spinner center />}>
         <Select
           label={t('label.currency')}
           value={currencyId()}
-          onValueChange={setCurrencyId}
-          options={currencies().map(c => ({
+          onValueChange={chooseCurrency}
+          options={currenciesResource.noSuspense().map(c => ({
             value: c.id,
-            label: c.isHomeCurrency ? `${c.code} (${t('label.home')})` : c.code,
+            label: currencyLabel(c),
           }))}
+          testId="currency-select"
         />
         <NumberField
           label={t('label.currency-rate')}
           value={rate()}
           min={0}
           decimalLimit={6}
+          emptyValue={0}
           onChange={v => setRate(v ?? 0)}
+          data-testid="currency-rate-input"
         />
       </Show>
     </Dialog>

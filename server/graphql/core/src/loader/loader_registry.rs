@@ -1,6 +1,6 @@
 use crate::loader::{location::VolumeUsedByLocationLoader, *};
 use actix_web::web::Data;
-use anymap::{any::Any, Map};
+use anymap::{Map, any::Any};
 use async_graphql::dataloader::DataLoader;
 use diagnosis::DiagnosisLoader;
 use item_variant::{ItemVariantByItemVariantIdLoader, ItemVariantsByItemIdLoader};
@@ -510,6 +510,12 @@ pub async fn get_loaders(
     ));
     loaders.insert(DataLoader::new(
         AncillaryItemsByAncillaryIdLoader {
+            service_provider: service_provider.clone(),
+        },
+        tokio::spawn,
+    ));
+    loaders.insert(DataLoader::new(
+        ForecastMethodOptionsLoader {
             service_provider: service_provider.clone(),
         },
         tokio::spawn,

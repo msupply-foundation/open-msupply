@@ -13,7 +13,7 @@ use repository::{
 use crate::{
     activity_log::system_log_in_background,
     service_provider::{ServiceContext, ServiceProvider},
-    sync::{maintenance_mode::is_maintenance_mode, CentralServerConfig},
+    sync::{CentralServerConfig, maintenance_mode::is_maintenance_mode},
 };
 
 #[derive(Debug, PartialEq)]
@@ -103,8 +103,8 @@ pub(crate) fn username_or_id(
 #[cfg(test)]
 mod test {
     use repository::{
-        mock::{mock_user_account_a, MockDataInserts},
         SystemLogType,
+        mock::{MockDataInserts, mock_user_account_a},
     };
 
     use super::*;

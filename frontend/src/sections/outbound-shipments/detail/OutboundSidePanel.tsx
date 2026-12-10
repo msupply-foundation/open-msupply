@@ -3,6 +3,7 @@ import { RecordLink } from '../../../ui/elements/typography/RecordLink';
 import { t } from '../../../intl';
 import { localisedDate } from '../../../intl/formatDateTime';
 import { formatNumber } from '../../../intl/formatNumber';
+import { formatCurrency } from '../../../intl/currency';
 import {
   SidePanelActions,
   SidePanelSection,
@@ -28,7 +29,11 @@ import { ShippingMethodSelect } from '../../../domain/shippingMethod';
 import { DeleteShipmentAction } from './actions';
 import { DuplicateShipmentAction } from '../list/actions/DuplicateShipmentAction';
 import { PickedDateField } from './PickedDateField';
-import { CurrencyModal } from '../../../domain/invoice';
+import {
+  CurrencyModal,
+  foreignCurrencyTotal,
+  formatForeignTotal,
+} from '../../../domain/invoice';
 import { isDeletable } from '../outboundStatus';
 import { changeShipmentCurrency, type OutboundNode } from './outboundUpdate';
 import { graphqlFetch } from '../../../api/graphql';
@@ -83,10 +88,7 @@ export interface OutboundSidePanelProps {
 }
 
 const money = (value: number | null | undefined): string =>
-  formatNumber(value ?? 0, {
-    minimumFractionDigits: 2,
-    maximumFractionDigits: 2,
-  });
+  formatCurrency(value ?? 0);
 
 export const OutboundSidePanel: Component<OutboundSidePanelProps> = props => {
   const pricing = () => props.node.pricing;
@@ -339,7 +341,11 @@ export const OutboundSidePanel: Component<OutboundSidePanelProps> = props => {
         <FieldRow label={t('heading.sub-total')}>
           <Text variant="body">{money(pricing().stockTotalBeforeTax)}</Text>
         </FieldRow>
-        <FieldRow label={taxLabel(pricing().taxPercentage ?? 0)}>
+        {/* The STORED shipment rate (the entity's own taxPercentage), not
+            pricing.taxPercentage: that is the server's whole-invoice blend of
+            service and stock tax, so pre-filling the input with it would save
+            the blend as the shipment's rate. */}
+        <FieldRow label={taxLabel(props.node.taxPercentage ?? 0)}>
           {/* The tax AMOUNT is the input's helperText, not a value floated to
               its right (SIDE_PANEL.md rule 3 — a value beside the input breaks
               the panel's value-alignment column). A percentage is a short
@@ -347,6 +353,7 @@ export const OutboundSidePanel: Component<OutboundSidePanelProps> = props => {
           <NumberField
             label={t('label.tax')}
             hideLabel
+            data-testid="shipment-tax-input"
             size="small"
             width="compact"
             min={0}
@@ -355,7 +362,7 @@ export const OutboundSidePanel: Component<OutboundSidePanelProps> = props => {
             disabled={
               props.disabled || (pricing().stockTotalAfterTax ?? 0) === 0
             }
-            value={pricing().taxPercentage ?? undefined}
+            value={props.node.taxPercentage ?? undefined}
             helperText={money(
               taxAmount(
                 pricing().stockTotalBeforeTax,
@@ -382,7 +389,9 @@ export const OutboundSidePanel: Component<OutboundSidePanelProps> = props => {
             </Text>
           }
         >
-          <Text variant="body">{money(pricing().totalAfterTax)}</Text>
+          <Text variant="body" data-testid="grand-total-field">
+            {money(pricing().totalAfterTax)}
+          </Text>
         </FieldRow>
 
         {/* Foreign currency — always shown (rules.md § pricing): code · rate
@@ -418,10 +427,14 @@ export const OutboundSidePanel: Component<OutboundSidePanelProps> = props => {
           </Text>
         </FieldRow>
         <FieldRow label={t('label.total')}>
-          <Text variant="body">
-            {pricing().foreignCurrencyTotalAfterTax != null
-              ? money(pricing().foreignCurrencyTotalAfterTax)
-              : '—'}
+          <Text variant="body" data-testid="foreign-currency-total">
+            {formatForeignTotal(
+              foreignCurrencyTotal(
+                pricing().foreignCurrencyTotalAfterTax,
+                props.node.currency
+              ),
+              props.node.currency?.code
+            )}
           </Text>
         </FieldRow>
       </SidePanelSection>
@@ -457,9 +470,6 @@ export const OutboundSidePanel: Component<OutboundSidePanelProps> = props => {
             // A date is a short value (SIDE_PANEL.md rule 2).
             size="small"
             width="compact"
-            // Numeric day-first display/parse (27/07/2026) — matches the
-            // panel's localisedDate renderings (created date etc.).
-            format="dd/MM/yyyy"
             testId="expected-delivery-date-field"
             disabled={props.disabled}
             value={props.node.expectedDeliveryDate ?? null}

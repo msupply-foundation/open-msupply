@@ -1,24 +1,24 @@
 #[cfg(test)]
 mod query {
+    use repository::{EqualFilter, PaginationOption, Sort};
     use repository::{
-        location::{LocationFilter, LocationSortField},
-        mock::{
-            mock_asset_b, mock_item_a, mock_location_1, mock_store_a, mock_store_b,
-            stock_line_with_volume, MockData, MockDataInserts,
-        },
-        test_db::{setup_all, setup_all_with_data},
         ItemRow, LocationRow, LocationRowRepository, LocationTypeRow, StockLineRow,
         StockLineRowRepository,
+        location::{LocationFilter, LocationSortField},
+        mock::{
+            MockData, MockDataInserts, mock_asset_b, mock_item_a, mock_location_1, mock_store_a,
+            mock_store_b, stock_line_with_volume,
+        },
+        test_db::{setup_all, setup_all_with_data},
     };
-    use repository::{EqualFilter, PaginationOption, Sort};
 
     use crate::{
+        ListError, SingleRecordError,
         asset::update::UpdateAsset,
         location::query::{
             get_available_volume_by_location_type, get_volume_used, restricted_location_type_id,
         },
         service_provider::ServiceProvider,
-        ListError, SingleRecordError,
     };
 
     #[actix_rt::test]

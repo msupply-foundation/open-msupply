@@ -1,8 +1,8 @@
 use chrono::{NaiveDate, Utc};
 use repository::{
-    property::{PropertyFilter, PropertyRepository},
     EqualFilter, Name, NameFilter, NameRepository, Patient, PatientFilter, PatientRepository,
     RepositoryError, StorageConnection, StoreRowRepository, StringFilter,
+    property::{PropertyFilter, PropertyRepository},
 };
 
 pub fn check_store_id_matches(store_id_a: &str, store_id_b: &str) -> bool {
@@ -177,9 +177,9 @@ impl From<RepositoryError> for OtherPartyErrors {
 #[cfg(test)]
 mod test {
     use repository::{
-        mock::{mock_name_a, mock_name_store_b, mock_store_a, mock_store_b, MockDataInserts},
-        test_db::setup_all,
         StoreRow, StoreRowRepository,
+        mock::{MockDataInserts, mock_name_a, mock_name_store_b, mock_store_a, mock_store_b},
+        test_db::setup_all,
     };
 
     use super::check_other_party_store_is_disabled;

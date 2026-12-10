@@ -1,4 +1,12 @@
-import { batch, createSignal, onCleanup, onMount, Show } from 'solid-js';
+import {
+  batch,
+  createEffect,
+  createMemo,
+  createSignal,
+  onCleanup,
+  onMount,
+  Show,
+} from 'solid-js';
 import type { Component } from 'solid-js';
 import { graphqlFetch, type GraphqlResult } from '../api/graphql';
 import {
@@ -12,7 +20,11 @@ import {
   type SyncStatusFragment,
 } from '../api/initialisation.generated';
 import { subscribe } from '../api/subscription';
-import { isCentralServer, serverVersion } from '../api/serverInfo';
+import {
+  isCentralServer,
+  serverVersion,
+  serverVersionDiffers,
+} from '../api/serverInfo';
 import {
   toSyncOverview,
   type SyncError,
@@ -37,6 +49,7 @@ import { useIsCompact } from '../ui/utils/createMediaQuery';
 import { FormSection } from '../ui/layout/Form/FormSection';
 import { Tabs, TabList, TabPanel } from '../ui/elements/tabs/Tabs';
 import { isAndroid } from '../platform';
+import { allowSleep, keepAwake } from '@/platform/keepAwake';
 import { AppLogo } from '../ui/branding/AppLogo';
 import { LanguageSelector } from '../ui/layout/AppShell/LanguageSelector';
 import {
@@ -368,10 +381,21 @@ export const InitialisationPage: Component<{
   const locked = () => submitting() || syncStarted();
   const busy = () => locked() && syncError() == null;
 
-  // Spec (App version, OMS-REG-LGN-03.27–.29): the running build's version and
-  // — once the startup pass has fetched it, never as a placeholder — the
-  // server's, on one line at the bottom of the page's left half. Same line, and
-  // same reasoning, as the login page's.
+  // OMS-REG-LGN-03.32–.35: keep the device awake while initialisation is
+  // running. Leaving the page (on completion) runs the cleanup, so the device
+  // can sleep.
+  const running = createMemo(() => syncStarted() && syncError() == null);
+  createEffect(() => {
+    if (!running()) return;
+    void keepAwake();
+    onCleanup(() => void allowSleep());
+  });
+
+  // Spec (App version, OMS-REG-LGN-03.27–.29): the running build's version on
+  // one line at the bottom of the page's left half — a single "Version" while
+  // it matches the server's (or the server's is not yet known), split into
+  // Interface / Server only once the startup pass finds they differ (#574).
+  // Same line, and same reasoning, as the login page's.
   //
   // ONE element, rendered either in the hero or, below the compact breakpoint
   // where the hero doesn't render at all, in the panel. Never both, so
@@ -380,10 +404,17 @@ export const InitialisationPage: Component<{
   // decides which element renders).
   const versionLine = (placement: string) => (
     <p class={`${styles.versionBar} ${placement}`} data-testid="init-version">
-      <span>
-        <strong>{t('label.version-interface')}</strong> {APP_VERSION}
-      </span>
-      <Show when={serverVersion()}>
+      <Show
+        when={serverVersionDiffers()}
+        fallback={
+          <span>
+            <strong>{t('label.version')}</strong> {APP_VERSION}
+          </span>
+        }
+      >
+        <span>
+          <strong>{t('label.version-interface')}</strong> {APP_VERSION}
+        </span>
         <span>
           <strong>{t('label.version-server')}</strong> {serverVersion()}
         </span>
@@ -776,7 +807,7 @@ export const InitialisationPage: Component<{
                   noticeClass={styles.actionNotice}
                 />
                 {/* Arriving from the desktop discovery page (spec/desktop §
-                    server selection, AC-DT16): a not-yet-initialised server
+                    server selection, OMS-REG-DESK-01.21): a not-yet-initialised server
                     may simply be the wrong one — the hand-off's return URL is
                     the way back to choose another. Same affordance as the
                     login page's; renders nothing without the parameter. */}

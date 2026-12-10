@@ -9,9 +9,9 @@ use tokio::sync::RwLock;
 
 pub use graphql_core::OperationalStatus;
 
-use actix_web::web::{self, Data};
 use actix_web::HttpResponse;
-use actix_web::{guard, HttpRequest};
+use actix_web::web::{self, Data};
+use actix_web::{HttpRequest, guard};
 
 use async_graphql::{
     EmptyMutation, EmptySubscription, MergedSubscription, Object, ObjectType, Schema,
@@ -23,8 +23,8 @@ use async_graphql_actix_web::{GraphQLRequest, GraphQLResponse, GraphQLSubscripti
 use graphql_ancillary_item::AncillaryItemMutations;
 use graphql_asset::property::AssetPropertiesQueries;
 use graphql_asset::{
-    logs::{AssetLogMutations, AssetLogQueries, AssetLogReasonMutations, AssetLogReasonQueries},
     AssetMutations, AssetQueries,
+    logs::{AssetLogMutations, AssetLogQueries, AssetLogReasonMutations, AssetLogReasonQueries},
 };
 use graphql_asset_catalogue::AssetCatalogueMutations;
 use graphql_asset_catalogue::AssetCatalogueQueries;
@@ -35,14 +35,14 @@ use graphql_contact::ContactQueries;
 use graphql_contact_form::ContactFormMutations;
 use graphql_core::loader::LoaderRegistry;
 use graphql_core::standard_graphql_error::StandardGraphqlError;
-use graphql_core::{auth_data_from_request, BoxedSelfRequest, RequestUserData, SelfRequest};
+use graphql_core::{BoxedSelfRequest, RequestUserData, SelfRequest, auth_data_from_request};
 use graphql_demographic::{DemographicIndicatorQueries, DemographicMutations};
 use graphql_form_schema::{FormSchemaMutations, FormSchemaQueries};
 use graphql_general::campaign::{CampaignMutations, CampaignQueries};
 use graphql_general::custom_field::{CustomFieldConfigQueries, CustomFieldMutations};
 use graphql_general::help_document::{HelpDocumentMutations, HelpDocumentQueries};
 use graphql_general::{
-    CentralGeneralMutations, DiscoveryQueries, GeneralMutations, GeneralQueries,
+    BarcodeMutations, CentralGeneralMutations, DiscoveryQueries, GeneralMutations, GeneralQueries,
     InitialisationMutations, InitialisationQueries, InitialisationSubscriptions, MigrationQueries,
     SyncStatusSubscriptions,
 };
@@ -124,6 +124,10 @@ impl CentralServerMutationNode {
 
     async fn general(&self) -> CentralGeneralMutations {
         CentralGeneralMutations
+    }
+
+    async fn barcode(&self) -> BarcodeMutations {
+        BarcodeMutations
     }
 
     async fn plugins(&self) -> CentralPluginMutations {
@@ -353,13 +357,22 @@ pub struct BaseSubscriptions;
 #[Subscription]
 impl BaseSubscriptions {
     /// Simple subscription to verify WebSocket connectivity
-    async fn ping(&self) -> impl Stream<Item = String> {
+    async fn ping(&self) -> impl Stream<Item = String> + use<> {
         futures::stream::once(async { "pong".to_string() })
     }
 }
 
 #[derive(MergedSubscription, Default, Clone)]
 pub struct Subscriptions(pub BaseSubscriptions, pub SyncStatusSubscriptions);
+
+/// The SDL `remote_server_cli export-graphql-schema` writes to the committed
+/// pin, server/schema.graphql. One function for the exporter and the test that
+/// checks the pin, so the two can't disagree about what "the schema" is.
+pub fn operational_schema_sdl() -> String {
+    OperationalSchema::build(Queries::new(), Mutations::new(), Subscriptions::default())
+        .finish()
+        .sdl()
+}
 
 /// Upper bound on GraphQL query complexity — async-graphql's field-count
 /// metric: every selected field costs `1 + child_complexity`, fragment spreads
@@ -1054,6 +1067,47 @@ mod tests {
             worst.0,
             MAX_QUERY_COMPLEXITY,
             worst.1,
+        );
+    }
+
+    // Both front ends and mcp/ generate from the committed server/schema.graphql
+    // rather than a live server, so a server change that skips re-exporting it
+    // leaves every client type-checking against a schema the server no longer
+    // serves. Checked here rather than by a CI job of its own because the
+    // server test run has already built everything the export needs.
+    #[test]
+    fn committed_schema_matches_server() {
+        let pin_path = repo_root().join("server/schema.graphql");
+        let committed = std::fs::read_to_string(&pin_path)
+            .unwrap_or_else(|e| panic!("reading {}: {}", pin_path.display(), e))
+            // A Windows checkout with autocrlf still holds the same schema.
+            .replace("\r\n", "\n");
+        let exported = super::operational_schema_sdl();
+
+        if committed == exported {
+            return;
+        }
+
+        let first_difference = committed
+            .lines()
+            .zip(exported.lines())
+            .position(|(c, e)| c != e)
+            .unwrap_or_else(|| committed.lines().count().min(exported.lines().count()));
+        panic!(
+            "server/schema.graphql is out of date with the server's GraphQL types \
+             (first difference at line {}: committed {:?}, server {:?}).\n\
+             Re-export it with `cargo run --bin remote_server_cli -- export-graphql-schema` \
+             in ./server, then regenerate the clients from it: `pnpm codegen` in ./frontend \
+             and `yarn gql-codegen` in ./client.",
+            first_difference + 1,
+            committed
+                .lines()
+                .nth(first_difference)
+                .unwrap_or("<end of file>"),
+            exported
+                .lines()
+                .nth(first_difference)
+                .unwrap_or("<end of file>"),
         );
     }
 }

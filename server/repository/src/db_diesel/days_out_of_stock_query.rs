@@ -2,7 +2,7 @@ use crate::{DBConnection, DBType, RepositoryError};
 use chrono::{Days, NaiveDate, NaiveDateTime};
 
 use diesel::{prelude::*, query_builder::*, sql_types::*};
-use util::{end_of_the_day_for_date, sql_utc_datetime_as_local_date, EPSILON};
+use util::{EPSILON, end_of_the_day_for_date, sql_utc_datetime_as_local_date};
 
 pub struct Dos<FH> {
     pub from: NaiveDate,
