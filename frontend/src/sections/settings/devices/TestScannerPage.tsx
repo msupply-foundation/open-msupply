@@ -16,7 +16,6 @@ import { Breadcrumb } from '../../../ui/layout/Header/Breadcrumb';
 import { ContentFooter } from '../../../ui/layout/ContentFooter/ContentFooter';
 import { ContentFooterActions } from '../../../ui/layout/ContentFooter/ContentFooterActions';
 import { Button } from '../../../ui/elements/buttons/Button';
-import { StatusChip } from '../../../ui/elements/feedback/StatusChip';
 import { EmptyState } from '../../../ui/elements/feedback/EmptyState';
 import {
   Accordion,
@@ -34,11 +33,7 @@ import {
   cancelScanOnce,
   refreshScanSources,
   scanOnce,
-  scanOwner,
   sourceDisplayName,
-  startListening,
-  supportsContinuousScanning,
-  type ListenHandle,
   type RawScan,
   type ScanSourceId,
 } from '../../../platform/barcodeScanner';
@@ -82,7 +77,9 @@ import styles from './TestScannerPage.module.css';
  *    a camera-only device it is the Scan button that opens the camera —
  *    never a Start listening that does nothing (.63).
  *  - ADVANCED, closed on arrival, for support: the verification surface for
- *    the whole hardware layer, unchanged in substance (.52–.55).
+ *    the whole hardware layer (.52–.55). It lists every scan the test
+ *    section's control receives, so there is nothing to start: a scanner
+ *    that is listening for the test section is listening for this too.
  *
  * Nothing scanned here is recorded server-side, and no barcode is learned;
  * results accumulate locally and Clear empties them without touching the
@@ -293,19 +290,17 @@ const TestScannerPage: Component = () => {
   // on arrival where the input can stay armed, one scan per press (the
   // camera) where it cannot. Its source is read at delivery — the platform
   // credits whichever input produced the scan before handing it over.
+  // Advanced hears the same scans, raw and before reading — an unreadable
+  // one included, since that is exactly the one to look at.
   const control = createScanControl({
     owner: 'test-scanner',
     onScan: read => void runCheck(read, activeSource()),
+    onRawScan: raw => addEntry(raw),
+    onReadFailed: failure => recordError(failure),
   });
 
   // --- Advanced: the diagnostic capture --------------------------------------
 
-  const [handle, setHandle] = createSignal<
-    Extract<ListenHandle, { ok: true }> | undefined
-  >();
-  // Truthful: false the moment anything else takes the scanner, including
-  // the test section's own control.
-  const listening = () => handle()?.owns() === true;
   const [entries, setEntries] = createSignal<Entry[]>([]);
   const [referenceId, setReferenceId] = createSignal<string | undefined>();
 
@@ -316,7 +311,9 @@ const TestScannerPage: Component = () => {
       .filter(isScan)
       .find(e => e.id === referenceId());
 
-  const record = (raw: RawScan) => {
+  const addEntry = (
+    raw: RawScan
+  ): { read: ReadScan; source: ScanSourceId | undefined } => {
     const read = readScan(raw);
     // Which input produced this read. Half of what a reference comparison is
     // checking, so it is stamped on the read itself rather than only shown
@@ -327,9 +324,9 @@ const TestScannerPage: Component = () => {
         kind: 'scan',
         id: generateUUID(),
         // The interpreted characters, and the untouched reading beside them.
-        // Only one HID framing is known and the keyboard layout is assumed,
-        // so what the transport actually produced is the evidence both get
-        // written from (src/domain/barcode/scanText.ts).
+        // Only the captured HID framings are known and the keyboard layout is
+        // assumed, so what the transport actually produced is the evidence
+        // both get written from (src/domain/barcode/scanText.ts).
         text: scanText(raw),
         raw,
         read,
@@ -338,7 +335,13 @@ const TestScannerPage: Component = () => {
       },
       ...prev,
     ]);
-    // A capture here answers the test section's question too.
+    return { read, source };
+  };
+
+  // Scan once bypasses the test section's control, so it answers that
+  // section's question itself.
+  const record = (raw: RawScan) => {
+    const { read, source } = addEntry(raw);
     if (read.kind !== 'unreadable') void runCheck(read, source);
   };
 
@@ -365,32 +368,9 @@ const TestScannerPage: Component = () => {
   // been plugged in, or a mode changed, since the app started.
   onMount(() => void refreshScanSources());
 
-  // "Leaving a screen stops its scanning." The disposer is inert if something
-  // else has since taken the scan, so this cannot disarm a screen that
-  // replaced us. (The scan control releases its own.)
-  // A pending one-shot never outlives the page either.
-  onCleanup(() => {
-    handle()?.dispose();
-    cancelScanOnce();
-  });
-
-  const toggleListening = async () => {
-    if (listening()) {
-      // The test section's control takes the scanner back by itself once
-      // nobody holds it (createScanControl § always listening). A one-shot
-      // still pending from Scan once is settled too.
-      cancelScanOnce();
-      handle()?.dispose();
-      setHandle(undefined);
-      return;
-    }
-    const result = await startListening(record, {
-      label: 'test-scanner-advanced',
-      onError: recordError,
-    });
-    if (!result.ok) return recordError({ message: result.message });
-    setHandle(result);
-  };
+  // A pending one-shot never outlives the page. (The scan control releases
+  // its own listening.)
+  onCleanup(() => cancelScanOnce());
 
   const scanOnceNow = async () => {
     const outcome = await scanOnce();
@@ -515,21 +495,9 @@ const TestScannerPage: Component = () => {
                     <CameraEngineSelect />
                   </Show>
 
+                  {/* Nothing to arm: results arrive from the test section's
+                      own listening (OMS-REG-SET-05.55). */}
                   <div class={styles.controls}>
-                    {/* Arming is offered only where the input can stay armed
-                        — a camera can only ever be asked for one scan at a
-                        time (OMS-REG-SET-05.55). */}
-                    <Show when={supportsContinuousScanning()}>
-                      <Button
-                        disabled={noScanner()}
-                        onClick={() => void toggleListening()}
-                        data-testid="scanner-start-listening"
-                      >
-                        {listening()
-                          ? t('button.stop-listening')
-                          : t('button.start-listening')}
-                      </Button>
-                    </Show>
                     <Button
                       variant="secondary"
                       disabled={noScanner()}
@@ -546,29 +514,6 @@ const TestScannerPage: Component = () => {
                     >
                       {t('button.clear-results')}
                     </Button>
-
-                    {/* Armed state sits WITH the control that changes it, not
-                        adrift above it. */}
-                    <StatusChip
-                      label={
-                        listening()
-                          ? t('messages.scanner-in-use')
-                          : t('label.inactive')
-                      }
-                      colour={
-                        listening()
-                          ? 'var(--success-main)'
-                          : 'var(--text-secondary)'
-                      }
-                    />
-                    {/* Scan routing made visible: one screen owns the scan at
-                        a time, so a capture that finds itself deaf can see
-                        who took it. */}
-                    <Show when={scanOwner() && !listening()}>
-                      <span class={styles.hint} data-testid="scanner-owner">
-                        {t('label.held-by')}: {scanOwner()}
-                      </span>
-                    </Show>
                   </div>
 
                   <FormSection
