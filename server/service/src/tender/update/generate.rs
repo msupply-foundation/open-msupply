@@ -1,4 +1,4 @@
-use repository::{TenderAdvertisingRoute, TenderRow, TenderSourcingType, TenderTerm};
+use repository::{TenderAdvertisingRoute, TenderMethod, TenderRow, TenderSourcingType, TenderTerm};
 
 use super::UpdateTenderInput;
 use crate::{custom_field::apply_custom_fields_patch, nullable_update};
@@ -37,6 +37,8 @@ pub(super) fn generate(tender: &TenderRow, input: &UpdateTenderInput) -> TenderR
         // A direct-contracting tender is always sent by the user, to its one supplier.
         updated.advertising_route = Some(TenderAdvertisingRoute::Other);
     }
+    let became_rfq =
+        updated.method == Some(TenderMethod::Rfq) && tender.method != Some(TenderMethod::Rfq);
 
     updated.reference = nullable_update(&reference, updated.reference);
     updated.description = nullable_update(&description, updated.description);
@@ -55,8 +57,13 @@ pub(super) fn generate(tender: &TenderRow, input: &UpdateTenderInput) -> TenderR
     );
     updated.notes = nullable_update(&notes, updated.notes);
 
-    // Changing the method or sourcing type leaves the term as it is, none included.
+    // A tender with no term chosen yet becomes a one-off purchase when it becomes RFQ or direct
+    // contracting. A term it already has, No term included, or one given with the change, is
+    // kept.
     updated.term = nullable_update(&term, updated.term);
+    if term.is_none() && updated.term.is_none() && (became_rfq || became_direct) {
+        updated.term = Some(TenderTerm::OneOff);
+    }
 
     updated.contract_period_years =
         nullable_update(&contract_period_years, updated.contract_period_years);

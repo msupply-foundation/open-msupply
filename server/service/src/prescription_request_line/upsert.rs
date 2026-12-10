@@ -57,13 +57,19 @@ pub fn upsert_prescription_request_line(
             })?;
 
             let repo = PrescriptionRequestLineRowRepository::new(connection);
-            if let Some(existing_line) = repo.find_one_by_id(&input.id)?
+            let existing_line = repo.find_one_by_id(&input.id)?;
+            if let Some(existing_line) = &existing_line
                 && existing_line.prescription_request_id != input.prescription_request_id
             {
                 return Err(LineBelongsToAnotherPrescriptionRequest);
             }
 
-            check_item(connection, &input.item_id)?;
+            let item = check_item(connection, &input.item_id)?;
+            // An inactive item takes no new line; one already on the request stays editable.
+            let keeps_its_item = existing_line.is_some_and(|line| line.item_id == item.id);
+            if !item.is_active && !keeps_its_item {
+                return Err(ItemDoesNotExist);
+            }
             if input.number_of_units <= 0.0 {
                 return Err(InvalidQuantity);
             }
@@ -254,6 +260,42 @@ mod test {
             service.upsert_prescription_request_line(&ctx, "store_a", line_input(&request.id)),
             Err(UpsertPrescriptionRequestLineError::NotEditable)
         );
+    }
+
+    // covers: OMS-REG-DIS-08.63
+    #[actix_rt::test]
+    async fn an_inactive_item_takes_no_new_line_but_its_line_stays_editable() {
+        let (service_provider, ctx) =
+            setup("an_inactive_item_takes_no_new_line_but_its_line_stays_editable").await;
+        let service = &service_provider.prescription_request_line_service;
+        let request = new_request(&service_provider, &ctx, "store_a");
+        let existing = line_input(&request.id);
+        service
+            .upsert_prescription_request_line(&ctx, "store_a", existing.clone())
+            .unwrap();
+        let items = ItemRowRepository::new(&ctx.connection);
+        items
+            .upsert_one(&ItemRow {
+                is_active: false,
+                ..items.find_one_by_id(&mock_item_a().id).unwrap().unwrap()
+            })
+            .unwrap();
+
+        assert_eq!(
+            service.upsert_prescription_request_line(&ctx, "store_a", line_input(&request.id)),
+            Err(UpsertPrescriptionRequestLineError::ItemDoesNotExist)
+        );
+        let edited = service
+            .upsert_prescription_request_line(
+                &ctx,
+                "store_a",
+                UpsertPrescriptionRequestLine {
+                    number_of_units: 20.0,
+                    ..existing
+                },
+            )
+            .unwrap();
+        assert_eq!(edited.number_of_units, 20.0);
     }
 
     #[actix_rt::test]

@@ -87,16 +87,16 @@ mod test {
     };
     use chrono::{NaiveDate, Utc};
     use repository::{
-        EqualFilter, ItemFilter, ItemRepository, MasterListLineRow, MasterListLineRowRepository,
-        MasterListNameJoinRow, StockLineFilter, StockLineRepository, StockLineRow,
-        StockLineRowRepository, StocktakeLineFilter, StocktakeLineRepository, StocktakeRow,
-        StocktakeRowRepository, StocktakeStatus,
+        EqualFilter, ItemFilter, ItemRepository, ItemRow, MasterListLineRow,
+        MasterListLineRowRepository, MasterListNameJoinRow, MasterListRow, StockLineFilter,
+        StockLineRepository, StockLineRow, StockLineRowRepository, StocktakeLineFilter,
+        StocktakeLineRepository, StocktakeRow, StocktakeRowRepository, StocktakeStatus, StoreRow,
         mock::{
-            MockData, MockDataInserts, item_query_test1, mock_item_a, mock_item_b, mock_location_1,
-            mock_master_list_item_query_test1, mock_master_list_master_list_line_filter_test,
-            mock_master_list_program_b, mock_program_master_list_test, mock_stocktake_a,
-            mock_store_a, mock_store_b, mock_user_account_a, mock_vvm_status_a,
-            program_master_list_store,
+            MockData, MockDataInserts, common::FullMockMasterList, item_query_test1, mock_item_a,
+            mock_item_b, mock_location_1, mock_master_list_item_query_test1,
+            mock_master_list_master_list_line_filter_test, mock_master_list_program_b,
+            mock_program_master_list_test, mock_stocktake_a, mock_store_a, mock_store_b,
+            mock_user_account_a, mock_vvm_status_a, program_master_list_store,
         },
         test_db::{setup_all, setup_all_with_data},
     };
@@ -299,6 +299,145 @@ mod test {
             .unwrap();
 
         assert_eq!(stocktake_rows.len(), 1);
+    }
+
+    const INACTIVE_NO_STOCK: &str = "stocktake_inactive_no_stock";
+    const INACTIVE_WITH_STOCK: &str = "stocktake_inactive_with_stock";
+
+    /// Two inactive items on a master list visible in the store, one of them
+    /// with stock there
+    fn inactive_items_in(store: &StoreRow) -> MockData {
+        let item = |id: &str| ItemRow {
+            id: id.to_string(),
+            code: id.to_string(),
+            name: format!("{id} name"),
+            is_active: false,
+            ..Default::default()
+        };
+        let list_id = format!("{}_inactive_items", store.id);
+        MockData {
+            items: vec![item(INACTIVE_NO_STOCK), item(INACTIVE_WITH_STOCK)],
+            full_master_lists: vec![FullMockMasterList {
+                master_list: MasterListRow {
+                    id: list_id.clone(),
+                    name: list_id.clone(),
+                    code: list_id.clone(),
+                    is_active: true,
+                    ..Default::default()
+                },
+                joins: vec![MasterListNameJoinRow {
+                    id: list_id.clone(),
+                    master_list_id: list_id.clone(),
+                    name_id: store.name_id.clone(),
+                }],
+                lines: [INACTIVE_NO_STOCK, INACTIVE_WITH_STOCK]
+                    .map(|item_id| MasterListLineRow {
+                        id: format!("{list_id}_{item_id}"),
+                        master_list_id: list_id.clone(),
+                        item_id: item_id.to_string(),
+                        ..Default::default()
+                    })
+                    .to_vec(),
+            }],
+            stock_lines: vec![StockLineRow {
+                id: format!("{}_inactive_stock", store.id),
+                item_id: INACTIVE_WITH_STOCK.to_string(),
+                store_id: store.id.clone(),
+                pack_size: 1.0,
+                available_number_of_packs: 5.0,
+                total_number_of_packs: 5.0,
+                ..Default::default()
+            }],
+            ..Default::default()
+        }
+    }
+
+    /// Creates the stocktake and returns its lines' item ids and names
+    async fn inactive_item_lines(
+        name: &str,
+        store: StoreRow,
+        input: InsertStocktake,
+    ) -> Vec<(String, String)> {
+        let (_, connection, connection_manager, _) =
+            setup_all_with_data(name, MockDataInserts::all(), inactive_items_in(&store)).await;
+        let service_provider = ServiceProvider::new(connection_manager);
+        let context = service_provider
+            .context(store.id, mock_user_account_a().id)
+            .unwrap();
+        let stocktake = service_provider
+            .stocktake_service
+            .insert_stocktake(&context, input)
+            .unwrap();
+        StocktakeLineRepository::new(&connection)
+            .query_by_filter(
+                StocktakeLineFilter::new()
+                    .stocktake_id(EqualFilter::equal_to(stocktake.id))
+                    .item_id(EqualFilter::equal_any(vec![
+                        INACTIVE_NO_STOCK.to_string(),
+                        INACTIVE_WITH_STOCK.to_string(),
+                    ])),
+                None,
+            )
+            .unwrap()
+            .into_iter()
+            .map(|l| (l.line.item_id, l.line.item_name))
+            .collect()
+    }
+
+    fn counted_with_stock_only() -> Vec<(String, String)> {
+        vec![(
+            INACTIVE_WITH_STOCK.to_string(),
+            format!("{INACTIVE_WITH_STOCK} name"),
+        )]
+    }
+
+    // covers: OMS-REG-INV-03.108
+    #[actix_rt::test]
+    async fn all_master_list_items_leaves_out_an_inactive_item_with_no_stock() {
+        let lines = inactive_item_lines(
+            "all_master_list_items_leaves_out_an_inactive_item_with_no_stock",
+            mock_store_a(),
+            InsertStocktake {
+                id: "inactive_items_stocktake".to_string(),
+                master_list_id: Some("store_a_inactive_items".to_string()),
+                include_all_master_list_items: Some(true),
+                ..Default::default()
+            },
+        )
+        .await;
+        assert_eq!(lines, counted_with_stock_only());
+    }
+
+    // covers: OMS-REG-INV-03.110
+    #[actix_rt::test]
+    async fn all_items_leaves_out_an_inactive_item_with_no_stock() {
+        let lines = inactive_item_lines(
+            "all_items_leaves_out_an_inactive_item_with_no_stock",
+            mock_store_a(),
+            InsertStocktake {
+                id: "inactive_items_stocktake".to_string(),
+                is_all_items_stocktake: Some(true),
+                ..Default::default()
+            },
+        )
+        .await;
+        assert_eq!(lines, counted_with_stock_only());
+    }
+
+    // covers: OMS-REG-INV-03.111
+    #[actix_rt::test]
+    async fn initial_stocktake_leaves_out_an_inactive_item_with_no_stock() {
+        let lines = inactive_item_lines(
+            "initial_stocktake_leaves_out_an_inactive_item_with_no_stock",
+            program_master_list_store(),
+            InsertStocktake {
+                id: "inactive_items_stocktake".to_string(),
+                is_initial_stocktake: Some(true),
+                ..Default::default()
+            },
+        )
+        .await;
+        assert_eq!(lines, counted_with_stock_only());
     }
 
     #[actix_rt::test]

@@ -30,6 +30,8 @@ export interface DeleteInboundShipmentsActionProps {
   refetchList: () => void;
   /** Drop the selection — the rows it named are gone. */
   clearSelection: () => void;
+  /** Why the user can't delete this selection (a missing permission). */
+  disabledReason?: string | undefined;
 }
 
 // The inbound-shipments-list bulk delete (spec OMS-REG-REPL-01.11/.21): footer
@@ -74,6 +76,8 @@ export const DeleteInboundShipmentsAction: Component<
         variant="danger"
         icon={<TrashIcon />}
         data-testid="delete-lines-button"
+        disabled={!!props.disabledReason}
+        disabledReason={props.disabledReason}
         onClick={() => setOpen(true)}
       >
         {t('button.delete')}

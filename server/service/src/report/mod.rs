@@ -11,3 +11,6 @@ mod utils;
 
 #[cfg(test)]
 mod tender_report_tests;
+
+#[cfg(test)]
+mod prescription_receipt_tests;

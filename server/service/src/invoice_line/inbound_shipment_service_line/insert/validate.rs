@@ -9,7 +9,7 @@ use crate::{
         check_invoice_exists, check_invoice_lines_are_editable, check_invoice_store,
         check_invoice_type, inbound_shipment::InboundShipmentType,
     },
-    invoice_line::validate::{check_item_exists, check_line_exists},
+    invoice_line::validate::{check_active_item_exists, check_line_exists},
     validate::check_other_party_store_is_disabled,
 };
 
@@ -32,7 +32,8 @@ pub fn validate(
             get_default_service_item(connection)?.ok_or(OutError::CannotFindDefaultServiceItem)?
         }
         Some(item_id) => {
-            let item = check_item_exists(connection, item_id)?.ok_or(OutError::ItemNotFound)?;
+            let item =
+                check_active_item_exists(connection, item_id)?.ok_or(OutError::ItemNotFound)?;
             if item.r#type != ItemType::Service {
                 return Err(OutError::NotAServiceItem);
             }

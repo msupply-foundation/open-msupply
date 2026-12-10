@@ -105,6 +105,12 @@ Settled by the drafts, not yet by a Pashto reviewer.
 - **price (tenders)** → _قیمت_ (the evaluation screen's word), not _نرخ_
 - **Open mSupply** stays in Latin script
 
+### Terms settled in the v3.5.0-RC gap fill (2026-12-09)
+
+- **procurement officer** → _د تدارکاتو مامور_, as `label.authorising-officer-*` (not _افسر_)
+- **signed in as** → _د … په توګه ننوتلي یاست_ (_لاسلیک_ is signing a document)
+- **Health Supply Hub** stays in Latin script
+
 ## Right-to-left notes
 
 - **Arrows point the reading direction.** The one catalog string that translates `→`
@@ -149,3 +155,4 @@ Settled by the drafts, not yet by a Pashto reviewer.
 - **Import and export as a screen name.** _واردات او صادرات_ reads as trade in goods.
   Supply-chain users may read it as customs, so the drafts use the verbal nouns _واردول او
   صادرول_.
+- **«…» around a named button** (2026-12-09): `tender.sourcing.confirmed-success` and `confirmed-success_bid` say _«…» کېکاږئ_, against the house _په 'X' کلیک وکړئ_. The new `confirmed-locked-yourself` strings follow the house form; a reviewer should pick one for the tender screens.

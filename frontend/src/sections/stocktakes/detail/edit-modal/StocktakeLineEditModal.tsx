@@ -2253,6 +2253,7 @@ const StocktakeLineEditContent = (
               hideLabel
               storeId={props.storeId}
               includeHiddenWithStock
+              includeInactiveWithStock
               disabled={mode() === 'update'}
               focusTarget={itemSearch}
               value={currentItem()?.id}
@@ -2385,10 +2386,11 @@ const StocktakeLineEditContent = (
           setConfig={tableConfig.setConfig}
           configIsDefault={tableConfig.isConfigDefault()}
           onSaveGlobalDefault={
-            tableConfig.canSaveGlobalDefault()
+            tableConfig.offerGlobalDefault()
               ? tableConfig.saveGlobalTableConfig
               : undefined
           }
+          saveGlobalDefaultReason={tableConfig.globalDefaultReason()}
           controlsMount={tableControls()}
           emptyMessage={t('label.add-new-line')}
           // Controls hold their line when a cell grows a message beneath it —

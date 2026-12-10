@@ -19,3 +19,9 @@
 .toolbarActions {
   margin-inline-start: auto;
 }
+
+/* A line number Move up or Move down may change, while the move is saving:
+   shown as waiting, not as final (itemsList.ts › linesAsMoved). */
+.lineNumber[data-waits] {
+  opacity: 0.5;
+}

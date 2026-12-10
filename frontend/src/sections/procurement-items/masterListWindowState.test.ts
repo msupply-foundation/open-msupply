@@ -6,6 +6,7 @@ import type { ImportResponse } from './importItems';
 import type { MasterListItem } from './masterListAdd';
 import {
   createMasterListWindow,
+  masterListCounts,
   type MasterListWindowOptions,
 } from './masterListWindowState';
 
@@ -76,6 +77,42 @@ describe('OMS-REG-PRCM-ITM-13.2 the window says what the chosen list adds, for t
     await first;
     expect(state.listId()).toBe('list-2');
     expect(state.read()?.adding.map(added => added.item.id)).toEqual(['c']);
+  });
+});
+
+describe('OMS-REG-PRCM-ITM-13.2 the counts above the table are plain lines of text, before anything is added', () => {
+  const adding = (...ids: string[]) =>
+    ids.map(id => ({ id: `line-${id}`, item: item(id) }));
+
+  it('says how many it adds, then that the lines have no quantities', () => {
+    expect(
+      masterListCounts({ adding: adding('a', 'b'), skipping: [] })
+    ).toEqual([
+      '2 items to add.',
+      'The items are added without quantities. Enter them on each line before you confirm the tender.',
+    ]);
+  });
+
+  it('names the items already on the tender between the two, without a contraction', () => {
+    expect(
+      masterListCounts({
+        adding: adding('a'),
+        skipping: [item('b'), item('c')],
+      })
+    ).toEqual([
+      '1 item to add.',
+      '2 items already on the tender are not added again.',
+      'The items are added without quantities. Enter them on each line before you confirm the tender.',
+    ]);
+    expect(
+      masterListCounts({ adding: adding('a'), skipping: [item('b')] })?.[1]
+    ).toBe('1 item already on the tender is not added again.');
+  });
+
+  it('has no counts when there is nothing to add, which the window says in a notice instead', () => {
+    expect(
+      masterListCounts({ adding: [], skipping: [item('a')] })
+    ).toBeUndefined();
   });
 });
 

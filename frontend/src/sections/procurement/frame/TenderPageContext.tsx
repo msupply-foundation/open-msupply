@@ -38,9 +38,9 @@ export type NextAction = {
 /**
  * A success message after a status move pressed on any tab ("Tender
  * confirmed. …"), or after uploading to Health Supply Hub, at the top of the
- * page body. It shows while the
- * tender is at `atStatus`, the status the move reached, so the next status
- * move clears it, and until the user dismisses it.
+ * page body. It shows while the tender is at `atStatus`, the status the move
+ * reached, so the next status move clears it, and until the user dismisses
+ * it, where it can be dismissed.
  */
 export type PageNotice = {
   /** What happened, in bold ("Tender confirmed."). */
@@ -53,6 +53,17 @@ export type PageNotice = {
   severity?: 'success' | 'warning';
   /** Lines listed under the text, such as what a download couldn't load. */
   lines?: readonly string[];
+  /**
+   * Which notice this is, when a tab needs to know: `hshDownload` for a
+   * download from Health Supply Hub, whose lines the Source tab's standing
+   * warning would otherwise list again.
+   */
+  kind?: 'hshDownload';
+  /** `true` for a message with no Dismiss on Health Supply Hub's stage page:
+   * one whose next step is the stage page's own step under it, so there it
+   * carries nothing to keep or put away. Every other tab shows it with
+   * Dismiss, as it has no such step. */
+  keptOnStagePage?: true;
 };
 
 /**

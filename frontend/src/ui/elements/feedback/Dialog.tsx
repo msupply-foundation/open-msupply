@@ -25,6 +25,9 @@ import { SurfaceActiveContext } from '../../utils/surfaceActive';
 import { createStackEntry } from './dialogStack';
 import {
   DialogConfirmContext,
+  enterTarget,
+  saveTarget,
+  saveUnlisted,
   type ConfirmClaim,
   type ConfirmRole,
   type DialogConfirmSlots,
@@ -210,7 +213,7 @@ export interface DialogProps {
   /**
    * Overall size. `'auto'` (default): the dialog sizes to its content (bounded
    * by widthRem + the viewport cap). The two WORKBENCH sizes are for
-   * content-heavy modals like the line-edit table. Both start at a ~60vh FLOOR
+   * content-heavy modals like the line-edit table. Both start at a ~60dvh FLOOR
    * — #771's win: a two-batch item is a short modal, not an empty full-screen
    * box — and both flex the body so a scrolling child (a DataTable) fills the
    * tall space once content passes the ceiling, and both go full-screen below
@@ -219,7 +222,7 @@ export interface DialogProps {
    * › shortViewport). They differ in how far they may GROW:
    *  - `'large'` — a centred CARD: 56rem wide by default, or a `width`
    *    measure (the internal-order line editor takes `wide`), or `widthRem`
-   *    for a bespoke width such as a wider table; ceiling ~80vh
+   *    for a bespoke width such as a wider table; ceiling ~80dvh
    *    so the scrim still frames it top and bottom. Mind that height cap when
    *    picking a card over the sheet: tall content scrolls sooner (the
    *    requisition editor tried a card and lost its stats tabs below the fold
@@ -625,18 +628,9 @@ export const Dialog = (props: DialogProps) => {
     });
   }
 
-  /*
-   * KB-E2's choice: "where a continuing action (Save & next) is present and
-   * enabled, Enter activates THAT; otherwise it activates the plain confirming
-   * action. A disabled action MUST NOT be activated, and Enter then does
-   * nothing" (OMS-REG-KBD-02.9/.10, OMS-REG-KBD-02.11).
-   */
-  const enterTarget = (): ConfirmClaim | undefined => {
-    const continuing = claims.get('continuing');
-    if (continuing && !continuing.disabled()) return continuing;
-    const plain = claims.get('plain');
-    return plain && !plain.disabled() ? plain : undefined;
-  };
+  // Enter's and Save's targets are chosen in dialogConfirm (enterTarget,
+  // saveTarget), from the claims read at keypress time.
+  const lookup = (role: ConfirmRole) => claims.get(role);
 
   /*
    * Which controls Enter confirms FROM. A WHITELIST, not a blacklist: a blacklist
@@ -741,10 +735,6 @@ export const Dialog = (props: DialogProps) => {
    * would fire an action the user did not aim at, and one whose badge sits on a
    * different button.
    */
-  const saveTarget = (): ConfirmClaim | undefined => {
-    const plain = claims.get('plain');
-    return plain && !plain.disabled() ? plain : undefined;
-  };
   // Registered by a component rendered inside this dialog's own surface
   // Provider (below), not here in its body: a nested dialog's body runs inside
   // the PARENT dialog's content, so createAction would gate these on the
@@ -754,8 +744,11 @@ export const Dialog = (props: DialogProps) => {
     createAction({
       name: 'button.save',
       shortcut: ALT_S,
-      run: () => saveTarget()?.activate(),
-      disabled: () => saveTarget() === undefined,
+      run: () => saveTarget(lookup)?.activate(),
+      disabled: () => saveUnlisted(lookup),
+      // A Save withheld for a permission is listed unavailable with its
+      // reason (KB-P6), not as an ordinary entry that does nothing.
+      disabledReason: () => lookup('plain')?.reason(),
     });
     createAction({
       name: 'button.cancel',
@@ -868,7 +861,7 @@ export const Dialog = (props: DialogProps) => {
         // DESCENDANT of the outer one, so without this the outer dialog would
         // confirm as well.
         event.stopPropagation();
-        enterTarget()?.activate();
+        enterTarget(lookup)?.activate();
       }}
       // Native close paths (Escape now; browser `closedby` UI later) land
       // here — report them so the parent's `open` stays the source of truth.

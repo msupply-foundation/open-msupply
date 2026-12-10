@@ -13,6 +13,8 @@ import { graphqlFetch } from '@/api/graphql';
 import { gated } from '@/api/gated';
 import { isCentralServer } from '@/api/serverInfo';
 import { localisedDate, t } from '@/intl';
+import { hasPermission } from '@/store/storeContext';
+import { createAddAction } from '@/ui/utils/keyActions';
 import { Page } from '@/ui/layout/Page/Page';
 import { Header } from '@/ui/layout/Header/Header';
 import { Breadcrumb } from '@/ui/layout/Header/Breadcrumb';
@@ -113,6 +115,21 @@ const EquipmentList: Component = () => {
   const [createOpen, setCreateOpen] = createSignal(false);
   const [importOpen, setImportOpen] = createSignal(false);
   const [selectedIds, setSelectedIds] = createSignal<string[]>([]);
+
+  // Creating, importing and deleting all need the asset change permission
+  // (rules › permissions). Without it the three stay on screen, disabled with
+  // this reason beside them, and Alt+N is listed as unavailable
+  // (ui-standards/validation § permission gating; OMS-REG-CCE-05.25, 07.23).
+  const editReason = () =>
+    hasPermission('ASSET_MUTATE')
+      ? undefined
+      : t('messages.edit-equipment-not-allowed');
+  // New asset answers Alt+N, the screen's add action (keyboard behaviours).
+  createAddAction({
+    name: 'button.new-asset',
+    run: () => setCreateOpen(true),
+    disabledReason: editReason,
+  });
 
   // Scanning an asset (rules § scanning an asset): a match opens it, a GS1
   // label that matches nothing is offered as a new asset.
@@ -385,8 +402,14 @@ const EquipmentList: Component = () => {
         <Header>
           <Breadcrumb crumbs={[{ label: t('equipment') }]} />
           <HeaderButtons>
-            <ImportEquipmentAction onOpen={() => setImportOpen(true)} />
-            <CreateAssetAction onOpen={() => setCreateOpen(true)} />
+            <ImportEquipmentAction
+              disabledReason={editReason()}
+              onOpen={() => setImportOpen(true)}
+            />
+            <CreateAssetAction
+              disabledReason={editReason()}
+              onOpen={() => setCreateOpen(true)}
+            />
             <ScanButton control={scan.control} />
             <ExportEquipmentAction
               storeId={params.storeId}
@@ -444,6 +467,7 @@ const EquipmentList: Component = () => {
         onSelectionChange={setSelectedIds}
         selectionActions={
           <DeleteAssetsAction
+            disabledReason={editReason()}
             storeId={params.storeId}
             selectedIds={selectedIds}
             onDeleted={afterWrite}
@@ -452,10 +476,11 @@ const EquipmentList: Component = () => {
         config={tableConfig.config()}
         setConfig={tableConfig.setConfig}
         onSaveGlobalDefault={
-          tableConfig.canSaveGlobalDefault()
+          tableConfig.offerGlobalDefault()
             ? tableConfig.saveGlobalTableConfig
             : undefined
         }
+        saveGlobalDefaultReason={tableConfig.globalDefaultReason()}
         pagination={{
           offset: query().offset,
           pageSize: query().first,

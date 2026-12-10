@@ -47,6 +47,7 @@ export const AmountDialog = (props: {
    * after saving counts as this patient's, and where focus goes once it saves.
    */
   correctStock: {
+    storeId: string;
     allowed: boolean;
     open: (typed: number, refocus: () => void) => void;
   };
@@ -99,6 +100,9 @@ export const AmountDialog = (props: {
   const correctAction = () => (
     <div>
       <CorrectStockAction
+        storeId={props.correctStock.storeId}
+        itemId={props.card.item.id}
+        stock={props.card.stock}
         allowed={props.correctStock.allowed}
         disabled={props.locked}
         onCorrect={() =>

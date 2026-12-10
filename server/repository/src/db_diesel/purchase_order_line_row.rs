@@ -6,6 +6,7 @@ use crate::{
         item_row::item,
         name_row::name,
         purchase_order_row::purchase_order,
+        store_row::store,
     },
     diesel_macros::define_linked_tables,
 };
@@ -74,6 +75,7 @@ allow_tables_to_appear_in_same_query!(purchase_order_line, purchase_order);
 allow_tables_to_appear_in_same_query!(purchase_order_line_stats, item);
 allow_tables_to_appear_in_same_query!(purchase_order_line_stats, purchase_order);
 allow_tables_to_appear_in_same_query!(purchase_order_line, name);
+allow_tables_to_appear_in_same_query!(purchase_order_line, store);
 allow_tables_to_appear_in_same_query!(purchase_order_line_stats, name);
 
 #[derive(Clone, Queryable, Debug, Serialize, Deserialize, Default, PartialEq)]

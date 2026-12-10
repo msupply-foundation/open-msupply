@@ -1,5 +1,6 @@
 import { createSignal, Show, Switch, Match, type Component } from 'solid-js';
 import { t, tPlural } from '../../../intl';
+import { hasPermission } from '../../../store/storeContext';
 import { authUser, userDisplayName } from '../../../auth/authContext';
 import { Button } from '../../../ui/elements/buttons/Button';
 import {
@@ -74,6 +75,8 @@ export interface InternalOrderStatusFooterProps {
   node: InternalOrderInfoFragment;
   /** The standing editability gate (Draft + supplier store enabled). */
   editable: boolean;
+  /** Why the user can't change the order at all (no edit permission). */
+  editReason?: string | undefined;
   /**
    * The store requires supplier authorisation of internal orders — gates the
    * send auto-comment stamping (OMS-REG-REPL-05.5/.15/.18).
@@ -122,6 +125,15 @@ export const InternalOrderStatusFooter: Component<
       );
     return undefined;
   };
+
+  // Sending needs the edit permission and the send permission (the server's
+  // checks); without either, Confirm Sent is disabled with the reason
+  // (ui-standards/validation.md § permission gating).
+  const sendReason = () =>
+    props.editReason ??
+    (hasPermission('REQUISITION_SEND')
+      ? undefined
+      : t('messages.send-internal-orders-not-allowed'));
 
   const onConfirmSend = () => {
     // Empty-order refusal is a client check — no call (OMS-REG-REPL-05.17).
@@ -176,6 +188,8 @@ export const InternalOrderStatusFooter: Component<
         <Show when={props.editable}>
           <Button
             icon={<CheckIcon />}
+            disabled={!!sendReason()}
+            disabledReason={sendReason()}
             data-testid="save-and-confirm-status-button"
             onClick={onConfirmSend}
           >

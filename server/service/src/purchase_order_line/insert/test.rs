@@ -1,7 +1,8 @@
 #[cfg(test)]
 mod insert {
     use repository::{
-        ActivityLogRowRepository, ActivityLogType, PurchaseOrderLineRowRepository,
+        ActivityLogRowRepository, ActivityLogType, ItemRow, ItemRowRepository,
+        PurchaseOrderLineRowRepository,
         mock::{
             MockDataInserts, mock_item_a, mock_item_b, mock_name_a, mock_store_a,
             mock_user_account_a,
@@ -452,5 +453,51 @@ mod insert {
         assert_eq!(line.requested_pack_size, 12.0);
         // 2 packs at 5.00
         assert_eq!(line.line_total, 10.0);
+    }
+
+    // covers: OMS-FUN-PO-02.29
+    #[actix_rt::test]
+    async fn a_purchase_order_takes_no_new_line_for_an_inactive_item() {
+        let (_, connection, connection_manager, _) = setup_all(
+            "insert_purchase_order_line_inactive_item",
+            MockDataInserts::all(),
+        )
+        .await;
+        let items = ItemRowRepository::new(&connection);
+        let inactive = ItemRow {
+            is_active: false,
+            ..items.find_one_by_id(&mock_item_a().id).unwrap().unwrap()
+        };
+        items.upsert_one(&inactive).unwrap();
+        let service_provider = ServiceProvider::new(connection_manager);
+        let context = service_provider
+            .context(mock_store_a().id, mock_user_account_a().id)
+            .unwrap();
+        service_provider
+            .purchase_order_service
+            .insert_purchase_order(
+                &context,
+                &mock_store_a().id,
+                InsertPurchaseOrderInput {
+                    id: "purchase_order".to_string(),
+                    supplier_id: mock_name_a().id.to_string(),
+                },
+            )
+            .unwrap();
+        let line = |item_id_or_code: String| InsertPurchaseOrderLineInput {
+            id: "purchase_order_line".to_string(),
+            purchase_order_id: "purchase_order".to_string(),
+            item_id_or_code,
+            ..Default::default()
+        };
+        let service = service_provider.purchase_order_line_service;
+
+        // By id or by code.
+        for item_id_or_code in [inactive.id.clone(), inactive.code.clone()] {
+            assert_eq!(
+                service.insert_purchase_order_line(&context, line(item_id_or_code)),
+                Err(InsertPurchaseOrderLineError::ItemDoesNotExist)
+            );
+        }
     }
 }

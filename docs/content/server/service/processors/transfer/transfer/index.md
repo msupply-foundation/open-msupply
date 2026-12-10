@@ -22,7 +22,7 @@ The origin of the term `transfer` arises from the need to `transfer` these recor
 
 From [TMF internal google doc](https://docs.google.com/presentation/d/1eEe0uBGvkXbYnKc2oLO2U0qRwFv4l0ws4QwFZa6e74s/edit#slide=id.p):
 
-<p><img src="./images/omSupply_transfer_workflow.png" title="omSupply transfer workflow" style="width: 100%"/></p>
+<p><img src="images/omSupply_transfer_workflow.png" title="omSupply transfer workflow" style="width: 100%"/></p>
 
 The big difference between mSupply transfer requirements and omSupply:
 
@@ -74,7 +74,7 @@ Having referential constraints in the database means that at access time we don'
 
 From [TMF internal docs](https://app.diagrams.net/#G1o_xRQAhjVsnqhxhJEu9dY6AZ_lJfG9co)
 
-<p><img src="./images/omSupply_transfer_processors.png" title="omSupply transfer processors" style="width: 100%"/></p>
+<p><img src="images/omSupply_transfer_processors.png" title="omSupply transfer processors" style="width: 100%"/></p>
 
 ## Integration tests
 

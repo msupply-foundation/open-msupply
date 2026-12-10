@@ -6,7 +6,7 @@ use crate::{
     },
     invoice_line::{
         outbound_shipment_service_line::insert::validate::get_default_service_item,
-        validate::{check_item_exists, check_line_exists, check_price_is_not_negative},
+        validate::{check_active_item_exists, check_line_exists, check_price_is_not_negative},
     },
 };
 
@@ -28,7 +28,8 @@ pub fn validate(
             get_default_service_item(connection)?.ok_or(OutError::CannotFindDefaultServiceItem)?
         }
         Some(item_id) => {
-            let item = check_item_exists(connection, item_id)?.ok_or(OutError::ItemNotFound)?;
+            let item =
+                check_active_item_exists(connection, item_id)?.ok_or(OutError::ItemNotFound)?;
             if item.r#type != ItemType::Service {
                 return Err(OutError::NotAServiceItem);
             }

@@ -386,7 +386,6 @@
   max-width: var(--table-cell-max-grow);
   overflow: hidden;
   text-overflow: ellipsis;
-  transition: background-color var(--motion-base);
 }
 
 /* Grouped rows (meta.groupRows; ui-standards § tables › grouped rows): a cell
@@ -810,6 +809,15 @@ tr[data-row-state='disabled']:not(.rowClickable) {
   background: color-mix(in srgb, var(--text-body) 4%, transparent);
 }
 
+/* A body cell's background fades only in the row under the pointer or the
+   keyboard: the hover tint coming in, and that row being ticked. Every other
+   row changes at once. A fade on every cell starts one transition per cell
+   when many rows change together (select all, or the mark on lines just
+   added), and thousands of rows of them hold the browser for minutes. */
+:where(tbody) tr:is(:hover, [data-row-focused]) > :is(.td, .selectCell) {
+  transition: background-color var(--motion-base);
+}
+
 /* The leading fixed selection column is a FIXED box width so its pinned sticky
    offset (leadingPinnedStyle, LEADING_COL_PX in DataTable.tsx) lines up exactly — otherwise the
    next column scrolls through a seam beside it. box-sizing: border-box + equal min/max pins
@@ -824,7 +832,6 @@ tr[data-row-state='disabled']:not(.rowClickable) {
   border-block-end: 1px solid var(--color-divider);
   text-align: center;
   padding: var(--space-2) var(--space-1);
-  transition: background-color var(--motion-base);
 }
 
 /* The LAST body row draws no bottom hairline: whatever follows it supplies

@@ -17,7 +17,7 @@ import { hasPermission } from '@/store/storeContext';
 import { Button } from '@/ui/elements/buttons/Button';
 import { Alert } from '@/ui/elements/feedback/Alert';
 import { Badge } from '@/ui/elements/feedback/Badge';
-import { SearchField } from '@/ui/elements/inputs/SearchField';
+import { CheckIcon } from '@/ui/icons';
 import { DataTable, type Column } from '@/ui/elements/table/DataTable';
 import {
   getCellDefinition,
@@ -27,6 +27,7 @@ import {
 import {
   FilterBar,
   FilterSelect,
+  FilterTextInput,
   constructFilters,
   type Filter,
 } from '@/ui/elements/selectors/FilterBar';
@@ -43,9 +44,8 @@ import {
   canOpenLine,
   defaultColumnVisibility,
   deliveryMethodText,
-  DEFAULT_SHOW,
+  DEFAULT_FILTER,
   emptyListText,
-  evaluatedText,
   EXTRA_COLUMN,
   inLineNumberOrder,
   isBeforeQuotes,
@@ -58,7 +58,7 @@ import {
   lineTint,
   linesFilter,
   lineTotal,
-  preferredQuoteText,
+  preferredQuoteCell,
   pricePerPackText,
   quotedCurrency,
   quotesCloseNotice,
@@ -69,20 +69,15 @@ import {
   shelfLifeText,
   showsFilterBar,
   showsNotCheapest,
-  showsTotalColumn,
-  summaryText,
+  showsPreferredDetails,
   totalHeader,
   totalQuotedText,
   viewOptions,
-  type CellText,
   type EvaluationLine,
-  type ShowFilter,
+  type ListFilter,
+  type PreferredCell,
 } from './evaluateList';
-import {
-  acceptablePlace,
-  showsPreferredColumns,
-  summaryAcceptableLines,
-} from './directContracting';
+import { acceptablePlace, showsPreferredColumns } from './directContracting';
 import { ExchangeRatesWindow } from './ExchangeRatesWindow';
 import { EvaluateLine } from './EvaluateLine';
 import {
@@ -95,21 +90,32 @@ import {
   startsPriceBlind,
 } from './priceBlind';
 import styles from './EvaluateTab.module.css';
+// The notice sits in the page notices' own region class, so it lines up with
+// a success message above it and the two can't drift apart.
+import pageStyles from '../procurement/frame/TenderPage.module.css';
 
 const NO_LINES: EvaluationLine[] = [];
 
-/** A cell's words, muted where they say something is left or missing. */
-const Words = (props: { cell: CellText | undefined }) => (
-  <span class={props.cell?.muted ? styles.muted : undefined}>
-    {props.cell?.text ?? ''}
-  </span>
+/** A Preferred bid cell's words: a tick once the line is reviewed, muted
+ *  while something is left to do. */
+const PreferredWords = (props: { cell: PreferredCell }) => (
+  <>
+    <Show when={props.cell.tick}>
+      <span class={styles.tick} aria-hidden="true">
+        <CheckIcon />
+      </span>
+    </Show>
+    <span class={props.cell.tone === 'muted' ? styles.muted : undefined}>
+      {props.cell.text}
+    </span>
+  </>
 );
 
 /**
  * The tender page's Evaluate tab (spec/procurement/evaluation ui-surface EV1,
  * EV3): before quotes arrive, its empty state only, with Exchange rates
- * disabled under it; then the notice, the summary and the tender's lines,
- * with the free-text search, Show and Exchange rates. A row with quotes
+ * disabled under it; then the notice and the tender's lines, with Code or
+ * name and Show under Add filter, and Exchange rates. A row with quotes
  * opens its line page in place of the list (`?line=<id>`); a row with none
  * can't be opened. Whether the line page shows prices is kept here, for as
  * long as the tender is open, so it holds as the user moves between lines
@@ -153,8 +159,7 @@ export const EvaluateTab: Component = () => {
   const sourcingType = () => tender()?.sourcingType ?? 'COMPETITIVE';
   const directContracting = () => isDirectContracting(sourcingType());
 
-  const [show, setShow] = createSignal<ShowFilter>(DEFAULT_SHOW);
-  const [search, setSearch] = createSignal('');
+  const [filter, setFilter] = createSignal<ListFilter>(DEFAULT_FILTER);
 
   // Keyed by the serialised variables, so an equal filter never refetches.
   const [lines, { refetch: refetchLines }] = createResource(
@@ -164,12 +169,7 @@ export const EvaluateTab: Component = () => {
         : JSON.stringify({
             storeId: page.storeId,
             tenderId: page.tenderId,
-            filter: linesFilter(
-              show(),
-              search(),
-              confirmed(),
-              directContracting()
-            ),
+            filter: linesFilter(filter(), confirmed(), directContracting()),
           }),
     async serialised => {
       const result = await graphqlFetch(
@@ -294,7 +294,19 @@ export const EvaluateTab: Component = () => {
     },
   });
 
-  const showFilters: Filter<ShowFilter>[] = constructFilters<ShowFilter>({
+  const listFilters: Filter<ListFilter>[] = constructFilters<ListFilter>({
+    search: {
+      label: () => t('label.code-or-name'),
+      render: props => (
+        <FilterTextInput
+          label={t('label.code-or-name')}
+          placeholder={t('label.code-or-name')}
+          testId={props.testId}
+          value={props.filter().search ?? ''}
+          onInput={value => props.setPartialFilter({ search: value || null })}
+        />
+      ),
+    },
     show: {
       label: () => t('table.show'),
       render: props => (
@@ -306,7 +318,7 @@ export const EvaluateTab: Component = () => {
               ? ''
               : (props.filter().show ?? '')
           }
-          options={viewOptions(confirmed(), directContracting())}
+          options={viewOptions(confirmed(), directContracting(), summary())}
           onChange={value => props.setPartialFilter({ show: value || null })}
         />
       ),
@@ -317,18 +329,19 @@ export const EvaluateTab: Component = () => {
     c: { id: 'acceptable', accessor: line => line.acceptableCount },
     header: () => t('tender.quote.acceptable'),
     ...getNumberCell(),
+    size: remToPx(6.5),
   };
   const preferredQuoteColumn: Column<EvaluationLine, never> = {
     c: {
       id: 'preferredQuote',
-      accessor: line => preferredQuoteText(line).text,
+      accessor: line => preferredQuoteCell(line).text,
     },
     header: () => t('tender.evaluation.preferred-quote'),
-    ...getTextCell(),
+    ...getTextCell({ wrapLines: 2 }),
     size: remToPx(15),
     cell: info => (
       <span class={styles.supplier}>
-        <Words cell={preferredQuoteText(info.row.original)} />
+        <PreferredWords cell={preferredQuoteCell(info.row.original)} />
         <Show when={showsNotCheapest(info.row.original, confirmed())}>
           <span data-testid="tender-evaluate-not-cheapest">
             <Badge
@@ -340,85 +353,75 @@ export const EvaluateTab: Component = () => {
       </span>
     ),
   };
+  const preferredDetails = () =>
+    showsPreferredColumns(sourcingType()) && showsPreferredDetails(summary());
 
-  // Columns are an accessor: their headers come from t() and the Total column
-  // follows the rates, the summary and how the tender is sourced.
+  // Columns are an accessor: their headers come from t(), and which show
+  // follows the summary and how the tender is sourced.
   const columns = (): Column<EvaluationLine, never>[] => [
     {
       c: { key: 'lineNumber' },
       header: () => t('label.line-number'),
       ...getNumberCell(),
-      size: remToPx(4),
+      size: remToPx(3.5),
     },
     {
       c: { id: 'itemCode', accessor: line => line.item.code },
       header: () => t('label.code'),
       // As wide as the Items tab's Code column, so the same codes read in
       // full here: the code is how an evaluator matches a line to a template.
-      ...getTextCell({ mono: true }),
+      ...getCellDefinition('itemCode'),
       size: remToPx(8),
     },
     {
       c: { id: 'itemName', accessor: lineItemName },
-      header: () => t('label.item-name'),
+      header: () => t('label.name'),
       ...getCellDefinition('itemName', { wrapLines: 2 }),
+      size: remToPx(21.25),
     },
-    {
-      c: { id: 'quoteCount', accessor: quotesText },
-      header: () => t('tender.quote.quotes'),
-      ...getTextCell({ align: 'right' }),
-    },
-    {
-      c: { id: 'evaluated', accessor: line => evaluatedText(line)?.text },
-      header: () => t('tender.evaluation.evaluated'),
-      ...getTextCell(),
-      cell: info => <Words cell={evaluatedText(info.row.original)} />,
-    },
-    // On a direct-contracting tender, Acceptable takes the Preferred quote
+    // On a direct-contracting tender, Acceptable takes the Preferred bid
     // column's place, and there is no Total (rules § direct contracting).
     ...(showsPreferredColumns(sourcingType())
       ? [preferredQuoteColumn]
       : acceptablePlace(sourcingType()) === 'preferredQuote'
         ? [acceptableColumn]
         : []),
-    {
-      c: {
-        id: 'manufacturer',
-        accessor: manufacturerText,
-      },
-      header: () => t('label.manufacturer'),
-      ...getCellDefinition('manufacturer'),
-    },
-    {
-      c: {
-        id: 'offeredNumberOfPacks',
-        accessor: offeredPacks,
-      },
-      header: () => t('tender.quote.offered-packs'),
-      ...getNumberCell(),
-    },
-    {
-      c: {
-        id: 'offeredPackSize',
-        accessor: offeredPackSize,
-      },
-      header: () => t('tender.quote.offered-pack-size'),
-      ...getNumberCell(),
-    },
-    {
-      c: {
-        id: 'offeredQuantity',
-        accessor: offeredQuantity,
-      },
-      header: () => t('tender.evaluation.offered-quantity'),
-      ...getNumberCell(),
-    },
+    // The preferred bid's details, once any line has one.
+    ...(preferredDetails()
+      ? ([
+          {
+            c: { id: 'manufacturer', accessor: manufacturerText },
+            header: () => t('label.manufacturer'),
+            ...getCellDefinition('manufacturer'),
+            size: remToPx(11.25),
+          },
+          {
+            c: { id: 'offeredNumberOfPacks', accessor: offeredPacks },
+            header: () => t('tender.quote.offered-packs'),
+            ...getNumberCell(),
+            size: remToPx(7),
+          },
+          {
+            c: { id: 'offeredPackSize', accessor: offeredPackSize },
+            header: () => t('tender.quote.offered-pack-size'),
+            ...getNumberCell(),
+            size: remToPx(8.5),
+          },
+          {
+            c: { id: 'offeredQuantity', accessor: offeredQuantity },
+            header: () => t('tender.evaluation.offered-quantity'),
+            ...getNumberCell(),
+            size: remToPx(7),
+          },
+        ] satisfies Column<EvaluationLine, never>[])
+      : []),
     {
       c: { key: 'unitName' },
       header: () => t('label.unit'),
       ...getCellDefinition('unitName'),
+      size: remToPx(5.5),
     },
-    ...(showsPreferredColumns(sourcingType()) && showsTotalColumn(summary())
+    ...(preferredDetails()
       ? [
           {
             c: {
@@ -428,9 +431,18 @@ export const EvaluateTab: Component = () => {
             },
             header: () => totalHeader(confirmed(), homeCurrency()),
             ...getTextCell<EvaluationLine>({ align: 'right' }),
+            size: remToPx(8.25),
           },
         ]
       : []),
+    // Quotes beside Acceptable, so the two read together: 6 bids, 2
+    // acceptable.
+    {
+      c: { id: 'quoteCount', accessor: quotesText },
+      header: () => t('tender.quote.quotes'),
+      ...getTextCell({ align: 'right' }),
+      size: remToPx(5),
+    },
     ...(acceptablePlace(sourcingType()) === 'end' ? [acceptableColumn] : []),
     // The columns that can be added from the column settings.
     {
@@ -537,23 +549,11 @@ export const EvaluateTab: Component = () => {
           <>
             <Show when={notice()}>
               {text => (
-                <Alert severity="info" testId="tender-evaluate-notice">
-                  {text()}
-                </Alert>
-              )}
-            </Show>
-            <Show when={summary()}>
-              {node => (
-                <Text
-                  variant="body"
-                  class={styles.summary}
-                  data-testid="tender-evaluate-summary"
-                >
-                  {summaryText(
-                    node(),
-                    summaryAcceptableLines(sourcingType(), node())
-                  )}
-                </Text>
+                <div class={pageStyles.notices} data-surface="white">
+                  <Alert severity="info" testId="tender-evaluate-notice">
+                    {text()}
+                  </Alert>
+                </div>
               )}
             </Show>
             <DataTable
@@ -562,16 +562,10 @@ export const EvaluateTab: Component = () => {
               rowKey={line => line.id}
               filters={
                 <Show when={showsFilterBar(tender()?.status)}>
-                  <SearchField
-                    label={t('label.code-or-name')}
-                    placeholder={t('label.code-or-name')}
-                    value={search()}
-                    onSearch={setSearch}
-                  />
                   <FilterBar
-                    filters={showFilters}
-                    filter={show()}
-                    onChange={setShow}
+                    filters={listFilters}
+                    filter={filter()}
+                    onChange={setFilter}
                   />
                   <Button
                     variant="secondary"

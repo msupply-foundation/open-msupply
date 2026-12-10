@@ -1,18 +1,10 @@
-import {
-  createEffect,
-  createMemo,
-  createSignal,
-  on,
-  Show,
-  type Component,
-  type JSX,
-} from 'solid-js';
+import { createMemo, Show, type Component, type JSX } from 'solid-js';
 import { localisedDateTime, t } from '@/intl';
 import {
   customFieldDefinitions,
   EMPTY_FIELD_VALUE,
-  orderOptionsHierarchically,
-  resolveOptionName,
+  optionDisplayName,
+  pickerOptions,
   shownCustomFields,
   customFieldValue,
   type OrderedOption,
@@ -22,7 +14,6 @@ import { DateField } from '@/ui/elements/inputs/DateField';
 import { DateTimeField } from '@/ui/elements/inputs/DateTimeField';
 import { NumberField } from '@/ui/elements/inputs/NumberField';
 import { RadioGroup } from '@/ui/elements/inputs/RadioGroup';
-import { TextArea } from '@/ui/elements/inputs/TextArea';
 import { TextField } from '@/ui/elements/inputs/TextField';
 import { InfoTooltip } from '@/ui/elements/feedback/InfoTooltip';
 import { Combobox } from '@/ui/elements/selectors/Combobox';
@@ -32,11 +23,14 @@ import { Text } from '@/ui/elements/typography/Text';
 import { EditIcon, LockIcon } from '@/ui/icons';
 import { DetailCard } from '@/ui/layout/Detail/DetailCard';
 import { HStack } from '@/ui/layout/Stack/HStack';
+import { Stack } from '@/ui/layout/Stack/Stack';
 import type { FocusTarget } from '@/ui/utils/createFocusTarget';
 import {
+  closingDateOnHshNote,
   contractPeriodMonths,
   contractPeriodText,
   dateText,
+  termLabel,
 } from '../procurement/frame/tenderDetails';
 import { createCommitDraft } from './createCommitDraft';
 import {
@@ -50,12 +44,10 @@ import {
   showsContractPeriod,
   showsRequiredMark,
   TERM_CHOICES,
-  termChoice,
-  termLabel,
-  termOfChoice,
   type PlanChange,
   type PlanField,
   type TenderPlan,
+  type TenderTerm,
 } from './planDetails';
 import styles from './PlanDetailsCard.module.css';
 
@@ -72,13 +64,13 @@ export interface PlanDetailsCardProps {
   /** A rejected change's message, by the field it belongs at. */
   errors: Partial<Record<PlanField, string>>;
   /**
-   * Reports a change to save. `typed`: the change comes from a box that keeps
-   * what was typed when the save is refused (Our reference, Notes, the
-   * contract period), so a later answer from the server doesn't redraw it,
-   * and the header's save status keeps its failure until it is saved again
-   * or the tab is left.
+   * Reports a change to save; resolves to whether it was kept. `typed`: the
+   * change comes from a box that keeps what was typed when the save is
+   * refused (Our reference, Notes, the contract period: `createCommitDraft`),
+   * so a later answer from the server doesn't redraw it, and the header's
+   * save status keeps its failure until it is saved again or the tab is left.
    */
-  onChange: (change: PlanChange, typed: boolean) => void;
+  onChange: (change: PlanChange, typed: boolean) => Promise<boolean>;
   /** Opens the Edit tender window, where the description and method change. */
   onEditBasics: () => void;
   /** Focus handles for the fields a gap can name. */
@@ -89,10 +81,10 @@ export interface PlanDetailsCardProps {
  * The Tender details card (spec/procurement/plan ui-surface P1): the
  * description as a value with Edit beside it, or once the tender is confirmed
  * who confirmed it and when, then the fields in one grid of three columns,
- * each taking the next free column, with Term on its own row and Notes the
- * full width. Each field is an input while its status makes it
- * editable and a read-only labelled value otherwise. Each change is reported
- * as it is made; text fields report on commit.
+ * each taking the next free column, with Term on its own row. Notes is in the
+ * Internal notes and documents card. Each field is an input while its status
+ * makes it editable and a read-only labelled value otherwise. Each change is
+ * reported as it is made; text fields report on commit.
  */
 export const PlanDetailsCard: Component<PlanDetailsCardProps> = props => {
   const status = () => props.plan.status;
@@ -105,10 +97,6 @@ export const PlanDetailsCard: Component<PlanDetailsCardProps> = props => {
   const reference = createCommitDraft(
     () => props.plan.reference ?? '',
     value => props.onChange({ field: 'reference', value }, true)
-  );
-  const notes = createCommitDraft(
-    () => props.plan.notes ?? '',
-    value => props.onChange({ field: 'notes', value }, true)
   );
 
   // TO-DO: `surface="panel"` goes with the tender page's `shaded` body. Remove
@@ -227,18 +215,30 @@ export const PlanDetailsCard: Component<PlanDetailsCardProps> = props => {
         <Show
           when={editable('quoteDeadline')}
           fallback={
-            <LabelledValue
-              label={
-                <>
-                  {t('tender.plan.quote-deadline')}{' '}
-                  {hint('tender.plan.quote-deadline-hint')}
-                </>
-              }
-            >
-              {props.plan.responseDeadlineDatetime
-                ? localisedDateTime(props.plan.responseDeadlineDatetime)
-                : EMPTY_FIELD_VALUE}
-            </LabelledValue>
+            <Stack gap="sm">
+              <LabelledValue
+                label={
+                  <>
+                    {t('tender.plan.quote-deadline')}{' '}
+                    {hint('tender.plan.quote-deadline-hint')}
+                  </>
+                }
+              >
+                {props.plan.responseDeadlineDatetime
+                  ? localisedDateTime(props.plan.responseDeadlineDatetime)
+                  : EMPTY_FIELD_VALUE}
+              </LabelledValue>
+              <Show when={closingDateOnHshNote(props.plan)}>
+                {note => (
+                  <Text
+                    variant="bodySmall"
+                    data-testid="tender-plan-deadline-on-hsh"
+                  >
+                    {note()}
+                  </Text>
+                )}
+              </Show>
+            </Stack>
           }
         >
           <DateTimeField
@@ -319,14 +319,16 @@ export const PlanDetailsCard: Component<PlanDetailsCardProps> = props => {
             <RadioGroup
               label={t('label.term')}
               labelInfo={hint('tender.plan.term-choice-hint')}
+              required={marked('term')}
               orientation="horizontal"
               fieldLayout
               options={TERM_CHOICES}
-              value={termChoice(props.plan.term)}
+              value={props.plan.term ?? undefined}
               error={props.errors.term}
+              focusTarget={props.focus.term}
               onChange={choice =>
                 props.onChange(
-                  { field: 'term', value: termOfChoice(choice) },
+                  { field: 'term', value: choice as TenderTerm },
                   false
                 )
               }
@@ -368,29 +370,6 @@ export const PlanDetailsCard: Component<PlanDetailsCardProps> = props => {
             />
           </Show>
         </Show>
-
-        <div class={styles.fullRow}>
-          <Show
-            when={editable('notes')}
-            fallback={
-              <LabelledValue label={t('label.notes')}>
-                {props.plan.notes || EMPTY_FIELD_VALUE}
-              </LabelledValue>
-            }
-          >
-            <TextArea
-              label={t('label.notes')}
-              rows={3}
-              helperText={t('tender.plan.notes-helper')}
-              value={notes.draft()}
-              error={props.errors.notes}
-              data-testid="tender-plan-notes"
-              onInput={e => notes.onInput(e.currentTarget.value)}
-              onFocus={notes.onFocus}
-              onBlur={notes.onBlur}
-            />
-          </Show>
-        </div>
       </div>
     </DetailCard>
   );
@@ -411,13 +390,12 @@ const CategoryField = (
     const value = customFieldValue(props.plan.customFields, CATEGORY_KEY);
     return typeof value === 'string' ? value : '';
   };
-  // A deleted option already stored stays listed, so its name still shows.
-  const items = (): OrderedOption[] =>
-    orderOptionsHierarchically(
-      (def()?.options ?? []).filter(
-        option => !option.deletedDatetime || option.id === current()
-      )
-    );
+  // A deleted option already stored stays listed, so its name still shows; an
+  // id no option resolves is listed as "Unknown" (pickerOptions).
+  const items = (): OrderedOption[] => {
+    const definition = def();
+    return definition ? pickerOptions(definition, [current()]) : [];
+  };
   return (
     <Show when={def()}>
       {definition => (
@@ -432,7 +410,7 @@ const CategoryField = (
               }
             >
               {current()
-                ? resolveOptionName(definition(), current())
+                ? optionDisplayName(definition(), current())
                 : EMPTY_FIELD_VALUE}
             </LabelledValue>
           }
@@ -474,27 +452,19 @@ const CategoryField = (
 /**
  * The contract period: one box, in whole months from 1, with the months shown
  * as years and months under it. What is typed is held and saved when the box
- * is left; an emptied box clears the period.
+ * is left, and kept in the box when the save is refused (`createCommitDraft`);
+ * an emptied box clears the period.
  */
 const ContractPeriod = (props: {
   plan: TenderPlan;
   editable: boolean;
   error: string | undefined;
   focus: FocusTarget | undefined;
-  onChange: (months: number | undefined) => void;
+  onChange: (months: number | undefined) => Promise<boolean>;
 }): JSX.Element => {
   const saved = createMemo(() => contractPeriodMonths(props.plan));
-  const [months, setMonths] = createSignal(saved());
-  let active = false;
-  createEffect(
-    on(
-      saved,
-      value => {
-        if (!active) setMonths(value);
-      },
-      { defer: true }
-    )
-  );
+  const period = createCommitDraft(saved, value => props.onChange(value));
+  const months = period.draft;
   return (
     <Show
       when={props.editable}
@@ -514,14 +484,9 @@ const ContractPeriod = (props: {
         ref={el => props.focus?.ref(el)}
         error={props.error}
         data-testid="tender-plan-period-months"
-        onChange={setMonths}
-        onFocus={() => {
-          active = true;
-        }}
-        onBlur={() => {
-          active = false;
-          if (months() !== saved()) props.onChange(months());
-        }}
+        onChange={period.onInput}
+        onFocus={period.onFocus}
+        onBlur={period.onBlur}
       />
     </Show>
   );

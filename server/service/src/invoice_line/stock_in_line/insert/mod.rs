@@ -156,9 +156,9 @@ mod test {
     use repository::{
         EqualFilter, InvoiceLine, InvoiceLineFilter, InvoiceLineRepository,
         InvoiceLineRowRepository, InvoiceLineStatus, InvoiceRow, InvoiceRowRepository,
-        InvoiceStatus, InvoiceType, PreferenceRow, PreferenceRowRepository, PurchaseOrderLineRow,
-        PurchaseOrderLineRowRepository, PurchaseOrderRow, PurchaseOrderRowRepository,
-        StorePreferenceRow, StorePreferenceRowRepository,
+        InvoiceStatus, InvoiceType, ItemRow, PreferenceRow, PreferenceRowRepository,
+        PurchaseOrderLineRow, PurchaseOrderLineRowRepository, PurchaseOrderRow,
+        PurchaseOrderRowRepository, StorePreferenceRow, StorePreferenceRowRepository,
         barcode_proposal::{BarcodeProposalFilter, BarcodeProposalRepository},
         mock::{
             MockData, MockDataInserts, currency_b, mock_customer_return_a,
@@ -1331,6 +1331,65 @@ mod test {
             Some(mock_shipment_variance_reason_option().id)
         );
     }
+
+    // covers: OMS-REG-DIST-07.60, OMS-REG-REPL-09.55
+    #[actix_rt::test]
+    async fn an_inactive_item_comes_back_on_a_customer_return_but_not_in_on_a_shipment() {
+        let inactive = ItemRow {
+            id: "inactive_item".to_string(),
+            code: "inactive_item".to_string(),
+            name: "Inactive item".to_string(),
+            default_pack_size: 1.0,
+            is_active: false,
+            ..Default::default()
+        };
+        let (_, _, connection_manager, _) = setup_all_with_data(
+            "insert_stock_in_line_inactive_item",
+            MockDataInserts::all(),
+            MockData {
+                items: vec![inactive.clone()],
+                ..Default::default()
+            },
+        )
+        .await;
+        let service_provider = ServiceProvider::new(connection_manager);
+        let context = service_provider
+            .context(mock_store_b().id, mock_user_account_a().id)
+            .unwrap();
+        let line = |id: &str, invoice_id: String, r#type| InsertStockInLine {
+            id: id.to_string(),
+            invoice_id,
+            item_id: inactive.id.clone(),
+            pack_size: 1.0,
+            number_of_packs: 1.0,
+            r#type,
+            ..Default::default()
+        };
+
+        insert_stock_in_line(
+            &context,
+            line(
+                "returned_line",
+                mock_customer_return_a().id,
+                StockInType::CustomerReturn,
+            ),
+            None,
+        )
+        .unwrap();
+        assert_eq!(
+            insert_stock_in_line(
+                &context,
+                line(
+                    "inbound_line",
+                    mock_inbound_shipment_a().id,
+                    StockInType::InboundShipment,
+                ),
+                None,
+            ),
+            Err(ServiceError::ItemNotFound)
+        );
+    }
+
     #[actix_rt::test]
     async fn insert_stock_in_line_shipped_inbound_shipment() {
         /// A transfer from another store, its lines are the sending store's record

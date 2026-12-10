@@ -236,8 +236,8 @@ mod insert {
     };
     use repository::test_db::{setup_all, setup_all_with_data};
     use repository::{
-        EncounterRow, InvoiceFilter, InvoiceRepository, InvoiceStatus, InvoiceType,
-        StockLineRowRepository,
+        EncounterRow, InvoiceFilter, InvoiceRepository, InvoiceStatus, InvoiceType, ItemRow,
+        ItemRowRepository, StockLineRowRepository,
     };
 
     use crate::service_provider::ServiceProvider;
@@ -541,6 +541,52 @@ mod insert {
             },
         );
         assert!(result.is_ok());
+    }
+
+    // covers: OMS-REG-DIS-06.80
+    #[actix_rt::test]
+    async fn an_inactive_vaccine_can_still_be_given_from_stock() {
+        let (_, connection, connection_manager, _) =
+            setup_all("insert_vaccination_inactive_item", MockDataInserts::all()).await;
+        let items = ItemRowRepository::new(&connection);
+        items
+            .upsert_one(&ItemRow {
+                is_active: false,
+                ..items
+                    .find_one_by_id(&mock_vaccine_item_a().id)
+                    .unwrap()
+                    .unwrap()
+            })
+            .unwrap();
+        let service_provider = ServiceProvider::new(connection_manager);
+        let context = service_provider
+            .context(mock_store_a().id, mock_user_account_a().id)
+            .unwrap();
+
+        let result = service_provider
+            .vaccination_service
+            .insert_vaccination(
+                &context,
+                &mock_store_a().id,
+                InsertVaccination {
+                    id: "inactive_vaccine_given".to_string(),
+                    encounter_id: mock_immunisation_encounter_a().id,
+                    vaccine_course_dose_id: mock_vaccine_course_a_dose_b().id,
+                    facility_name_id: Some(mock_name_1().id),
+                    given: true,
+                    item_id: Some(mock_vaccine_item_a().id),
+                    stock_line_id: Some(mock_stock_line_vaccine_item_a().id),
+                    ..Default::default()
+                },
+            )
+            .unwrap();
+
+        assert!(result.vaccination_row.invoice_id.is_some());
+        let stock_line = StockLineRowRepository::new(&connection)
+            .find_one_by_id_any_store(&mock_stock_line_vaccine_item_a().id)
+            .unwrap()
+            .unwrap();
+        assert_eq!(stock_line.available_number_of_packs, 4.9);
     }
 
     #[actix_rt::test]

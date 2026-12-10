@@ -1,12 +1,10 @@
 use repository::{InvoiceType, ItemRow, ItemType, StorageConnection};
 
-use crate::{
-    invoice::{
-        check_invoice_exists, check_invoice_store, is_generated_dispensation,
-        prescriber_prescribed_quantity,
-    },
-    invoice_line::validate::check_item_exists,
+use crate::invoice::{
+    check_invoice_exists, check_invoice_store, is_generated_dispensation,
+    prescriber_prescribed_quantity,
 };
+use crate::invoice_line::validate::check_item_exists_including_inactive;
 
 use super::{SetPrescribedQuantity, SetPrescribedQuantityError};
 
@@ -15,7 +13,8 @@ pub fn validate(
     store_id: &str,
     input: &SetPrescribedQuantity,
 ) -> Result<ItemRow, SetPrescribedQuantityError> {
-    let item_row = check_item_exists(connection, &input.item_id)?
+    // An inactive item's stock can still be dispensed, but it takes no new placeholder (mod.rs).
+    let item_row = check_item_exists_including_inactive(connection, &input.item_id)?
         .ok_or(SetPrescribedQuantityError::ItemNotFound)?;
 
     if item_row.r#type != ItemType::Stock {

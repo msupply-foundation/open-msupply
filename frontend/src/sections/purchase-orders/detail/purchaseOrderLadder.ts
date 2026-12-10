@@ -205,10 +205,34 @@ export const canCancel = (status: PurchaseOrderStatus): boolean =>
 // ─── The two front-end-only lifecycle gates ─────────────────────────────────
 
 /**
+ * The permission a state move needs beyond the change permission, as the
+ * reason to show beside the disabled button, or undefined when the user has it
+ * (ui-standards/validation.md § permission gating). Mirrors the server:
+ * authorise for entering Approved (Confirmed) when the store requires
+ * authorisation, finalise for entering Finalised.
+ */
+export const movePermissionReason = (options: {
+  target: PurchaseOrderStatus;
+  authorisationRequired: boolean;
+  canAuthorise: boolean;
+  canFinalise: boolean;
+}): string | undefined => {
+  if (
+    options.target === 'CONFIRMED' &&
+    options.authorisationRequired &&
+    !options.canAuthorise
+  )
+    return t('messages.authorise-purchase-orders-not-allowed');
+  if (options.target === 'FINALISED' && !options.canFinalise)
+    return t('messages.finalise-purchase-orders-not-allowed');
+  return undefined;
+};
+
+/**
  * Why a state move is declined before it is ever attempted, or undefined when
- * nothing here blocks it. Both refusals are the surface's alone — neither is in
- * the service, so neither survives a caller that does not reimplement them
- * (contract ⚠️) — and neither raises the confirmation dialog: they are reported
+ * nothing here blocks it. The refusal is the surface's alone — it is not in
+ * the service, so it doesn't survive a caller that does not reimplement it
+ * (contract ⚠️) — and it doesn't raise the confirmation dialog: it is reported
  * in place at the control (spec S18).
  *
  * `emptyLines` is "the order has no lines, or any line carries no quantity".
@@ -216,20 +240,11 @@ export const canCancel = (status: PurchaseOrderStatus): boolean =>
  * table is server-paginated, so a page can be clean while a later one is not.
  */
 export const moveRefusal = (options: {
-  target: PurchaseOrderStatus;
-  authorisationRequired: boolean;
-  canAuthorise: boolean;
   lineCount: number;
   emptyLineCount: number;
 }): string | undefined => {
   if (options.lineCount === 0 || options.emptyLineCount > 0)
     return t('messages.cannot-change-status-purchase-order-placeholder-lines');
-  if (
-    options.target === 'CONFIRMED' &&
-    options.authorisationRequired &&
-    !options.canAuthorise
-  )
-    return t('error.no-purchase-order-authorisation-permission');
   return undefined;
 };
 

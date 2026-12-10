@@ -24,8 +24,8 @@
           {{t(k="report.usage-2-months-prior", f="Monthly usage (2 months
           ago)")}}
         </td>
-        <td>{{t(k="report.expiring-6-months", f="Expiring in 6 months")}}</td>
-        <td>{{t(k="report.expiring-12-months", f="Expiring in 12 months")}}</td>
+        <td>{{t(k="report.units-expiring-6-months", f="Units expiring in 6 months")}}</td>
+        <td>{{t(k="report.units-expiring-12-months", f="Units expiring in 12 months")}}</td>
       </tr>
     </thead>
     <tbody>
@@ -42,8 +42,8 @@
         <td style="text-align: right">{{item.monthConsumption}}</td>
         <td style="text-align: right">{{item.lastMonthConsumption  | round( precision=1)}}</td>
         <td style="text-align: right">{{item.twoMonthsAgoConsumption | round( precision=1)}}</td>
-        <td style="text-align: right">{{item.expiringInSixMonths}}</td>
-        <td style="text-align: right">{{item.expiringInTwelveMonths}}</td>
+        <td style="text-align: right">{{item.expiringInSixMonths | round( precision=1)}}</td>
+        <td style="text-align: right">{{item.expiringInTwelveMonths | round( precision=1)}}</td>
       </tr>
       {% endfor %}
     </tbody>

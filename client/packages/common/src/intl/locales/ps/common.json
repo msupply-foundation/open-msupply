@@ -2772,6 +2772,8 @@
   "report.two-or-more": "دوه یا ډېر عرضه کوونکي",
   "report.understocked": "زیرمه شوی",
   "report.unit-cost": "د هر واحد لګښت",
+  "report.units-expiring-12-months": "هغه واحدونه چې په 12 میاشتو کې پای ته رسیږي",
+  "report.units-expiring-6-months": "هغه واحدونه چې په 6 میاشتو کې پای ته رسیږي",
   "report.usage-2-months-prior": "میاشتنی کارول (2 میاشتې مخکې)",
   "report.usage-last-month": "میاشتنی کارول (تیره میاشت)",
   "report.usage-this-month": "میاشتنۍ کارول (په دې میاشت کې)",

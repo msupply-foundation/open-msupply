@@ -1,5 +1,7 @@
 use super::sheet::{Sheet, SheetRow, Value};
+use chrono::NaiveDate;
 use repository::trim_spaces;
+use std::collections::HashMap;
 
 #[derive(Debug, Clone, PartialEq)]
 pub struct RowError {
@@ -65,6 +67,8 @@ pub struct Row<'a> {
     pub number: u32,
     pub headers: &'a [String],
     pub cells: &'a [String],
+    /// Record id → the earlier row of this sheet that changed it, for a message naming that row.
+    pub changed_by: Option<&'a HashMap<String, u32>>,
 }
 
 impl<'a> Row<'a> {
@@ -74,7 +78,13 @@ impl<'a> Row<'a> {
             number: row.number,
             headers: &sheet.headers,
             cells: &row.cells,
+            changed_by: None,
         }
+    }
+
+    /// The earlier row of this sheet that changed the record, if one did.
+    pub fn changed_by(&self, record_id: &str) -> Option<u32> {
+        self.changed_by?.get(record_id).copied()
     }
 
     /// `None` when the sheet has no such column. A blank cell is `Some("")`.
@@ -164,6 +174,16 @@ impl<'a> Row<'a> {
             Ok(number) if number.is_finite() => Ok(Some(number)),
             _ => Err(self.error(column, format!("\"{text}\" must be a number"))),
         }
+    }
+
+    /// `YYYY-MM-DD`, as typed or as the reader writes a cell Excel holds as a date.
+    pub fn date(&self, column: &str) -> Result<Option<NaiveDate>, RowError> {
+        let Some(text) = self.text(column) else {
+            return Ok(None);
+        };
+        NaiveDate::parse_from_str(&text, "%Y-%m-%d")
+            .map(Some)
+            .map_err(|_| self.error(column, format!("\"{text}\" must be a date, as YYYY-MM-DD")))
     }
 
     /// One of `choices`, written as listed and read in any letter case.
@@ -260,6 +280,7 @@ mod tests {
             number: 7,
             headers: &headers,
             cells: &cells,
+            changed_by: None,
         });
     }
 
@@ -285,6 +306,7 @@ mod tests {
                 number: 2,
                 headers: &headers,
                 cells: &cells,
+                changed_by: None,
             };
             row.found_by("code").to_string()
         };
@@ -317,6 +339,32 @@ mod tests {
                 assert_eq!(
                     error.message,
                     format!("\"{typo}\" must be TRUE, FALSE, 1 or 0")
+                );
+            });
+        }
+    }
+
+    // covers: OMS-REG-CDIO-01.239
+
+    #[test]
+    fn date_accepts_only_yyyy_mm_dd() {
+        let day = |y, m, d| NaiveDate::from_ymd_opt(y, m, d);
+        for (cell, expected) in [("2026-01-31", day(2026, 1, 31)), ("", None)] {
+            with_row(&[cell], |row| assert_eq!(row.date("text"), Ok(expected)));
+        }
+        // Whole numbers too, so a year or a date typed without dashes isn't taken for a serial.
+        for typo in [
+            "31/01/2026",
+            "2026-02-30",
+            "46053",
+            "2026",
+            "20260131",
+            "soon",
+        ] {
+            with_row(&[typo], |row| {
+                assert_eq!(
+                    row.date("text").unwrap_err().message,
+                    format!("\"{typo}\" must be a date, as YYYY-MM-DD")
                 );
             });
         }

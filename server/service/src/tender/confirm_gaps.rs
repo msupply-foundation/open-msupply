@@ -20,6 +20,8 @@ pub enum TenderConfirmGap {
     Incoterm,
     AdvertisementDate,
     ResponseDeadline,
+    /// No term is chosen yet. No term is a choice of its own.
+    Term,
     /// The term is a contract period with no length.
     ContractPeriodLength,
     /// The term is a contract end date with no date.
@@ -110,9 +112,11 @@ pub fn plan_gaps(tender: &TenderRow) -> Vec<TenderConfirmGap> {
     if tender.response_deadline_datetime.is_none() {
         gaps.push(TenderConfirmGap::ResponseDeadline);
     }
-    // A term is optional; a contract period or end date needs its length or date.
+    // A term is chosen, No term included; a contract period or end date needs its length or
+    // date.
     match tender.term {
-        None | Some(TenderTerm::OneOff) => {}
+        None => gaps.push(TenderConfirmGap::Term),
+        Some(TenderTerm::OneOff | TenderTerm::NoTerm) => {}
         Some(TenderTerm::ContractPeriod) => {
             if contract_period_months(tender) < 1 {
                 gaps.push(TenderConfirmGap::ContractPeriodLength);
@@ -227,6 +231,7 @@ mod test {
                 Gap::Incoterm,
                 Gap::AdvertisementDate,
                 Gap::ResponseDeadline,
+                Gap::Term,
             ]
         );
     }
@@ -239,6 +244,20 @@ mod test {
             ..complete()
         };
         assert_eq!(plan_gaps(&direct), vec![]);
+    }
+
+    #[test]
+    fn a_term_is_chosen() {
+        let unchosen = TenderRow {
+            term: None,
+            ..complete()
+        };
+        assert_eq!(plan_gaps(&unchosen), vec![Gap::Term]);
+        let no_term = TenderRow {
+            term: Some(TenderTerm::NoTerm),
+            ..complete()
+        };
+        assert_eq!(plan_gaps(&no_term), vec![]);
     }
 
     #[test]

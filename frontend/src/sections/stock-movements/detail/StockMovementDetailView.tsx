@@ -19,6 +19,7 @@ import { ContentFooter } from '@/ui/layout/ContentFooter/ContentFooter';
 import { ContentFooterActions } from '@/ui/layout/ContentFooter/ContentFooterActions';
 import { Button } from '@/ui/elements/buttons/Button';
 import { OkButton } from '@/ui/elements/buttons/StandardButtons';
+import { hasPermission } from '@/store/storeContext';
 import { createAddAction } from '@/ui/utils/keyActions';
 import { ALT_M, ALT_N } from '@/ui/utils/shortcuts';
 import {
@@ -123,6 +124,14 @@ const StockMovementDetailView: Component = () => {
     const n = node();
     return n ? isFinalised(n.status) : true;
   };
+  // Changing a movement needs the stock-edit permission (rules §
+  // permissions). Without it every change control stays on screen, disabled
+  // with this reason beside it, and the lines don't open for editing
+  // (ui-standards/validation § permission gating).
+  const editReason = () =>
+    hasPermission('STOCK_LINE_MUTATE')
+      ? undefined
+      : t('messages.edit-stock-not-allowed');
   const rows = () => node()?.lines.nodes ?? [];
 
   // Header-level saves splice the fresh info over the node in place — no
@@ -172,13 +181,13 @@ const StockMovementDetailView: Component = () => {
   >();
 
   const openAdd = () => {
-    if (disabled()) return;
+    if (disabled() || editReason()) return;
     setEditingLine(undefined);
     void refetchLocations();
     setEditorOpen(true);
   };
   const openRow = (row: StockMovementLineFragment) => {
-    if (disabled()) return;
+    if (disabled() || editReason()) return;
     setEditingLine(row);
     void refetchLocations();
     setEditorOpen(true);
@@ -186,6 +195,7 @@ const StockMovementDetailView: Component = () => {
   createAddAction({
     name: 'button.add-line',
     run: openAdd,
+    disabledReason: editReason,
   });
 
   const onLinesDeleted = () => {
@@ -337,6 +347,7 @@ const StockMovementDetailView: Component = () => {
               <StockMovementSidePanel
                 node={n()}
                 disabled={disabled()}
+                deleteReason={editReason()}
                 edit={edit}
                 fullDocument={node}
               />
@@ -351,6 +362,8 @@ const StockMovementDetailView: Component = () => {
                       icon={<PlusCircleIcon />}
                       shortcut={ALT_N}
                       data-testid="add-line-button"
+                      disabled={!!editReason()}
+                      disabledReason={editReason()}
                       onClick={openAdd}
                     >
                       {t('button.add-line')}
@@ -399,6 +412,7 @@ const StockMovementDetailView: Component = () => {
                 when={selectedIds().length > 0}
                 fallback={
                   <StockMovementStatusFooter
+                    disabledReason={editReason()}
                     storeId={params.storeId}
                     node={n()}
                     onAdvanced={applyInfo}
@@ -410,6 +424,7 @@ const StockMovementDetailView: Component = () => {
                     {selectedIds().length} {t('label.selected')}
                   </strong>
                   <DeleteLinesAction
+                    disabledReason={editReason()}
                     storeId={params.storeId}
                     movementId={n().id}
                     selectedLineIds={selectedIds}
@@ -441,7 +456,7 @@ const StockMovementDetailView: Component = () => {
               loading={data.loading}
               sort={sort()}
               onSort={(key, desc) => setSort({ key, desc })}
-              onRowClick={disabled() ? undefined : openRow}
+              onRowClick={disabled() || editReason() ? undefined : openRow}
               emptyMessage={t('messages.no-stock-movement-lines')}
               empty={
                 disabled() ? undefined : (
@@ -449,6 +464,8 @@ const StockMovementDetailView: Component = () => {
                     variant="ghost"
                     shortcut={ALT_N}
                     data-testid="nothing-here-create-button"
+                    disabled={!!editReason()}
+                    disabledReason={editReason()}
                     onClick={openAdd}
                   >
                     {t('button.add-line')}
@@ -460,16 +477,16 @@ const StockMovementDetailView: Component = () => {
               onSelectionChange={setSelectedIds}
               config={tableConfig.config()}
               setConfig={tableConfig.setConfig}
-              // Central-server admins can promote this table's layout to the
-              // shared install-wide default, the same as the list (issue #1118
-              // — detail tables offered no way to save table defaults). Gate +
-              // action both off the config controller; undefined for everyone
-              // else, so the action isn't offered.
+              // Save as default, as on the list (#1118):
+              // offered on the central server only, and
+              // there disabled with the reason without
+              // the central-data permission.
               onSaveGlobalDefault={
-                tableConfig.canSaveGlobalDefault()
+                tableConfig.offerGlobalDefault()
                   ? tableConfig.saveGlobalTableConfig
                   : undefined
               }
+              saveGlobalDefaultReason={tableConfig.globalDefaultReason()}
             />
             {/* Mounted only while open (kdd/action-modal): the candidates
                 resource first fetches inside it. */}

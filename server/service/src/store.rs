@@ -9,6 +9,7 @@ use crate::{
     ListError, ListResult, get_pagination_or_default, i64_to_u32,
     record_key::{KeyCase, other_with_key},
     service_provider::ServiceContext,
+    user_store_join::{find_user_store_join, is_last_store_on_site, this_site_id},
 };
 
 pub fn get_stores(
@@ -51,6 +52,8 @@ pub enum UpsertStoreError {
         other_code: String,
     },
     SiteNotFound,
+    /// The user saving disabled, or moved off this site, the last store they can log in to.
+    LocksOutSelf,
 }
 
 /// Adds or updates one store, which `store_errors` has passed. `saved` is the store with `row.id`.
@@ -79,14 +82,21 @@ pub fn upsert_store_unchecked(
         .map_err(|error| error.to_inner_error())
 }
 
-/// Every rule `row` breaks. Only what the save changes is checked, so a saved store that no longer
-/// passes stays editable. The caller finds its name, so a missing one isn't checked here.
+/// Every rule `row` breaks when `by` saves it. Only what the save changes is checked, so a saved
+/// store that no longer passes stays editable. The caller finds its name, so a missing one isn't
+/// checked here.
 pub fn store_errors(
     connection: &StorageConnection,
+    by: &str,
     saved: Option<&StoreRow>,
     row: &StoreRow,
 ) -> Result<Vec<UpsertStoreError>, RepositoryError> {
     let mut errors = Vec::new();
+    if let Some(saved) = saved
+        && locks_out(connection, by, saved, row)?
+    {
+        errors.push(UpsertStoreError::LocksOutSelf);
+    }
     if row.code.trim().is_empty() {
         errors.push(UpsertStoreError::CodeRequired);
     }
@@ -133,6 +143,24 @@ pub fn store_errors(
     Ok(errors)
 }
 
+/// Whether `by` could log in to `saved` but not `row`, and has no other store to log in to.
+fn locks_out(
+    connection: &StorageConnection,
+    by: &str,
+    saved: &StoreRow,
+    row: &StoreRow,
+) -> Result<bool, RepositoryError> {
+    let Some(site_id) = this_site_id(connection)? else {
+        return Ok(false);
+    };
+    let offered = |store: &StoreRow| !store.is_disabled && store.site_id == site_id;
+    if !offered(saved) || offered(row) {
+        return Ok(false);
+    }
+    Ok(!find_user_store_join(connection, by, &saved.id)?.is_empty()
+        && is_last_store_on_site(connection, by, &saved.id)?)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -146,7 +174,7 @@ mod tests {
         let saved = StoreRowRepository::new(connection)
             .find_one_by_id(&row.id)
             .unwrap();
-        save_checked(store_errors(connection, saved.as_ref(), row), || {
+        save_checked(store_errors(connection, "", saved.as_ref(), row), || {
             upsert_store_unchecked(connection, saved.as_ref(), row)
         })
     }

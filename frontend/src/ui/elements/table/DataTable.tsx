@@ -348,6 +348,12 @@ export type DataTableProps<T, K extends string, G extends string = never> = {
    */
   showFullScreen?: boolean;
   /**
+   * Show the row count a paginated table puts in its toolbar. Default true;
+   * pass false where the surface around the table already gives the count,
+   * so it isn't shown twice.
+   */
+  showRowCount?: boolean;
+  /**
    * Where body-cell content sits in the row's block axis. Default `center`,
    * which is right for a table of values: a cell that wraps to two lines
    * centres as a block against its single-line neighbours.
@@ -451,6 +457,12 @@ export type DataTableProps<T, K extends string, G extends string = never> = {
   // offered. Resolves true on success / false on failure (the panel reflects it
   // inline).
   onSaveGlobalDefault?: () => Promise<boolean>;
+  /**
+   * Why the offered save-as-global-default can't be used — the user lacks
+   * the permission. Set, the control stays in the Settings popover, disabled,
+   * with this reason beside it.
+   */
+  saveGlobalDefaultReason?: string | undefined;
   /**
    * The table's layout currently equals its default (no user-layer
    * overrides) — disables the Settings popover's "Reset table to default"
@@ -1634,10 +1646,12 @@ export function DataTable<T, K extends string, G extends string = never>(
   // reading them apart once put two indicators on screen). Without the row the
   // table loses the hairline it carried; the seam moves to the table area
   // instead (see .root[data-no-toolbar] in the CSS).
+  const showsRowCount = () =>
+    props.pagination?.total !== undefined && props.showRowCount !== false;
   const toolbarInputs = (): ToolbarInputs => ({
     hasFilters: !!filters(),
-    // The toolbar carries the row count, which a pager with no total hasn't got.
-    hasPagination: props.pagination?.total !== undefined,
+    // The toolbar carries the row count, when there's one to show.
+    hasPagination: showsRowCount(),
     controlsLifted: !!props.controlsMount,
     hasControls: hasControls(),
   });
@@ -1833,6 +1847,7 @@ export function DataTable<T, K extends string, G extends string = never>(
             anyColumnSized={anyColumnSized()}
             anyColumnPinned={anyColumnPinned()}
             onSaveGlobalDefault={props.onSaveGlobalDefault}
+            saveGlobalDefaultReason={props.saveGlobalDefaultReason}
             // Rows per page lives here now, not in the footer (which is the
             // pager alone). Passed straight through from the page's pagination
             // state — the table owns no page state of its own.
@@ -1908,7 +1923,7 @@ export function DataTable<T, K extends string, G extends string = never>(
               data does, and it sits beside the filters that change the number.
               Read from `pagination.total`, so any paginated table shows it
               without the host passing anything extra. */}
-          <Show when={props.pagination?.total !== undefined}>
+          <Show when={showsRowCount()}>
             <span class={styles.toolbarCount} data-testid="table-row-count">
               {props.pagination?.totalLabel?.(props.pagination.total ?? 0) ??
                 tPlural('pagination.rows-total', props.pagination?.total ?? 0)}

@@ -25,7 +25,6 @@ const INSERT_TENDER_REQUEST: &str = include_str!("operations/insert_tender_reque
 const INSERT_TENDER_REQUEST_LINE: &str =
     include_str!("operations/insert_tender_request_line.graphql");
 const INVITE_SUPPLIER: &str = include_str!("operations/invite_supplier.graphql");
-const UPDATE_TENDER_REQUEST: &str = include_str!("operations/update_tender_request.graphql");
 const TENDER_REQUESTS: &str = include_str!("operations/tender_requests.graphql");
 const QUOTES: &str = include_str!("operations/quotes.graphql");
 const QUOTE_LINES: &str = include_str!("operations/quote_lines.graphql");
@@ -320,32 +319,6 @@ impl HshClient {
             )
             .await?;
         id_of(&invite)
-    }
-
-    pub async fn update_tender_request(
-        &self,
-        input: &HshUpdateTenderRequest,
-    ) -> Result<HshTenderRequest, HshError> {
-        let query = format!("{UPDATE_TENDER_REQUEST}\n{TENDER_REQUEST_FRAGMENT}");
-        self.request_field(&query, json!({ "input": input }), "updateTenderRequest")
-            .await
-    }
-
-    /// Publishes the tender request with its workflow, as HSH's own Publish Tender button does,
-    /// so suppliers can see it and invited ones are emailed. 4D's `HSH_publishTenderRequest`
-    /// does the same.
-    pub async fn publish_tender_request(
-        &self,
-        id: &str,
-        workflow_type: HshWorkflowTypeInput,
-    ) -> Result<HshTenderRequest, HshError> {
-        self.update_tender_request(&HshUpdateTenderRequest {
-            id: id.to_string(),
-            status: Some(HshTenderRequestStatusInput::Open),
-            workflow_type: Some(workflow_type),
-            ..Default::default()
-        })
-        .await
     }
 
     /// The organisation's tender request with this id, if HSH has it

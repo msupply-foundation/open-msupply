@@ -5,9 +5,9 @@ import {
   Show,
   type Component,
 } from 'solid-js';
-import { t } from '@/intl';
+import { t, tAround } from '@/intl';
 import type { SaveBlobResult } from '@/platform/openDocument';
-import { Button } from '@/ui/elements/buttons/Button';
+import { InlineLinkButton } from '@/ui/elements/buttons/InlineLinkButton';
 import { Alert } from '@/ui/elements/feedback/Alert';
 import { ErrorDetails } from '@/ui/elements/feedback/ErrorDetails';
 import { Text } from '@/ui/elements/typography/Text';
@@ -16,9 +16,9 @@ import { DetailCard } from '@/ui/layout/Detail/DetailCard';
 import { Stack } from '@/ui/layout/Stack/Stack';
 import {
   createFileDownload,
-  downloadIcon,
   downloadLabel,
 } from '@/domain/reportFiles/fileDownload';
+import { addChoiceIcon } from './addChoices';
 import { carriesFiles } from './itemsList';
 import styles from './AddItemsChoices.module.css';
 
@@ -75,6 +75,11 @@ export const AddItemsChoices: Component<AddItemsChoicesProps> = props => {
   let dragDepth = 0;
 
   const template = createFileDownload();
+  // The sentences around their controls, each token kept where the language
+  // puts it: Add items in bold, and Download the template as the link.
+  const lead = () => tAround('tender.items.add-lead-with-button', 'addItems');
+  const templateLine = () =>
+    tAround('tender.items.add-from-spreadsheet-template', 'download');
 
   return (
     <div
@@ -142,36 +147,44 @@ export const AddItemsChoices: Component<AddItemsChoicesProps> = props => {
 
       <Stack gap="lg" class={styles.choices}>
         <Stack gap="sm" class={styles.intro}>
-          <Text variant="heading" level={2}>
+          <Text variant="leadHeading" level={2}>
             {t('tender.items.add-heading')}
           </Text>
-          <Text class={styles.lead}>{t('tender.items.add-lead')}</Text>
+          <Text>
+            {lead()[0]}
+            <strong>{t('tender.items.add-items')}</strong>
+            {lead()[1]}
+          </Text>
         </Stack>
         <CardGrid minColumnWidth="15rem" equalHeight>
           <DetailCard
             surface="panel"
+            icon={addChoiceIcon('spreadsheet')}
             title={t('tender.items.add-from-spreadsheet')}
             testId="tender-items-choice-spreadsheet"
           >
             <Stack gap="sm">
               <Text class={styles.text}>
-                {t('tender.items.add-from-spreadsheet-text')}
+                {t('tender.items.add-from-spreadsheet-hint')}
               </Text>
-              <div>
-                <Button
-                  variant="ghost"
-                  icon={downloadIcon(template.outcome())}
+              <Text class={styles.text}>
+                {templateLine()[0]}
+                {/* Live, so "Saved" or "Download failed" is read out when
+                    the link says it. */}
+                <InlineLinkButton
+                  tone="action"
+                  busy={template.busy()}
                   aria-live="polite"
-                  loading={template.busy()}
-                  data-testid="tender-items-choice-template"
+                  testId="tender-items-choice-template"
                   onClick={() => void template.run(props.downloadTemplate)}
                 >
                   {downloadLabel(
                     template.outcome(),
                     t('tender.items.download-the-template')
                   )}
-                </Button>
-              </div>
+                </InlineLinkButton>
+                {templateLine()[1]}
+              </Text>
               <Show when={template.failure()}>
                 {message => (
                   <Alert
@@ -184,13 +197,11 @@ export const AddItemsChoices: Component<AddItemsChoicesProps> = props => {
                   </Alert>
                 )}
               </Show>
-              <Text class={styles.text}>
-                {t('tender.items.add-from-spreadsheet-drop')}
-              </Text>
             </Stack>
           </DetailCard>
           <DetailCard
             surface="panel"
+            icon={addChoiceIcon('master-list')}
             title={t('tender.items.add-from-master-list')}
             testId="tender-items-choice-master-list"
           >
@@ -200,6 +211,7 @@ export const AddItemsChoices: Component<AddItemsChoicesProps> = props => {
           </DetailCard>
           <DetailCard
             surface="panel"
+            icon={addChoiceIcon('one')}
             title={t('tender.items.add-one-at-a-time')}
             testId="tender-items-choice-one"
           >

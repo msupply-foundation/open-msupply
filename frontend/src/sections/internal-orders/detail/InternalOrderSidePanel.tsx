@@ -45,6 +45,8 @@ export interface InternalOrderSidePanelProps {
   storeId: string;
   node: InternalOrderInfoFragment;
   editable: boolean;
+  /** Why Delete is withheld when the user lacks the edit permission. */
+  deleteReason?: string | undefined;
   isProgram: boolean;
   /** The linked copy carries an approval status (OMS-REG-REPL-05.6 analogue). */
   showApproval: boolean;
@@ -291,6 +293,7 @@ export const InternalOrderSidePanel: Component<
             orderId={props.node.id}
             orderNumber={props.node.requisitionNumber}
             disabled={!props.editable}
+            disabledReason={props.deleteReason}
             onDeleted={props.onDeleted}
           />
           {/* Copy to clipboard — the shared control (controls § copy to

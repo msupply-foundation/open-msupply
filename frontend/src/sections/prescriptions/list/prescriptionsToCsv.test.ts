@@ -1,6 +1,5 @@
 import { describe, expect, it } from 'vitest';
 import { setLocale } from '../../../intl/intl';
-import { loadDateFnsLocale } from '../../../intl/formatDateTime';
 import type { CustomFieldDef } from '../../../domain/customFields';
 import { prescriptionsToCsv } from './prescriptionsToCsv';
 
@@ -156,7 +155,6 @@ describe('prescriptionsToCsv (OMS-REG-DIS-03.52 — the list columns, in file fo
 
   // OMS-REG-DIS-12.233
   it('writes the Dispensed and Medicines figures in Latin digits, unrounded, in every language', async () => {
-    await loadDateFnsLocale('ar');
     setLocale('ar');
     try {
       const csv = prescriptionsToCsv(

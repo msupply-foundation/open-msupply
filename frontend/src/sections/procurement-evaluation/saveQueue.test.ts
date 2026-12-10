@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { savedLine } from './judging';
-import { createSaveQueue } from './saveQueue';
+import { createSaveQueue } from '@/domain/debouncedEdit';
 
 const deferred = () => {
   let resolve!: () => void;

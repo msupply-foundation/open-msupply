@@ -1,5 +1,5 @@
 import { createSignal, Show, type Component } from 'solid-js';
-import { t } from '../../../intl';
+import { formatList, t, tPlural } from '../../../intl';
 import { Button } from '../../../ui/elements/buttons/Button';
 import { CancelButton } from '../../../ui/elements/buttons/StandardButtons';
 import { createAction } from '../../../ui/utils/keyActions';
@@ -19,6 +19,7 @@ import {
   statusSteps,
 } from '../prescriptionRequestStatus';
 import { savePrescriptionRequest } from './prescriptionRequestUpdate';
+import { inactiveItems as findInactiveItems } from '../../../domain/item';
 import type { PrescriptionRequestFieldsFragment } from './prescriptionRequestDetail.generated';
 
 // The detail status footer (spec/prescription-requests/ui-surface.md S3 §
@@ -52,14 +53,24 @@ export const PrescriptionRequestStatusFooter: Component<
   const [working, setWorking] = createSignal(false);
   const [rejection, setRejection] = createSignal<string>();
   const [noLinesOpen, setNoLinesOpen] = createSignal(false);
+  const [inactiveItems, setInactiveItems] = createSignal<string[]>([]);
   const saved = createFlash<string>();
 
   const status = () => asRequestStatus(props.node.status);
 
-  const openConfirm = () => {
+  const openConfirm = async () => {
     // The one sanctioned pre-flight (OMS-REG-DIS-09.1/.2): nothing prescribed
     // blocks with a notice and no server call.
     if (props.node.lines.totalCount === 0) return setNoLinesOpen(true);
+    // An item made inactive since it was prescribed blocks too, naming it
+    // (OMS-REG-DIS-09.28); the server refuses the same.
+    const inactive = await findInactiveItems(
+      props.storeId,
+      props.node.lines.nodes.map(line => line.itemId)
+    );
+    if (!inactive) return;
+    if (inactive.length > 0)
+      return setInactiveItems(inactive.map(item => item.name));
     setConfirmOpen(true);
   };
 
@@ -70,7 +81,7 @@ export const PrescriptionRequestStatusFooter: Component<
   createAction({
     name: 'button.update-status',
     shortcut: ALT_V,
-    run: openConfirm,
+    run: () => void openConfirm(),
     disabled: () => !isEditable(status()),
   });
 
@@ -120,7 +131,7 @@ export const PrescriptionRequestStatusFooter: Component<
           <Button
             data-testid="status-change-button"
             shortcut={ALT_V}
-            onClick={openConfirm}
+            onClick={() => void openConfirm()}
           >
             {t('button.ready-to-dispense')}
           </Button>
@@ -146,6 +157,32 @@ export const PrescriptionRequestStatusFooter: Component<
             confirms="plain"
             data-testid="dialog-button-ok"
             onClick={() => setNoLinesOpen(false)}
+          >
+            {t('button.ok')}
+          </Button>
+        }
+      />
+
+      {/* The inactive-items blocking notice (OMS-REG-DIS-09.28). */}
+      <Dialog
+        open={inactiveItems().length > 0}
+        onClose={() => setInactiveItems([])}
+        title={t('heading.cannot-do-that')}
+        testId="confirmation-modal"
+        description={
+          <Alert severity="info">
+            {tPlural(
+              'messages.prescription-request-inactive-items',
+              inactiveItems().length,
+              { items: formatList(inactiveItems()) }
+            )}
+          </Alert>
+        }
+        actions={
+          <Button
+            confirms="plain"
+            data-testid="dialog-button-ok"
+            onClick={() => setInactiveItems([])}
           >
             {t('button.ok')}
           </Button>

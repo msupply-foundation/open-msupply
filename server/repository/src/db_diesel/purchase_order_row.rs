@@ -3,7 +3,7 @@ use crate::{
     StorageConnection, Upsert,
     db_diesel::{
         changelog::changelog::RowOrId, currency_row::currency, custom_fields_json::JsonValue,
-        item_link_row::item_link, item_row::item, name_row::name,
+        item_link_row::item_link, item_row::item, name_row::name, store_row::store,
     },
     diesel_macros::define_linked_tables,
 };
@@ -83,6 +83,7 @@ allow_tables_to_appear_in_same_query!(purchase_order, item_link);
 allow_tables_to_appear_in_same_query!(purchase_order, item);
 allow_tables_to_appear_in_same_query!(purchase_order, name);
 allow_tables_to_appear_in_same_query!(purchase_order, currency);
+allow_tables_to_appear_in_same_query!(purchase_order, store);
 allow_tables_to_appear_in_same_query!(purchase_order_stats, name);
 allow_tables_to_appear_in_same_query!(purchase_order_stats, currency);
 

@@ -30,6 +30,7 @@ use super::{
     download::{
         DownloadHshQuotesError, HshAttachment, HshNotLoaded, HshQuotesDownload, HshSubmittedQuotes,
         StoredHshAttachment, apply_hsh_download, check_downloadable, download_hsh_quotes,
+        hsh_download_not_loaded,
     },
     settings::set_hsh_settings,
     types::{
@@ -46,6 +47,7 @@ use crate::{
         RemoveTenderDocumentVersionError, RemoveTenderDocumentVersionInput,
         TENDER_DOCUMENT_TABLE_NAME, remove_version::remove_tender_document_version,
     },
+    tender_evaluation::check_evaluation_open,
     tender_quote::{
         delete::{DeleteTenderQuoteError, DeleteTenderQuoteInput, delete_tender_quote},
         update::{UpdateTenderQuoteInput, update_tender_quote},
@@ -636,6 +638,89 @@ async fn hsh_download_again_loads_only_whats_new() {
         )
         .len(),
         3
+    );
+}
+
+#[actix_rt::test]
+async fn hsh_download_keeps_what_it_couldnt_load_until_a_later_download_loads_it() {
+    let (service_provider, connection) = setup(
+        "hsh_download_keeps_what_it_couldnt_load",
+        TenderStatus::Advertised,
+    )
+    .await;
+    let is_twice_linked = |item: &HshNotLoaded| {
+        matches!(item, HshNotLoaded::SeveralSuppliersLinked { hsh_name, .. }
+            if hsh_name == "Twice Linked")
+    };
+    let reef = HshNotLoaded::UnlinkedOrganisation {
+        hsh_name: "Reef Health".to_string(),
+        hsh_code: "REEF HEALTH-CODE".to_string(),
+    };
+    // Before any download there is nothing to list
+    assert!(hsh_download_not_loaded(&tender(&connection)).is_empty());
+
+    // covers: OMS-REG-PRCM-HSH-06.31 — what the download couldn't load is kept on the tender, so
+    // it is listed after the tab is left and opened again
+    let first = apply(&service_provider, &submitted(), &[]);
+    let kept = hsh_download_not_loaded(&tender(&connection));
+    assert_eq!(kept, first.not_loaded);
+    assert!(kept.contains(&reef));
+    assert!(kept.iter().any(is_twice_linked));
+
+    // The duplicate is merged in legacy mSupply, so one supplier is linked, and the quotes are
+    // downloaded again
+    let names = NameRowRepository::new(&connection);
+    let on_hold = names.find_one_by_id(SUPPLIER_ON_HOLD).unwrap().unwrap();
+    names
+        .upsert_one(&NameRow {
+            hsh_id: None,
+            ..on_hold
+        })
+        .unwrap();
+    let again = apply(&service_provider, &submitted(), &[]);
+    assert!(again.quote_count > 0);
+
+    // covers: OMS-REG-PRCM-HSH-06.32 — what it now loads is no longer listed; what it still
+    // can't load stays
+    let kept = hsh_download_not_loaded(&tender(&connection));
+    assert_eq!(kept, again.not_loaded);
+    assert!(!kept.iter().any(is_twice_linked));
+    assert!(kept.contains(&reef));
+
+    // covers: OMS-REG-PRCM-HSH-06.33 — a download that finds nothing to list clears the list,
+    // even when it loads nothing new and so isn't logged
+    let logged = tender_logs(
+        &connection,
+        TENDER,
+        ActivityLogType::TenderQuotesDownloadedFromHsh,
+    )
+    .len();
+    let only_pacific = HshSubmittedQuotes {
+        quotes: submitted()
+            .quotes
+            .into_iter()
+            .filter(|quote| quote.organisation_id == PACIFIC)
+            .collect(),
+        lines: submitted()
+            .lines
+            .into_iter()
+            .filter(|line| line.quote_id == "q_pacific")
+            .collect(),
+        ..submitted()
+    };
+    let clean = apply(&service_provider, &only_pacific, &[]);
+    assert!(clean.not_loaded.is_empty());
+    assert_eq!(clean.quote_count, 0);
+    assert_eq!(tender(&connection).hsh_download_not_loaded, None);
+    assert!(hsh_download_not_loaded(&clean.tender).is_empty());
+    assert_eq!(
+        tender_logs(
+            &connection,
+            TENDER,
+            ActivityLogType::TenderQuotesDownloadedFromHsh
+        )
+        .len(),
+        logged
     );
 }
 
@@ -1268,6 +1353,11 @@ fn hsh_download_waits_for_hsh_to_close_and_release_the_quotes() {
 /// A mock HSH answering the purchaser's reads for a closed tender: one submitted quote, a draft
 /// and a withdrawn one, and an attachment
 fn mock_hsh(server: &MockServer, status: &str) {
+    mock_hsh_closing(server, status, "2026-12-20T03:00:00Z");
+}
+
+/// As `mock_hsh`, with HSH's closing date at `closing`
+fn mock_hsh_closing(server: &MockServer, status: &str, closing: &str) {
     server.mock(|when, then| {
         when.method(POST)
             .path("/graphql")
@@ -1285,7 +1375,7 @@ fn mock_hsh(server: &MockServer, status: &str) {
     let request = json!({
         "id": TENDER, "description": "Gloves", "status": status,
         "createdDatetime": "2026-11-20T00:00:00Z", "modifiedDatetime": "2026-11-20T00:00:00Z",
-        "publishedDatetime": "2026-11-20T00:00:00Z", "closingDatetime": "2026-12-20T03:00:00Z",
+        "publishedDatetime": "2026-11-20T00:00:00Z", "closingDatetime": closing,
         "organisationId": "purchaser_org", "lineCount": 5, "incoterm": null,
         "workflowType": "STANDARD", "quotesDownloadable": status == "CLOSED"
     });
@@ -1476,6 +1566,79 @@ async fn hsh_download_against_a_mock_hsh() {
         )
         .len(),
         1
+    );
+}
+
+#[actix_rt::test]
+async fn hsh_download_saves_a_closing_date_brought_forward_on_hsh() {
+    let (service_provider, connection) = setup(
+        "hsh_download_saves_a_closing_date_brought_forward",
+        TenderStatus::Advertised,
+    )
+    .await;
+    // The tender's deadline is a week away; on HSH it was brought forward to yesterday, so HSH
+    // has closed the tender
+    let now = Utc::now().naive_utc().with_nanosecond(0).unwrap();
+    let deadline = now + Duration::days(7);
+    let brought_forward = now - Duration::days(1);
+    TenderRowRepository::new(&connection)
+        .upsert_one(&TenderRow {
+            response_deadline_datetime: Some(deadline),
+            ..tender(&connection)
+        })
+        .unwrap();
+    let server = MockServer::start();
+    connect(&connection, &server.base_url());
+    mock_hsh_closing(&server, "CLOSED", &brought_forward.and_utc().to_rfc3339());
+    mock_attachments(&server, &[CERTIFICATE]);
+    let base_dir = tempfile::tempdir().unwrap();
+
+    let download = download_hsh_quotes(
+        &service_provider,
+        &mock_store_a().id,
+        &mock_user_account_a().id,
+        TENDER,
+        base_dir.path().to_str().unwrap(),
+        fiji(),
+    )
+    .await
+    .unwrap();
+
+    // covers: OMS-REG-PRCM-HSH-07.1 — the download's check saves HSH's closing date as the
+    // tender's response deadline
+    assert_eq!(download.quote_count, 1);
+    assert_eq!(download.tender.status, TenderStatus::ResponsesReceived);
+    assert_eq!(
+        download.tender.response_deadline_datetime,
+        Some(brought_forward)
+    );
+    assert_eq!(
+        tender(&connection).response_deadline_datetime,
+        Some(brought_forward)
+    );
+
+    // covers: OMS-REG-PRCM-HSH-07.2 — logged with the deadline before and after
+    let logs = tender_logs(
+        &connection,
+        TENDER,
+        ActivityLogType::TenderClosingDateChangedOnHsh,
+    );
+    assert_eq!(logs.len(), 1);
+    let from: Value = serde_json::from_str(logs[0].changed_from.as_deref().unwrap()).unwrap();
+    let to: Value = serde_json::from_str(logs[0].changed_to.as_deref().unwrap()).unwrap();
+    assert_eq!(from["response-deadline"], json!(deadline));
+    assert_eq!(to["response-deadline"], json!(brought_forward));
+
+    // covers: OMS-REG-PRCM-HSH-07.5 — brought forward to a time that has passed: evaluation
+    // opens, though the old deadline is still a week away
+    assert!(
+        check_evaluation_open(
+            &connection,
+            &mock_store_a().id,
+            TENDER,
+            Utc::now().naive_utc()
+        )
+        .is_ok()
     );
 }
 
@@ -1828,4 +1991,17 @@ async fn hsh_download_against_real_hsh() {
 
     let third = download().await.unwrap();
     assert_eq!(third.quote_count, 0);
+}
+
+#[test]
+fn hsh_download_not_loaded_reads_text_it_cant_read_as_nothing() {
+    // Only a download writes the list, and the next one replaces it, so text that can't be read
+    // lists nothing rather than failing the tender's query
+    let unreadable = |text: &str| TenderRow {
+        hsh_download_not_loaded: Some(text.to_string()),
+        ..tender_row(TENDER, 1, TenderStatus::ResponsesReceived)
+    };
+    assert!(hsh_download_not_loaded(&unreadable("not json")).is_empty());
+    assert!(hsh_download_not_loaded(&unreadable(r#"[{"type":"something-new"}]"#)).is_empty());
+    assert!(hsh_download_not_loaded(&unreadable("{}")).is_empty());
 }

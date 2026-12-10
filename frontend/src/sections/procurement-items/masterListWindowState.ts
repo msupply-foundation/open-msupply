@@ -1,5 +1,5 @@
 import { createSignal } from 'solid-js';
-import { t } from '@/intl';
+import { t, tPlural } from '@/intl';
 import { graphqlFetch } from '@/api/graphql';
 import { generateUUID } from '@/uuid';
 import { masterListsResource } from '@/domain/masterList';
@@ -61,6 +61,26 @@ export type Chosen =
       adding: { id: string; item: MasterListItem }[];
       skipping: MasterListItem[];
     };
+
+/**
+ * What adding the chosen list would do, one line each, shown above its table
+ * as plain text (ui-surface I5 › layout): not a success banner, because
+ * nothing is added until Add is pressed, and a banner's tick would read as if
+ * it had been. `undefined` when there is nothing to add, which the window
+ * says in an info notice instead.
+ */
+export const masterListCounts = (
+  list: Pick<Extract<Chosen, { kind: 'read' }>, 'adding' | 'skipping'>
+): string[] | undefined =>
+  list.adding.length === 0
+    ? undefined
+    : [
+        tPlural('tender.items.master-list-adding', list.adding.length),
+        ...(list.skipping.length > 0
+          ? [tPlural('tender.items.master-list-skipping', list.skipping.length)]
+          : []),
+        t('tender.items.master-list-no-quantities'),
+      ];
 
 const fetchListItems = async (storeId: string, masterListId: string) => {
   const result = await graphqlFetch(TenderMasterListItems, {

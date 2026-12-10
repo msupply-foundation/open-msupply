@@ -3,13 +3,15 @@ import { t, tPlural } from '@/intl';
 import { Button } from '@/ui/elements/buttons/Button';
 import { TrashIcon } from '@/ui/icons';
 import { deletePurchaseOrderLines } from '../purchaseOrderUpdate';
-import { LinesOutcomeDialog } from './LinesOutcomeDialog';
+import { LinesOutcomeDialog } from '@/domain/selection';
 
 export interface DeleteLinesActionProps {
   storeId: string;
   selectedIds: () => string[];
   /** True unless the order is New or Ready for approval. */
   disabled: boolean;
+  /** Why the action is withheld (a missing permission), shown beside it. */
+  disabledReason?: string | undefined;
   /** Lines went — clear the selection and re-read the page and the gates. */
   onChanged: () => void;
 }
@@ -25,7 +27,8 @@ export const DeleteLinesAction: Component<DeleteLinesActionProps> = props => {
       <Button
         variant="danger"
         icon={<TrashIcon />}
-        disabled={props.disabled}
+        disabled={props.disabled || !!props.disabledReason}
+        disabledReason={props.disabledReason}
         data-testid="delete-lines-button"
         onClick={() => setOpen(true)}
       >

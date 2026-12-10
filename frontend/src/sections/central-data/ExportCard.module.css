@@ -1,0 +1,6 @@
+/* Wide enough for "100,000 of 100,000" with the cell's padding, so a count
+   changing as the administrator types doesn't move the columns: the Table
+   column, with no width, takes the spare width instead. */
+.rows {
+  inline-size: 12rem;
+}

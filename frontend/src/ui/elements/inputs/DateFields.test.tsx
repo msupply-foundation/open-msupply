@@ -39,6 +39,7 @@ vi.mock('@kobalte/core/time-field', () => ({
 
 import { DateField, type DateFieldProps } from './DateField';
 import { DateTimeField, type DateTimeFieldProps } from './DateTimeField';
+import { setLocale } from '../../../intl';
 
 let dispose: (() => void) | undefined;
 beforeEach(() => {
@@ -325,5 +326,37 @@ describe('OMS-REG-CAT-04.50 — a range end with only a date runs to the end of 
     type(input(), '27/11/2026');
     input().blur();
     expect(onChange.mock.calls).toEqual([[local(0, 0)]]);
+  });
+});
+
+// #1327: a Dari keyboard types extended-Arabic digits. The field used to throw
+// the typed date away on leaving it, as if it were gibberish. Dari writes a
+// short date year first (`۲۰۲۷/۰۶/۱۰`).
+describe('OMS-REG-I18N-01.42 — a date typed in the locale’s own digits commits', () => {
+  beforeEach(() => setLocale('prs'));
+  afterEach(() => setLocale('en'));
+
+  it('a date field sends the date typed in extended-Arabic digits', () => {
+    const { input, onChange } = mountDate({ value: null });
+    type(input(), '۲۰۲۷/۰۶/۱۰');
+    input().blur();
+    expect(onChange.mock.calls).toEqual([['2027-06-10']]);
+    expect(input().value).not.toBe('');
+  });
+
+  it('a date field takes Latin and extended-Arabic digits mixed', () => {
+    const { input, onChange } = mountDate({ value: null });
+    type(input(), '2027/۰۶/10');
+    input().blur();
+    expect(onChange.mock.calls).toEqual([['2027-06-10']]);
+  });
+
+  it('a date and time sends the day typed in extended-Arabic digits', () => {
+    const { input, onChange } = mountDateTime({ value: null });
+    type(input(), '۲۰۲۶/۱۱/۲۷');
+    input().blur();
+    expect(onChange.mock.calls).toEqual([
+      [new Date(2026, 10, 27, 0, 0).toISOString()],
+    ]);
   });
 });

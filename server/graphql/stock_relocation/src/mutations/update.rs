@@ -103,14 +103,6 @@ fn map_error(error: ServiceError) -> Result<UpdateErrorInterface> {
                 stock_line_id,
             }));
         }
-        E::LineValidation {
-            error: V::SourceLocationOnHold(location_id) | V::DestinationLocationOnHold(location_id),
-            ..
-        } => {
-            return Ok(UpdateErrorInterface::LocationOnHold(LocationOnHold {
-                location_id,
-            }));
-        }
         E::StockRelocationDoesNotExist
         | E::StockRelocationFinalised
         | E::CannotReverseStatus
