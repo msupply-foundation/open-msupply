@@ -25,7 +25,7 @@ pub fn get_vvm_status_log_by_stock_line(
 
     let result = service_provider
         .vvm_service
-        .get_vvm_status_logs_by_stock_line(&service_context.connection, stock_line_id)
+        .get_vvm_status_logs_by_stock_line(&service_context.connection, &store_id, stock_line_id)
         .map_err(StandardGraphqlError::from_repository_error)?;
 
     Ok(VVMStatusLogResponse::Response(

@@ -25,7 +25,15 @@ export interface MoveButtonElement {
   isConnected: boolean;
   disabled: boolean;
   focus: () => void;
+  /** Read for `aria-disabled`: a button disabled with a reason stays
+   * focusable, so `disabled` is false while it can't move. */
+  getAttribute?: (name: string) => string | null;
 }
+
+const isDead = (el: MoveButtonElement): boolean =>
+  !el.isConnected ||
+  el.disabled ||
+  el.getAttribute?.('aria-disabled') === 'true';
 
 export interface MoveFocus<Direction extends string> {
   /**
@@ -59,7 +67,7 @@ export const moveFocus = <Direction extends string>(
     },
     restore: (id, to) => {
       const pressed = buttons.get(key(id, to));
-      if (pressed?.isConnected && !pressed.disabled) {
+      if (pressed && !isDead(pressed)) {
         pressed.focus();
         return;
       }

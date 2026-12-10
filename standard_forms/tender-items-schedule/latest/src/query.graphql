@@ -1,0 +1,28 @@
+# The line's internal comment and estimated price are for the team only, so
+# they are never asked for here.
+query TenderItemsSchedule($dataId: String!, $storeId: String!) {
+  tender(storeId: $storeId, id: $dataId) {
+    ... on TenderNode {
+      id
+      number
+      description
+      incoterm
+      status
+    }
+  }
+  tenderLines(storeId: $storeId, tenderId: $dataId) {
+    ... on TenderLineConnector {
+      nodes {
+        lineNumber
+        itemCode
+        itemName
+        unitName
+        productSpecifications
+        packSize
+        numberOfPacks
+        totalQuantity
+        supplyConditions
+      }
+    }
+  }
+}

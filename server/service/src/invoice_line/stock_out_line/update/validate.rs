@@ -3,7 +3,7 @@ use crate::NullableUpdate;
 use crate::{
     check_vvm_status_exists,
     invoice::{
-        check_invoice_exists, check_invoice_is_editable, check_invoice_type, check_store,
+        check_invoice_exists, check_invoice_is_editable, check_invoice_store, check_invoice_type,
         is_generated_dispensation, prescriber_prescribed_quantity,
     },
     invoice_line::{
@@ -42,7 +42,7 @@ pub fn validate(
     let line_row = &line.invoice_line_row;
     let invoice =
         check_invoice_exists(&line_row.invoice_id, connection)?.ok_or(InvoiceDoesNotExist)?;
-    if !check_store(&invoice, store_id) {
+    if !check_invoice_store(&invoice, store_id) {
         return Err(NotThisStoreInvoice);
     }
     // The prescribed quantity on a generated dispensation is the prescriber's

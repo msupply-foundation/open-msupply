@@ -18,6 +18,7 @@ import {
   PrinterIcon,
   SunIcon,
   SyncIcon,
+  TruckIcon,
 } from '../../ui/icons';
 import { hasPermission } from '../../store/storeContext';
 import { isCentralServer } from '../../api/serverInfo';
@@ -32,12 +33,14 @@ import { SyncSection } from './sync/SyncSection';
 import { SupportSection } from './support/SupportSection';
 import { DevicesSection } from './devices/DevicesSection';
 import { ConfigurationSection } from './configuration/ConfigurationSection';
+import { HshSection } from './hsh/HshSection';
 
 /*
  * S1 — Settings page (spec/settings/ui-surface.md § S1): a modal-free single
  * page — Page frame, breadcrumb leaf "Settings", body a vertical stack of
- * five collapsible sections in fixed order (Display settings →
- * Synchronisation → Support → Devices → Configuration), SINGLE-open: opening
+ * six collapsible sections in fixed order (Display settings →
+ * Synchronisation → Support → Devices → Configuration → Health Supply Hub),
+ * SINGLE-open: opening
  * one closes whichever was open. Hidden sections are omitted, not shown
  * disabled (OMS-REG-SET-01.14, -02.11, -03.14, -05.20, -05.24; Devices'
  * barcode scanner is for everyone, -05.56) —
@@ -136,6 +139,19 @@ const SettingsPage: Component = () => {
               </AccordionTrigger>
               <AccordionContent>
                 <ConfigurationSection />
+              </AccordionContent>
+            </AccordionItem>
+          </Show>
+          <Show when={visible('health-supply-hub')}>
+            <AccordionItem value="health-supply-hub">
+              <AccordionTrigger as="h2">
+                <span class={styles.sectionHeading}>
+                  <TruckIcon aria-hidden="true" />
+                  {t('heading.health-supply-hub')}
+                </span>
+              </AccordionTrigger>
+              <AccordionContent>
+                <HshSection />
               </AccordionContent>
             </AccordionItem>
           </Show>

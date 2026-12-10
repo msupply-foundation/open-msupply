@@ -56,13 +56,10 @@ pub fn get_max_or_min_log_temperature(
             min_or_max = log.temperature_log_row.temperature;
         }
 
-        if log.temperature_log_row.temperature < breach.threshold_minimum
-            && log.temperature_log_row.temperature < min_or_max
-        {
-            min_or_max = log.temperature_log_row.temperature;
-            min_or_max_option = Some(min_or_max);
-        } else if log.temperature_log_row.temperature > breach.threshold_maximum
-            && log.temperature_log_row.temperature > min_or_max
+        if (log.temperature_log_row.temperature < breach.threshold_minimum
+            && log.temperature_log_row.temperature < min_or_max)
+            || (log.temperature_log_row.temperature > breach.threshold_maximum
+                && log.temperature_log_row.temperature > min_or_max)
         {
             min_or_max = log.temperature_log_row.temperature;
             min_or_max_option = Some(min_or_max);
@@ -76,8 +73,9 @@ pub fn get_max_or_min_breach_temperature(
     connection: &StorageConnection,
     id: &str,
 ) -> Result<Option<f64>, RepositoryError> {
+    // Any store's read: called for a breach node, which a store-filtered query already returned
     let breach = TemperatureBreachRowRepository::new(connection)
-        .find_one_by_id(id)?
+        .find_one_by_id_any_store(id)?
         .ok_or(RepositoryError::NotFound)?;
     let logs = TemperatureLogRepository::new(connection).query_by_filter(
         TemperatureLogFilter::new().temperature_breach(

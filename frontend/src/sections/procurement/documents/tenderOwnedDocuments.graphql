@@ -1,0 +1,38 @@
+# The documents of a part of the tender (spec/procurement/sourcing rules §
+# documents on the Source tab): one invited supplier's documents for a purpose
+# that belongs to a supplier (FROM_SUPPLIER), or one quote's for a purpose that
+# belongs to a quote (ITEM_SPECIFIC). The server keeps to the owner, so the
+# read grows with what the panel shows, not with the tender. `documents`
+# checks no permission of its own: the server leaves supplier and quote
+# documents out for a user who can't view suppliers' quotes.
+query tenderOwnedDocuments(
+  $storeId: String!
+  $id: String!
+  $purpose: TenderDocumentPurpose!
+  $tenderSupplierId: String
+  $tenderQuoteId: String
+) {
+  tender(storeId: $storeId, id: $id) {
+    __typename
+    ... on TenderNode {
+      id
+      documents(
+        purpose: $purpose
+        tenderSupplierId: $tenderSupplierId
+        tenderQuoteId: $tenderQuoteId
+      ) {
+        id
+        isFromHsh
+        versions {
+          id
+          fileName
+          createdDatetime
+          totalBytes
+          user {
+            username
+          }
+        }
+      }
+    }
+  }
+}

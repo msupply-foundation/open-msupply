@@ -1,0 +1,419 @@
+{
+  "cldr": "47.0",
+  "digits": "٠١٢٣٤٥٦٧٨٩",
+  "dates": {
+    "formats": {
+      "shortDate": [
+        { "type": "day", "width": "numeric" },
+        { "type": "literal", "value": "‏/" },
+        { "type": "month", "width": "numeric" },
+        { "type": "literal", "value": "‏/" },
+        { "type": "year", "width": "numeric" }
+      ],
+      "shortTime": [
+        { "type": "hour", "width": "numeric", "cycle": "h12" },
+        { "type": "literal", "value": ":" },
+        { "type": "minute", "width": "2-digit" },
+        { "type": "literal", "value": " " },
+        { "type": "dayPeriod", "names": ["ص", "م"] }
+      ],
+      "shortDateTime": [
+        { "type": "day", "width": "numeric" },
+        { "type": "literal", "value": "‏/" },
+        { "type": "month", "width": "numeric" },
+        { "type": "literal", "value": "‏/" },
+        { "type": "year", "width": "numeric" },
+        { "type": "literal", "value": "، " },
+        { "type": "hour", "width": "numeric", "cycle": "h12" },
+        { "type": "literal", "value": ":" },
+        { "type": "minute", "width": "2-digit" },
+        { "type": "literal", "value": " " },
+        { "type": "dayPeriod", "names": ["ص", "م"] }
+      ],
+      "monthYear": [
+        {
+          "type": "month",
+          "names": [
+            "يناير",
+            "فبراير",
+            "مارس",
+            "أبريل",
+            "مايو",
+            "يونيو",
+            "يوليو",
+            "أغسطس",
+            "سبتمبر",
+            "أكتوبر",
+            "نوفمبر",
+            "ديسمبر"
+          ]
+        },
+        { "type": "literal", "value": " " },
+        { "type": "year", "width": "numeric" }
+      ],
+      "monthYearShort": [
+        {
+          "type": "month",
+          "names": [
+            "يناير",
+            "فبراير",
+            "مارس",
+            "أبريل",
+            "مايو",
+            "يونيو",
+            "يوليو",
+            "أغسطس",
+            "سبتمبر",
+            "أكتوبر",
+            "نوفمبر",
+            "ديسمبر"
+          ]
+        },
+        { "type": "literal", "value": " " },
+        { "type": "year", "width": "numeric" }
+      ],
+      "dayMonth": [
+        { "type": "day", "width": "numeric" },
+        { "type": "literal", "value": " " },
+        {
+          "type": "month",
+          "names": [
+            "يناير",
+            "فبراير",
+            "مارس",
+            "أبريل",
+            "مايو",
+            "يونيو",
+            "يوليو",
+            "أغسطس",
+            "سبتمبر",
+            "أكتوبر",
+            "نوفمبر",
+            "ديسمبر"
+          ]
+        }
+      ],
+      "dayMonthNumeric": [
+        { "type": "day", "width": "numeric" },
+        { "type": "literal", "value": "‏/" },
+        { "type": "month", "width": "numeric" }
+      ],
+      "month": [
+        {
+          "type": "month",
+          "names": [
+            "يناير",
+            "فبراير",
+            "مارس",
+            "أبريل",
+            "مايو",
+            "يونيو",
+            "يوليو",
+            "أغسطس",
+            "سبتمبر",
+            "أكتوبر",
+            "نوفمبر",
+            "ديسمبر"
+          ]
+        }
+      ],
+      "monthShort": [
+        {
+          "type": "month",
+          "names": [
+            "يناير",
+            "فبراير",
+            "مارس",
+            "أبريل",
+            "مايو",
+            "يونيو",
+            "يوليو",
+            "أغسطس",
+            "سبتمبر",
+            "أكتوبر",
+            "نوفمبر",
+            "ديسمبر"
+          ]
+        }
+      ],
+      "weekday": [
+        {
+          "type": "weekday",
+          "names": [
+            "الأحد",
+            "الاثنين",
+            "الثلاثاء",
+            "الأربعاء",
+            "الخميس",
+            "الجمعة",
+            "السبت"
+          ]
+        }
+      ],
+      "weekdayNarrow": [
+        { "type": "weekday", "names": ["ح", "ن", "ث", "ر", "خ", "ج", "س"] }
+      ]
+    },
+    "relative": {
+      "minute": {
+        "one": ["قبل دقيقة واحدة"],
+        "two": ["قبل دقيقتين"],
+        "few": ["قبل ", " دقائق"],
+        "many": ["قبل ", " دقيقة"],
+        "other": ["قبل ", " دقيقة"]
+      },
+      "hour": {
+        "one": ["قبل ساعة واحدة"],
+        "two": ["قبل ساعتين"],
+        "few": ["قبل ", " ساعات"],
+        "many": ["قبل ", " ساعة"],
+        "other": ["قبل ", " ساعة"]
+      }
+    },
+    "yesterday": "أمس"
+  },
+  "numbers": {
+    "decimal": "٫",
+    "group": "٬",
+    "minusSign": "-",
+    "grouping": [3, 3],
+    "minimumGroupingDigits": 1,
+    "plain": { "positive": "{n}", "negative": "؜-{n}" },
+    "percent": { "positive": "{n}٪؜", "negative": "؜-{n}٪؜" },
+    "currency": {
+      "symbol": { "positive": "‏{n} {c}", "negative": "؜-‏{n} {c}" },
+      "letters": { "positive": "‏{n} {c}", "negative": "؜-‏{n} {c}" }
+    },
+    "currencyExceptions": {
+      "د.إ.": { "positive": "‏{n} {c}‏", "negative": "؜-‏{n} {c}‏" },
+      "د.ب.": { "positive": "‏{n} {c}‏", "negative": "؜-‏{n} {c}‏" },
+      "د.ج.": { "positive": "‏{n} {c}‏", "negative": "؜-‏{n} {c}‏" },
+      "د.ع.": { "positive": "‏{n} {c}‏", "negative": "؜-‏{n} {c}‏" },
+      "د.أ.": { "positive": "‏{n} {c}‏", "negative": "؜-‏{n} {c}‏" },
+      "د.ك.": { "positive": "‏{n} {c}‏", "negative": "؜-‏{n} {c}‏" },
+      "د.ل.": { "positive": "‏{n} {c}‏", "negative": "؜-‏{n} {c}‏" },
+      "د.م.": { "positive": "‏{n} {c}‏", "negative": "؜-‏{n} {c}‏" },
+      "ر.ع.": { "positive": "‏{n} {c}‏", "negative": "؜-‏{n} {c}‏" },
+      "ر.ق.": { "positive": "‏{n} {c}‏", "negative": "؜-‏{n} {c}‏" },
+      "ر.س.": { "positive": "‏{n} {c}‏", "negative": "؜-‏{n} {c}‏" },
+      "د.ت.": { "positive": "‏{n} {c}‏", "negative": "؜-‏{n} {c}‏" },
+      "ر.ي.": { "positive": "‏{n} {c}‏", "negative": "؜-‏{n} {c}‏" }
+    },
+    "currencies": {
+      "AED": "د.إ.",
+      "AFN": "؋",
+      "AMD": "֏",
+      "AOA": "Kz",
+      "ARS": "AR$",
+      "AUD": "AU$",
+      "AZN": "₼",
+      "BAM": "KM",
+      "BBD": "BB$",
+      "BDT": "৳",
+      "BHD": "د.ب.",
+      "BMD": "BM$",
+      "BND": "BN$",
+      "BOB": "Bs",
+      "BRL": "R$",
+      "BSD": "BS$",
+      "BWP": "P",
+      "BYN": "р.",
+      "BZD": "BZ$",
+      "CAD": "CA$",
+      "CLP": "CL$",
+      "CNY": "CN¥",
+      "COP": "CO$",
+      "CRC": "₡",
+      "CUC": "$",
+      "CUP": "CU$",
+      "CZK": "Kč",
+      "DKK": "kr",
+      "DOP": "DO$",
+      "DZD": "د.ج.",
+      "EGP": "E£",
+      "EUR": "€",
+      "FJD": "FJ$",
+      "FKP": "£",
+      "GBP": "UK£",
+      "GEL": "₾",
+      "GHS": "GH₵",
+      "GIP": "£",
+      "GNF": "FG",
+      "GTQ": "Q",
+      "GYD": "GY$",
+      "HKD": "HK$",
+      "HNL": "L",
+      "HRK": "kn",
+      "HUF": "Ft",
+      "IDR": "Rp",
+      "ILS": "₪",
+      "INR": "₹",
+      "IQD": "د.ع.",
+      "IRR": "ر.إ.",
+      "ISK": "kr",
+      "JMD": "JM$",
+      "JOD": "د.أ.",
+      "JPY": "JP¥",
+      "KGS": "⃀",
+      "KHR": "៛",
+      "KMF": "CF",
+      "KPW": "₩",
+      "KRW": "₩",
+      "KWD": "د.ك.",
+      "KYD": "KY$",
+      "KZT": "₸",
+      "LAK": "₭",
+      "LBP": "L£",
+      "LKR": "Rs",
+      "LRD": "$LR",
+      "LYD": "د.ل.",
+      "MAD": "د.م.",
+      "MGA": "Ar",
+      "MMK": "K",
+      "MNT": "₮",
+      "MRU": "أ.م.",
+      "MUR": "Rs",
+      "MXN": "MX$",
+      "MYR": "RM",
+      "NAD": "$",
+      "NGN": "₦",
+      "NIO": "C$",
+      "NOK": "kr",
+      "NPR": "Rs",
+      "NZD": "NZ$",
+      "OMR": "ر.ع.",
+      "PHP": "₱",
+      "PKR": "Rs",
+      "PLN": "zł",
+      "PYG": "₲",
+      "QAR": "ر.ق.",
+      "RON": "lei",
+      "RUB": "₽",
+      "RWF": "RF",
+      "SAR": "ر.س.",
+      "SBD": "SB$",
+      "SDG": "ج.س.",
+      "SEK": "kr",
+      "SGD": "$",
+      "SHP": "£",
+      "SRD": "SR$",
+      "SSP": "£",
+      "STN": "Db",
+      "SYP": "£",
+      "THB": "฿",
+      "TND": "د.ت.",
+      "TOP": "T$",
+      "TRY": "₺",
+      "TTD": "TT$",
+      "TWD": "NT$",
+      "UAH": "₴",
+      "USD": "US$",
+      "UYU": "UY$",
+      "VND": "₫",
+      "XAF": "FCFA",
+      "XCD": "$",
+      "XCG": "Cg.",
+      "XOF": "F CFA",
+      "XPF": "CFPF",
+      "YER": "ر.ي.",
+      "ZAR": "R",
+      "ZMW": "ZK"
+    },
+    "units": {
+      "celsius": {
+        "zero": { "positive": "{n}°م", "negative": "؜-{n}°م" },
+        "one": { "positive": "{n}°م", "negative": "؜-{n}°م" },
+        "two": { "positive": "{n}°م", "negative": "؜-{n}°م" },
+        "few": { "positive": "{n}°م", "negative": "؜-{n}°م" },
+        "many": { "positive": "{n}°م", "negative": "؜-{n}°م" },
+        "other": { "positive": "{n}°م", "negative": "؜-{n}°م" }
+      },
+      "day": {
+        "zero": { "positive": "{n} يوم", "negative": "؜-{n} يوم" },
+        "one": { "positive": "يوم", "negative": "يوم" },
+        "two": { "positive": "يومان", "negative": "يومان" },
+        "few": { "positive": "{n} أيام", "negative": "؜-{n} أيام" },
+        "many": { "positive": "{n} يومًا", "negative": "؜-{n} يومًا" },
+        "other": { "positive": "{n} يوم", "negative": "؜-{n} يوم" }
+      },
+      "hour": {
+        "zero": { "positive": "{n} س", "negative": "؜-{n} س" },
+        "one": { "positive": "{n} س", "negative": "؜-{n} س" },
+        "two": { "positive": "{n} س", "negative": "؜-{n} س" },
+        "few": { "positive": "{n} س", "negative": "؜-{n} س" },
+        "many": { "positive": "{n} س", "negative": "؜-{n} س" },
+        "other": { "positive": "{n} س", "negative": "؜-{n} س" }
+      },
+      "minute": {
+        "zero": { "positive": "{n} د", "negative": "؜-{n} د" },
+        "one": { "positive": "{n} د", "negative": "؜-{n} د" },
+        "two": { "positive": "{n} د", "negative": "؜-{n} د" },
+        "few": { "positive": "{n} د", "negative": "؜-{n} د" },
+        "many": { "positive": "{n} د", "negative": "؜-{n} د" },
+        "other": { "positive": "{n} د", "negative": "؜-{n} د" }
+      }
+    }
+  },
+  "latinNumbers": {
+    "decimal": ".",
+    "group": ",",
+    "minusSign": "-",
+    "grouping": [3, 3],
+    "minimumGroupingDigits": 1,
+    "plain": { "positive": "{n}", "negative": "‎-{n}" },
+    "percent": { "positive": "{n}‎%‎", "negative": "‎-{n}‎%‎" },
+    "currency": {
+      "symbol": { "positive": "‏{n} {c}", "negative": "‏‎-{n} {c}" },
+      "letters": { "positive": "‏{n} {c}", "negative": "‏‎-{n} {c}" }
+    },
+    "currencyExceptions": {
+      "د.إ.": { "positive": "‏{n} {c}‏", "negative": "‏‎-{n} {c}‏" },
+      "د.ب.": { "positive": "‏{n} {c}‏", "negative": "‏‎-{n} {c}‏" },
+      "د.ج.": { "positive": "‏{n} {c}‏", "negative": "‏‎-{n} {c}‏" },
+      "د.ع.": { "positive": "‏{n} {c}‏", "negative": "‏‎-{n} {c}‏" },
+      "د.أ.": { "positive": "‏{n} {c}‏", "negative": "‏‎-{n} {c}‏" },
+      "د.ك.": { "positive": "‏{n} {c}‏", "negative": "‏‎-{n} {c}‏" },
+      "د.ل.": { "positive": "‏{n} {c}‏", "negative": "‏‎-{n} {c}‏" },
+      "د.م.": { "positive": "‏{n} {c}‏", "negative": "‏‎-{n} {c}‏" },
+      "ر.ع.": { "positive": "‏{n} {c}‏", "negative": "‏‎-{n} {c}‏" },
+      "ر.ق.": { "positive": "‏{n} {c}‏", "negative": "‏‎-{n} {c}‏" },
+      "ر.س.": { "positive": "‏{n} {c}‏", "negative": "‏‎-{n} {c}‏" },
+      "د.ت.": { "positive": "‏{n} {c}‏", "negative": "‏‎-{n} {c}‏" },
+      "ر.ي.": { "positive": "‏{n} {c}‏", "negative": "‏‎-{n} {c}‏" }
+    },
+    "units": {
+      "celsius": {
+        "zero": { "positive": "{n}°م", "negative": "‎-{n}°م" },
+        "one": { "positive": "{n}°م", "negative": "‎-{n}°م" },
+        "two": { "positive": "{n}°م", "negative": "‎-{n}°م" },
+        "few": { "positive": "{n}°م", "negative": "‎-{n}°م" },
+        "many": { "positive": "{n}°م", "negative": "‎-{n}°م" },
+        "other": { "positive": "{n}°م", "negative": "‎-{n}°م" }
+      },
+      "day": {
+        "zero": { "positive": "{n} يوم", "negative": "‎-{n} يوم" },
+        "one": { "positive": "يوم", "negative": "يوم" },
+        "two": { "positive": "يومان", "negative": "يومان" },
+        "few": { "positive": "{n} أيام", "negative": "‎-{n} أيام" },
+        "many": { "positive": "{n} يومًا", "negative": "‎-{n} يومًا" },
+        "other": { "positive": "{n} يوم", "negative": "‎-{n} يوم" }
+      },
+      "hour": {
+        "zero": { "positive": "{n} س", "negative": "‎-{n} س" },
+        "one": { "positive": "{n} س", "negative": "‎-{n} س" },
+        "two": { "positive": "{n} س", "negative": "‎-{n} س" },
+        "few": { "positive": "{n} س", "negative": "‎-{n} س" },
+        "many": { "positive": "{n} س", "negative": "‎-{n} س" },
+        "other": { "positive": "{n} س", "negative": "‎-{n} س" }
+      },
+      "minute": {
+        "zero": { "positive": "{n} د", "negative": "‎-{n} د" },
+        "one": { "positive": "{n} د", "negative": "‎-{n} د" },
+        "two": { "positive": "{n} د", "negative": "‎-{n} د" },
+        "few": { "positive": "{n} د", "negative": "‎-{n} د" },
+        "many": { "positive": "{n} د", "negative": "‎-{n} د" },
+        "other": { "positive": "{n} د", "negative": "‎-{n} د" }
+      }
+    }
+  }
+}

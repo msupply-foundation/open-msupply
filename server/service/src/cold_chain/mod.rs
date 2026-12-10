@@ -30,6 +30,9 @@ pub mod update_temperature_breach;
 pub mod update_temperature_log;
 mod validate;
 
+#[cfg(test)]
+mod tests;
+
 pub trait ColdChainServiceTrait: Sync + Send {
     fn get_temperature_logs(
         &self,

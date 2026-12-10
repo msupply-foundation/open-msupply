@@ -523,6 +523,7 @@ export type InitialiseAsCentralServerMutation = {
           | { __typename: 'AdminUserCreationFailed'; description: string }
           | { __typename: 'AdminUsernameRequired'; description: string }
           | { __typename: 'AlreadyInitialised'; description: string }
+          | { __typename: 'HomeCurrencyCodeInvalid'; description: string }
           | { __typename: 'NotSupportedOnAndroid'; description: string }
           | { __typename: 'StoreNameRequired'; description: string };
       }

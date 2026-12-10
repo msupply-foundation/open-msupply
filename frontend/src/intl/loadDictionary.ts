@@ -1,7 +1,12 @@
 import * as i18n from '@solid-primitives/i18n';
 import type { BaseRecordDict } from '@solid-primitives/i18n';
 import { sameFetchedValue } from '../typeHelpers';
-import { locale as activeLocale, dictionaries, setDictionaries } from './intl';
+import {
+  locale as activeLocale,
+  dictionaries,
+  setCustomStrings,
+  setDictionaries,
+} from './intl';
 import type { FlatDict, SupportedLocale } from './locales';
 import { clearCache, readCache, writeCache } from './dictionaryCache';
 import { fetchCustomTranslations } from './customTranslations';
@@ -18,7 +23,14 @@ const loadCommon = async (locale: SupportedLocale): Promise<BaseRecordDict> => {
   }
 };
 
-const merge = (locale: SupportedLocale, dict: FlatDict): void => {
+const merge = (
+  locale: SupportedLocale,
+  dict: FlatDict,
+  custom: FlatDict
+): void => {
+  // The site's own strings, kept apart too (intl.ts › siteString). Equal
+  // strings publish nothing: the signal compares structurally.
+  setCustomStrings(previous => ({ ...previous, [locale]: custom }));
   // Skip the publish when nothing changed (kdd/state-management decision 5):
   // the dict is REBUILT on every load (cache re-parse, or bundled+custom
   // merge), so its identity never survives even when no string changed — and
@@ -45,7 +57,7 @@ export const loadDictionary = async (
 ): Promise<void> => {
   const cached = readCache(locale);
   if (cached) {
-    merge(locale, cached);
+    merge(locale, cached.dict, cached.custom);
     return;
   }
 
@@ -63,8 +75,8 @@ export const loadDictionary = async (
     ...custom,
   };
 
-  writeCache(locale, flat);
-  merge(locale, flat);
+  writeCache(locale, flat, custom);
+  merge(locale, flat, custom);
 };
 
 /**

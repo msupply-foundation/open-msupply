@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { createGlobalActions } from './globalActions';
-import { registeredActions } from '../ui/utils/keyActions';
-import { ESCAPE } from '../ui/utils/shortcuts';
+import { bindingRegistered, registeredActions } from '../ui/utils/keyActions';
+import { ALT_SHIFT_S, ESCAPE } from '../ui/utils/shortcuts';
 
 // The Escape ladder's tail (spec/keyboard KB-X5). Node environment, so
 // `document` is stubbed with just the two queries the rung makes.
@@ -9,7 +9,7 @@ import { ESCAPE } from '../ui/utils/shortcuts';
 const escapeRung = () =>
   registeredActions().find(action => action.shortcut === ESCAPE)!;
 
-const setUp = (openModal: boolean) => {
+const setUp = (openModal: boolean, syncAvailable = true) => {
   vi.stubGlobal('document', {
     querySelectorAll: () => [],
     querySelector: (selector: string) =>
@@ -18,6 +18,7 @@ const setUp = (openModal: boolean) => {
   const handlers = {
     syncNow: vi.fn(),
     openSync: vi.fn(),
+    syncAvailable: () => syncAvailable,
     requestLogout: vi.fn(),
     exitFullScreen: vi.fn(() => false),
     navigateUp: vi.fn(),
@@ -42,5 +43,31 @@ describe('KB-X5 — Escape navigates up, except under an open modal', () => {
     escapeRung().run();
     expect(handlers.navigateUp).not.toHaveBeenCalled();
     expect(handlers.exitFullScreen).not.toHaveBeenCalled();
+  });
+});
+
+// A standalone central server has no upstream to sync with, so the palette
+// offers no sync rows and the sync binding does nothing (OMS-REG-FTR-03.28).
+describe('OMS-REG-FTR-03.28 — no sync actions on a standalone central server', () => {
+  const syncActions = () =>
+    registeredActions().filter(
+      action => action.name === 'sync' || action.name === 'button.sync-details'
+    );
+
+  it('offers both sync actions and the sync binding where sync is available', () => {
+    setUp(false);
+    expect(syncActions()).toHaveLength(2);
+    expect(syncActions().every(action => action.disabled?.() !== true)).toBe(
+      true
+    );
+    expect(bindingRegistered(ALT_SHIFT_S)).toBe(true);
+  });
+  it('disables both sync actions, and with them the sync binding, where it is not', () => {
+    setUp(false, false);
+    expect(syncActions()).toHaveLength(2);
+    expect(syncActions().every(action => action.disabled?.() === true)).toBe(
+      true
+    );
+    expect(bindingRegistered(ALT_SHIFT_S)).toBe(false);
   });
 });

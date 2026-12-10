@@ -193,6 +193,10 @@ export const TOKEN_RECIPES: Record<string, ModeRecipes> = {
     light: mix('page', 'muted', 0.84),
     dark: mix('page', 'muted', 0.86),
   },
+  '--page-body-shade': {
+    light: mix('page', 'body', 0.955),
+    dark: mix('page', 'body', 0.97),
+  },
   '--bg-input': {
     light: mix('page', 'body', 0.95),
     dark: mix('page', 'body', 0.95),
@@ -483,6 +487,7 @@ export const NEUTRAL_FAMILY: string[] = [
   '--bg-group-light',
   '--bg-group-main',
   '--bg-group-dark',
+  '--page-body-shade',
   '--bg-input',
   '--bg-disabled',
   '--header-bg',
@@ -535,6 +540,10 @@ export const HUE_ROLES: RoleName[] = [
 export const NOT_THEMABLE: Record<string, string> = {
   // An alias in tokens.css: its whole job is to track --secondary-main.
   '--info-main': 'aliases --secondary-main',
+  // An alias too: the readable one of the accent's shades in each mode
+  // (light --secondary-dark, dark --secondary-light), so it follows the accent.
+  '--secondary-text':
+    'aliases --secondary-dark (light) / --secondary-light (dark)',
   // Shadows and the scrim: no role (Carl 2026-07-30), reachable via `tokens`.
   '--shadow-1': 'no shadow role — use `tokens`',
   '--shadow-2': 'no shadow role — use `tokens`',
@@ -543,6 +552,10 @@ export const NOT_THEMABLE: Record<string, string> = {
   '--shadow-drawer': 'no shadow role — use `tokens`',
   '--shadow-frozen-col': 'no shadow role — use `tokens`',
   '--overlay-scrim': 'no shadow role — use `tokens`',
+  // Tag tints: no tag role yet, reachable via `tokens`.
+  '--tag-violet': 'no tag role — use `tokens`',
+  '--tag-teal': 'no tag role — use `tokens`',
+  '--tag-neutral': 'no tag role — use `tokens`',
 };
 
 /** Every token a `tokens` entry may name. */

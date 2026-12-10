@@ -35,17 +35,12 @@ pub fn insert_vvm_status_log(
     let vvm_status_log = ctx
         .connection
         .transaction_sync(|connection| {
-            validate(&input, connection)?;
+            let mut stock_line = validate(&input, store_id, connection)?;
             let vvm_status_log = generate(store_id, &ctx.user_id, input.clone());
             VVMStatusLogRowRepository::new(connection).upsert_one(&vvm_status_log)?;
 
-            let stock_line_repository = StockLineRowRepository::new(connection);
-            let mut stock_line = stock_line_repository
-                .find_one_by_id(&input.stock_line_id.to_string())?
-                .ok_or(InsertVVMStatusLogError::StockLineDoesNotExist)?;
-
             stock_line.vvm_status_id = Some(vvm_status_log.status_id.clone());
-            stock_line_repository.upsert_one(&stock_line)?;
+            StockLineRowRepository::new(connection).upsert_one(&stock_line)?;
 
             Ok(vvm_status_log)
         })

@@ -18,8 +18,11 @@ import { t, tPlural } from '../../../intl';
 import { usePortalMount } from '../../utils/portalMount';
 import type { FocusTarget } from '../../utils/createFocusTarget';
 import { keepPopupOpenOnInsideContent } from './dismissInsideGuard';
+import { HighlightFirstMatch } from './HighlightFirstMatch';
 import {
+  createFocusOpenGate,
   sectionOptions,
+  skipsHighlight,
   typedQuery,
   visibleOptions,
   type Section,
@@ -27,6 +30,7 @@ import {
 } from './comboboxLogic';
 import { isNearScrollEnd } from '../../utils/createPaginatedSearch';
 import styles from './Combobox.module.css';
+import popupHeight from './popupHeight.module.css';
 
 /*
  * Client mode: how many matching options are MOUNTED at once (see
@@ -220,6 +224,13 @@ export interface ComboboxProps<T> {
    */
   onOpenChange?: (open: boolean) => void;
   /**
+   * `false`: focusing the field leaves the listbox closed — a dialog's
+   * initial focus landing on its only picker, where an open listbox would
+   * cover the dialog's own body and buttons. A click, typing, the arrow keys
+   * or the chevron still open it. Default `true` (opens on focus).
+   */
+  openOnFocus?: boolean;
+  /**
    * Visually hide the label (kept for a11y) — for use inside a FieldRow that
    * shows it.
    */
@@ -327,6 +338,11 @@ export const Combobox = <T,>(props: ComboboxProps<T>) => {
   // Whether the mouseup now in flight is the one that focused the input — see
   // the Input's onMouseDown/onMouseUp.
   let selectOnMouseUp = false;
+  // `openOnFocus={false}`: the listbox's open state, held here so the open
+  // a focus event asks for can be refused (createFocusOpenGate).
+  const [listOpen, setListOpen] = createSignal(false);
+  const focusGate = createFocusOpenGate();
+  const opensOnFocus = () => props.openOnFocus ?? true;
 
   // Server mode: the caller drives filtering via onInputChange (it refetches
   // `items`), so we disable Kobalte's client-side filter and let it show every
@@ -420,18 +436,36 @@ export const Combobox = <T,>(props: ComboboxProps<T>) => {
   // portal is used.
   const portalMount = usePortalMount();
 
-  const matches = (item: T, input: string) => {
-    // Grouped mode: an item with no group is PINNED, and a pinned item is
-    // never searched for — it stays listed whatever is typed. Applied here, so
-    // the rule holds for the capped client list AND Kobalte's own filter
-    // below, which share this predicate.
-    if (props.itemGroup && props.itemGroup(item) === undefined) return true;
-    return props.filter
+  // Whether the item itself answers what was typed — the caller's predicate,
+  // or the default locale-aware substring test on its label.
+  const textMatches = (item: T, input: string) =>
+    props.filter
       ? props.filter(item, input)
       : props
           .itemToString(item)
           .toLocaleLowerCase()
           .includes(input.toLocaleLowerCase());
+
+  const isPinned = (item: T) =>
+    props.itemGroup !== undefined && props.itemGroup(item) === undefined;
+
+  const matches = (item: T, input: string) => {
+    // Grouped mode: an item with no group is PINNED, and a pinned item is
+    // never searched for — it stays listed whatever is typed. Applied here, so
+    // the rule holds for the capped client list AND Kobalte's own filter
+    // below, which share this predicate.
+    if (isPinned(item)) return true;
+    return textMatches(item, input);
+  };
+
+  // Listed rows the first-match highlight passes over (see skipsHighlight).
+  const skipHighlight = (item: T) => {
+    const sel = selected();
+    return skipsHighlight({
+      held: sel !== null && keyOf(sel) === keyOf(item),
+      pinned: isPinned(item),
+      matchesQuery: textMatches(item, queryText()),
+    });
   };
 
   // What this combobox is searching for: the input text ONLY counts while it's
@@ -642,7 +676,14 @@ export const Combobox = <T,>(props: ComboboxProps<T>) => {
       value={selected()}
       onChange={handleChange}
       onInputChange={handleInputChange}
-      onOpenChange={open => props.onOpenChange?.(open)}
+      open={opensOnFocus() ? undefined : listOpen()}
+      onOpenChange={(open, mode) => {
+        if (!opensOnFocus()) {
+          if (!focusGate.accepts(open, mode)) return;
+          setListOpen(open);
+        }
+        props.onOpenChange?.(open);
+      }}
       // Grouped mode ONLY: the key that marks a node as a SECTION rather than
       // an option, plus the heading it renders as. It must stay undefined for
       // a flat list — set, Kobalte reads the key off EVERY top-level node
@@ -682,6 +723,8 @@ export const Combobox = <T,>(props: ComboboxProps<T>) => {
         </KCombobox.Item>
       )}
     >
+      {/* Typing highlights the first match, so Enter picks it. */}
+      <HighlightFirstMatch<T> query={queryText} skip={skipHighlight} />
       {/* hideLabel names the input via aria-label instead of a visually-hidden
           label element — same accessible name, no duplicate text node beside
           the label the surrounding layout (a FieldRow) already shows (a hidden
@@ -738,6 +781,7 @@ export const Combobox = <T,>(props: ComboboxProps<T>) => {
             event: FocusEvent & { currentTarget: HTMLInputElement }
           ) => {
             if (selected() !== null) event.currentTarget.select();
+            if (!opensOnFocus()) focusGate.focused();
           }}
           // The FOCUSING click needs the same treatment: a mouse press lands
           // its own caret after focus runs, collapsing the selection the
@@ -767,7 +811,7 @@ export const Combobox = <T,>(props: ComboboxProps<T>) => {
               props.inputTestId ? `${props.inputTestId}-clear` : undefined
             }
             disabled={props.disabled}
-            aria-label="Clear selection"
+            aria-label={t('label.clear-selection')}
             onClick={() => {
               handleChange(null);
               inputEl?.focus();
@@ -776,7 +820,10 @@ export const Combobox = <T,>(props: ComboboxProps<T>) => {
             <CloseIcon />
           </button>
         </Show>
-        <KCombobox.Trigger class={styles.toggle} aria-label="Toggle options">
+        <KCombobox.Trigger
+          class={styles.toggle}
+          aria-label={t('label.toggle-options')}
+        >
           <KCombobox.Icon class={styles.toggleIcon}>
             <ChevronDownIcon />
           </KCombobox.Icon>
@@ -832,8 +879,8 @@ export const Combobox = <T,>(props: ComboboxProps<T>) => {
           ref={contentEl}
           class={
             props.matchTriggerWidth === false
-              ? `${styles.content} ${styles.contentGrow}`
-              : styles.content
+              ? `${styles.content} ${styles.contentGrow} ${popupHeight.fitHeight}`
+              : `${styles.content} ${popupHeight.fitHeight}`
           }
           // Keep the listbox open only when a pointerdown lands inside this
           // popup's own content — Kobalte otherwise dismisses an option click
@@ -858,6 +905,7 @@ export const Combobox = <T,>(props: ComboboxProps<T>) => {
               next page near the bottom (see onListboxScroll). */}
           <KCombobox.Listbox
             class={styles.listbox}
+            data-scroll-rail=""
             onScroll={serverMode() ? onListboxScroll : undefined}
           />
           {/* The cap is biting (see DEFAULT_MAX_VISIBLE_OPTIONS): say so, with

@@ -56,6 +56,9 @@ pub struct ServerSettings {
     pub standalone_admin_username: Option<String>,
     #[serde(default)]
     pub standalone_admin_password: Option<String>,
+    /// Three letters; USD when unset.
+    #[serde(default)]
+    pub standalone_home_currency_code: Option<String>,
 
     /// Number of actix-web worker threads. Defaults to the number of logical CPUs.
     /// Increase if 408 timeouts are observed under load.
@@ -120,6 +123,7 @@ pub fn test_settings(
             standalone_store_name: None,
             standalone_admin_username: None,
             standalone_admin_password: None,
+            standalone_home_currency_code: None,
             workers: None,
             inactivity_timeout_seconds: DEFAULT_INACTIVITY_TIMEOUT_SECONDS,
             token_refresh_interval_seconds: DEFAULT_TOKEN_REFRESH_INTERVAL_SECONDS,

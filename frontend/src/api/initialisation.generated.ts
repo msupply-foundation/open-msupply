@@ -122,6 +122,18 @@ export const InitialisationStatus = {
   query: "query initialisationStatus {\n  initialisationStatus {\n    status\n    siteName\n  }\n}",
 } as TypedDocument<InitialisationStatusResult, InitialisationStatusVariables>;
 
+export type InitialisationStatusAtStartupVariables = Record<string, never>;
+
+export type InitialisationStatusAtStartupResult = {
+  initialisationStatus: {
+  status: "INITIALISED" | "INITIALISING" | "PRE_INITIALISATION";
+};
+};
+
+export const InitialisationStatusAtStartup = {
+  query: "query initialisationStatusAtStartup {\n  initialisationStatus {\n    status\n  }\n}",
+} as TypedDocument<InitialisationStatusAtStartupResult, InitialisationStatusAtStartupVariables>;
+
 export type IsCentralServerVariables = Record<string, never>;
 
 export type IsCentralServerResult = {
@@ -131,6 +143,16 @@ export type IsCentralServerResult = {
 export const IsCentralServer = {
   query: "query isCentralServer {\n  isCentralServer\n}",
 } as TypedDocument<IsCentralServerResult, IsCentralServerVariables>;
+
+export type IsCentralStandaloneVariables = Record<string, never>;
+
+export type IsCentralStandaloneResult = {
+  isCentralStandalone: boolean;
+};
+
+export const IsCentralStandalone = {
+  query: "query isCentralStandalone {\n  isCentralStandalone\n}",
+} as TypedDocument<IsCentralStandaloneResult, IsCentralStandaloneVariables>;
 
 export type ServerVersionVariables = Record<string, never>;
 
@@ -189,6 +211,8 @@ export type InitialiseAsCentralServerVariables = {
     storeName: string;
     adminUsername: string;
     adminPassword: string;
+    homeCurrencyCode?: string | null;
+    today?: string | null;
   };
 };
 
@@ -201,7 +225,7 @@ export type InitialiseAsCentralServerResult = {
   __typename: "InitialiseAsCentralServerError";
 } & {
   error: {
-  __typename: "AdminPasswordRequired" | "AdminUserCreationFailed" | "AdminUsernameRequired" | "AlreadyInitialised" | "NotSupportedOnAndroid" | "StoreNameRequired";
+  __typename: "AdminPasswordRequired" | "AdminUserCreationFailed" | "AdminUsernameRequired" | "AlreadyInitialised" | "HomeCurrencyCodeInvalid" | "NotSupportedOnAndroid" | "StoreNameRequired";
   description: string;
 };
 });

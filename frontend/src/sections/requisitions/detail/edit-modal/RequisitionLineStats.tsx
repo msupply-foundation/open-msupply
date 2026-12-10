@@ -26,7 +26,7 @@ import { Num } from '@/ui/elements/typography/Num';
 // swapping the representation recalculates the bars. Both summaries come from
 // a server read keyed on the SAVED line — a not-yet-saved item has none (D75).
 // Until the stats are in, each tab says why (unsaved, loading, failed) rather
-// than drawing empty charts that read as no stock (OMS-REG-DIST-06.49).
+// than drawing empty charts that read as no stock (OMS-REG-DIST-06.51).
 
 // The two sections' relative widths (the reference's calculatePercentage):
 // each section's bar is sized against the OTHER section's total, so the two

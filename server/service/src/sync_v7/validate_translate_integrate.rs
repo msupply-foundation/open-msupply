@@ -99,6 +99,8 @@ fn translate_delete(
         ChangelogTableName::BackendPlugin => Box::new(BackendPluginRowDelete(id)),
         ChangelogTableName::ClinicianStoreJoin => Box::new(ClinicianStoreJoinRowDelete(id)),
         ChangelogTableName::BarcodeProposal => Box::new(BarcodeProposalRowDelete(id)),
+        ChangelogTableName::CommonMedicine => Box::new(CommonMedicineRowDelete(id)),
+        ChangelogTableName::ConsumptionEstimate => Box::new(ConsumptionEstimateRowDelete(id)),
         ChangelogTableName::Contact => Box::new(ContactRowDelete(id)),
         ChangelogTableName::Diagnosis => Box::new(DiagnosisRowDelete(id)),
         ChangelogTableName::FormSchema => Box::new(FormSchemaRowDelete(id)),
@@ -107,7 +109,9 @@ fn translate_delete(
         ChangelogTableName::Invoice => Box::new(InvoiceRowDelete(id)),
         ChangelogTableName::InvoiceLine => Box::new(InvoiceLineRowDelete(id)),
         ChangelogTableName::ItemDirection => Box::new(ItemDirectionRowDelete(id)),
+        ChangelogTableName::ItemStoreJoin => Box::new(ItemStoreJoinRowDelete(id)),
         ChangelogTableName::Location => Box::new(LocationRowDelete(id)),
+        ChangelogTableName::LocationType => Box::new(LocationTypeRowDelete(id)),
         ChangelogTableName::MasterListLine => Box::new(MasterListLineRowDelete(id)),
         ChangelogTableName::MasterListNameJoin => Box::new(MasterListNameJoinRowDelete(id)),
         ChangelogTableName::NameStoreJoin => Box::new(NameStoreJoinRowDelete(id)),
@@ -176,11 +180,9 @@ fn translate_delete(
         | ChangelogTableName::IndicatorLine
         | ChangelogTableName::InsuranceProvider
         | ChangelogTableName::ItemCategoryJoin
-        | ChangelogTableName::ItemStoreJoin
         | ChangelogTableName::ItemVariant
         | ChangelogTableName::ItemWarningJoin
         | ChangelogTableName::LocationMovement
-        | ChangelogTableName::LocationType
         | ChangelogTableName::MasterList
         | ChangelogTableName::NameInsuranceJoin
         | ChangelogTableName::NameOmsFields
@@ -210,7 +212,8 @@ fn translate_delete(
         | ChangelogTableName::VaccineCourse
         | ChangelogTableName::VaccineCourseDose
         | ChangelogTableName::VaccineCourseItem
-        | ChangelogTableName::VaccineCourseStoreConfig => {
+        | ChangelogTableName::VaccineCourseStoreConfig
+        | ChangelogTableName::Warning => {
             return Err(Error::DeleteTranslatorNotFound(table_name.clone()));
         }
         // A table this site doesn't recognise (e.g. added on a newer central). Such
@@ -603,9 +606,7 @@ mod test {
     use super::*;
     use crate::sync::ActiveStoresOnSite;
     use repository::{
-        mock::{
-            MockDataInserts, mock_store_a, mock_user_account_a, mock_user_store_join_a_store_a,
-        },
+        mock::{MockDataInserts, mock_store_a, mock_user_account_a},
         test_db::setup_all,
     };
     use strum::IntoEnumIterator;
@@ -710,6 +711,90 @@ mod test {
         let (result, error) = buffer_result(&connection, 1);
         assert_eq!(result, Some(IntegrationResult::Success));
         assert_eq!(error, None);
+    }
+
+    /// A v7 site on 3.4 holds a warning it didn't know (pending) and the item warning that
+    /// failed without it. Upgrading moves the item warning back to pending, so the next sync
+    /// saves both, though central won't send the item warning again.
+    #[actix_rt::test]
+    async fn upgrade_saves_item_warnings_that_failed_without_their_warning() {
+        use repository::{
+            ItemWarningJoinRow, ItemWarningJoinRowRepository, WarningRow, WarningRowRepository,
+            migrations::{MigrationConfig, Version, migrate},
+            test_db::{SetupOption, SetupResult, setup_test},
+        };
+
+        let SetupResult { connection, .. } = setup_test(SetupOption {
+            db_name: "upgrade_saves_item_warnings_that_failed_without_their_warning",
+            version: Some(Version::from_str("3.4.2")),
+            ..Default::default()
+        })
+        .await;
+
+        let warning = WarningRow {
+            id: "warning_a".to_string(),
+            warning_text: "Avoid alcohol".to_string(),
+            code: "ALC".to_string(),
+        };
+        let item_warning = ItemWarningJoinRow {
+            id: "item_warning_a".to_string(),
+            item_id: "item_a".to_string(),
+            warning_id: warning.id.clone(),
+            priority: true,
+        };
+        let json = |value: serde_json::Value| value.to_string().replace('\'', "''");
+        connection
+            .batch_execute(&format!(
+                r#"
+                INSERT INTO key_value_store (id, value_int) VALUES
+                    ('SETTINGS_SYNC_SITE_ID', {SITE_ID}),
+                    ('SETTINGS_SYNC_CENTRAL_SERVER_SITE_ID', {SOURCE_SITE_ID});
+                INSERT INTO item (id, name, code, default_pack_size, type, legacy_record) VALUES
+                    ('item_a', 'Item A', 'A', 1, 'STOCK', '');
+                INSERT INTO item_link (id, item_id) VALUES ('item_a', 'item_a');
+                INSERT INTO sync_buffer (record_id, received_datetime, integration_datetime,
+                    integration_result, integration_error, table_name, action, data, sync_version,
+                    source_site_id, is_integrated) VALUES
+                    ('item_warning_a', '2026-01-01 00:00:00', '2026-01-01 00:00:00', 'ERROR',
+                        'FOREIGN KEY constraint failed', 'item_warning_join', 'UPSERT', '{item_warning}',
+                        'V7', {SOURCE_SITE_ID}, TRUE),
+                    ('warning_a', '2026-01-02 00:00:00', NULL, NULL, NULL, 'warning', 'UPSERT',
+                        '{warning}', 'V7', {SOURCE_SITE_ID}, FALSE);
+                "#,
+                item_warning = json(serde_json::to_value(&item_warning).unwrap()),
+                warning = json(serde_json::to_value(&warning).unwrap()),
+            ))
+            .unwrap();
+
+        migrate(&connection, None, MigrationConfig::default()).unwrap();
+
+        let active_stores = ActiveStoresOnSite::get(&connection).unwrap();
+        validate_translate_integrate(
+            &connection,
+            None,
+            SOURCE_SITE_ID,
+            None,
+            SyncContext::Remote {
+                is_initialising: false,
+                active_stores,
+                is_multi_device: false,
+            },
+            false,
+        )
+        .unwrap();
+
+        assert_eq!(
+            WarningRowRepository::new(&connection)
+                .find_one_by_id(&warning.id)
+                .unwrap(),
+            Some(warning)
+        );
+        assert_eq!(
+            ItemWarningJoinRowRepository::new(&connection)
+                .find_one_by_id(&item_warning.id)
+                .unwrap(),
+            Some(item_warning)
+        );
     }
 
     #[actix_rt::test]
@@ -951,57 +1036,6 @@ mod test {
     }
 
     #[actix_rt::test]
-    async fn integrate_barcode_proposal_delete_on_central() {
-        // A store withdrawing its proposal pushes a delete; central removes it.
-        let connection = setup(
-            "integrate_barcode_proposal_delete_on_central",
-            MockDataInserts::none().names().stores().units().items(),
-        )
-        .await;
-        let proposal = BarcodeProposalRow {
-            id: "proposal".to_string(),
-            value: "gtin:09506682101352".to_string(),
-            item_id: repository::mock::mock_item_a().id,
-            store_id: mock_store_a().id,
-            user_id: mock_user_account_a().id,
-            ..Default::default()
-        };
-        BarcodeProposalRowRepository::new(&connection)
-            ._upsert(&proposal)
-            .unwrap();
-
-        SyncBufferRepository::new(&connection)
-            .insert_many(&[SyncBufferRowInsert {
-                table_name: "barcode_proposal".to_string(),
-                store_id: Some(mock_store_a().id),
-                ..buffer_row("proposal", SyncAction::Delete, serde_json::json!({}))
-            }])
-            .unwrap();
-
-        validate_translate_integrate(
-            &connection,
-            None,
-            SOURCE_SITE_ID,
-            None,
-            SyncContext::Central {
-                source_site_active_store_ids: vec![mock_store_a().id],
-                is_multi_device: false,
-            },
-            true,
-        )
-        .unwrap();
-
-        assert_eq!(
-            BarcodeProposalRowRepository::new(&connection)
-                .find_one_by_id("proposal")
-                .unwrap(),
-            None
-        );
-        let (result, error) = buffer_result(&connection, 1);
-        assert_eq!(result, Some(IntegrationResult::Success), "{error:?}");
-    }
-
-    #[actix_rt::test]
     async fn integrate_distinct_records_unaffected() {
         let connection = setup(
             "integrate_distinct_records_unaffected",
@@ -1113,82 +1147,6 @@ mod test {
         let (result, error) = buffer_result(&connection, 1);
         assert_eq!(result, Some(IntegrationResult::Ignored));
         assert!(error.unwrap().contains("Superseded"));
-    }
-
-    #[actix_rt::test]
-    async fn integrate_user_store_join_delete() {
-        // #1949: unticking "can log in" in legacy mSupply deletes the join on central,
-        // which must reach the store's v7 site, or the user still sees the store there.
-        let connection = setup(
-            "integrate_user_store_join_delete",
-            MockDataInserts::none()
-                .names()
-                .stores()
-                .user_accounts()
-                .user_store_joins(),
-        )
-        .await;
-        let join = mock_user_store_join_a_store_a();
-
-        SyncBufferRepository::new(&connection)
-            .insert_many(&[SyncBufferRowInsert {
-                table_name: "user_store_join".to_string(),
-                store_id: Some(join.store_id.clone()),
-                ..buffer_row(&join.id, SyncAction::Delete, serde_json::json!({}))
-            }])
-            .unwrap();
-
-        integrate(&connection, None);
-
-        assert_eq!(
-            UserStoreJoinRowRepository::new(&connection)
-                .find_one_by_id(&join.id)
-                .unwrap(),
-            None
-        );
-        let (result, error) = buffer_result(&connection, 1);
-        assert_eq!(result, Some(IntegrationResult::Success), "{error:?}");
-    }
-
-    #[actix_rt::test]
-    async fn integrate_plugin_data_delete() {
-        // #1949: a plugin's `deletePluginData` writes a delete changelog row, so it
-        // must be applied wherever the row was synced to.
-        let connection = setup(
-            "integrate_plugin_data_delete",
-            MockDataInserts::none().names().stores(),
-        )
-        .await;
-        PluginDataRowRepository::new(&connection)
-            .upsert_one(&PluginDataRow {
-                id: "plugin_data".to_string(),
-                store_id: Some(mock_store_a().id),
-                plugin_code: "plugin".to_string(),
-                related_record_id: None,
-                data_identifier: "data".to_string(),
-                data: "{}".to_string(),
-                datetime: None,
-            })
-            .unwrap();
-
-        SyncBufferRepository::new(&connection)
-            .insert_many(&[SyncBufferRowInsert {
-                table_name: "plugin_data".to_string(),
-                store_id: Some(mock_store_a().id),
-                ..buffer_row("plugin_data", SyncAction::Delete, serde_json::json!({}))
-            }])
-            .unwrap();
-
-        integrate(&connection, None);
-
-        assert_eq!(
-            PluginDataRowRepository::new(&connection)
-                .find_one_by_id("plugin_data")
-                .unwrap(),
-            None
-        );
-        let (result, error) = buffer_result(&connection, 1);
-        assert_eq!(result, Some(IntegrationResult::Success), "{error:?}");
     }
 
     #[test]

@@ -38,10 +38,10 @@ export type BatchStocktakeLinesInput = Omit<
   'storeId'
 >;
 
-// The outcome of one batch call: what committed + which lines errored (by
-// typename). `undefined` means the whole call failed at transport / NodeError
-// level (already surfaced by the global modal), so there is nothing per-line to
-// reflect.
+// The outcome of one batch call: what committed (nothing, when an atomic call
+// had any error) + which lines errored (by typename). `undefined` means the
+// whole call failed at transport / NodeError level (already surfaced by the
+// global modal), so there is nothing per-line to reflect.
 export type BatchStocktakeLinesOutcome = {
   commit: LineEditCommit;
   errors: LineErrors;
@@ -80,6 +80,11 @@ export const runBatchStocktakeLines = async (
     if (r.response.__typename === 'DeleteResponse') deletedIds.push(r.id);
     else errors.set(r.id, r.response.error.__typename);
   }
+
+  // Without continueOnError one refused line rolls the whole batch back, but
+  // the server still reports the others as saved (#2099): nothing committed.
+  if (errors.size > 0 && !input.continueOnError)
+    return { commit: { inserted: [], updated: [], deletedIds: [] }, errors };
 
   return { commit: { inserted, updated, deletedIds }, errors };
 };

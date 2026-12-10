@@ -1,12 +1,11 @@
 import { createSignal, Show, type Component } from 'solid-js';
-import { formatFileSize, t } from '@/intl';
+import { t } from '@/intl';
 import { DocumentUploadPanel } from '@/ui/elements/display/DocumentUploadPanel';
 import { Alert } from '@/ui/elements/feedback/Alert';
 import { Stack } from '@/ui/layout/Stack/Stack';
 import { ContentContainer } from '@/ui/layout/ContentContainer/ContentContainer';
 import { FormColumns } from '@/ui/layout/Form/FormColumns';
 import { FormColumn } from '@/ui/layout/Form/FormColumn';
-import type { FileRejection } from '@/ui/elements/inputs/uploadFiles';
 import {
   deleteSyncFile,
   syncFileUrl,
@@ -16,8 +15,7 @@ import type { AssetDetailFragment } from '../equipment.generated';
 import {
   ACCEPT,
   batchTooLarge,
-  describeRejections,
-  MAX_BATCH_BYTES,
+  batchTooLargeMessage,
   MAX_FILE_BYTES,
 } from '@/domain/syncFiles';
 import styles from './DocumentsTab.module.css';
@@ -46,11 +44,7 @@ export const DocumentsTab: Component<{
   const onUpload = async (files: File[]) => {
     setErrorMessage(undefined);
     if (batchTooLarge(files)) {
-      setErrorMessage(
-        t('error.upload-too-large', {
-          maxSize: formatFileSize(MAX_BATCH_BYTES),
-        })
-      );
+      setErrorMessage(batchTooLargeMessage());
       return;
     }
     const result = await uploadSyncFiles(TABLE_NAME, props.asset.id, files);
@@ -68,9 +62,6 @@ export const DocumentsTab: Component<{
     if (result.ok) props.onChanged();
     else setErrorMessage(result.message);
   };
-
-  const onRejected = (rejections: FileRejection<File>[]) =>
-    setErrorMessage(describeRejections(rejections));
 
   return (
     // The page is fillBody for its table tabs, so this content brings the
@@ -103,7 +94,6 @@ export const DocumentsTab: Component<{
                 maxSize={MAX_FILE_BYTES}
                 onUpload={files => void onUpload(files)}
                 onDelete={document => void onDelete(document)}
-                onRejected={onRejected}
               />
             </FormColumn>
           </FormColumns>

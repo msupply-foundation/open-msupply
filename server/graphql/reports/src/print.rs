@@ -8,6 +8,7 @@ use repository::{ReportQueryExecutor, ReportSqlQuery, StoreRowRepository};
 use service::auth::{Resource, ResourceAccessRequest};
 use service::report::definition::{GraphQlQuery, PrintReportSort, ReportDefinition};
 use service::report::report_service::{ReportError, ResolvedReportQuery};
+use service::report::timezone::with_report_timezone;
 use service::service_provider::ServiceProvider;
 
 use crate::PrintFormat;
@@ -26,10 +27,43 @@ impl FailedToFetchReportData {
     }
 }
 
+/// The report's data query was refused because the user lacks a permission the data needs:
+/// a report is no way to see data the user couldn't query directly. `errors` are the query's
+/// GraphQL errors, whose `extensions.details` name the missing permissions.
+pub struct NoPermissionForReportData {
+    errors: serde_json::Value,
+}
+#[Object]
+impl NoPermissionForReportData {
+    pub async fn description(&self) -> &str {
+        "You don't have permission to see the data this report needs"
+    }
+
+    pub async fn errors(&self) -> &serde_json::Value {
+        &self.errors
+    }
+}
+
 #[derive(Interface)]
 #[graphql(field(name = "description", ty = "String"))]
 pub enum PrintReportErrorInterface {
     FailedToFetchReportData(FailedToFetchReportData),
+    NoPermissionForReportData(NoPermissionForReportData),
+}
+
+/// A failed data query is a permission refusal when any of its errors is a `Forbidden`: the
+/// report can't be printed for this user whatever else went wrong.
+fn fetch_error(errors: serde_json::Value) -> PrintReportErrorInterface {
+    let forbidden = errors.as_array().is_some_and(|errors| {
+        errors.iter().any(|error| {
+            error["message"] == StandardGraphqlError::Forbidden(String::new()).to_string()
+        })
+    });
+    if forbidden {
+        PrintReportErrorInterface::NoPermissionForReportData(NoPermissionForReportData { errors })
+    } else {
+        PrintReportErrorInterface::FailedToFetchReportData(FailedToFetchReportData { errors })
+    }
 }
 
 #[derive(SimpleObject)]
@@ -75,6 +109,8 @@ pub async fn generate_report(
             require_central_standalone: false,
         },
     )?;
+    // Set once here, so the queries, `convert_data` and the templates all see the same timezone
+    let arguments = with_report_timezone(arguments);
 
     let sort = sort.map(|s| s.to_domain());
     let service_provider = ctx.service_provider();
@@ -109,9 +145,7 @@ pub async fn generate_report(
         FetchResult::Data(data) => data,
         FetchResult::Error(errors) => {
             return Ok(PrintReportResponse::Error(PrintReportError {
-                error: PrintReportErrorInterface::FailedToFetchReportData(
-                    FailedToFetchReportData { errors },
-                ),
+                error: fetch_error(errors),
             }));
         }
     };
@@ -178,6 +212,8 @@ pub async fn generate_report_definition(
             require_central_standalone: false,
         },
     )?;
+    // Set once here, so the queries, `convert_data` and the templates all see the same timezone
+    let arguments = with_report_timezone(arguments);
 
     let service_provider = ctx.service_provider();
     let service_context = service_provider.context(store_id.clone(), user.user_id)?;
@@ -218,9 +254,7 @@ pub async fn generate_report_definition(
         FetchResult::Data(data) => data,
         FetchResult::Error(errors) => {
             return Ok(PrintReportResponse::Error(PrintReportError {
-                error: PrintReportErrorInterface::FailedToFetchReportData(
-                    FailedToFetchReportData { errors },
-                ),
+                error: fetch_error(errors),
             }));
         }
     };
@@ -445,4 +479,56 @@ fn map_error(error: ReportError) -> Result<PrintReportErrorInterface> {
     };
 
     Err(graphql_error.extend())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn error(message: &str) -> serde_json::Value {
+        serde_json::json!({ "message": message, "path": ["tenderQuotes"] })
+    }
+
+    fn forbidden() -> serde_json::Value {
+        error(&StandardGraphqlError::Forbidden(String::new()).to_string())
+    }
+
+    #[test]
+    fn fetch_error_with_only_a_forbidden_error_is_a_permission_refusal() {
+        let error = fetch_error(serde_json::json!([forbidden()]));
+        assert!(matches!(
+            error,
+            PrintReportErrorInterface::NoPermissionForReportData(_)
+        ));
+    }
+
+    #[test]
+    fn fetch_error_without_a_forbidden_error_is_a_failed_fetch() {
+        let error = fetch_error(serde_json::json!([
+            error("Variable \"$dataId\" is not defined."),
+            error("Internal error"),
+        ]));
+        assert!(matches!(
+            error,
+            PrintReportErrorInterface::FailedToFetchReportData(_)
+        ));
+    }
+
+    #[test]
+    fn fetch_error_with_a_forbidden_among_other_errors_is_a_permission_refusal() {
+        let error = fetch_error(serde_json::json!([error("Internal error"), forbidden()]));
+        assert!(matches!(
+            error,
+            PrintReportErrorInterface::NoPermissionForReportData(_)
+        ));
+    }
+
+    #[test]
+    fn fetch_error_that_is_not_a_list_of_errors_is_a_failed_fetch() {
+        let error = fetch_error(serde_json::json!({ "message": "Forbidden" }));
+        assert!(matches!(
+            error,
+            PrintReportErrorInterface::FailedToFetchReportData(_)
+        ));
+    }
 }

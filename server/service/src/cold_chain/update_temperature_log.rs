@@ -2,7 +2,8 @@ use super::{query_temperature_log::get_temperature_log, validate::check_temperat
 use crate::{SingleRecordError, service_provider::ServiceContext};
 use chrono::NaiveDateTime;
 use repository::{
-    RepositoryError, StorageConnection, TemperatureLogRow, TemperatureLogRowRepository,
+    LocationRowRepository, RepositoryError, SensorRowRepository, StorageConnection,
+    TemperatureBreachRowRepository, TemperatureLogRow, TemperatureLogRowRepository,
     temperature_log::TemperatureLog,
 };
 
@@ -10,6 +11,9 @@ use repository::{
 pub enum UpdateTemperatureLogError {
     TemperatureLogDoesNotExist,
     TemperatureLogDoesNotBelongToCurrentStore,
+    SensorDoesNotExist,
+    LocationDoesNotExist,
+    TemperatureBreachDoesNotExist,
     UpdatedRecordNotFound,
     LocationIsOnHold,
     DatabaseError(RepositoryError),
@@ -54,6 +58,19 @@ pub fn validate(
     };
     if temperature_log_row.store_id != *store_id {
         return Err(UpdateTemperatureLogError::TemperatureLogDoesNotBelongToCurrentStore);
+    }
+    SensorRowRepository::new(connection)
+        .find_one_by_id(store_id, &input.sensor_id)?
+        .ok_or(UpdateTemperatureLogError::SensorDoesNotExist)?;
+    if let Some(location_id) = &input.location_id {
+        LocationRowRepository::new(connection)
+            .find_one_by_id(store_id, location_id)?
+            .ok_or(UpdateTemperatureLogError::LocationDoesNotExist)?;
+    }
+    if let Some(temperature_breach_id) = &input.temperature_breach_id {
+        TemperatureBreachRowRepository::new(connection)
+            .find_one_by_id(store_id, temperature_breach_id)?
+            .ok_or(UpdateTemperatureLogError::TemperatureBreachDoesNotExist)?;
     }
 
     Ok(temperature_log_row)

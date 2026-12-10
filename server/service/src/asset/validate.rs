@@ -8,18 +8,42 @@ use repository::{
     asset_property_row::{AssetPropertyRow, AssetPropertyRowRepository},
     assets::{
         asset_log_row::{AssetLogRow, AssetLogRowRepository},
-        asset_row::{AssetRow, AssetRowRepository},
+        asset_row::{AssetRow, AssetRowRepository, StoreAccess},
     },
     location::{LocationFilter, LocationRepository},
 };
 
 use super::update::UpdateAssetError;
+use crate::sync::CentralServerConfig;
 
 pub fn check_asset_exists(
     id: &str,
     connection: &StorageConnection,
 ) -> Result<Option<AssetRow>, RepositoryError> {
-    AssetRowRepository::new(connection).find_one_by_id(id)
+    // Any store's: a new asset's id mustn't be taken in any store
+    AssetRowRepository::new(connection).find_one_by_id_any_store(id)
+}
+
+/// The equipment a user working in `store_id` may manage, or put equipment in: see
+/// [`StoreAccess`]. Lookups take it as `AssetRowRepository::find_one_by_id(access, id)`.
+pub fn asset_store_access(store_id: &str) -> StoreAccess<'_> {
+    StoreAccess {
+        store_id,
+        central: CentralServerConfig::is_central_server(),
+    }
+}
+
+/// The one store whose equipment a user working in `store_id` is limited to (along with
+/// equipment that has no store), or `None` on a central server, which manages equipment
+/// for every store. Lists filter by it, and changes check it through
+/// [`asset_store_access`].
+pub fn asset_store_scope(store_id: &str) -> Option<&str> {
+    asset_store_scope_on(store_id, CentralServerConfig::is_central_server())
+}
+
+/// [`asset_store_scope`] with whether this is the central server passed in.
+pub fn asset_store_scope_on(store_id: &str, is_central_server: bool) -> Option<&str> {
+    (!is_central_server).then_some(store_id)
 }
 
 pub fn check_asset_property_exists(
@@ -143,10 +167,10 @@ pub fn check_locations_are_assigned(
     )
 }
 
-pub fn check_locations_belong_to_store(
-    location_ids: Vec<String>,
-    store_id: &str,
+pub fn check_locations_in_store(
     connection: &StorageConnection,
+    store_id: &str,
+    location_ids: Vec<String>,
 ) -> Result<(), UpdateAssetError> {
     let locations = LocationRepository::new(connection).query_by_filter(
         LocationFilter::new()
@@ -154,7 +178,7 @@ pub fn check_locations_belong_to_store(
             .store_id(EqualFilter::not_equal_to(store_id.to_string())),
     )?;
     if !locations.is_empty() {
-        return Err(UpdateAssetError::LocationDoesNotBelongToStore);
+        return Err(UpdateAssetError::LocationDoesNotBelongToCurrentStore);
     }
     Ok(())
 }
@@ -164,4 +188,17 @@ pub fn check_asset_log_reason_exists(
     connection: &StorageConnection,
 ) -> Result<Option<AssetLogReasonRow>, RepositoryError> {
     AssetLogReasonRowRepository::new(connection).find_one_by_id(id)
+}
+
+#[cfg(test)]
+mod test {
+    use super::asset_store_scope_on;
+
+    #[test]
+    fn equipment_list_scope() {
+        // Off central: lists are limited to the signed-in store's (and no store's) equipment
+        assert_eq!(asset_store_scope_on("store_a", false), Some("store_a"));
+        // The central server lists every store's equipment
+        assert_eq!(asset_store_scope_on("store_a", true), None);
+    }
 }

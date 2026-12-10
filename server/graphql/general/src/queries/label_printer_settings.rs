@@ -1,5 +1,6 @@
 use async_graphql::*;
-use graphql_core::ContextExt;
+use graphql_core::{ContextExt, standard_graphql_error::validate_auth};
+use service::auth::{Resource, ResourceAccessRequest};
 
 #[derive(InputObject, SimpleObject)]
 pub struct LabelPrinterSettingNode {
@@ -21,6 +22,16 @@ impl LabelPrinterSettingNode {
 }
 
 pub(crate) fn label_printer_settings(ctx: &Context<'_>) -> Result<Option<LabelPrinterSettingNode>> {
+    // The settings name the printer's network address, so only signed-in users read them
+    validate_auth(
+        ctx,
+        &ResourceAccessRequest {
+            resource: Resource::NoPermissionRequired,
+            store_id: None,
+            require_central_standalone: false,
+        },
+    )?;
+
     let service_provider = ctx.service_provider();
     let service_context = service_provider.basic_context()?;
 

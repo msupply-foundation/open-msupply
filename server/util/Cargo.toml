@@ -10,6 +10,7 @@ path = "src/lib.rs"
 sha2 = { workspace = true }
 uuid = { version = "1.22.0", features = ["v5", "v7"] }
 chrono = { workspace = true }
+chrono-tz = "0.9.0"
 serde = { workspace = true }
 env_logger = "0.11.9"
 serde_json = { workspace = true }
@@ -21,6 +22,7 @@ sanitize-filename = "0.6.0"
 log = { workspace = true }
 serde_yaml = { workspace = true }
 fs-lock = "=0.1.15"
+regex = { workspace = true }
 
 [target.'cfg(all(unix, not(target_os = "android")))'.dependencies]
 rlimit = "0.11.0"

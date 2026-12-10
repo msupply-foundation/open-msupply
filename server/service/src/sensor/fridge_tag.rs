@@ -34,12 +34,17 @@ fn get_sensor_type(sensor_type: &temperature_sensor::SensorType) -> repository::
     }
 }
 
+// Only the store's own sensors: the same serial in another store is a different sensor
 fn get_matching_sensor_serial(
     connection: &StorageConnection,
+    store_id: &str,
     serial: &str,
 ) -> Result<Vec<Sensor>, RepositoryError> {
-    SensorRepository::new(connection)
-        .query_by_filter(SensorFilter::new().serial(StringFilter::equal_to(serial)))
+    SensorRepository::new(connection).query_by_filter(
+        SensorFilter::new()
+            .serial(StringFilter::equal_to(serial))
+            .store_id(EqualFilter::equal_to(store_id.to_string())),
+    )
 }
 
 fn get_matching_sensor_log(
@@ -146,15 +151,16 @@ fn sensor_add_breach_if_new(
 
     // A breach still ongoing at the last import is imported again, so pick it up if it was
     // imported under the previous type, rather than adding it again as a new breach
-    if temperature_breach_option.is_none() && is_fridge_tag {
-        if let Some(previous_type) = previous_fridge_tag_breach_type(&breach_row_type) {
-            temperature_breach_option = get_matching_sensor_breach(
-                connection,
-                &sensor_row.id,
-                temperature_breach.start_timestamp,
-                &previous_type,
-            )?;
-        }
+    if temperature_breach_option.is_none()
+        && is_fridge_tag
+        && let Some(previous_type) = previous_fridge_tag_breach_type(&breach_row_type)
+    {
+        temperature_breach_option = get_matching_sensor_breach(
+            connection,
+            &sensor_row.id,
+            temperature_breach.start_timestamp,
+            &previous_type,
+        )?;
     }
 
     let temperature_breach_upsert = match temperature_breach_option {
@@ -322,7 +328,7 @@ fn sensor_add_if_new(
     store_id: &str,
     temperature_sensor: &temperature_sensor::Sensor,
 ) -> Result<Option<String>, RepositoryError> {
-    let result = get_matching_sensor_serial(connection, &temperature_sensor.serial)?;
+    let result = get_matching_sensor_serial(connection, store_id, &temperature_sensor.serial)?;
 
     if !result.is_empty() {
         return Ok(None);
@@ -470,7 +476,7 @@ fn integrate_sensor_data(
 ) -> anyhow::Result<ReadSensor, ReadSensorError> {
     let new_sensor_id = sensor_add_if_new(connection, store_id, &temperature_sensor)?;
 
-    let result = get_matching_sensor_serial(connection, &temperature_sensor.serial)?;
+    let result = get_matching_sensor_serial(connection, store_id, &temperature_sensor.serial)?;
 
     let sensor_row = result
         .clone()
@@ -614,9 +620,10 @@ mod test {
     };
     use chrono::{Duration, NaiveDate, NaiveDateTime};
     use repository::{
-        Pagination, SensorRowRepository, Sort, TemperatureBreachFilter,
-        TemperatureBreachRepository, TemperatureBreachRow, TemperatureBreachType,
-        TemperatureLogRepository, TemperatureLogSortField, TemperatureSummaryRowRepository,
+        EqualFilter, Pagination, SensorFilter, SensorRepository, SensorRowRepository, Sort,
+        TemperatureBreachFilter, TemperatureBreachRepository, TemperatureBreachRow,
+        TemperatureBreachType, TemperatureLogFilter, TemperatureLogRepository,
+        TemperatureLogSortField, TemperatureSummaryRowRepository,
         mock::{MockDataInserts, mock_store_a, mock_store_b},
     };
     use temperature_sensor as ts;
@@ -1008,10 +1015,103 @@ mod test {
         };
         integrate_sensor_data(&connection, &mock_store_b().id, new_sensor_2).unwrap();
 
-        // 3. Importing same sensor into a different store: should FAIL - but it doesn't!
-        // New issue need to resolve this one...
-        // sensor.store_id is used in some places instead of this store_id
-        //assert!(integrate_sensor_data(&connection, &mock_store_b().id, data.clone()).is_err());
+        // 3. Importing the same sensor into a different store: see
+        // fridge_tag_same_serial_in_another_store
+    }
+
+    #[actix_rt::test]
+    async fn fridge_tag_same_serial_in_another_store() {
+        let ServiceTestContext { connection, .. } = setup_all_and_service_provider(
+            "fridge_tag_same_serial_in_another_store",
+            MockDataInserts::none().names().stores(),
+        )
+        .await;
+
+        let base_date = NaiveDate::from_ymd_opt(2024, 1, 1).unwrap();
+        let sensor = |hour: u32| ts::Sensor {
+            sensor_type: ts::SensorType::Berlinger,
+            serial: "shared_serial".to_string(),
+            name: "shared_name".to_string(),
+            last_connected_timestamp: base_date.and_hms_opt(hour, 30, 0),
+            log_interval: None,
+            configs: Some(vec![ts::TemperatureBreachConfig {
+                breach_type: ts::BreachType::HotConsecutive,
+                maximum_temperature: 8.0,
+                minimum_temperature: -273.0,
+                duration: Duration::minutes(5),
+            }]),
+            breaches: Some(vec![ts::TemperatureBreach {
+                breach_type: ts::BreachType::HotConsecutive,
+                start_timestamp: base_date.and_hms_opt(hour, 0, 0).unwrap(),
+                end_timestamp: base_date.and_hms_opt(hour, 20, 0).unwrap(),
+                duration: Duration::minutes(20),
+                acknowledged: true,
+            }]),
+            logs: Some(vec![ts::TemperatureLog {
+                temperature: 9.0,
+                timestamp: base_date.and_hms_opt(hour, 10, 0).unwrap(),
+            }]),
+            daily_summaries: None,
+        };
+        let store_sensors = |store_id: String| {
+            SensorRepository::new(&connection)
+                .query_by_filter(SensorFilter::new().store_id(EqualFilter::equal_to(store_id)))
+                .unwrap()
+        };
+        let sensor_logs =
+            |sensor_id: &str| {
+                TemperatureLogRepository::new(&connection)
+                    .query_by_filter(TemperatureLogFilter::new().sensor(
+                        SensorFilter::new().id(EqualFilter::equal_to(sensor_id.to_string())),
+                    ))
+                    .unwrap()
+            };
+        let sensor_breaches =
+            |sensor_id: &str| {
+                TemperatureBreachRepository::new(&connection)
+                    .query_by_filter(TemperatureBreachFilter::new().sensor(
+                        SensorFilter::new().id(EqualFilter::equal_to(sensor_id.to_string())),
+                    ))
+                    .unwrap()
+            };
+
+        // Store B's sensor
+        integrate_sensor_data(&connection, &mock_store_b().id, sensor(9)).unwrap();
+        let store_b_sensors = store_sensors(mock_store_b().id);
+        let store_b_sensor_id = store_b_sensors[0].sensor_row.id.clone();
+        let store_b_logs = sensor_logs(&store_b_sensor_id);
+        let store_b_breaches = sensor_breaches(&store_b_sensor_id);
+
+        // A later read of the same serial, uploaded into store A
+        let read_sensor =
+            integrate_sensor_data(&connection, &mock_store_a().id, sensor(11)).unwrap();
+
+        // Store B's sensor, logs and breaches are untouched
+        assert_eq!(store_sensors(mock_store_b().id), store_b_sensors);
+        assert_eq!(sensor_logs(&store_b_sensor_id), store_b_logs);
+        assert_eq!(sensor_breaches(&store_b_sensor_id), store_b_breaches);
+
+        // The data went into a new sensor of store A's, as for a new serial
+        let store_a_sensors = store_sensors(mock_store_a().id);
+        assert_eq!(store_a_sensors.len(), 1);
+        let store_a_sensor = &store_a_sensors[0].sensor_row;
+        assert_eq!(store_a_sensor.serial, "shared_serial");
+        assert_eq!(
+            serde_json::to_value(&read_sensor).unwrap()["newSensorId"],
+            store_a_sensor.id
+        );
+        let store_a_logs = sensor_logs(&store_a_sensor.id);
+        assert_eq!(store_a_logs.len(), 1);
+        assert_eq!(
+            store_a_logs[0].temperature_log_row.store_id,
+            mock_store_a().id
+        );
+        let store_a_breaches = sensor_breaches(&store_a_sensor.id);
+        assert_eq!(store_a_breaches.len(), 1);
+        assert_eq!(
+            store_a_breaches[0].temperature_breach_row.store_id,
+            mock_store_a().id
+        );
     }
 
     #[actix_rt::test]
@@ -1120,7 +1220,7 @@ mod test {
 
         // The older read didn't move the sensor's last connected time back
         let sensor_row = SensorRowRepository::new(&connection)
-            .find_one_by_id(&breach_row.sensor_id)
+            .find_one_by_id_any_store(&breach_row.sensor_id)
             .unwrap()
             .unwrap();
         assert_eq!(sensor_row.last_connection_datetime, Some(second_read));

@@ -1,0 +1,14 @@
+fragment TenderRequest on TenderRequestNode {
+  id
+  description
+  status
+  createdDatetime
+  modifiedDatetime
+  publishedDatetime
+  closingDatetime
+  organisationId
+  lineCount
+  incoterm
+  workflowType
+  quotesDownloadable
+}

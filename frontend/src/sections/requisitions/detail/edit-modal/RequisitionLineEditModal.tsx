@@ -334,7 +334,10 @@ const LineEditContent = (props: RequisitionLineEditModalProps): JSX.Element => {
       d.outgoingUnits
     );
   };
+  // The customer's own order line's figure when linked, else available ÷ AMC.
   const customerMos = () => {
+    const linked = current()?.linkedMonthsOfStock;
+    if (linked != null) return linked;
     const amc = draft()?.averageMonthlyConsumption ?? 0;
     return amc > 0 ? available() / amc : 0;
   };
@@ -721,6 +724,7 @@ const LineEditContent = (props: RequisitionLineEditModalProps): JSX.Element => {
           label={t('label.customer-months-of-stock')}
           units={customerMos()}
           fixed="months"
+          testId="customer-months-of-stock"
         />
       </Show>
       <Show when={customerForecast()}>

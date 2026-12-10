@@ -1,3 +1,31 @@
+//! Shared checks for service validation.
+//!
+//! A record a request names by id is read within the request's store, through its row
+//! repository's store-scoped lookup, e.g.
+//! `LocationRowRepository::new(connection).find_one_by_id(store_id, id)?` followed by
+//! `.ok_or(LocationDoesNotExist)?`. Another store's record reads as not found: the request
+//! gets the module's "does not exist" error, so the answer says nothing about other stores'
+//! records. Equipment has its own rule, read with
+//! `AssetRowRepository::find_one_by_id(asset_store_access(store_id), id)`: equipment with no
+//! store is usable from any store, and on the central server so is every store's.
+//! A query repository read that filters on the record's own store is store-scoped the same
+//! way, e.g. the stock-out line's `check_batch_exists`, which needs the stock line's item too.
+//!
+//! Those repositories read across stores only with `find_one_by_id_any_store` (and
+//! `find_many_by_id_any_store`). Call those from sync, transfer processors, loaders and
+//! migrations, or with a comment saying why.
+//!
+//! Record kinds without a store-scoped lookup yet follow the older shape:
+//! - `check_<record>_in_store(connection, store_id, id)` loads the record by id and
+//!   answers whether it exists in that store, e.g. `crate::check_location_in_store`.
+//! - `check_<record>_store(&row, store_id)` checks a row that's already loaded, e.g.
+//!   `invoice::validate::check_invoice_store`.
+//!   [`check_store_id_matches`] compares two store ids.
+//!
+//! A `check_<record>_exists(id, connection)` check (e.g.
+//! `asset::validate::check_asset_exists`) only looks the record up and doesn't check its
+//! store.
+
 use chrono::{NaiveDate, Utc};
 use repository::{
     EqualFilter, Name, NameFilter, NameRepository, Patient, PatientFilter, PatientRepository,
@@ -5,6 +33,7 @@ use repository::{
     property::{PropertyFilter, PropertyRepository},
 };
 
+/// Whether two store ids are the same store, e.g. a loaded row's and the request's.
 pub fn check_store_id_matches(store_id_a: &str, store_id_b: &str) -> bool {
     store_id_a == store_id_b
 }

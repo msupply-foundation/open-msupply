@@ -150,8 +150,9 @@ pub fn generate_lines_and_stock_lines(
         let mut return_line = line.clone();
 
         if line.number_of_packs > 0.0 {
+            // The return line's own stock, on the store's return
             let existing_stock_line = if let Some(id) = &return_line.stock_line_id {
-                StockLineRowRepository::new(connection).find_one_by_id(id)?
+                StockLineRowRepository::new(connection).find_one_by_id_any_store(id)?
             } else {
                 None
             };

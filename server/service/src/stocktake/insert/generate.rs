@@ -1,3 +1,5 @@
+use std::collections::HashSet;
+
 use chrono::Utc;
 use repository::{
     DateFilter, EqualFilter, ItemFilter, ItemRepository, ItemRow, ItemRowRepository, ItemType,
@@ -206,6 +208,7 @@ fn generate_lines_initial_stocktake(
         .query_by_filter(
             ItemFilter::new()
                 .is_visible(true)
+                .is_active_or_on_hand(true)
                 .r#type(ItemType::Stock.equal_to()),
             Some(store_id.to_string()),
         )?
@@ -256,6 +259,7 @@ pub fn generate_lines_for_all_items(
         .query_by_filter(
             ItemFilter::new()
                 .visible_or_on_hand(true)
+                .is_active_or_on_hand(true)
                 .r#type(ItemType::Stock.equal_to()),
             Some(store_id.to_string()),
         )?
@@ -283,6 +287,21 @@ pub fn generate_lines_from_master_list(
         .map(|r| r.item_id)
         .collect();
 
+    let active_or_on_hand: HashSet<String> = ItemRepository::new(connection)
+        .query_by_filter(
+            ItemFilter::new()
+                .id(EqualFilter::equal_any(item_ids.clone()))
+                .is_active_or_on_hand(true),
+            Some(store_id.to_string()),
+        )?
+        .into_iter()
+        .map(|r| r.item_row.id)
+        .collect();
+    let item_ids = item_ids
+        .into_iter()
+        .filter(|id| active_or_on_hand.contains(id))
+        .collect();
+
     generate_lines_from_item_ids(connection, store_id, stocktake_id, item_ids)
 }
 
@@ -305,7 +324,7 @@ fn generate_lines_from_item_ids(
             )
             .unwrap();
         let item_name = ItemRowRepository::new(connection)
-            .find_active_by_id(item_id)
+            .find_one_by_id(item_id)
             .unwrap_or_default()
             .unwrap_or_default()
             .name;

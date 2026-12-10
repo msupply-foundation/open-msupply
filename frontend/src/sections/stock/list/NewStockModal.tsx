@@ -1,4 +1,8 @@
-import { canConfirmNewStock, packSizeValid } from './newStockEntry';
+import {
+  canConfirmNewStock,
+  followingSellPrice,
+  packSizeValid,
+} from './newStockEntry';
 import { generateUUID } from '../../../uuid';
 import {
   createEffect,
@@ -74,11 +78,21 @@ type ItemNode = Extract<
 type ItemVariant = ItemNode['variants'][number];
 type Reason = { id: string; type: string; reason: string };
 
+// What the item's default sell price is read from.
+const sellPriceDefaults = (node: ItemNode) => ({
+  defaultPackSize: node.defaultPackSize,
+  defaultSellPricePerPack: node.itemStoreProperties?.defaultSellPricePerPack,
+});
+
 interface Draft {
   numberOfPacks?: number;
   packSize?: number;
   costPricePerPack?: number;
   sellPricePerPack?: number;
+  // Whether the user has typed the sell price: until they do, it follows the
+  // pack size at the store's default (spec/stock rules › Default sell price
+  // for new stock).
+  sellTyped: boolean;
   batch: string;
   barcode: string;
   expiryDate: string | null;
@@ -99,6 +113,7 @@ interface Draft {
 }
 
 const EMPTY_DRAFT: Draft = {
+  sellTyped: false,
   batch: '',
   barcode: '',
   expiryDate: null,
@@ -180,15 +195,22 @@ const NewStockContent = (props: {
       // is still the chosen item (guards a slow fetch for a previous item
       // resolving after the user has already switched: Solid discards the stale
       // RETURN, but the in-fetcher side-effect would otherwise still run) and
-      // only when the user hasn't already typed a value.
+      // only when the user hasn't already typed a value. The sell price is the
+      // default at the pack size the form holds (followingSellPrice).
       if (node && item()?.id === itemId) {
-        setDraft(d => ({
-          ...d,
-          packSize: d.packSize ?? node.defaultPackSize,
-          sellPricePerPack:
-            d.sellPricePerPack ??
-            node.itemStoreProperties?.defaultSellPricePerPack,
-        }));
+        setDraft(d => {
+          const packSize = d.packSize ?? node.defaultPackSize;
+          return {
+            ...d,
+            packSize,
+            sellPricePerPack: followingSellPrice({
+              sellPricePerPack: d.sellPricePerPack,
+              sellTyped: d.sellTyped,
+              item: sellPriceDefaults(node),
+              packSize,
+            }),
+          };
+        });
       }
       return node;
     }
@@ -260,11 +282,26 @@ const NewStockContent = (props: {
     }));
   };
 
-  // A pack-size change re-seeds the volume from the chosen variant's level at
-  // the new size, when it has one.
-  const changePackSize = (value: number | undefined) => {
-    setDraft('packSize', value);
-    const volume = variantVolumeForLine(variants(), draft.itemVariantId, value);
+  // A pack-size change moves a sell price the user hasn't typed to the
+  // default at the new pack size (followingSellPrice), and re-seeds the volume
+  // from the chosen variant's level at the new size, when it has one.
+  const changePackSize = (packSize: number | undefined) => {
+    const node = detail();
+    setDraft(d => ({
+      ...d,
+      packSize,
+      sellPricePerPack: followingSellPrice({
+        sellPricePerPack: d.sellPricePerPack,
+        sellTyped: d.sellTyped,
+        item: node && sellPriceDefaults(node),
+        packSize,
+      }),
+    }));
+    const volume = variantVolumeForLine(
+      variants(),
+      draft.itemVariantId,
+      packSize
+    );
     if (volume !== undefined) setDraft('volumePerPack', volume);
   };
 
@@ -532,7 +569,9 @@ const NewStockContent = (props: {
                       label={t('label.sell-price')}
                       data-testid="field-sell-price"
                       value={draft.sellPricePerPack}
-                      onChange={v => setDraft('sellPricePerPack', v)}
+                      onChange={v =>
+                        setDraft({ sellPricePerPack: v, sellTyped: true })
+                      }
                     />
                   </FormRow>
                   {/* Required iff active positive reasons are configured (spec

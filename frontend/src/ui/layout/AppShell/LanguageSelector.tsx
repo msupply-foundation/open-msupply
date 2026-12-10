@@ -46,7 +46,7 @@ export const LanguageSelector = (props: LanguageSelectorProps) => (
       <span class={styles.triggerText}>{labelFor(props.language)}</span>
     </DropdownMenu.Trigger>
     <DropdownMenu.Portal>
-      <DropdownMenu.Content class={styles.content}>
+      <DropdownMenu.Content class={styles.content} data-scroll-rail="">
         <div class={styles.heading}>{t('select-language')}</div>
         <For each={languageOptions}>
           {option => (

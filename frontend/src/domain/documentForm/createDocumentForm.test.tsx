@@ -7,9 +7,9 @@ import {
   Switch,
 } from 'solid-js';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import v1 from '../../../plugins/examples/demo_program/forms/DemoEncounter/v1.json';
-import v2 from '../../../plugins/examples/demo_program/forms/DemoEncounter/v2.json';
-import v1Fixture from '../../../plugins/examples/demo_program/forms/DemoEncounter/fixtures/v1.json';
+import v1 from '../../../../plugins/examples/demo_program/forms/DemoEncounter/v1.json';
+import v2 from '../../../../plugins/examples/demo_program/forms/DemoEncounter/v2.json';
+import v1Fixture from '../../../../plugins/examples/demo_program/forms/DemoEncounter/fixtures/v1.json';
 
 /*
  * Opening an older document through the form host
@@ -564,6 +564,24 @@ describe("the form's part in the save", () => {
     expect(await form.save()).toBeUndefined();
     expect(form.saveError()).toBe('Too many');
     expect(saves()).toHaveLength(0);
+  });
+
+  it("tells a contribution Save was attempted, and not after a Discard, as the form's own errors", async () => {
+    // A draft with nothing failing, so only Save arms its validation.
+    const form = await open(
+      documentPinnedTo(V2, v2, {
+        ...v1Fixture,
+        extension: { demo: { vitals: { weightKg: 70 } } },
+      }),
+      []
+    );
+    const participant = participate(form);
+    participant.setValidity('batch', { valid: false, message: 'Too many' });
+    expect(participant.saveAttempted()).toBe(false);
+    expect(await form.save()).toBeUndefined();
+    expect(participant.saveAttempted()).toBe(true);
+    form.discard();
+    expect(participant.saveAttempted()).toBe(false);
   });
 
   it("clears the form's dirty state once saved, and lets an after-save step set it again", async () => {

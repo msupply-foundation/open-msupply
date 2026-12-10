@@ -37,15 +37,19 @@ pub mod query_log_reason;
 pub mod update;
 mod validate;
 
+// The equipment store rule, shared with the routes and resolvers outside this module
+pub use self::validate::{asset_store_access, asset_store_scope, asset_store_scope_on};
+
 pub trait AssetServiceTrait: Sync + Send {
     fn get_assets(
         &self,
         connection: &StorageConnection,
+        store_id: &str,
         pagination: Option<PaginationOption>,
         filter: Option<AssetFilter>,
         sort: Option<AssetSort>,
     ) -> Result<ListResult<Asset>, ListError> {
-        get_assets(connection, pagination, filter, sort)
+        get_assets(connection, store_id, pagination, filter, sort)
     }
 
     fn get_asset(&self, ctx: &ServiceContext, id: String) -> Result<Asset, SingleRecordError> {
@@ -83,11 +87,12 @@ pub trait AssetServiceTrait: Sync + Send {
     fn get_asset_logs(
         &self,
         connection: &StorageConnection,
+        store_id: &str,
         pagination: Option<PaginationOption>,
         filter: Option<AssetLogFilter>,
         sort: Option<AssetLogSort>,
     ) -> Result<ListResult<AssetLog>, ListError> {
-        get_asset_logs(connection, pagination, filter, sort)
+        get_asset_logs(connection, store_id, pagination, filter, sort)
     }
 
     fn get_asset_log(

@@ -6,7 +6,7 @@ import { paginationState, type PaginationExtent } from './paginationState';
 // stay loose and the rule is pinned by this test instead (e2e/AUTHORING.md §
 // divergences). Behaviours:
 //   OMS-REG-INV-05.24/.25  — stocktakes list: the pager exists only past one page
-//   OMS-REG-INV-03.77      — stocktake detail: the pager rides the status bar
+//   OMS-REG-INV-03.100     — stocktake detail: the pager rides the status bar
 //   OMS-REG-REPL-01.5/.26  — inbound shipments list
 //   OMS-REG-REPL-03.24     — inbound shipment detail
 //
@@ -45,6 +45,28 @@ describe('paginationState', () => {
       // a set that now fits one page. Hiding the pager there would strand the
       // user on an empty page — the bar is what offers the way back to page 1.
       expect(paginationState(props(14, 40))).toBe('full');
+    });
+  });
+
+  // A list with no total (too costly to count) says only whether a next page
+  // exists, as `more`.
+  describe('with no total', () => {
+    const noTotal = (more: boolean, offset = 0): PaginationExtent => ({
+      offset,
+      pageSize: 50,
+      more,
+    });
+
+    it('renders nothing on the first page when there is no next', () => {
+      expect(paginationState(noTotal(false))).toBe('hidden');
+    });
+
+    it('appears when there is a next page', () => {
+      expect(paginationState(noTotal(true))).toBe('full');
+    });
+
+    it('stays on a later page, so the way back is there', () => {
+      expect(paginationState(noTotal(false, 50))).toBe('full');
     });
   });
 });

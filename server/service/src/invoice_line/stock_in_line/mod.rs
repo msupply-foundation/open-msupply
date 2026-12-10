@@ -29,6 +29,14 @@ pub enum StockInType {
 }
 
 impl StockInType {
+    /// A correction or a return may add an inactive item's stock; a shipment in may not.
+    pub fn allows_inactive_item(&self) -> bool {
+        match self {
+            StockInType::CustomerReturn | StockInType::InventoryAddition => true,
+            StockInType::InboundShipment => false,
+        }
+    }
+
     pub fn to_domain(&self) -> InvoiceType {
         match self {
             StockInType::CustomerReturn => InvoiceType::CustomerReturn,

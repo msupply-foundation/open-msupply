@@ -18,9 +18,31 @@ beforeEach(() => {
 afterEach(() => vi.unstubAllGlobals());
 
 describe('dictionaryCache', () => {
-  it('round-trips a dictionary', () => {
-    writeCache('en', { 'button.login': 'Log in' });
-    expect(readCache('en')).toEqual({ 'button.login': 'Log in' });
+  it('round-trips a dictionary and its custom translations', () => {
+    writeCache(
+      'en',
+      { 'button.login': 'Sign in', 'button.ok': 'OK' },
+      { 'button.login': 'Sign in' }
+    );
+    expect(readCache('en')).toEqual({
+      dict: { 'button.login': 'Sign in', 'button.ok': 'OK' },
+      custom: { 'button.login': 'Sign in' },
+    });
+  });
+
+  it('reads an entry written without custom translations as having none', () => {
+    store.set(
+      'oms_i18n_en',
+      JSON.stringify({
+        v: 'v1',
+        at: Date.now(),
+        dict: { 'button.login': 'Log in' },
+      })
+    );
+    expect(readCache('en')).toEqual({
+      dict: { 'button.login': 'Log in' },
+      custom: {},
+    });
   });
 
   it('misses when LANG_VERSION changes', () => {

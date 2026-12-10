@@ -10,6 +10,7 @@ import { ArrowRightIcon, XCircleIcon } from '@/ui/icons';
 import { STATUS_FLOW, STATUS_LABELS, statusIndex } from '../stocktakeStatus';
 import { finaliseStocktake } from '../stocktakeUpdate';
 import type { StocktakeInfoFragment } from '../lines/stocktakeDetail.generated';
+import type { LineErrors } from '../lines/stocktakeLineErrors';
 
 export interface FinaliseActionProps {
   storeId: string;
@@ -25,7 +26,7 @@ export interface FinaliseActionProps {
    *  refetch). Fires the moment the mutation succeeds. */
   onApplied: (node: StocktakeInfoFragment) => void;
   /** A finalise rejection carrying offending lines — stamp them on the rows. */
-  onError: (lineIds: string[]) => void;
+  onError: (errors: LineErrors) => void;
   /**
    * The error phase's "Show error lines": filter the list to the stamped error
    * lines.
@@ -64,7 +65,7 @@ export const FinaliseAction: Component<FinaliseActionProps> = props => {
   // translated rejection text for the error phase.
   const [pendingStatus, setPendingStatus] = createSignal<string | undefined>();
   const [errorMessage, setErrorMessage] = createSignal<string>('');
-  // Whether the rejection carried offending line ids (the snapshot mismatch) —
+  // Whether the rejection carried offending lines (stock changed / reserved) —
   // gates the error phase's "Show error lines" action, which has nothing to
   // filter to for a line-less rejection like NoLines / StocktakeIsLocked.
   const [hasErrorLines, setHasErrorLines] = createSignal(false);
@@ -117,9 +118,9 @@ export const FinaliseAction: Component<FinaliseActionProps> = props => {
       props.onApplied(result.node);
       return close(); // success closes — the footer reports it (onApplied)
     }
-    props.onError(result.lineIds); // stamp so the rows show the mismatch
+    props.onError(result.lineErrors); // stamp so the rows show the errors
     setErrorMessage(result.message); // the server's translated rejection text
-    setHasErrorLines(result.lineIds.length > 0);
+    setHasErrorLines(result.lineErrors.size > 0);
     setPhase('error');
   };
 
@@ -195,7 +196,7 @@ export const FinaliseAction: Component<FinaliseActionProps> = props => {
             >
               <Match when={phase() === 'error'}>
                 {/* "Show error lines" only makes sense when the rejection
-                    carries offending line ids (the snapshot mismatch). A
+                    carries offending lines (stock changed / reserved). A
                     line-less rejection (NoLines / lock) has nothing to filter
                     to, so it closes with a single OK. */}
                 <Show
