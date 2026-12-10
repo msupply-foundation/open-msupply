@@ -20,6 +20,7 @@ import { Alert } from '@/ui/elements/feedback/Alert';
 import { Dialog } from '@/ui/elements/feedback/Dialog';
 import { InfoTooltip } from '@/ui/elements/feedback/InfoTooltip';
 import { Spinner } from '@/ui/elements/feedback/Spinner';
+import { CurrencyField } from '@/ui/elements/inputs/CurrencyField';
 import { NumberField } from '@/ui/elements/inputs/NumberField';
 import { TextArea } from '@/ui/elements/inputs/TextArea';
 import { TextField } from '@/ui/elements/inputs/TextField';
@@ -210,6 +211,9 @@ const ChangeQuoteForm = (props: {
           ...options,
         ];
   };
+  // The price's currency: the one picked, by its code.
+  const currencyCode = () =>
+    currencyOptions().find(option => option.value === draft.currencyId)?.label;
   // Method of delivery is short text that suggests the three methods the
   // template lists, so a supplier's other method can be kept (rules § a
   // quote's details).
@@ -303,8 +307,9 @@ const ChangeQuoteForm = (props: {
             onChange={value => edit('offeredPackSize', value)}
             data-testid="quote-field-offeredPackSize"
           />
-          <NumberField
+          <CurrencyField
             label={t('label.price-per-pack')}
+            currency={currencyCode()}
             labelInfo={hint(
               t('tender.quote.hint-price-per-pack'),
               t('label.price-per-pack')
