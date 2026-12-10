@@ -19,6 +19,15 @@ _Author to complete._
 
 _Author to attach._
 
+## 🗺️ Diagrams and reviewer aids
+
+<!-- Anything that helps a reviewer follow the change faster than reading the diff, beyond screenshots. Delete the section if none of it applies. -->
+<!-- e.g. a mermaid flowchart or sequence diagram (GitHub renders ```mermaid fences) for a new flow, sync path, workflow or state machine -->
+<!-- e.g. a before/after data model or table relationship, a "what triggers what" overview, or a suggested file reading order -->
+<!-- Reference example: https://github.com/msupply-foundation/open-msupply-internal/pull/3186 (chain, per-link flow and trigger diagrams) -->
+
+_None needed._
+
 ## 💌 Any notes for the reviewer?
 
 <!--

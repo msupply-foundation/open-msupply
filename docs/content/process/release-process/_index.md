@@ -19,19 +19,19 @@ On top of managing the milestone and creating the release, the release team will
 - Update docs before the release
 - Update the [release spreadsheet](https://docs.google.com/spreadsheets/d/1VmviJcym4owNtLXq2uQRG4k4PHhN3_BJA004m8l3iao) with expected release dates and status
 
-## Daily bug triage
+## Bug triage
 
-Bugs are created with the `needs daily triage` and `needs triage` labels. Each day, someone from the release team should review all bugs with the `needs daily triage` label assigned.
+Bugs are created with the `needs triage` label. The release team should review new bugs to spot any that are critical.
 
 If the bug is critical and requires a hot fix:
 - The `Severity: Hotfix` label should be assigned
 - Milestone should be assigned (either patch or current RC)
 - A team should be assigned to implement the fix immediately
-- Both the `needs daily triage` and `needs triage` labels should be removed
+- The `needs triage` label should be removed
 
 For non-critical bugs:
 - Assign a preliminary severity label to help the triage team
-- Remove the `needs daily triage` label, keep `needs triage`
+- Keep `needs triage`
 - The bug will be properly triaged by the triage team at the next weekly meeting
 
 
