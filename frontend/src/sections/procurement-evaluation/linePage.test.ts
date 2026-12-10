@@ -19,6 +19,7 @@ import {
   detailText,
   evaluateListPath,
   evaluationEditable,
+  isOver,
   isShort,
   lineCrumb,
   linePath,
@@ -62,6 +63,7 @@ import {
   type PageLine,
   shownScope,
   typedScope,
+  showsPacks,
 } from './linePage';
 import type { TenderStatus } from './evaluateList';
 
@@ -394,6 +396,25 @@ describe('OMS-REG-PRCM-EVL-02.11 a quote offering less than the line’s total i
   it('does not flag the requested total or more', () => {
     expect(isShort(line(), quote({ offeredQuantity: 500 }))).toBe(false);
     expect(isShort(line(), quote({ offeredQuantity: 800 }))).toBe(false);
+  });
+});
+
+describe('OMS-REG-PRCM-EVL-02.17 a quote offering more than the line’s total is flagged "Over"', () => {
+  it('flags an offered quantity above the requested total', () => {
+    expect(isOver(line(), quote({ offeredQuantity: 501 }))).toBe(true);
+  });
+  it('does not flag the requested total or less', () => {
+    expect(isOver(line(), quote({ offeredQuantity: 500 }))).toBe(false);
+    expect(isOver(line(), quote({ offeredQuantity: 100 }))).toBe(false);
+  });
+});
+
+describe('OMS-REG-PRCM-EVL-02.18 a quote in single units shows no packs line', () => {
+  it('shows packs for a pack size other than 1', () => {
+    expect(showsPacks(quote({ offeredPackSize: 10 }))).toBe(true);
+  });
+  it('shows none for single units', () => {
+    expect(showsPacks(quote({ offeredPackSize: 1 }))).toBe(false);
   });
 });
 

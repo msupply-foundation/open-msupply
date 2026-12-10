@@ -1,4 +1,5 @@
 import {
+  createComponent,
   createEffect,
   createMemo,
   createResource,
@@ -7,6 +8,7 @@ import {
   Show,
   Switch,
   untrack,
+  type JSX,
 } from 'solid-js';
 import {
   graphqlFetch,
@@ -17,13 +19,18 @@ import {
 import { gated } from '@/api/gated';
 import { rejectionFrom, type Rejection } from '@/api/rejection';
 import { t } from '@/intl';
+import { createSaveCoordinator } from '@/plugins/formParticipation';
 import { configurationFor } from '@/plugins/registry';
 import {
   PluginDataInsert,
   PluginDataList,
   PluginDataUpdate,
 } from '@/plugin-sdk/pluginData.generated';
-import type { ConfigurationEditorProps } from '@/plugin-sdk/types';
+import type {
+  ConfigurationEditorProps,
+  ConfigurationFormParticipation,
+  FormParticipation,
+} from '@/plugin-sdk/types';
 import { Dialog } from '@/ui/elements/feedback/Dialog';
 import { Alert } from '@/ui/elements/feedback/Alert';
 import { ErrorDetails } from '@/ui/elements/feedback/ErrorDetails';
@@ -40,6 +47,20 @@ import {
   pickConfigurationRecord,
   type LoadedConfiguration,
 } from './configuration';
+
+/*
+ * Only the part of form participation the contract gives an editor, so an
+ * untyped editor can't register an after-save step this dialog never runs.
+ */
+const configurationForm = ({
+  setValidity,
+  saveAttempted,
+  onBeforeSave,
+}: FormParticipation): ConfigurationFormParticipation => ({
+  setValidity,
+  saveAttempted,
+  onBeforeSave,
+});
 
 /*
  * S3 — Configure dialog (spec/plugin-management/ui-surface.md): a plugin's
@@ -106,11 +127,41 @@ export const ConfigurePluginDialog = (props: {
   const [saving, setSaving] = createSignal(false);
   const [refusal, setRefusal] = createSignal<Rejection>();
 
+  // The editor's part in Save: its fields' validity and a veto, as an
+  // editable slot's (plugins sdk-contract § the configuration contribution).
+  const coordinator = createSaveCoordinator();
+  // Why the editor held Save back, shown until it reports itself valid again,
+  // so the notice can't sit over a form that has been fixed. An invalid field
+  // is read live, so fixing one names the field still to fix.
+  const [held, setHeld] = createSignal<
+    { kind: 'invalid' } | { kind: 'vetoed'; message: string }
+  >();
+  createEffect(() => {
+    if (coordinator.invalidMessage() === undefined) setHeld(undefined);
+  });
+  const heldMessage = () => {
+    const reason = held();
+    if (!reason) return undefined;
+    return reason.kind === 'vetoed'
+      ? reason.message
+      : (coordinator.invalidMessage() ?? '');
+  };
+
   const save = async () => {
     const initial = seed();
     if (!initial || saving() || editorFailed()) return;
-    setSaving(true);
     setRefusal(undefined);
+    setHeld(undefined);
+    // Before the check, so the editor's held-back errors show with the notice
+    coordinator.markSaveAttempted();
+    if (coordinator.invalidMessage() !== undefined)
+      return setHeld({ kind: 'invalid' });
+    setSaving(true);
+    const veto = await coordinator.runBeforeSave();
+    if (veto.kind === 'vetoed') {
+      setSaving(false);
+      return setHeld({ kind: 'vetoed', message: veto.message });
+    }
     const write = configurationWrite(
       props.storeId,
       props.pluginCode,
@@ -141,16 +192,26 @@ export const ConfigurePluginDialog = (props: {
 
   // One contribution, memoised so its identity — and so the mounted editor —
   // survives every draft change (PluginSlotOutlet guarantee 1).
-  const editor = createMemo(() =>
-    configuration
-      ? [
-          {
-            id: `${props.pluginCode}.configuration`,
-            Component: configuration.Editor,
-          },
-        ]
-      : []
-  );
+  const editor = createMemo(() => {
+    if (!configuration) return [];
+    const key = `${props.pluginCode}.configuration`;
+    // Binds `form` beside the outlet's value and onChange. Runs at the
+    // editor's own mount, inside the outlet's error boundary, so what it
+    // registers is released with the editor.
+    const Bound = (
+      bound: Omit<ConfigurationEditorProps, 'form'>
+    ): JSX.Element =>
+      createComponent(configuration.Editor, {
+        get value() {
+          return bound.value;
+        },
+        get onChange() {
+          return bound.onChange;
+        },
+        form: configurationForm(coordinator.participationFor(key)),
+      });
+    return [{ id: key, Component: Bound }];
+  });
 
   return (
     <Dialog
@@ -163,6 +224,36 @@ export const ConfigurePluginDialog = (props: {
       // Enter in the plugin's own fields must not save its half-typed form.
       enterConfirms={false}
       testId="configure-plugin-dialog"
+      // Why the last Save didn't save, in the button row beside Save, which
+      // the editor's long body may have scrolled far from. Each Save clears
+      // both before it runs, so at most one shows.
+      actionsLead={
+        <>
+          {/* Held back by the editor: its own message says what to fix. */}
+          <Show when={heldMessage() !== undefined}>
+            <Alert severity="error" testId="configure-plugin-error">
+              {[t('error.unable-to-save-plugin-config'), heldMessage()]
+                .filter(Boolean)
+                .join(': ')}
+            </Alert>
+          </Show>
+          {/* Refused by the server: the step, its reason, and a multi-line
+              dump behind the disclosure (ui-standards › controls § action
+              feedback). */}
+          <Show when={refusal()}>
+            {rejection => (
+              <Alert severity="error" testId="configure-plugin-error">
+                {[t('error.unable-to-save-plugin-config'), rejection().message]
+                  .filter(Boolean)
+                  .join(': ')}
+                <Show when={rejection().detail}>
+                  {detail => <ErrorDetails detail={detail()} />}
+                </Show>
+              </Alert>
+            )}
+          </Show>
+        </>
+      }
       actions={
         <>
           <Show when={!saving()}>
@@ -182,20 +273,6 @@ export const ConfigurePluginDialog = (props: {
         </>
       }
     >
-      {/* A refused save: the step, the server's reason, and a multi-line dump
-          behind the disclosure (ui-standards › controls § action feedback). */}
-      <Show when={refusal()}>
-        {rejection => (
-          <Alert severity="error" testId="configure-plugin-error">
-            {[t('error.unable-to-save-plugin-config'), rejection().message]
-              .filter(Boolean)
-              .join(': ')}
-            <Show when={rejection().detail}>
-              {detail => <ErrorDetails detail={detail()} />}
-            </Show>
-          </Alert>
-        )}
-      </Show>
       {/* Until the read lands: the loading spinner. */}
       <Switch fallback={<Spinner center />}>
         <Match when={!configuration}>
@@ -209,7 +286,7 @@ export const ConfigurePluginDialog = (props: {
           </Alert>
         </Match>
         <Match when={seed()}>
-          <PluginSlotOutlet<ConfigurationEditorProps>
+          <PluginSlotOutlet<Omit<ConfigurationEditorProps, 'form'>>
             contributions={editor()}
             slotProps={() => ({
               value: draft(),

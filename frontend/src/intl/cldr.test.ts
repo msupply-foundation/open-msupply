@@ -7,6 +7,11 @@ import {
   type DateFormatKey,
   type NumberOptions,
 } from './cldrFormats';
+import {
+  CLDR_OVERRIDES,
+  missingCldrOverrides,
+  withoutCldrOverrides,
+} from './cldrOverrides';
 import { dateParts, unitsAgo } from './dateParts';
 import { formatNumberWith } from './numberParts';
 import { LOCALE_META, SUPPORTED_LOCALES } from './locales';
@@ -32,6 +37,54 @@ describe('the bundled data covers every language', () => {
   // Node would write its dates by different rules from the rest.
   it('all from one CLDR version', () => {
     expect(new Set(Object.values(BUNDLED).map(d => d.cldr)).size).toBe(1);
+  });
+});
+
+/*
+ * Where CLDR has no form of its own for a language, ICU falls back to its
+ * root data, which is English: Pashto's date-picker weekdays read
+ * `S M T W T F S` and its hours `h` (#3154). cldrOverrides.ts fills those
+ * gaps; these hold the data to them.
+ */
+describe('the bundled data has no English in a language that isn’t written in Latin', () => {
+  // The words a reader sees, leaving out currency symbols (`$`, `Kz`, which
+  // are the same in every language) and the `{n}`/`{c}` placeholders.
+  const words = (node: unknown, path = ''): [string, string][] => {
+    if (typeof node === 'string') return [[path, node]];
+    if (!node || typeof node !== 'object') return [];
+    return Object.entries(node).flatMap(([key, value]) =>
+      ['currencies', 'currencyExceptions', 'type', 'width', 'cycle'].includes(
+        key
+      )
+        ? []
+        : words(value, `${path}.${key}`)
+    );
+  };
+  const notLatin = Object.keys(BUNDLED).filter(
+    tag => new Intl.Locale(tag).maximize().script !== 'Latn'
+  );
+
+  it('covers every bundled language not written in Latin', () => {
+    expect(notLatin.sort()).toEqual([
+      'ar-u-nu-arab',
+      'fa-AF',
+      'lo',
+      'ps',
+      'ru',
+    ]);
+  });
+
+  it.each(notLatin)('%s', tag => {
+    const english = words(BUNDLED[tag]).filter(([, value]) =>
+      /[A-Za-z]/.test(value.replace(/\{[nc]\}|°C/g, ''))
+    );
+    expect(english).toEqual([]);
+  });
+
+  // A file regenerated without the overrides, or edited by hand over one,
+  // would put CLDR's gap back.
+  it.each(Object.keys(CLDR_OVERRIDES))('%s carries its overrides', tag => {
+    expect(missingCldrOverrides(tag, BUNDLED[tag])).toEqual([]);
   });
 });
 
@@ -87,6 +140,10 @@ describe('loadCldrData', () => {
  * full ICU, so its Intl is the reference, but only a Node carrying the CLDR
  * the data came from: CI's Node moves on by itself, which is why this waits
  * to be asked for.
+ *
+ * Where cldrOverrides.ts changes a language's data on purpose, CLDR's own
+ * value goes back in first, so this checks the renderer against CLDR rather
+ * than against the override.
  */
 const CHECK = process.env.CLDR_CHECK === '1';
 const LATIN = '0123456789';
@@ -117,7 +174,7 @@ const DATES = [
 ];
 
 describe.skipIf(!CHECK).each(Object.keys(BUNDLED))('dates in %s', tag => {
-  const data = BUNDLED[tag];
+  const data = withoutCldrOverrides(tag, BUNDLED[tag]);
 
   it.each(Object.keys(DATE_FORMATS) as DateFormatKey[])(
     'writes %s as CLDR does',
@@ -185,7 +242,7 @@ const PLAIN: NumberOptions[] = [
 ];
 
 describe.skipIf(!CHECK).each(Object.keys(BUNDLED))('numbers in %s', tag => {
-  const data = BUNDLED[tag];
+  const data = withoutCldrOverrides(tag, BUNDLED[tag]);
 
   const check = (options: NumberOptions, values: number[]) => {
     const native = new Intl.NumberFormat(tag, options);

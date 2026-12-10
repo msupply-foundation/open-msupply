@@ -16,6 +16,18 @@ describe('formatNumber', () => {
     expect(formatNumber(123, { locale: 'ps' })).toBe('۱۲۳');
   });
 
+  // CLDR has no short Pashto hour, so a breach duration read `۱ h`
+  // (OMS-REG-I18N-01.43, #3154).
+  it('writes a Pashto hour in Pashto, in either digits', () => {
+    const hour = { style: 'unit', unit: 'hour', unitDisplay: 'short' } as const;
+    expect(formatNumber(1, { locale: 'ps', ...hour })).toBe('۱ ساعت');
+    expect(formatNumber(20, { locale: 'ps', ...hour })).toBe('۲۰ ساعت');
+    expect(
+      formatNumber(20, { locale: 'ps', ...hour, numberingSystem: 'latn' })
+    ).toBe('20 ساعت');
+    expect(formatNumber(20, { locale: 'prs', ...hour })).toBe('۲۰ ساعت');
+  });
+
   /*
    * Lao writes a dot between thousands and a comma before decimals, on every
    * device: desktop Chrome carries no Lao number data and wrote `1,234.5`,

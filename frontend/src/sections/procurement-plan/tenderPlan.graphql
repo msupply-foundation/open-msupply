@@ -26,6 +26,8 @@ fragment TenderPlanFields on TenderNode {
     username
   }
   confirmGaps
+  # Once uploaded, HSH owns the dates: the deadline notes it is changed there
+  hshUploadedDatetime
 }
 
 query tenderPlan($storeId: String!, $id: String!) {

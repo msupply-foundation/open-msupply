@@ -139,7 +139,7 @@
         }
       ],
       "weekdayNarrow": [
-        { "type": "weekday", "names": ["S", "M", "T", "W", "T", "F", "S"] }
+        { "type": "weekday", "names": ["ي", "د", "د", "څ", "پ", "ج", "ا"] }
       ]
     },
     "relative": {
@@ -275,8 +275,8 @@
         "other": { "positive": "{n} ورځې", "negative": "‎-‎{n} ورځې" }
       },
       "hour": {
-        "one": { "positive": "{n} h", "negative": "‎-‎{n} h" },
-        "other": { "positive": "{n} h", "negative": "‎-‎{n} h" }
+        "one": { "positive": "{n} ساعت", "negative": "‎-‎{n} ساعت" },
+        "other": { "positive": "{n} ساعت", "negative": "‎-‎{n} ساعت" }
       },
       "minute": {
         "one": { "positive": "{n} دقیقه", "negative": "‎-‎{n} دقیقه" },
@@ -307,8 +307,8 @@
         "other": { "positive": "{n} ورځې", "negative": "‎−{n} ورځې" }
       },
       "hour": {
-        "one": { "positive": "{n} h", "negative": "‎−{n} h" },
-        "other": { "positive": "{n} h", "negative": "‎−{n} h" }
+        "one": { "positive": "{n} ساعت", "negative": "‎−{n} ساعت" },
+        "other": { "positive": "{n} ساعت", "negative": "‎−{n} ساعت" }
       },
       "minute": {
         "one": { "positive": "{n} دقیقه", "negative": "‎−{n} دقیقه" },

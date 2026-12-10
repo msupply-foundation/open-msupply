@@ -3,8 +3,8 @@ import { localisedDateTime, t } from '@/intl';
 import {
   customFieldDefinitions,
   EMPTY_FIELD_VALUE,
-  orderOptionsHierarchically,
-  resolveOptionName,
+  optionDisplayName,
+  pickerOptions,
   shownCustomFields,
   customFieldValue,
   type OrderedOption,
@@ -23,8 +23,10 @@ import { Text } from '@/ui/elements/typography/Text';
 import { EditIcon, LockIcon } from '@/ui/icons';
 import { DetailCard } from '@/ui/layout/Detail/DetailCard';
 import { HStack } from '@/ui/layout/Stack/HStack';
+import { Stack } from '@/ui/layout/Stack/Stack';
 import type { FocusTarget } from '@/ui/utils/createFocusTarget';
 import {
+  closingDateOnHshNote,
   contractPeriodMonths,
   contractPeriodText,
   dateText,
@@ -213,18 +215,30 @@ export const PlanDetailsCard: Component<PlanDetailsCardProps> = props => {
         <Show
           when={editable('quoteDeadline')}
           fallback={
-            <LabelledValue
-              label={
-                <>
-                  {t('tender.plan.quote-deadline')}{' '}
-                  {hint('tender.plan.quote-deadline-hint')}
-                </>
-              }
-            >
-              {props.plan.responseDeadlineDatetime
-                ? localisedDateTime(props.plan.responseDeadlineDatetime)
-                : EMPTY_FIELD_VALUE}
-            </LabelledValue>
+            <Stack gap="sm">
+              <LabelledValue
+                label={
+                  <>
+                    {t('tender.plan.quote-deadline')}{' '}
+                    {hint('tender.plan.quote-deadline-hint')}
+                  </>
+                }
+              >
+                {props.plan.responseDeadlineDatetime
+                  ? localisedDateTime(props.plan.responseDeadlineDatetime)
+                  : EMPTY_FIELD_VALUE}
+              </LabelledValue>
+              <Show when={closingDateOnHshNote(props.plan)}>
+                {note => (
+                  <Text
+                    variant="bodySmall"
+                    data-testid="tender-plan-deadline-on-hsh"
+                  >
+                    {note()}
+                  </Text>
+                )}
+              </Show>
+            </Stack>
           }
         >
           <DateTimeField
@@ -376,13 +390,12 @@ const CategoryField = (
     const value = customFieldValue(props.plan.customFields, CATEGORY_KEY);
     return typeof value === 'string' ? value : '';
   };
-  // A deleted option already stored stays listed, so its name still shows.
-  const items = (): OrderedOption[] =>
-    orderOptionsHierarchically(
-      (def()?.options ?? []).filter(
-        option => !option.deletedDatetime || option.id === current()
-      )
-    );
+  // A deleted option already stored stays listed, so its name still shows; an
+  // id no option resolves is listed as "Unknown" (pickerOptions).
+  const items = (): OrderedOption[] => {
+    const definition = def();
+    return definition ? pickerOptions(definition, [current()]) : [];
+  };
   return (
     <Show when={def()}>
       {definition => (
@@ -397,7 +410,7 @@ const CategoryField = (
               }
             >
               {current()
-                ? resolveOptionName(definition(), current())
+                ? optionDisplayName(definition(), current())
                 : EMPTY_FIELD_VALUE}
             </LabelledValue>
           }

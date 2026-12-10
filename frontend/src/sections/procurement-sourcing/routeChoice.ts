@@ -1,4 +1,5 @@
 import { t, tPlural, type LocaleKey } from '@/intl';
+import { countdown, daysUntil } from '../procurement/countdown';
 import type {
   AdvertisingRoute,
   InvitedSupplier,
@@ -39,9 +40,10 @@ export const asksRoute = (route: Route | null, status: TenderStatus): boolean =>
 /**
  * The route line ("Sending through Health Supply Hub · Change") shows where
  * there was a choice, from choosing until the tender is sent: a competitive
- * tender on a server connected to HSH, in Planning or Confirmed. A tender
- * still on HSH after the connection is turned off keeps its line, so an
- * approver can change it to sent yourself.
+ * tender on a server connected to HSH, in Planning or Confirmed (with no
+ * Change once confirmed: {@link routeChange}). A tender still on HSH after the
+ * connection is turned off keeps its line, so in Planning an approver can
+ * change it to sent yourself.
  */
 export const showsRouteLine = (
   route: Route | null,
@@ -55,11 +57,10 @@ export const showsRouteLine = (
   (status === 'PLANNING' || status === 'CONFIRMED');
 
 /**
- * What follows the route line: Change, while the route can change (until the
- * tender is sent: in Planning, and at Confirmed until it is marked as sent or
- * its upload to HSH has started), with the create-and-edit ability; on HSH
- * only for a user who can confirm tenders, as a procurement approver can, and
- * for anyone else the reason; nothing after that.
+ * What follows the route line: Change, while the route can change (in
+ * Planning: the route is part of what is confirmed), with the create-and-edit
+ * ability; on HSH only for a user who can confirm tenders, as a procurement
+ * approver can, and for anyone else the reason; nothing from confirming on.
  */
 export type RouteChange = 'change' | 'approver-only' | 'none';
 
@@ -67,12 +68,9 @@ export const routeChange = (
   route: Route | null,
   status: TenderStatus,
   canMutate: boolean,
-  canConfirm: boolean,
-  uploadStarted = false
+  canConfirm: boolean
 ): RouteChange => {
-  const changeable =
-    status === 'PLANNING' || (status === 'CONFIRMED' && !uploadStarted);
-  if (!changeable || !canMutate) return 'none';
+  if (status !== 'PLANNING' || !canMutate) return 'none';
   if (route === 'HSH' && !canConfirm) return 'approver-only';
   return 'change';
 };
@@ -245,9 +243,36 @@ export const HSH_STAGE_TEXT: Record<
   },
   ready: {
     heading: 'tender.sourcing.hsh-ready-heading',
-    line: 'tender.sourcing.hsh-ready-line',
+    // Names the button to press, in bold ({{start}}…{{end}}, the button's
+    // own label as {{download}}), as the tenders prototype has it.
+    line: 'tender.sourcing.hsh-ready-press-line',
   },
 };
+
+/**
+ * The line under the stage's heading. Once bids are ready to download it
+ * names Download bids, the button under it, so a user who isn't shown that
+ * button (hsh rules § abilities) reads a line that names none.
+ */
+export const hshStageLine = (
+  stage: HshStage,
+  downloadShown: boolean
+): LocaleKey =>
+  stage === 'ready' && !downloadShown
+    ? 'tender.sourcing.hsh-ready-view-line'
+    : HSH_STAGE_TEXT[stage].line;
+
+/**
+ * Whether the band above the stage page holds only Open on Health Supply Hub
+ * (hsh ui-surface H2): once bids are ready to download and none are listed
+ * yet, HSH's closing date is already in the dates card. A chip for what the
+ * heading can't say (HSH not reachable, withdrawn or cancelled) still
+ * shows.
+ */
+export const bandOnlyOpensHsh = (
+  onStagePage: boolean,
+  stage: HshStage
+): boolean => onStagePage && stage === 'ready';
 
 /** Upload to Health Supply Hub is the stage's step from confirming until
  * every part is on HSH. */
@@ -277,30 +302,28 @@ export const stageShowsUploaded = (stage: HshStage): boolean =>
 
 // ── The dates card ──────────────────────────────────────────────────────────
 
-/** Whole calendar days from `now` to `deadline`, in the user's time zone. */
-export const daysUntil = (deadline: Date, now: Date): number => {
-  const day = (d: Date) =>
-    new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime();
-  return Math.round((day(deadline) - day(now)) / 86_400_000);
-};
-
-/** "in 51 days", "tomorrow", "today": counted as the header counts. */
-export const countdown = (days: number): string =>
-  days <= 0
-    ? t('tender.sourcing.countdown-today')
-    : days === 1
-      ? t('tender.sourcing.countdown-tomorrow')
-      : tPlural('tender.sourcing.countdown-days', days);
-
 /**
- * Quotes close's value, "12 Dec 2026 17:00 (in 51 days)": the brackets are
- * the string's, so a language chooses its own punctuation.
+ * Quotes close's value, "12 Dec 2026 17:00 (in 51 days)", split around its
+ * date, so the card can set the date apart from the countdown. The brackets
+ * are the string's, and the date is marked inside it, so the order and
+ * punctuation stay the language's.
  */
-export const closesValue = (datetime: string, days: number): string =>
-  t('tender.sourcing.dates-quotes-close-value', {
-    datetime,
+export const closesParts = (
+  datetime: string,
+  days: number
+): { before: string; datetime: string; after: string } => {
+  const [start, end] = ['\u0001', '\u0002'];
+  const text = t('tender.sourcing.dates-quotes-close-value', {
+    datetime: `${start}${datetime}${end}`,
     countdown: countdown(days),
   });
+  // A translation that lost `{{datetime}}` has no marker to split at: the
+  // date leads, with the translation after it, so the card never loses it.
+  if (!text.includes(start)) return { before: '', datetime, after: ` ${text}` };
+  const [before = '', rest = ''] = text.split(start);
+  const [marked = '', after = ''] = rest.split(end);
+  return { before, datetime: marked, after };
+};
 
 export type DatesCard =
   | {

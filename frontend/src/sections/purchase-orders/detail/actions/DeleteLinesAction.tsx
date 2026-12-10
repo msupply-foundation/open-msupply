@@ -3,7 +3,7 @@ import { t, tPlural } from '@/intl';
 import { Button } from '@/ui/elements/buttons/Button';
 import { TrashIcon } from '@/ui/icons';
 import { deletePurchaseOrderLines } from '../purchaseOrderUpdate';
-import { LinesOutcomeDialog } from './LinesOutcomeDialog';
+import { LinesOutcomeDialog } from '@/domain/selection';
 
 export interface DeleteLinesActionProps {
   storeId: string;

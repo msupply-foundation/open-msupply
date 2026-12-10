@@ -247,7 +247,7 @@ describe('applicableSuppressions — the never-blank body (OMS-REG-DB-02.18)', (
     expect(result.ignored).not.toContain('inventory.stock-levels');
   });
 
-  it('OMS-REG-DB-01.62: reports an empty body only when nothing can render', () => {
+  it('OMS-REG-DB-01.69: reports an empty body only when nothing can render', () => {
     // `empty` is what the page shows its empty state on: nothing renders AND
     // suppression cannot bring anything back.
     const gated: RegionBuiltIn[] = widgets.map(w => ({ ...w, hidden: true }));

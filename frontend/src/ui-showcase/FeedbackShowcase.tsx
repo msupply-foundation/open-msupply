@@ -134,6 +134,9 @@ export const FeedbackShowcase = () => {
   const [menuStatus, setMenuStatus] = createSignal('PENDING');
   const menuChip = () => ENCOUNTER_STATUSES.find(s => s.value === menuStatus());
   const [picked, setPicked] = createSignal(false);
+  // The Popover's onOpen / onClose demo: how often each has run.
+  const [popoverOpens, setPopoverOpens] = createSignal(0);
+  const [popoverCloses, setPopoverCloses] = createSignal(0);
   return (
     <ContentContainer size="form" align="start">
       <Stack gap="lg">
@@ -464,6 +467,20 @@ export const FeedbackShowcase = () => {
               shipment line are counted in packs, not units. This one prefers{' '}
               <code>top-start</code> and flips below when there's no room above.
             </Popover>
+            <Popover
+              trigger={<>Open and close me</>}
+              onOpen={() => setPopoverOpens(count => count + 1)}
+              onClose={() => setPopoverCloses(count => count + 1)}
+            >
+              <code>onOpen</code> runs each time this opens, before its content
+              first mounts; <code>onClose</code> each time it closes, however it
+              closed: a click away, Escape, the trigger again, or the{' '}
+              <code>close()</code> its children are given.
+            </Popover>
+            <Text variant="bodySmall">
+              onOpen ran {popoverOpens()} times, onClose {popoverCloses()}{' '}
+              times.
+            </Text>
           </div>
         </DashboardCard>
 

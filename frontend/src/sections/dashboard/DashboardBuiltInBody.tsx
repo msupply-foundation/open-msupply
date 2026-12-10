@@ -11,7 +11,7 @@ import type { Component } from 'solid-js';
 import { useNavigate, useParams } from '@solidjs/router';
 import { graphqlFetch, isForbidden, type TypedDocument } from '@/api/graphql';
 import { gated } from '@/api/gated';
-import { displayNumber, t, tPlural } from '@/intl';
+import { displayNumber, t, tPlural, type LocaleKey } from '@/intl';
 import { hasPermission, storeContext } from '@/store/storeContext';
 import { inboundEditReason } from '@/sections/inbound-shipments/inboundShipmentScope';
 import { CardGrid } from '@/ui/layout/CardGrid/CardGrid';
@@ -36,6 +36,7 @@ import type { PrescriptionRequestCountsVariables } from './prescriptionRequestCo
 import {
   dashboardGates,
   dashboardPanels,
+  dashboardPanelsOffered,
   dashboardSlots,
 } from './dashboardPreferences';
 import { itemCountsThresholds } from './dashboardGates';
@@ -48,7 +49,14 @@ import {
   DASHBOARD_IDS,
   type DashboardPanelId,
 } from './regions';
-import { widgetBuiltIns, widgetShowsPanel } from './regionBuiltIns';
+import {
+  panelLacksPermission,
+  permissionHiddenWidgets,
+  widgetBuiltIns,
+  widgetShowsPanel,
+} from './regionBuiltIns';
+import { HiddenPanelsCard } from './HiddenPanelsCard';
+import styles from './DashboardBuiltInBody.module.css';
 import { PluginRegion } from './PluginRegion';
 import {
   customerRequisitionListHref,
@@ -126,8 +134,9 @@ const CreatePrescriptionRequestModal = lazy(() =>
 // One count family = one resource owning one panel's loading / error state
 // (ui-surface S2: panels load independently and fail independently).
 //
-// A family the user cannot read is not fetched at all — its panel is absent
-// (OMS-REG-DB-01.60), which is the sources' business below. Forbidden remains
+// A family the user cannot read is not fetched at all — its panel says "No
+// permission", or goes with its widget (OMS-REG-DB-01.67/.68), which is the
+// sources' business below. Forbidden remains
 // handled IN the panel (returnGraphqlErrors), not by the global permission
 // modal, for the case the client cannot foresee: a permission revoked centrally
 // while the screen is open. That panel then shows an error in place of a value
@@ -187,6 +196,16 @@ const createCountResource = <TResult, TVariables>(
   };
 };
 
+// Each built-in widget's title, for the Hidden panels card's list — the same
+// key its own card heading uses, so the name a user is told is hidden is the
+// name a user with the permission sees.
+const WIDGET_TITLE_KEYS: Readonly<Record<string, LocaleKey>> = {
+  [DASHBOARD_IDS.replenishment.id]: 'replenishment',
+  [DASHBOARD_IDS.distribution.id]: 'distribution',
+  [DASHBOARD_IDS.inventory.id]: 'inventory-management',
+  [DASHBOARD_IDS.prescriptions.id]: 'prescriptions',
+};
+
 // S1 — the BUILT-IN dashboard body (spec/dashboard/ui-surface.md): four widgets
 // in the card grid (Replenishment, Distribution, Inventory Management,
 // Prescriptions), each a DashboardCard of StatsPanels with a footer create
@@ -195,10 +214,12 @@ const createCountResource = <TResult, TVariables>(
 // (OMS-REG-DB-01.56).
 //
 // Every panel is gated twice over — by the permission its counts need and by
-// its store gate, both stated in regionBuiltIns' panelVisibility. A panel the
-// user cannot read is absent, never an error tile; a widget with no visible
-// panel goes too; and when that leaves no widget at all the body says so
-// (OMS-REG-DB-01.60/.61/.62).
+// its store gate, both stated in regionBuiltIns. A panel the store does not
+// offer is absent. A panel the user cannot read says "No permission" inside a
+// widget that still has a panel they can read (OMS-REG-DB-01.67); a widget
+// with no panel they can read goes, and the Hidden panels card names it in
+// its place (.61/.68); and when that leaves no widget at all the body also
+// says so (.69). Never an error tile: "Error" is for a read that failed.
 //
 // The body only: the page frame around it is `DashboardPage`'s, and which of
 // the two bodies renders is `DashboardBody`'s (§ body-region semantics). This
@@ -233,8 +254,26 @@ export const DashboardBuiltInBody: Component = () => {
   const slots = dashboardSlots;
   // Whether each panel renders: the permission its counts need and its store
   // gate, stated once in regionBuiltIns and read here, by the plugin regions,
-  // and by the resource sources below (OMS-REG-DB-01.60).
+  // and by the resource sources below (OMS-REG-DB-01.67).
   const panels = dashboardPanels;
+  // Which panels this user's dashboard has at all in this store, so a panel
+  // the user cannot read is told apart from one that isn't here.
+  const offered = dashboardPanelsOffered;
+  // A panel the user cannot read, inside a widget that renders: its title
+  // stays, with "No permission" in place of its statistics and no title link
+  // into a list they cannot open (OMS-REG-DB-01.67). Its counts are never
+  // fetched — `fills` below answers false for it.
+  const lacksPermission = (id: DashboardPanelId) =>
+    panelLacksPermission(id, panels(), offered());
+  const panelState = (
+    id: DashboardPanelId,
+    state: StatsPanelState
+  ): StatsPanelState =>
+    lacksPermission(id)
+      ? { status: 'error', errorMessage: t('label.no-permission') }
+      : state;
+  const panelHref = (id: DashboardPanelId, href: string) =>
+    lacksPermission(id) ? undefined : href;
   /** Whether any panel this count family fills is on screen. */
   const fills = (...panelIds: DashboardPanelId[]) =>
     panelIds.some(id => panels()[id]);
@@ -242,11 +281,11 @@ export const DashboardBuiltInBody: Component = () => {
   // ── count resources (one per panel family) ────────────────────────────────
   // Each family fetches only while a panel it fills is on screen: `fills`
   // false ⇒ the source answers undefined, which pauses the resource, so the
-  // dashboard asks only for counts it will show (OMS-REG-DB-01.60 — the same
+  // dashboard asks only for counts it will show (OMS-REG-DB-01.67 — the same
   // "a hidden piece costs nothing" principle as OMS-REG-DB-02.10). The
   // Forbidden branch in `createCountResource` stays as the defensive path: a
   // permission revoked centrally mid-session shows the panel's error rather
-  // than a wrong number.
+  // than a wrong number (OMS-REG-DB-01.70).
   const storeVars = () => JSON.stringify({ storeId: params.storeId });
 
   // Each document carries its own result + variables types, so both come from
@@ -388,10 +427,22 @@ export const DashboardBuiltInBody: Component = () => {
     )
   );
   const shows = (id: string) => !suppression().applied.has(id);
-  // A piece renders when its own gates show it AND no plugin suppresses it.
-  const panelShown = (id: DashboardPanelId) => panels()[id] && shows(id);
+  // A piece renders when its own gates show it AND no plugin suppresses it. A
+  // panel the store offers renders whenever its widget does, readable or not —
+  // the widget's own <Show> already asks that at least one is readable.
+  const panelShown = (id: DashboardPanelId) =>
+    (panels()[id] || offered()[id]) && shows(id);
   const widgetShown = (id: string) =>
     shows(id) && widgetShowsPanel(id, panels());
+
+  // The widgets hidden because the user cannot read any of their panels
+  // (OMS-REG-DB-01.68). One a plugin suppresses is left out: the plugin removed
+  // it, and no permission would bring it back.
+  const hiddenWidgets = createMemo(() =>
+    permissionHiddenWidgets(panels(), offered()).filter(id => shows(id))
+  );
+  const hiddenWidgetNames = () =>
+    hiddenWidgets().map(id => t(WIDGET_TITLE_KEYS[id]));
 
   // Recorded out of the memo (a memo's body stays a pure computation) and
   // deduped, so a re-evaluation cannot spam the same refusal.
@@ -412,9 +463,26 @@ export const DashboardBuiltInBody: Component = () => {
 
   return (
     <>
+      {/* Nothing to show (OMS-REG-DB-01.69): every built-in widget is hidden by
+          its own gates — a user holding none of the count permissions — and no
+          plugin widget is visible. A plain message ABOVE the grid, which still
+          holds the Hidden panels card naming what is missing — no illustration,
+          and only its own height, so the card stays in view. Rendered as the
+          grid's SIBLING so no reactive condition wraps the grid or its plugin
+          outlets, which would remount a live contribution. */}
+      <Show when={suppression().empty}>
+        <div class={styles.noWidgets}>
+          <EmptyState
+            graphic={false}
+            message={t('messages.dashboard-no-widgets')}
+            data-testid="dashboard-empty"
+          />
+        </div>
+      </Show>
+
       {/* Each card stops growing at a card's width, because how many render
           varies — with the store's preferences and with what this user may
-          read (OMS-REG-DB-01.60/.61). Capping the card rather than the column
+          read (OMS-REG-DB-01.61/.68). Capping the card rather than the column
           keeps every column the row would otherwise have, so a dashboard of
           one widget shows a widget instead of a page-wide banner. */}
       <CardGrid maxItemWidth="30rem">
@@ -439,9 +507,15 @@ export const DashboardBuiltInBody: Component = () => {
             <Show when={panelShown(DASHBOARD_IDS.replenishment.inbound.id)}>
               <StatsPanel
                 title={t('inbound-shipment')}
-                titleHref={inboundListHref(params.storeId)}
+                titleHref={panelHref(
+                  DASHBOARD_IDS.replenishment.inbound.id,
+                  inboundListHref(params.storeId)
+                )}
                 icon={<StockIcon />}
-                state={inbound.state()}
+                state={panelState(
+                  DASHBOARD_IDS.replenishment.inbound.id,
+                  inbound.state()
+                )}
                 testId="dashboard-panel-replenishment.inbound"
               >
                 {/* id: replenishment.inbound.today */}
@@ -488,16 +562,22 @@ export const DashboardBuiltInBody: Component = () => {
               </StatsPanel>
             </Show>
             {/* id: replenishment.inbound-external — the external read
-                (OMS-REG-DB-01.36), carried by the panel's visibility; absent
-                entirely without it, not shown disabled. */}
+                (OMS-REG-DB-01.36), carried by the panel's offer; absent
+                entirely without it, never shown as No permission. */}
             <Show
               when={panelShown(DASHBOARD_IDS.replenishment.inboundExternal.id)}
             >
               <StatsPanel
                 title={t('dashboard.inbound-shipment-external')}
-                titleHref={inboundListHref(params.storeId, true)}
+                titleHref={panelHref(
+                  DASHBOARD_IDS.replenishment.inboundExternal.id,
+                  inboundListHref(params.storeId, true)
+                )}
                 icon={<StockIcon />}
-                state={inboundExternal.state()}
+                state={panelState(
+                  DASHBOARD_IDS.replenishment.inboundExternal.id,
+                  inboundExternal.state()
+                )}
                 testId="dashboard-panel-replenishment.inbound-external"
               >
                 {/* id: replenishment.inbound-external.today */}
@@ -560,9 +640,15 @@ export const DashboardBuiltInBody: Component = () => {
             >
               <StatsPanel
                 title={t('internal-order')}
-                titleHref={internalOrderListHref(params.storeId)}
+                titleHref={panelHref(
+                  DASHBOARD_IDS.replenishment.internalOrder.id,
+                  internalOrderListHref(params.storeId)
+                )}
                 icon={<StockIcon />}
-                state={requisitions.state()}
+                state={panelState(
+                  DASHBOARD_IDS.replenishment.internalOrder.id,
+                  requisitions.state()
+                )}
                 testId="dashboard-panel-replenishment.internal-order"
               >
                 {/* id: replenishment.internal-order.draft */}
@@ -612,9 +698,15 @@ export const DashboardBuiltInBody: Component = () => {
             <Show when={panelShown(DASHBOARD_IDS.distribution.shipments.id)}>
               <StatsPanel
                 title={t('heading.shipments')}
-                titleHref={outboundListHref(params.storeId)}
+                titleHref={panelHref(
+                  DASHBOARD_IDS.distribution.shipments.id,
+                  outboundListHref(params.storeId)
+                )}
                 icon={<StockIcon />}
-                state={outbound.state()}
+                state={panelState(
+                  DASHBOARD_IDS.distribution.shipments.id,
+                  outbound.state()
+                )}
                 testId="dashboard-panel-distribution.shipments"
               >
                 {/* id: distribution.shipments.not-shipped */}
@@ -644,9 +736,15 @@ export const DashboardBuiltInBody: Component = () => {
             >
               <StatsPanel
                 title={t('customer-requisition')}
-                titleHref={customerRequisitionListHref(params.storeId)}
+                titleHref={panelHref(
+                  DASHBOARD_IDS.distribution.customerRequisition.id,
+                  customerRequisitionListHref(params.storeId)
+                )}
                 icon={<StockIcon />}
-                state={requisitions.state()}
+                state={panelState(
+                  DASHBOARD_IDS.distribution.customerRequisition.id,
+                  requisitions.state()
+                )}
                 testId="dashboard-panel-distribution.customer-requisition"
               >
                 {/* id: distribution.customer-requisition.new */}
@@ -723,9 +821,15 @@ export const DashboardBuiltInBody: Component = () => {
             <Show when={panelShown(DASHBOARD_IDS.inventory.expiringStock.id)}>
               <StatsPanel
                 title={t('heading.expiring-stock')}
-                titleHref={stockListHref(params.storeId)}
+                titleHref={panelHref(
+                  DASHBOARD_IDS.inventory.expiringStock.id,
+                  stockListHref(params.storeId)
+                )}
                 icon={<StockIcon />}
-                state={stock.state()}
+                state={panelState(
+                  DASHBOARD_IDS.inventory.expiringStock.id,
+                  stock.state()
+                )}
                 testId="dashboard-panel-inventory.expiring-stock"
               >
                 {/* id: inventory.expiring-stock.expired */}
@@ -814,9 +918,15 @@ export const DashboardBuiltInBody: Component = () => {
             <Show when={panelShown(DASHBOARD_IDS.inventory.stockLevels.id)}>
               <StatsPanel
                 title={t('heading.stock-levels')}
-                titleHref={itemCatalogueHref(params.storeId)}
+                titleHref={panelHref(
+                  DASHBOARD_IDS.inventory.stockLevels.id,
+                  itemCatalogueHref(params.storeId)
+                )}
                 icon={<StockIcon />}
-                state={items.state()}
+                state={panelState(
+                  DASHBOARD_IDS.inventory.stockLevels.id,
+                  items.state()
+                )}
                 testId="dashboard-panel-inventory.stock-levels"
               >
                 {/* id: inventory.stock-levels.out-of-stock-recently-used —
@@ -1003,9 +1113,15 @@ export const DashboardBuiltInBody: Component = () => {
             <Show when={panelShown(DASHBOARD_IDS.prescriptions.requests.id)}>
               <StatsPanel
                 title={t('label.prescription-request')}
-                titleHref={prescriptionRequestListHref(params.storeId)}
+                titleHref={panelHref(
+                  DASHBOARD_IDS.prescriptions.requests.id,
+                  prescriptionRequestListHref(params.storeId)
+                )}
                 icon={<StockIcon />}
-                state={prescriptions.state()}
+                state={panelState(
+                  DASHBOARD_IDS.prescriptions.requests.id,
+                  prescriptions.state()
+                )}
                 testId="dashboard-panel-prescriptions.requests"
               >
                 {/* id: prescriptions.requests.ready-to-dispense */}
@@ -1054,21 +1170,15 @@ export const DashboardBuiltInBody: Component = () => {
             />
           </DashboardCard>
         </Show>
-        {/* The card grid's own region: whole plugin widgets, last. */}
+        {/* The card grid's own region: whole plugin widgets, after the
+            built-ins. */}
         <PluginRegion slot="dashboard.widget" />
+        {/* The Hidden panels card, last of all: what the user can read comes
+            first, and what they can't is listed after it (OMS-REG-DB-01.68). */}
+        <Show when={hiddenWidgets().length > 0}>
+          <HiddenPanelsCard names={hiddenWidgetNames()} />
+        </Show>
       </CardGrid>
-
-      {/* Nothing to show (OMS-REG-DB-01.62): every built-in widget is hidden by
-          its own gates — a user holding none of the count permissions — and no
-          plugin widget is visible. A message, not a blank grid. Rendered as the
-          grid's SIBLING so no reactive condition wraps the grid or its plugin
-          outlets, which would remount a live contribution. */}
-      <Show when={suppression().empty}>
-        <EmptyState
-          message={t('messages.dashboard-no-widgets')}
-          data-testid="dashboard-empty"
-        />
-      </Show>
 
       {/* The owning verticals' create flows, mounted lazily on first use. The
           <Show> gates the mount, so each modal takes a bare `open`; the

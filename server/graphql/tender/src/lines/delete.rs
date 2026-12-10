@@ -39,8 +39,8 @@ pub struct DeleteResponseWithId {
     pub response: DeleteResponse,
 }
 
-/// Each line is checked and deleted on its own, so one that can't be deleted leaves the rest
-/// to be deleted. The lines after each deleted line are renumbered.
+/// Each line is checked on its own, so one that can't be deleted leaves the rest to be deleted.
+/// The rest are deleted together, and their tender's other lines renumbered.
 pub fn delete_tender_lines(
     ctx: &Context<'_>,
     store_id: &str,
