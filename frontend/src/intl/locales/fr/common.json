@@ -4429,6 +4429,7 @@
   "report-code.outbound-shipments": "Livraisons sortantes",
   "report-code.pending-encounters": "Consultations planifiées",
   "report-code.prescription-receipt": "Reçu de la dispensation",
+  "report-code.prescription-request": "Ordonnance",
   "report-code.repack": "Reconditionnement",
   "report-code.requisition": "Réquisition",
   "report-code.stock-delivery-record": "Rapport de stock et de livraison",

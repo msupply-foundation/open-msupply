@@ -396,7 +396,11 @@ const PrescriptionRequestDetailView: Component = () => {
               />
             </TabPanel>
             <TabPanel value="log">
-              <ActivityLogPanel recordId={node().id} storeId={params.storeId} />
+              <ActivityLogPanel
+                recordId={node().id}
+                storeId={params.storeId}
+                customFieldScope="prescription_request"
+              />
             </TabPanel>
           </Page>
 

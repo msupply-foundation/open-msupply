@@ -4005,6 +4005,7 @@
   "report-code.outbound-shipments": "ໃບສົ່ງສິນຄ້າອອກ",
   "report-code.pending-encounters": "ການເຂົ້າພົບທີ່ລໍຖ້າ",
   "report-code.prescription-receipt": "ໃບຮັບເງິນການຈ່າຍຢາ",
+  "report-code.prescription-request": "ໃບສັ່ງຢາ",
   "report-code.repack": "ການແພັກຄືນ",
   "report-code.requisition": "ໃບສະເໜີຂໍ",
   "report-code.stock-delivery-record": "ບັນທຶກສະຕ໋ອກ & ການຈັດສົ່ງ",
