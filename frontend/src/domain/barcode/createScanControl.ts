@@ -37,6 +37,7 @@ import {
   supportsContinuousScanning,
   type ListenHandle,
   type RawScan,
+  type ScanFailure,
 } from '@/platform/barcodeScanner';
 import { t } from '@/intl';
 import type { AlertSeverity } from '@/ui/elements/feedback/Alert';
@@ -49,6 +50,17 @@ export type ScanControlOptions = {
    * Notices: "The scanner could not produce a reading").
    */
   onScan: (scan: Exclude<ReadScan, { kind: 'unreadable' }>) => void;
+  /**
+   * Every scan as it arrived, readable or not, before `onScan`. For the Test
+   * scanner's diagnostics, which must see exactly what the reading layer
+   * rejects; a screen that acts on scans has no use for it.
+   */
+  onRawScan?: (raw: RawScan) => void;
+  /**
+   * A reading that failed, with whatever arrived before it did — the same
+   * failures the notice reports. Diagnostics only, like `onRawScan`.
+   */
+  onReadFailed?: (failure: ScanFailure) => void;
   /**
    * `'page'` (default) — the page-action status / camera Scan button.
    * `'field'` — the affordance beside a field (the stock line's Barcode):
@@ -132,6 +144,7 @@ export const createScanControl = (options: ScanControlOptions): ScanControl => {
     !available() || disconnected() || screenDisabled() || busy();
 
   const deliver = (raw: RawScan) => {
+    options.onRawScan?.(raw);
     const read = readScan(raw);
     if (read.kind === 'unreadable') {
       setNotice(t('error.unable-to-read-barcode'));
@@ -149,7 +162,10 @@ export const createScanControl = (options: ScanControlOptions): ScanControl => {
     setBusy(true);
     const result = await startListening(deliver, {
       label: options.owner,
-      onError: () => setNotice(t('error.unable-to-read-barcode')),
+      onError: failure => {
+        setNotice(t('error.unable-to-read-barcode'));
+        options.onReadFailed?.(failure);
+      },
     });
     // The screen went away while starting: give the scanner straight back.
     if (disposed) {
@@ -218,6 +234,7 @@ export const createScanControl = (options: ScanControlOptions): ScanControl => {
     // A scan the user cancelled is silent — cancelling is not a failure.
     if (outcome.cancelled) return;
     setNotice(t('error.unable-to-scan-barcode', { error: outcome.message }));
+    options.onReadFailed?.({ message: outcome.message });
   };
 
   const press = async () => {
