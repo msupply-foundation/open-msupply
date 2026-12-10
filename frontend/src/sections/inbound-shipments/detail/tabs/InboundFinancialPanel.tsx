@@ -13,6 +13,7 @@ import {
 } from '../../../../ui/elements/table/tableHelpers';
 import { remToPx } from '../../../../ui/utils/rem';
 import { createTableConfig } from '../../../../api/createTableConfig';
+import { PRICE_DECIMALS } from '@/sections/purchase-orders/detail/edit-modal/purchaseOrderLineEdit';
 import type {
   InboundInfoFragment,
   InboundLineFragment,
@@ -95,8 +96,10 @@ export const InboundFinancialPanel: Component<{
         (b.purchaseOrderLine?.lineNumber ?? 0)
     );
 
-  // A right-aligned money column: `id`/`header`, the per-row value, and an
-  // optional summed-total footer (the line-total columns carry one). The
+  // A right-aligned money column: `id`/`header`, the per-row value, and
+  // options: a summed-total footer (the line-total columns carry one), and
+  // `maxDecimals` for a per-pack price, shown to as many places as the PO
+  // line takes (up to 6) rather than cut to the currency's minor units. The
   // `value`/`footerTotal` are plain over their inputs — columns() takes the
   // reactive dependency (rate, rows) and rebuilds, so the stored closures never
   // read a signal themselves (avoids the stale-closure reactivity trap).
@@ -105,7 +108,10 @@ export const InboundFinancialPanel: Component<{
     header: string,
     code: string,
     value: (line: Line) => number,
-    footerTotal?: number
+    {
+      footerTotal,
+      maxDecimals,
+    }: { footerTotal?: number; maxDecimals?: number } = {}
   ): Column<Line, never> => ({
     c: { accessor: value, id },
     header: () => header,
@@ -120,19 +126,21 @@ export const InboundFinancialPanel: Component<{
     // TanStack caches each row's accessor value until the row model is
     // rebuilt, and a currency change rebuilds the columns (new rate) but not
     // the rows — a cached value would keep the old rate's figure.
-    cell: info => formatCurrency(value(info.row.original), code),
+    cell: info => formatCurrency(value(info.row.original), code, maxDecimals),
     ...(footerTotal !== undefined
       ? { footer: () => formatCurrency(footerTotal, code) }
       : {}),
   });
 
-  // A PO price column: blank on a line with no PO line, rather than 0.
+  // A PO price column (per pack): blank on a line with no PO line, rather
+  // than 0.
   const poColumn = (
     id: string,
     header: string,
     code: string,
     value: (line: Line) => number,
-    format: (value: number) => string = v => formatCurrency(v, code)
+    format: (value: number) => string = v =>
+      formatCurrency(v, code, PRICE_DECIMALS)
   ): Column<Line, never> => ({
     ...moneyColumn(id, header, code, value),
     cell: info =>
@@ -208,7 +216,8 @@ export const InboundFinancialPanel: Component<{
               'packCostPrice',
               withCode(t('label.pack-cost-price'), local),
               local,
-              line => poPricePerPack(line) * r
+              line => poPricePerPack(line) * r,
+              { maxDecimals: PRICE_DECIMALS }
             ),
           ]
         : []),
@@ -216,7 +225,8 @@ export const InboundFinancialPanel: Component<{
         'sellPrice',
         withCode(t('label.pack-sell-price'), local),
         local,
-        line => line.sellPricePerPack
+        line => line.sellPricePerPack,
+        { maxDecimals: PRICE_DECIMALS }
       ),
       ...(foreign()
         ? [
@@ -225,7 +235,7 @@ export const InboundFinancialPanel: Component<{
               withCode(t('label.line-total'), po),
               po,
               lineTotalPo,
-              totalPo()
+              { footerTotal: totalPo() }
             ),
           ]
         : []),
@@ -234,7 +244,7 @@ export const InboundFinancialPanel: Component<{
         withCode(t('label.line-total'), local),
         local,
         lineTotalLocal,
-        totalLocal()
+        { footerTotal: totalLocal() }
       ),
     ];
   };
