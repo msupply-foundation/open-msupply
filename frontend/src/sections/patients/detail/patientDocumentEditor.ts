@@ -2,6 +2,7 @@ import { createMemo, createSignal, type Accessor } from 'solid-js';
 import { t } from '../../../intl';
 import { hasPermission } from '../../../store/storeContext';
 import { createCodeTakenCheck } from '../../../domain/patient/patientCode';
+import { futureDobError } from '../../../domain/patient/futureDates';
 import {
   createDocumentForm,
   type DocumentForm,
@@ -130,6 +131,7 @@ const createPatientDocumentFormCore = (params: {
           code: (form?.draft.data.code ?? '').trim(),
         }),
       },
+      futureDobError(form?.draft.data.dateOfBirth),
     ],
     readOnly: () => !canMutate(),
     versioning: type => documentFormVersioning('patient.form', type),

@@ -197,6 +197,39 @@ describe('patientFieldErrors (DIS-02 .57 — duplicate code blocks the save)', (
   });
 });
 
+describe('patientFieldErrors (OMS-REG-DIS-01.91, DIS-02 .67 — no date of birth after today)', () => {
+  afterEach(() => vi.useRealTimers());
+  const today = () => {
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date(2026, 6, 22, 12));
+  };
+  const dobErrors = (dateOfBirth: string | null) =>
+    patientFieldErrors({ ...fullDraft(), dateOfBirth }).filter(
+      e => e.id === 'dateOfBirth' && e.failed
+    );
+
+  it('refuses tomorrow, with the date-in-future message, shown without a save attempt', () => {
+    today();
+    const errors = dobErrors('2026-07-23');
+    expect(errors).toHaveLength(1);
+    expect(errors[0]?.message).toBe('error.date-in-future');
+    expect(errors[0]?.showOnSubmit).toBeUndefined();
+    expect(isDraftValid({ ...fullDraft(), dateOfBirth: '2099-01-01' })).toBe(
+      false
+    );
+  });
+
+  it('accepts today, a past date and no date at all', () => {
+    today();
+    expect(dobErrors('2026-07-22')).toEqual([]);
+    expect(dobErrors('1999-01-01')).toEqual([]);
+    expect(dobErrors(null)).toEqual([]);
+    expect(isDraftValid({ ...fullDraft(), dateOfBirth: '2026-07-22' })).toBe(
+      true
+    );
+  });
+});
+
 describe('toUpdateInput (OMS-REG-DIS-02.41 — plain edit is a destructive full replace)', () => {
   it('sends the FULL field set so omitted values clear (never partial)', () => {
     // Blank optional fields must go over the wire as explicit null, not "" and
