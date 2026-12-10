@@ -15,7 +15,9 @@ mod add_name_reference_indexes;
 mod add_name_trim_code_index;
 mod add_patient_search_indexes;
 mod add_standalone_central_admin_key_pg_enum;
+mod add_tender_closing_date_changed_on_hsh_log_type;
 mod add_tender_enum_values;
+mod add_tender_hsh_download_not_loaded;
 mod add_tender_tables;
 mod add_unit_lower_trim_name_index;
 mod add_user_deleted_datetime;
@@ -27,6 +29,7 @@ mod reintegrate_transaction_categories_for_tender_category;
 mod reintegrate_user_store_for_tender_permissions;
 mod requeue_failed_v7_central_data_deletes;
 mod seed_sync_request_v7_only_tables;
+mod send_warnings_to_v7_sites;
 mod set_no_term_on_confirmed_tenders;
 
 pub(crate) struct V3_05_00;
@@ -69,6 +72,9 @@ impl Migration for V3_05_00 {
             Box::new(seed_sync_request_v7_only_tables::Migrate),
             Box::new(add_label_printer_settings_activity_log_type::Migrate),
             Box::new(set_no_term_on_confirmed_tenders::Migrate),
+            Box::new(add_tender_closing_date_changed_on_hsh_log_type::Migrate),
+            Box::new(add_tender_hsh_download_not_loaded::Migrate),
+            Box::new(send_warnings_to_v7_sites::Migrate),
         ]
     }
 }
@@ -143,6 +149,8 @@ mod test {
         run("UPDATE tender SET hsh_uploaded_datetime = '2026-01-02 00:00:00', hsh_uploaded_by = 'tender_user' WHERE id = 'tender_a';").unwrap();
         // When the tender's upload to HSH started
         run("UPDATE tender SET hsh_upload_started_datetime = '2026-01-02 00:00:00' WHERE id = 'tender_a';").unwrap();
+        // What the latest download from HSH couldn't load
+        run("UPDATE tender SET hsh_download_not_loaded = '[]' WHERE id = 'tender_a';").unwrap();
         run("UPDATE tender SET advertising_route = 'HSH' WHERE id = 'tender_no_route';").unwrap();
         run("INSERT INTO item (id, name, code, default_pack_size, type, legacy_record) VALUES ('tender_item', 'Item', 'ITEM', 1, 'STOCK', '');").unwrap();
         run("INSERT INTO item_link (id, item_id) VALUES ('tender_item', 'tender_item');").unwrap();

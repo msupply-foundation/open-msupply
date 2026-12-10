@@ -1,5 +1,6 @@
 use repository::{
-    TenderRowRepository, TenderStatus,
+    TenderQuoteEvaluationOutcome, TenderQuoteRow, TenderQuoteRowRepository, TenderRowRepository,
+    TenderStatus,
     mock::{MockDataInserts, mock_name_a, mock_store_b},
     test_db::setup_all,
 };
@@ -67,7 +68,7 @@ async fn tender_evaluation_lines_states_and_counts() {
             PreferredQuoteState::NoQuotesReceived,
             // covers: OMS-REG-PRCM-EVL-07.7
             PreferredQuoteState::NotEvaluated,
-            // covers: OMS-REG-PRCM-EVL-07.6
+            // covers: OMS-REG-PRCM-EVL-07.22
             PreferredQuoteState::NoPreferredQuote,
             PreferredQuoteState::Preferred,
             PreferredQuoteState::Preferred,
@@ -88,7 +89,7 @@ async fn tender_evaluation_lines_states_and_counts() {
     assert_eq!(preferred.quote.offered_pack_size, 25.0);
     assert_eq!(preferred.figures.offered_quantity, 300.0);
 
-    // covers: OMS-REG-PRCM-EVL-07.8
+    // covers: OMS-REG-PRCM-EVL-07.26
     // How many quotes are evaluated, out of how many, and whether all are.
     let counts: Vec<(u32, u32, bool)> = lines
         .iter()
@@ -122,10 +123,12 @@ async fn tender_evaluation_lines_states_and_counts() {
     // Line 5's three quotes come from two suppliers.
     assert_eq!(lines[4].supplier_count, 2);
 
-    // covers: OMS-REG-PRCM-EVL-07.9
+    // covers: OMS-REG-PRCM-EVL-07.24
     // covers: OMS-REG-PRCM-EVL-09.3
-    // A direct-contracting tender's summary counts the lines with at least one acceptable
-    // quote (lines 3, 4 and 5; line 2's quotes are not evaluated), over every line.
+    // The counts the Show filter gives each view, over every line: lines 2 and 3 aren't
+    // reviewed, and line 5's preferred quote isn't the cheapest. A direct-contracting tender
+    // counts the lines with at least one acceptable quote (lines 3, 4 and 5; line 2's quotes
+    // are not evaluated).
     assert_eq!(
         result.summary,
         TenderEvaluationSummary {
@@ -135,8 +138,72 @@ async fn tender_evaluation_lines_states_and_counts() {
             evaluated_lines: 1,
             lines_with_preferred_quote: 2,
             lines_with_acceptable_quote: 3,
+            lines_not_reviewed: 2,
+            lines_cheapest_not_preferred: 1,
+            lines_no_preferred_quote_yet: 2,
+            lines_quotes_still_to_evaluate: 3,
         }
     );
+
+    // covers: OMS-REG-PRCM-EVL-07.21
+    // Lines 4 and 5 have a preferred quote; line 1 has no quotes to review.
+    let reviewed: Vec<bool> = lines.iter().map(|line| line.is_reviewed()).collect();
+    assert_eq!(reviewed, vec![false, false, false, true, true]);
+}
+
+#[actix_rt::test]
+async fn tender_evaluation_lines_every_quote_disqualified_is_reviewed() {
+    let (_, connection, connection_manager, _) = setup_all(
+        "tender_evaluation_lines_every_quote_disqualified_is_reviewed",
+        MockDataInserts::all(),
+    )
+    .await;
+    seed_evaluation_tender(&connection);
+    // Both of line 2's quotes disqualified: there is no quote left to prefer.
+    let quotes = TenderQuoteRowRepository::new(&connection);
+    for id in ["q2a", "q2b"] {
+        let row = quotes.find_one_by_id_any_store(id).unwrap().unwrap();
+        quotes
+            .upsert_one(&TenderQuoteRow {
+                evaluation_outcome: TenderQuoteEvaluationOutcome::Disqualified,
+                ..row
+            })
+            .unwrap();
+    }
+    let service_provider = ServiceProvider::new(connection_manager);
+    let ctx = service_provider.basic_context().unwrap();
+    let service = &service_provider.tender_evaluation_service;
+    let list = |view: Option<TenderEvaluationLineView>| {
+        service
+            .get_tender_evaluation_lines(
+                &ctx,
+                &repository::mock::mock_store_a().id,
+                TenderEvaluationLinesInput {
+                    tender_id: TENDER.to_string(),
+                    view,
+                    item_code_or_name: None,
+                },
+                util::date_now(),
+            )
+            .unwrap()
+    };
+
+    // covers: OMS-REG-PRCM-EVL-07.21
+    let all = list(None);
+    assert!(all.lines[1].is_reviewed());
+    // covers: OMS-REG-PRCM-EVL-07.23
+    // Line 2 is reviewed, though it has no preferred quote; line 3 still has a quote to judge.
+    assert_eq!(
+        line_ids(&list(Some(TenderEvaluationLineView::NotReviewed))),
+        ids(&[3])
+    );
+    assert_eq!(
+        line_ids(&list(Some(TenderEvaluationLineView::NoPreferredQuoteYet))),
+        ids(&[2, 3])
+    );
+    // covers: OMS-REG-PRCM-EVL-07.24
+    assert_eq!(all.summary.lines_not_reviewed, 1);
+    assert_eq!(all.summary.lines_no_preferred_quote_yet, 2);
 }
 
 #[actix_rt::test]
@@ -186,6 +253,11 @@ async fn tender_evaluation_lines_views_and_search() {
         )),
         ids(&[2, 3, 5])
     );
+    // covers: OMS-REG-PRCM-EVL-07.23
+    assert_eq!(
+        line_ids(&list(Some(TenderEvaluationLineView::NotReviewed), None)),
+        ids(&[2, 3])
+    );
     // covers: OMS-REG-PRCM-EVL-07.12
     assert_eq!(
         line_ids(&list(
@@ -220,6 +292,38 @@ async fn tender_evaluation_lines_views_and_search() {
     );
     // The summary counts the whole tender whatever the search.
     assert_eq!(by_code.summary.line_count, 5);
+
+    // covers: OMS-REG-PRCM-EVL-07.24
+    // Each view's count in the summary is how many lines that view lists, whatever the search.
+    let summary = &by_code.summary;
+    for (view, counted) in [
+        (
+            TenderEvaluationLineView::LinesWithNoQuotes,
+            summary.lines_with_no_quotes,
+        ),
+        (
+            TenderEvaluationLineView::NotReviewed,
+            summary.lines_not_reviewed,
+        ),
+        (
+            TenderEvaluationLineView::NoPreferredQuoteYet,
+            summary.lines_no_preferred_quote_yet,
+        ),
+        (
+            TenderEvaluationLineView::CheapestQuoteNotPreferred,
+            summary.lines_cheapest_not_preferred,
+        ),
+        (
+            TenderEvaluationLineView::QuotesStillToEvaluate,
+            summary.lines_quotes_still_to_evaluate,
+        ),
+    ] {
+        assert_eq!(
+            list(Some(view), None).lines.len() as u32,
+            counted,
+            "{view:?}"
+        );
+    }
     // A blank search lists every line.
     assert_eq!(line_ids(&list(None, Some("  "))), ids(&[1, 2, 3, 4, 5]));
 }

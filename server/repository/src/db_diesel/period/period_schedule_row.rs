@@ -1,6 +1,6 @@
 use crate::{
     ChangelogRepository, ChangelogSyncType, RowActionType, SourceSiteId, StorageConnection, Upsert,
-    repository_error::RepositoryError,
+    repository_error::RepositoryError, trim, trim_spaces,
 };
 
 use diesel::prelude::*;
@@ -65,6 +65,22 @@ impl<'a> PeriodScheduleRowRepository<'a> {
             .first(self.connection.lock().connection())
             .optional()?;
         Ok(result)
+    }
+
+    /// Spaces around either name don't count; letter case does (central data import).
+    pub fn find_by_trimmed_name(
+        &self,
+        schedule_name: &str,
+    ) -> Result<Vec<PeriodScheduleRow>, RepositoryError> {
+        Ok(period_schedule::table
+            .filter(trim(period_schedule::name).eq(trim_spaces(schedule_name)))
+            .order(period_schedule::id.asc())
+            .load(self.connection.lock().connection())?)
+    }
+
+    /// Few, so read whole (central data import).
+    pub fn find_all(&self) -> Result<Vec<PeriodScheduleRow>, RepositoryError> {
+        Ok(period_schedule::table.load(self.connection.lock().connection())?)
     }
 
     pub fn find_many_by_id(

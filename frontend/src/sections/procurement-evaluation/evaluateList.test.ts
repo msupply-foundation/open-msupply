@@ -1,18 +1,19 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { setDictionaries, setLocale } from '@/intl/intl';
-import { formatCurrency, localisedDateTime } from '@/intl';
+import { formatCurrency, localisedDate, localisedDateTime } from '@/intl';
 import commonEn from '@/intl/locales/en/common.json';
 import {
   canOpenLine,
   defaultColumnVisibility,
   effectiveView,
   emptyListText,
-  evaluatedText,
   deliveryMethodText,
   deliveryTimeText,
+  DEFAULT_FILTER,
   EXTRA_COLUMN_IDS,
   inLineNumberOrder,
   isBeforeQuotes,
+  isReviewed,
   showsFilterBar,
   lineTint,
   linesFilter,
@@ -22,7 +23,7 @@ import {
   offeredPacks,
   offeredQuantity,
   preferredQuote,
-  preferredQuoteText,
+  preferredQuoteCell,
   pricePerPackText,
   quotedCurrency,
   quotesCloseNotice,
@@ -32,8 +33,7 @@ import {
   ratesReadOnly,
   shelfLifeText,
   showsNotCheapest,
-  showsTotalColumn,
-  summaryText,
+  showsPreferredDetails,
   totalHeader,
   totalQuotedText,
   viewOptions,
@@ -117,6 +117,22 @@ const preferredLine = (over: Partial<EvaluationLine> = {}) =>
 const NOW = new Date('2026-11-11T12:00:00Z');
 const TOMORROW = '2026-11-12T12:00:00Z';
 const YESTERDAY = '2026-11-10T12:00:00Z';
+/** Midnight at the start of 13 Nov, in the user's own time zone. */
+const MIDNIGHT = new Date(2026, 10, 13, 0, 0).toISOString();
+
+const summary = (over: Partial<EvaluationSummary> = {}): EvaluationSummary => ({
+  lineCount: 10,
+  linesWithNoQuotes: 2,
+  linesWithQuotes: 8,
+  evaluatedLines: 3,
+  linesWithPreferredQuote: 1,
+  linesWithAcceptableQuote: 4,
+  linesNotReviewed: 6,
+  linesCheapestNotPreferred: 1,
+  linesNoPreferredQuoteYet: 7,
+  linesQuotesStillToEvaluate: 5,
+  ...over,
+});
 
 describe('OMS-REG-PRCM-EVL-07.1 empty state before quotes, with the response deadline', () => {
   it('shows no filter bar before quotes arrive: no search, no Show, no toolbar Exchange rates', () => {
@@ -135,9 +151,9 @@ describe('OMS-REG-PRCM-EVL-07.1 empty state before quotes, with the response dea
     ]);
   });
 
-  it('says when quotes are due, and when they were due once the deadline has passed', () => {
+  it('says when quotes close, and when they were due once the deadline has passed', () => {
     expect(quotesDueText(TOMORROW, NOW)).toBe(
-      `Quotes are due by ${localisedDateTime(TOMORROW)}.`
+      `Quotes close at ${localisedDateTime(TOMORROW)} (tomorrow). You can evaluate them after that.`
     );
     expect(quotesDueText(YESTERDAY, NOW)).toBe(
       `Quotes were due by ${localisedDateTime(YESTERDAY)}.`
@@ -149,13 +165,34 @@ describe('OMS-REG-PRCM-EVL-07.1 empty state before quotes, with the response dea
 describe('Tab states: the quotes-close notice (ui-surface EV1 › tab states)', () => {
   it('shows at Responses Received before the response deadline only', () => {
     expect(quotesCloseNotice('RESPONSES_RECEIVED', TOMORROW, NOW)).toBe(
-      `Quotes close on ${localisedDateTime(TOMORROW)}. They can be evaluated after that.`
+      `Quotes close at ${localisedDateTime(TOMORROW)} (tomorrow). You can evaluate them after that.`
     );
     expect(
       quotesCloseNotice('RESPONSES_RECEIVED', YESTERDAY, NOW)
     ).toBeUndefined();
     for (const status of STATUSES.filter(s => s !== 'RESPONSES_RECEIVED'))
       expect(quotesCloseNotice(status, TOMORROW, NOW)).toBeUndefined();
+  });
+});
+
+describe('Tab states: a deadline at midnight reads as the end of the day before (#3010)', () => {
+  it('says "midnight at the end of" the 12th for 00:00 on the 13th, counted from that day', () => {
+    // "13/11/2026, 00:00" was read as the end of the 13th.
+    expect(
+      quotesCloseNotice(
+        'RESPONSES_RECEIVED',
+        MIDNIGHT,
+        new Date(2026, 10, 12, 9, 0)
+      )
+    ).toBe(
+      `Quotes close at midnight at the end of ${localisedDate(new Date(2026, 10, 12))} (today). You can evaluate them after that.`
+    );
+  });
+
+  it('says "bids" on an RFT', () => {
+    expect(commonEn['tender.evaluation.quotes-close-at_bid']).toBe(
+      'Bids close at {{when}}. You can evaluate them after that.'
+    );
   });
 });
 
@@ -176,64 +213,107 @@ describe('OMS-REG-PRCM-EVL-07.3 every line in line-number order', () => {
 });
 
 describe('OMS-REG-PRCM-EVL-07.4 a preferred quote shows its supplier', () => {
-  it('reads the preferred supplier, not muted', () => {
-    expect(preferredQuoteText(preferredLine())).toEqual({
+  it('reads the preferred supplier, with a tick', () => {
+    expect(preferredQuoteCell(preferredLine())).toEqual({
       text: 'Aspen Pharmacare',
-      muted: false,
+      tone: 'plain',
+      tick: true,
     });
   });
 });
 
 describe('OMS-REG-PRCM-EVL-07.5 a line with no quotes reads "No quotes received"', () => {
-  it('reads No quotes received, and its Quotes cell is blank', () => {
+  it('reads No quotes received in plain text, as the row tint already marks it, and its Quotes cell is blank', () => {
     const noQuotes = line();
-    expect(preferredQuoteText(noQuotes).text).toBe('No quotes received');
+    expect(preferredQuoteCell(noQuotes)).toEqual({
+      text: 'No quotes received',
+      tone: 'plain',
+      tick: false,
+    });
     expect(quotesText(noQuotes)).toBe('');
-  });
-});
-
-describe('OMS-REG-PRCM-EVL-07.6 quotes judged, none preferred, read "No preferred quote"', () => {
-  it('reads No preferred quote, muted', () => {
-    expect(
-      preferredQuoteText(
-        line({
-          quoteCount: 2,
-          evaluatedCount: 1,
-          disqualifiedCount: 1,
-          preferredQuoteState: 'NO_PREFERRED_QUOTE',
-        })
-      )
-    ).toEqual({ text: 'No preferred quote', muted: true });
   });
 });
 
 describe('OMS-REG-PRCM-EVL-07.7 quotes none judged read "Not evaluated"', () => {
   it('reads Not evaluated, muted', () => {
     expect(
-      preferredQuoteText(
+      preferredQuoteCell(
         line({ quoteCount: 2, preferredQuoteState: 'NOT_EVALUATED' })
       )
-    ).toEqual({ text: 'Not evaluated', muted: true });
+    ).toEqual({ text: 'Not evaluated', tone: 'muted', tick: false });
   });
 });
 
-describe('OMS-REG-PRCM-EVL-07.8 the Evaluated count', () => {
-  it('reads "n of m", muted, while some are left', () => {
-    expect(evaluatedText(line({ quoteCount: 3, evaluatedCount: 1 }))).toEqual({
-      text: '1 of 3',
-      muted: true,
+describe('OMS-REG-PRCM-EVL-07.26 some quotes marked, none preferred, reads how many', () => {
+  it('reads "n of m marked", muted', () => {
+    expect(
+      preferredQuoteCell(
+        line({
+          quoteCount: 3,
+          evaluatedCount: 2,
+          acceptableCount: 1,
+          disqualifiedCount: 1,
+          preferredQuoteState: 'NO_PREFERRED_QUOTE',
+        })
+      )
+    ).toEqual({ text: '2 of 3 marked', tone: 'muted', tick: false });
+  });
+});
+
+describe('OMS-REG-PRCM-EVL-07.22 every quote marked, some acceptable, none preferred, reads "Choose a preferred quote"', () => {
+  it('reads what is left to do, muted, with no tick', () => {
+    const toChoose = line({
+      quoteCount: 3,
+      evaluatedCount: 3,
+      acceptableCount: 2,
+      disqualifiedCount: 1,
+      preferredQuoteState: 'NO_PREFERRED_QUOTE',
+    });
+    expect(preferredQuoteCell(toChoose)).toEqual({
+      text: 'Choose a preferred quote',
+      tone: 'muted',
+      tick: false,
+    });
+    expect(isReviewed(toChoose)).toBe(false);
+    expect(lineTint(toChoose)).toBeUndefined();
+  });
+});
+
+describe('OMS-REG-PRCM-EVL-07.21 a line is reviewed once it has a preferred quote, or every quote is disqualified', () => {
+  const noneAcceptable = line({
+    quoteCount: 2,
+    evaluatedCount: 2,
+    disqualifiedCount: 2,
+    preferredQuoteState: 'NO_PREFERRED_QUOTE',
+  });
+
+  it('reads "No acceptable quote" with a tick when every quote is disqualified', () => {
+    expect(preferredQuoteCell(noneAcceptable)).toEqual({
+      text: 'No acceptable quote',
+      tone: 'plain',
+      tick: true,
     });
   });
 
-  it('reads All when every quote is acceptable or disqualified', () => {
-    expect(evaluatedText(line({ quoteCount: 3, evaluatedCount: 3 }))).toEqual({
-      text: 'All',
-      muted: false,
-    });
+  it('tints a reviewed line green, a line with no quotes orange, and any other line not at all', () => {
+    expect(isReviewed(preferredLine())).toBe(true);
+    expect(isReviewed(noneAcceptable)).toBe(true);
+    expect(lineTint(preferredLine())).toBe('success');
+    expect(lineTint(noneAcceptable)).toBe('success');
+    expect(lineTint(line())).toBe('warning');
+    expect(isReviewed(line())).toBe(false);
+    expect(
+      lineTint(line({ quoteCount: 1, preferredQuoteState: 'NOT_EVALUATED' }))
+    ).toBeUndefined();
   });
 
-  it('is blank for a line with no quotes', () => {
-    expect(evaluatedText(line())).toBeUndefined();
+  it('says "bids" on an RFT', () => {
+    expect(commonEn['tender.evaluation.no-acceptable-quote_bid']).toBe(
+      'No acceptable bid'
+    );
+    expect(commonEn['tender.evaluation.choose-preferred-quote_bid']).toBe(
+      'Choose a preferred bid'
+    );
   });
 });
 
@@ -341,16 +421,6 @@ describe('A preferred quote in a currency with no code', () => {
   });
 });
 
-describe('Row marks (ui-surface EV1 › row marks)', () => {
-  it('tints a line with no quotes as a warning and one with a preferred quote as a success', () => {
-    expect(lineTint(line())).toBe('warning');
-    expect(lineTint(preferredLine())).toBe('success');
-    expect(
-      lineTint(line({ quoteCount: 1, preferredQuoteState: 'NOT_EVALUATED' }))
-    ).toBeUndefined();
-  });
-});
-
 describe('OMS-REG-PRCM-EVL-07.15 "Not the cheapest" once the rates are confirmed', () => {
   it('marks a preferred quote with a cheaper quote beside it', () => {
     expect(
@@ -412,73 +482,50 @@ describe('Total: in the store’s currency once the rates are confirmed (ui-surf
       )
     ).toBe(formatCurrency(1250, 'EUR'));
   });
-
-  it('shows the column once any line has a preferred quote', () => {
-    const summary: EvaluationSummary = {
-      lineCount: 3,
-      linesWithNoQuotes: 1,
-      linesWithQuotes: 2,
-      evaluatedLines: 1,
-      linesWithPreferredQuote: 0,
-      linesWithAcceptableQuote: 0,
-    };
-    expect(showsTotalColumn(summary)).toBe(false);
-    expect(showsTotalColumn({ ...summary, linesWithPreferredQuote: 1 })).toBe(
-      true
-    );
-    expect(showsTotalColumn(undefined)).toBe(false);
-  });
 });
 
-describe('OMS-REG-PRCM-EVL-07.9 the tab’s summary', () => {
-  it('counts the lines, those with no quotes, the evaluated of those with quotes, and those with a preferred quote', () => {
-    expect(
-      summaryText({
-        lineCount: 5,
-        linesWithNoQuotes: 1,
-        linesWithQuotes: 4,
-        evaluatedLines: 2,
-        linesWithPreferredQuote: 1,
-        linesWithAcceptableQuote: 1,
-      })
-    ).toBe(
-      '5 lines · 1 with no quotes · 2 of 4 evaluated · 1 with a preferred quote'
+describe('OMS-REG-PRCM-EVL-07.25 the preferred quote’s columns show once any line has a preferred quote', () => {
+  it('shows Manufacturer, the offered figures and Total only then', () => {
+    expect(showsPreferredDetails(summary({ linesWithPreferredQuote: 0 }))).toBe(
+      false
     );
-  });
-
-  it('counts one line in the singular', () => {
-    expect(
-      summaryText({
-        lineCount: 1,
-        linesWithNoQuotes: 0,
-        linesWithQuotes: 1,
-        evaluatedLines: 1,
-        linesWithPreferredQuote: 1,
-        linesWithAcceptableQuote: 1,
-      })
-    ).toMatch(/^1 line · /);
+    expect(showsPreferredDetails(summary({ linesWithPreferredQuote: 1 }))).toBe(
+      true
+    );
+    expect(showsPreferredDetails(undefined)).toBe(false);
   });
 });
 
 describe('OMS-REG-PRCM-EVL-07.10 Lines with no quotes lists only those lines', () => {
   it('reads the list with that view', () => {
-    expect(linesFilter({ show: 'LINES_WITH_NO_QUOTES' }, '', false)).toEqual({
+    expect(linesFilter({ show: 'LINES_WITH_NO_QUOTES' }, false)).toEqual({
       view: 'LINES_WITH_NO_QUOTES',
     });
   });
 });
 
-describe('OMS-REG-PRCM-EVL-07.11 Quotes still to evaluate lists only lines with a quote not evaluated', () => {
-  it('reads the list with that view', () => {
+describe('OMS-REG-PRCM-EVL-07.11 Quotes still to evaluate lists only lines with a quote not evaluated, on a direct-contracting tender', () => {
+  it('reads the list with that view there, and not on a competitive tender, which no longer offers it', () => {
     expect(
-      linesFilter({ show: 'QUOTES_STILL_TO_EVALUATE' }, '', false)
+      linesFilter({ show: 'QUOTES_STILL_TO_EVALUATE' }, false, true)
     ).toEqual({ view: 'QUOTES_STILL_TO_EVALUATE' });
+    expect(linesFilter({ show: 'QUOTES_STILL_TO_EVALUATE' }, false)).toEqual(
+      {}
+    );
+  });
+});
+
+describe('OMS-REG-PRCM-EVL-07.23 Not reviewed lists only the lines with quotes the evaluators aren’t done with', () => {
+  it('reads the list with that view', () => {
+    expect(linesFilter({ show: 'NOT_REVIEWED' }, false)).toEqual({
+      view: 'NOT_REVIEWED',
+    });
   });
 });
 
 describe('OMS-REG-PRCM-EVL-07.12 No preferred quote yet lists only lines with quotes and no preferred quote', () => {
   it('reads the list with that view', () => {
-    expect(linesFilter({ show: 'NO_PREFERRED_QUOTE_YET' }, '', false)).toEqual({
+    expect(linesFilter({ show: 'NO_PREFERRED_QUOTE_YET' }, false)).toEqual({
       view: 'NO_PREFERRED_QUOTE_YET',
     });
   });
@@ -486,32 +533,32 @@ describe('OMS-REG-PRCM-EVL-07.12 No preferred quote yet lists only lines with qu
 
 describe('OMS-REG-PRCM-EVL-07.13 Cheapest quote not preferred lists only lines whose preferred quote has a cheaper one', () => {
   it('reads the list with that view once the rates are confirmed', () => {
-    expect(
-      linesFilter({ show: 'CHEAPEST_QUOTE_NOT_PREFERRED' }, '', true)
-    ).toEqual({ view: 'CHEAPEST_QUOTE_NOT_PREFERRED' });
+    expect(linesFilter({ show: 'CHEAPEST_QUOTE_NOT_PREFERRED' }, true)).toEqual(
+      { view: 'CHEAPEST_QUOTE_NOT_PREFERRED' }
+    );
   });
 });
 
 describe('OMS-REG-PRCM-EVL-07.14 Cheapest quote not preferred isn’t offered until the rates are confirmed', () => {
   const labels = (confirmed: boolean) =>
-    viewOptions(confirmed).map(option => option.label);
+    viewOptions(confirmed, false, summary()).map(option => option.label);
 
-  it('offers All lines and the three other views before the rates are confirmed', () => {
+  it('offers All items and the three other views before the rates are confirmed', () => {
     expect(labels(false)).toEqual([
-      'All lines',
-      'Lines with no quotes',
-      'Quotes still to evaluate',
-      'No preferred quote yet',
+      'All items',
+      'No quotes (2)',
+      'Not reviewed (6)',
+      'No preferred quote (7)',
     ]);
   });
 
-  it('offers Cheapest quote not preferred once they are', () => {
+  it('offers Not the cheapest once they are', () => {
     expect(labels(true)).toEqual([
-      'All lines',
-      'Lines with no quotes',
-      'Quotes still to evaluate',
-      'No preferred quote yet',
-      'Cheapest quote not preferred',
+      'All items',
+      'No quotes (2)',
+      'Not reviewed (6)',
+      'No preferred quote (7)',
+      'Not the cheapest (1)',
     ]);
   });
 
@@ -520,24 +567,86 @@ describe('OMS-REG-PRCM-EVL-07.14 Cheapest quote not preferred isn’t offered un
       effectiveView({ show: 'CHEAPEST_QUOTE_NOT_PREFERRED' }, false)
     ).toBeUndefined();
     expect(
-      linesFilter({ show: 'CHEAPEST_QUOTE_NOT_PREFERRED' }, '', false)
+      linesFilter({ show: 'CHEAPEST_QUOTE_NOT_PREFERRED' }, false)
     ).toEqual({});
   });
 
-  it('opens on All lines', () => {
-    expect(linesFilter({ show: null }, '', true)).toEqual({});
-    expect(linesFilter({}, '', true)).toEqual({});
+  it('opens on every line, with no filter on the bar', () => {
+    expect(DEFAULT_FILTER).toEqual({});
+    expect(linesFilter({ show: null }, true)).toEqual({});
+    expect(linesFilter({}, true)).toEqual({});
+  });
+});
+
+describe('OMS-REG-PRCM-EVL-07.24 each view Show offers says how many lines it lists, over the whole tender', () => {
+  it('counts the lines with no quotes, not reviewed, with quotes and no preferred one, and not the cheapest', () => {
+    const options = viewOptions(true, false, summary());
+    expect(options.map(option => [option.value, option.label])).toEqual([
+      ['', 'All items'],
+      ['LINES_WITH_NO_QUOTES', 'No quotes (2)'],
+      ['NOT_REVIEWED', 'Not reviewed (6)'],
+      ['NO_PREFERRED_QUOTE_YET', 'No preferred quote (7)'],
+      ['CHEAPEST_QUOTE_NOT_PREFERRED', 'Not the cheapest (1)'],
+    ]);
+  });
+
+  it('offers the lines with no quotes and those still to evaluate on a direct-contracting tender, with their counts', () => {
+    expect(
+      viewOptions(true, true, summary()).map(option => option.label)
+    ).toEqual(['All items', 'No quotes (2)', 'Quotes still to evaluate (5)']);
+  });
+
+  it('takes every count from the server, not from other counts', () => {
+    expect(
+      viewOptions(true, false, summary({ linesNoPreferredQuoteYet: 4 })).map(
+        option => option.label
+      )[3]
+    ).toBe('No preferred quote (4)');
+    expect(
+      viewOptions(true, true, summary({ linesQuotesStillToEvaluate: 9 })).map(
+        option => option.label
+      )[2]
+    ).toBe('Quotes still to evaluate (9)');
+  });
+
+  it('names no count until the counts are read, rather than "(0)"', () => {
+    expect(viewOptions(true, false, undefined)).toEqual([
+      { value: '', label: 'All items' },
+      { value: 'LINES_WITH_NO_QUOTES', label: 'No quotes' },
+      { value: 'NOT_REVIEWED', label: 'Not reviewed' },
+      { value: 'NO_PREFERRED_QUOTE_YET', label: 'No preferred quote' },
+      { value: 'CHEAPEST_QUOTE_NOT_PREFERRED', label: 'Not the cheapest' },
+    ]);
+    expect(
+      viewOptions(true, true, undefined).map(option => option.label)
+    ).toEqual(['All items', 'No quotes', 'Quotes still to evaluate']);
+  });
+
+  it('says "bids" on an RFT', () => {
+    expect(commonEn['tender.evaluation.view-name-no-quotes_bid']).toBe(
+      'No bids'
+    );
+    expect(commonEn['tender.evaluation.view-name-to-evaluate_bid']).toBe(
+      'Bids still to evaluate'
+    );
+    expect(commonEn['tender.evaluation.view-no-quotes_bid']).toBe(
+      'No bids ({{count}})'
+    );
+    expect(commonEn['tender.evaluation.view-no-preferred_bid']).toBe(
+      'No preferred bid ({{count}})'
+    );
   });
 });
 
 describe('OMS-REG-PRCM-EVL-07.16 searching by item code or name narrows the list', () => {
   it('reads the list with the search, trimmed, beside the view', () => {
-    expect(linesFilter({ show: null }, '  amox ', false)).toEqual({
+    expect(linesFilter({ search: '  amox ' }, false)).toEqual({
       itemCodeOrName: 'amox',
     });
-    expect(linesFilter({ show: 'LINES_WITH_NO_QUOTES' }, 'ABC', false)).toEqual(
-      { view: 'LINES_WITH_NO_QUOTES', itemCodeOrName: 'ABC' }
-    );
+    expect(
+      linesFilter({ show: 'LINES_WITH_NO_QUOTES', search: 'ABC' }, false)
+    ).toEqual({ view: 'LINES_WITH_NO_QUOTES', itemCodeOrName: 'ABC' });
+    expect(linesFilter({ search: null }, false)).toEqual({});
   });
 
   it('says "No lines match." when nothing does', () => {

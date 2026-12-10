@@ -1,4 +1,4 @@
-use calamine::{DataRef, Reader, Xlsx, XlsxError, open_workbook};
+use calamine::{Data, DataRef, DataType, Reader, Xlsx, XlsxError, open_workbook};
 use repository::trim_spaces;
 use std::{
     fs::File,
@@ -72,7 +72,7 @@ pub fn read(path: &Path, max_rows: usize) -> Result<Vec<Sheet>, ReadError> {
             let mut rows = range.rows().map(|cells| {
                 cells
                     .iter()
-                    .map(|cell| trim_spaces(&cell.to_string()).to_string())
+                    .map(|cell| trim_spaces(&cell_text(cell)).to_string())
                     .collect::<Vec<_>>()
             });
             let headers = rows
@@ -95,6 +95,21 @@ pub fn read(path: &Path, max_rows: usize) -> Result<Vec<Sheet>, ReadError> {
             })
         })
         .collect()
+}
+
+/// A cell as a row reads it. A date is `YYYY-MM-DD`, read in the workbook's own date system, with
+/// any time dropped; anything else is as calamine displays it. A time with no date is a serial
+/// below 1, which would read as Excel's day 0, so it stays a number and a date column refuses it.
+fn cell_text(cell: &Data) -> String {
+    let is_date = match cell {
+        Data::DateTime(date) => date.is_datetime() && date.as_f64() >= 1.0,
+        Data::DateTimeIso(_) => true,
+        _ => false,
+    };
+    match cell.as_date().filter(|_| is_date) {
+        Some(date) => date.format("%Y-%m-%d").to_string(),
+        None => cell.to_string(),
+    }
 }
 
 struct Size {
@@ -263,6 +278,66 @@ fn set_text_format(style: &mut Style) {
 mod tests {
     use super::*;
     use tempfile::TempDir;
+
+    // covers: OMS-REG-CDIO-01.239
+
+    #[test]
+    fn a_date_cell_reads_as_its_date_in_the_workbooks_date_system() {
+        use calamine::{ExcelDateTime, ExcelDateTimeType::*};
+        let cell = |value, kind, is_1904| Data::DateTime(ExcelDateTime::new(value, kind, is_1904));
+        // 31 January 2026: day 46053 since 1900, day 44591 since 1904.
+        assert_eq!(cell_text(&cell(46053.0, DateTime, false)), "2026-01-31");
+        assert_eq!(cell_text(&cell(44591.0, DateTime, true)), "2026-01-31");
+        // A time is dropped.
+        assert_eq!(
+            cell_text(&cell(46053.395833, DateTime, false)),
+            "2026-01-31"
+        );
+        for iso in ["2026-01-31", "2026-01-31T09:30:00"] {
+            assert_eq!(cell_text(&Data::DateTimeIso(iso.to_string())), "2026-01-31");
+        }
+        // A time with no date isn't one either, nor is an ISO time.
+        assert_eq!(cell_text(&cell(0.395833, DateTime, false)), "0.395833");
+        assert_eq!(
+            cell_text(&Data::DateTimeIso("09:30:00".to_string())),
+            "09:30:00"
+        );
+        // A duration and a plain number aren't dates.
+        assert_eq!(cell_text(&cell(1.5, TimeDelta, false)), "1.5");
+        assert_eq!(cell_text(&Data::Float(2026.0)), "2026");
+    }
+
+    // covers: OMS-REG-CDIO-01.239
+
+    #[test]
+    fn a_cell_excel_formats_as_a_date_reads_as_yyyy_mm_dd() {
+        let dir = TempDir::new().unwrap();
+        let path = dir.path().join("dates.xlsx");
+        let mut book = umya_spreadsheet::new_file();
+        let sheet = book.get_sheet_mut(&0).unwrap();
+        sheet.get_cell_mut((1, 1)).set_value_string("start_date");
+        sheet.get_cell_mut((2, 1)).set_value_string("end_date");
+        // Not a date column: a code Excel made a date reads as the date it shows.
+        sheet.get_cell_mut((3, 1)).set_value_string("code");
+        for (column, value, format) in [
+            (1, 46053.0, NumberingFormat::FORMAT_DATE_YYYYMMDD),
+            (2, 46053.75, NumberingFormat::FORMAT_DATE_DATETIME),
+            (3, 46053.0, NumberingFormat::FORMAT_DATE_XLSX14),
+        ] {
+            let cell = sheet.get_cell_mut((column, 2));
+            cell.set_value_number(value);
+            cell.get_style_mut()
+                .get_number_format_mut()
+                .set_format_code(format);
+        }
+        umya_spreadsheet::writer::xlsx::write(&book, &path).unwrap();
+
+        let sheet = read(&path, 10).ok().unwrap().pop().unwrap();
+        assert_eq!(
+            sheet.rows[0].cells,
+            ["2026-01-31", "2026-01-31", "2026-01-31"]
+        );
+    }
 
     // covers: OMS-REG-CDIO-01.7, .72
 

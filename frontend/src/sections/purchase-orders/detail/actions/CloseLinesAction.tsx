@@ -3,7 +3,7 @@ import { t, tPlural } from '@/intl';
 import { Button } from '@/ui/elements/buttons/Button';
 import { LockIcon } from '@/ui/icons';
 import { closePurchaseOrderLines } from '../purchaseOrderUpdate';
-import { LinesOutcomeDialog } from './LinesOutcomeDialog';
+import { LinesOutcomeDialog } from '@/domain/selection';
 
 export interface CloseLinesActionProps {
   storeId: string;

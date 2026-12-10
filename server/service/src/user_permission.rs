@@ -3,9 +3,9 @@ use crate::{
     user_store_join::{find_user_store_join, is_last_store_on_site, store_access},
 };
 use repository::{
-    EqualFilter, PermissionType, RepositoryError, StorageConnection, UserPermissionFilter,
-    UserPermissionRepository, UserPermissionRow, UserPermissionRowRepository, UserStoreJoinRow,
-    UserStoreJoinRowRepository,
+    EqualFilter, PermissionType, ProgramRowRepository, RepositoryError, StorageConnection,
+    UserPermissionFilter, UserPermissionRepository, UserPermissionRow, UserPermissionRowRepository,
+    UserStoreJoinRow, UserStoreJoinRowRepository,
 };
 use util::uuid::uuid;
 
@@ -24,6 +24,11 @@ pub enum UpsertUserPermissionError {
     },
     /// A saved record's user, store, permission or context. Delete it and add another.
     RecordChanged,
+    /// The context is a deleted program's, as its master list is inactive or not a program, so
+    /// the permission would do nothing. Saved ones are kept, and apply when it comes back.
+    ProgramDeleted {
+        program_name: String,
+    },
 }
 
 #[derive(Debug, PartialEq)]
@@ -158,6 +163,19 @@ pub fn user_permission_errors(
     if is_deleted_user(connection, &row.user_id)? {
         errors.push(UpsertUserPermissionError::UserDeleted);
     }
+    if let Some(context_id) = &row.context_id {
+        let programs = ProgramRowRepository::new(connection)
+            .find_many_by_context_id_including_deleted(context_id)?;
+        if let Some(program) = programs.first()
+            && programs
+                .iter()
+                .all(|program| program.deleted_datetime.is_some())
+        {
+            errors.push(UpsertUserPermissionError::ProgramDeleted {
+                program_name: program.name.clone(),
+            });
+        }
+    }
     if let Some(other) = find_user_permission(connection, row)?
         .into_iter()
         .find(|other| other.id != row.id)
@@ -238,8 +256,8 @@ mod tests {
     use chrono::NaiveDate;
     use repository::{
         ChangelogCondition, ChangelogRepository, ChangelogTableName, ContextRow,
-        ContextRowRepository, CursorAndLimit, KeyType, KeyValueStoreRepository, RowActionType,
-        StoreRow, StoreRowRepository, UserAccountRow, UserAccountRowRepository,
+        ContextRowRepository, CursorAndLimit, KeyType, KeyValueStoreRepository, ProgramRow,
+        RowActionType, StoreRow, StoreRowRepository, UserAccountRow, UserAccountRowRepository,
         mock::MockDataInserts, test_db::setup_all,
     };
 
@@ -371,6 +389,55 @@ mod tests {
             )),
             vec![UpsertUserPermissionError::UnknownPermission]
         );
+    }
+
+    #[actix_rt::test]
+    async fn a_new_permission_cant_be_within_a_deleted_programs_context() {
+        let connection = setup("user_permission_deleted_program").await;
+        let program = ProgramRow {
+            id: "program".to_string(),
+            name: "Program".to_string(),
+            context_id: "program".to_string(),
+            deleted_datetime: NaiveDate::from_ymd_opt(2025, 1, 1)
+                .unwrap()
+                .and_hms_opt(0, 0, 0),
+            ..Default::default()
+        };
+        ProgramRowRepository::new(&connection)
+            .upsert_one(&program)
+            .unwrap();
+        let within = UserPermissionRow {
+            context_id: Some("program".to_string()),
+            ..permission("a", "anna", PermissionType::DocumentQuery)
+        };
+        assert_eq!(
+            save(&connection, &protected(&connection), &within),
+            Err(vec![UpsertUserPermissionError::ProgramDeleted {
+                program_name: "Program".to_string()
+            }])
+        );
+        // Saved before its program was deleted: kept as it is.
+        UserPermissionRowRepository::new(&connection)
+            .upsert_one(&within)
+            .unwrap();
+        save(&connection, &protected(&connection), &within).unwrap();
+
+        ProgramRowRepository::new(&connection)
+            .upsert_one(&ProgramRow {
+                deleted_datetime: None,
+                ..program
+            })
+            .unwrap();
+        save(
+            &connection,
+            &protected(&connection),
+            &UserPermissionRow {
+                id: "b".to_string(),
+                permission: PermissionType::DocumentMutate,
+                ..within
+            },
+        )
+        .unwrap();
     }
 
     #[actix_rt::test]

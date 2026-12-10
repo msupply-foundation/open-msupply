@@ -1844,6 +1844,7 @@ checksum = "6d80f81ba5c68206b9027e62346d49dc26fb32ffc4fe6ef7022a8ae21d348ccb"
 dependencies = [
  "atoi_simd",
  "byteorder",
+ "chrono",
  "codepage",
  "encoding_rs",
  "fast-float2",
@@ -4372,6 +4373,7 @@ dependencies = [
  "log",
  "rand 0.10.0",
  "repository",
+ "scraper",
  "serde",
  "serde_json",
  "service",

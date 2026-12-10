@@ -9,9 +9,12 @@ use graphql_core::{
 };
 use graphql_types::types::{ItemNode, UserNode, filter_custom_fields};
 use repository::{TenderDocumentRow, TenderDocumentVersionRow, TenderRow};
+
+use crate::hsh::tender::HshNotLoadedNode;
 use service::{
     ListResult,
     auth::{Resource, ResourceAccessRequest},
+    hsh::hsh_download_not_loaded,
     tender::{
         TENDER_CUSTOM_FIELD_SCOPE, TenderEstimatedCosts, TenderLineEstimatedCost,
         finalise_reasons_for_status, tender_attention, tender_confirm_gaps, today_in_time_zone,
@@ -366,6 +369,16 @@ impl TenderNode {
     /// part of it may be on HSH, so the tender is held as it is
     pub async fn hsh_upload_started_datetime(&self) -> Option<DateTime<Utc>> {
         self.row().hsh_upload_started_datetime.map(utc)
+    }
+
+    /// What the latest download from Health Supply Hub couldn't load, or loaded without a
+    /// detail. Each download replaces it, so it lists what is still missing until a later
+    /// download loads it; empty before the first download
+    pub async fn hsh_download_not_loaded(&self) -> Vec<HshNotLoadedNode> {
+        hsh_download_not_loaded(self.row())
+            .into_iter()
+            .map(HshNotLoadedNode::from)
+            .collect()
     }
 
     pub async fn hsh_uploaded_by(&self, ctx: &Context<'_>) -> Result<Option<UserNode>> {

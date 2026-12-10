@@ -193,6 +193,7 @@ enum ActivityLogNodeType {
 	TENDER_PUBLISHED_ON_HSH
 	TENDER_QUOTES_DOWNLOADED_FROM_HSH
 	LABEL_PRINTER_SETTINGS_UPDATED
+	TENDER_CLOSING_DATE_CHANGED_ON_HSH
 }
 
 union ActivityLogResponse = ActivityLogConnector
@@ -1537,6 +1538,12 @@ enum CentralDataTableNode {
 	ITEM_STORE_JOIN
 	USER_STORE_JOIN
 	USER_PERMISSION
+	NAME_TAG
+	NAME_TAG_JOIN
+	PERIOD_SCHEDULE
+	PERIOD
+	PROGRAM_REQUISITION_SETTINGS
+	PROGRAM_REQUISITION_ORDER_TYPE
 }
 
 type CentralDataTooManyCells implements CentralDataImportErrorInterface {
@@ -12879,6 +12886,11 @@ enum TenderEvaluationLineView {
 	"""
 	QUOTES_STILL_TO_EVALUATE
 	"""
+	The lines with quotes the evaluators aren't done with: no preferred quote, and not every
+	quote disqualified
+	"""
+	NOT_REVIEWED
+	"""
 	The lines with quotes and no preferred quote
 	"""
 	NO_PREFERRED_QUOTE_YET
@@ -13066,6 +13078,22 @@ type TenderEvaluationSummaryNode {
 	counts these in place of the lines with a preferred quote
 	"""
 	linesWithAcceptableQuote: Int!
+	"""
+	The lines the NOT_REVIEWED view lists
+	"""
+	linesNotReviewed: Int!
+	"""
+	The lines the CHEAPEST_QUOTE_NOT_PREFERRED view lists
+	"""
+	linesCheapestNotPreferred: Int!
+	"""
+	The lines the NO_PREFERRED_QUOTE_YET view lists
+	"""
+	linesNoPreferredQuoteYet: Int!
+	"""
+	The lines the QUOTES_STILL_TO_EVALUATE view lists
+	"""
+	linesQuotesStillToEvaluate: Int!
 }
 
 input TenderExchangeRateInput {
@@ -13619,6 +13647,12 @@ type TenderNode {
 	part of it may be on HSH, so the tender is held as it is
 	"""
 	hshUploadStartedDatetime: DateTime
+	"""
+	What the latest download from Health Supply Hub couldn't load, or loaded without a
+	detail. Each download replaces it, so it lists what is still missing until a later
+	download loads it; empty before the first download
+	"""
+	hshDownloadNotLoaded: [HshNotLoadedNode!]!
 	hshUploadedBy: UserNode
 	"""
 	The tender's page on Health Supply Hub, once it is uploaded and while the server has an

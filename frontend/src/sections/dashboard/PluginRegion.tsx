@@ -5,7 +5,11 @@ import { createRegionDiagnostics } from '../../plugins/diagnostics';
 import { suppressedPieces } from '../../plugins/registry';
 import { contributionId, visibleContributions } from '../../plugins/PluginSlot';
 import { PluginRegionOutlet } from '../../ui/elements/plugins/PluginRegionOutlet';
-import { dashboardGates, dashboardPanels } from './dashboardPreferences';
+import {
+  dashboardGates,
+  dashboardPanels,
+  dashboardPanelsOffered,
+} from './dashboardPreferences';
 import {
   mergeRegion,
   type MergedEntry,
@@ -40,7 +44,9 @@ const builtInsFor = (slot: DashboardSlotId, container: string | undefined) => {
   if (slot === 'dashboard.widget') return widgetBuiltIns(dashboardPanels());
   if (container === undefined) return [];
   return slot === 'dashboard.panel'
-    ? panelBuiltIns(container, dashboardPanels())
+    ? // With the store's offer, so a panel shown as "No permission" is still
+      // a rendered anchor target.
+      panelBuiltIns(container, dashboardPanels(), dashboardPanelsOffered())
     : statBuiltIns(container, dashboardGates());
 };
 

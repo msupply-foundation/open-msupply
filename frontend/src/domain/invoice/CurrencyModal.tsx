@@ -48,6 +48,14 @@ const Body: Component<CurrencyModalProps> = props => {
   const [saving, setSaving] = createSignal(false);
   const [errorMessage, setErrorMessage] = createSignal<string>();
 
+  // Choosing a currency fills in its rate, as the old UI and the purchase
+  // order's currency do (#2831); the user can still change it before saving.
+  const chooseCurrency = (id: string) => {
+    setCurrencyId(id);
+    const chosen = currenciesResource.noSuspense().find(c => c.id === id);
+    if (chosen) setRate(chosen.rate);
+  };
+
   const save = async () => {
     if (saving()) return;
     setSaving(true);
@@ -92,11 +100,12 @@ const Body: Component<CurrencyModalProps> = props => {
         <Select
           label={t('label.currency')}
           value={currencyId()}
-          onValueChange={setCurrencyId}
+          onValueChange={chooseCurrency}
           options={currenciesResource.noSuspense().map(c => ({
             value: c.id,
             label: currencyLabel(c),
           }))}
+          testId="currency-select"
         />
         <NumberField
           label={t('label.currency-rate')}
@@ -105,6 +114,7 @@ const Body: Component<CurrencyModalProps> = props => {
           decimalLimit={6}
           emptyValue={0}
           onChange={v => setRate(v ?? 0)}
+          data-testid="currency-rate-input"
         />
       </Show>
     </Dialog>

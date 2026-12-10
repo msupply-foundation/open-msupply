@@ -111,6 +111,14 @@
    renders only while the field is EMPTY (see Combobox.tsx): that is exactly
    when the cue is useful and when there is no value competing for the width,
    and a committed selection needs every pixel it can get. */
+/* A stable wrapper around each optional piece of the control (the magnifier,
+   the clear button, the end action), so showing or hiding one never changes
+   the control's own children and can't move the focused input (#3256). Adds
+   no box: what it holds lays out as the control's own flex item. */
+.slot {
+  display: contents;
+}
+
 .searchIcon {
   display: inline-flex;
   margin-inline-start: var(--input-padding-x);

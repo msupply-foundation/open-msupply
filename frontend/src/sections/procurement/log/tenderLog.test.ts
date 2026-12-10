@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { localisedDateTime } from '@/intl/formatDateTime';
 import commonEn from '@/intl/locales/en/common.json';
 import {
   ActivityLog,
@@ -196,6 +197,39 @@ describe('OMS-REG-PRCM-HSH-04.2 a check that finds the tender published moves it
   });
 });
 
+describe('OMS-REG-PRCM-HSH-07.2 a closing date saved from HSH is logged with the old date and the new one', () => {
+  it('names the entry Closing date changed on Health Supply Hub', () => {
+    expect(catalogue[eventKey('TENDER_CLOSING_DATE_CHANGED_ON_HSH')]).toBe(
+      'Closing date changed on Health Supply Hub'
+    );
+  });
+
+  it('reads the deadline before and after, each as a date and time', () => {
+    // As the server writes it (server/service/src/hsh/check.rs).
+    const lines = describeChange(
+      '{"response-deadline":"2026-12-10T05:00:00"}',
+      '{"response-deadline":"2026-12-17T05:00:00"}'
+    );
+    expect(lines).toEqual([
+      {
+        key: 'response-deadline',
+        kind: 'changed',
+        before: '2026-12-10T05:00:00',
+        after: '2026-12-17T05:00:00',
+      },
+    ]);
+    // The server writes the deadline without a zone; it is UTC. Tests run west
+    // of UTC (vitest.config.ts), so reading it as local time would differ.
+    expect(
+      valueText(
+        'response-deadline',
+        '2026-12-17T05:00:00',
+        'TENDER_CLOSING_DATE_CHANGED_ON_HSH'
+      )
+    ).toBe(localisedDateTime('2026-12-17T05:00:00Z'));
+  });
+});
+
 describe('every tender event the server writes is named on the Log tab', () => {
   // Every TENDER_* event in the schema's ActivityLogNodeType.
   const TENDER_EVENTS: LogType[] = [
@@ -230,6 +264,7 @@ describe('every tender event the server writes is named on the Log tab', () => {
     'TENDER_UPLOADED_TO_HSH',
     'TENDER_PUBLISHED_ON_HSH',
     'TENDER_QUOTES_DOWNLOADED_FROM_HSH',
+    'TENDER_CLOSING_DATE_CHANGED_ON_HSH',
   ];
 
   it.each(TENDER_EVENTS)('names %s', type => {
@@ -300,6 +335,7 @@ describe('every detail key the server writes into a tender entry is labelled on 
     FinaliseLog: ['status', 'finalise-reason', 'finalise-comment'],
     HshUploadSent: ['lines', 'documents-for-suppliers'],
     PublishedLog: ['status', 'published-on-hsh'],
+    ClosingDateLog: ['response-deadline'],
     DownloadedLog: [
       'supplier-count',
       'quote-count',

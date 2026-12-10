@@ -49,11 +49,15 @@ const resolve = (value: unknown): unknown =>
 interface PopoverProps {
   triggerLabel: string;
   triggerTestId: string;
+  triggerProps?: Record<string, unknown>;
   openOnHover?: boolean;
-  children: JSX.Element;
+  children: JSX.Element | ((close: () => void) => JSX.Element);
 }
 interface TextAreaProps {
   ref: (field: HTMLTextAreaElement) => void;
+  label: string;
+  hideLabel?: boolean;
+  labelInfo?: JSX.Element;
   value: string;
   onBlur: (event: { currentTarget: { value: string } }) => void;
 }
@@ -62,22 +66,42 @@ interface ButtonProps {
   onClick: () => void;
   children: JSX.Element;
 }
+interface IconButtonProps {
+  'data-testid'?: string;
+  label: string;
+  onClick: () => void;
+}
 
 let shown: {
   popovers: PopoverProps[];
   fields: TextAreaProps[];
   commonButtons: { label: string; onClick: () => void }[];
+  buttons: Record<string, { label: string; onClick: () => void }>;
+  close: ReturnType<typeof vi.fn>;
 };
 
 vi.mock('@/ui/elements/feedback/Popover', () => ({
   Popover: (p: PopoverProps) => {
     shown.popovers.push(p);
-    return resolve(p.children);
+    // An editable box's children take the popover's close().
+    return resolve(
+      typeof p.children === 'function' ? p.children(shown.close) : p.children
+    );
+  },
+}));
+vi.mock('@/ui/elements/typography/Text', () => ({ Text: () => 'text' }));
+vi.mock('@/ui/elements/buttons/IconButton', () => ({
+  IconButton: (p: IconButtonProps) => {
+    if (p['data-testid'])
+      shown.buttons[p['data-testid']] = { label: p.label, onClick: p.onClick };
+    return 'icon-button';
   },
 }));
 vi.mock('@/ui/elements/inputs/TextArea', () => ({
   TextArea: (p: TextAreaProps) => {
     shown.fields.push(p);
+    // What sits in the field's label row (the box's X) renders too.
+    resolve(p.labelInfo);
     return 'field';
   },
 }));
@@ -88,6 +112,11 @@ vi.mock('@/ui/elements/buttons/Button', () => ({
         label: String(resolve(p.children)),
         onClick: p.onClick,
       });
+    else if (p['data-testid'])
+      shown.buttons[p['data-testid']] = {
+        label: String(resolve(p.children)),
+        onClick: p.onClick,
+      };
     return 'button';
   },
 }));
@@ -100,7 +129,13 @@ vi.mock('@/intl', () => ({
 import { QuoteNote } from './QuoteJudging';
 
 beforeEach(() => {
-  shown = { popovers: [], fields: [], commonButtons: [] };
+  shown = {
+    popovers: [],
+    fields: [],
+    commonButtons: [],
+    buttons: {},
+    close: vi.fn(),
+  };
 });
 
 const quote = (evaluatorComment: string | null) =>
@@ -154,6 +189,50 @@ describe('OMS-REG-PRCM-EVL-04.22 a common comment goes on the end of the comment
     expect(onSave).toHaveBeenCalledWith(
       'tender.evaluation.common-meets-specification'
     );
+  });
+});
+
+describe('OMS-REG-PRCM-EVL-04.35 the comment box has Done and X, and both close it', () => {
+  it('Done saves what is in the box and closes it', () => {
+    const onSave = vi.fn();
+    render('Meets specification', true, onSave);
+    shown.fields[0]!.ref({ value: 'Late delivery' } as HTMLTextAreaElement);
+    const done = shown.buttons['quote-evaluator-comment-done']!;
+    // A button's label, not the "completed" state `label.done` is elsewhere.
+    expect(done.label).toBe('button.done');
+
+    done.onClick();
+    expect(onSave).toHaveBeenCalledWith('Late delivery');
+    expect(shown.close).toHaveBeenCalledTimes(1);
+  });
+
+  it('X closes it, named Close for screen readers; leaving the field saves the comment', () => {
+    render('Meets specification', true);
+    const x = shown.buttons['quote-evaluator-comment-close']!;
+    expect(x.label).toBe('button.close');
+    x.onClick();
+    expect(shown.close).toHaveBeenCalledTimes(1);
+  });
+
+  it('heads the box with the field’s own label, shown once, so the field is named Evaluator comment', () => {
+    render('Meets specification', true);
+    const field = shown.fields[0]!;
+    expect(field.label).toBe('tender.evaluation.evaluator-comment');
+    expect(field.hideLabel).toBeFalsy();
+  });
+
+  it('marks the Note’s trigger with its own attribute, not only its test id', () => {
+    render('Meets specification', true);
+    expect(shown.popovers[0]!.triggerProps).toMatchObject({
+      'data-evaluation-note': '',
+    });
+  });
+
+  it('a common comment leaves the box open, for another', () => {
+    render(null, true);
+    shown.fields[0]!.ref({ value: '' } as HTMLTextAreaElement);
+    shown.commonButtons[0]!.onClick();
+    expect(shown.close).not.toHaveBeenCalled();
   });
 });
 

@@ -5,9 +5,10 @@ mod test_sync_v7_client_api {
     use repository::mock::MockData;
     use repository::{
         ChangelogCondition, ChangelogRepository, ChangelogRow, ChangelogTableName, CurrencyRow,
-        CursorAndLimit, FilterBuilder, ItemRow, KeyType, KeyValueStoreRepository, NameRow,
-        RowActionType, StockLineRow, StorageConnection, StoreRow, SyncBufferRepository, UnitRow,
-        Upsert, migrations::Version, mock::MockDataInserts,
+        CursorAndLimit, FilterBuilder, ItemRow, ItemWarningJoinRow, KeyType,
+        KeyValueStoreRepository, NameRow, RowActionType, StockLineRow, StorageConnection, StoreRow,
+        SyncBufferRepository, UnitRow, Upsert, WarningRow, migrations::Version,
+        mock::MockDataInserts,
     };
     use repository::{
         KeyValueStoreRow, SyncAction, SyncBufferRow, SyncLogV7Condition, SyncLogV7Repository,
@@ -357,6 +358,7 @@ mod test_sync_v7_client_api {
     async fn test_sync_v7_api() {
         test_sync_v7_pull_and_integrate().await;
         test_sync_v7_integrates_records_out_of_fk_order().await;
+        test_sync_v7_integrates_item_warnings().await;
         test_sync_v7_tolerates_unknown_table().await;
         test_sync_v7_delete_then_recreate_across_pull_batches().await;
         test_sync_v7_push().await;
@@ -693,6 +695,52 @@ mod test_sync_v7_client_api {
         for record in fk_order_test_records() {
             record.assert_upserted(&connection);
         }
+    }
+
+    /// Item warnings from central are saved, with each warning, even when the item's
+    /// link to the warning arrives before the warning.
+    async fn test_sync_v7_integrates_item_warnings() {
+        let warning = WarningRow {
+            id: "warning_test_1".to_string(),
+            warning_text: "Avoid alcohol".to_string(),
+            code: "ALC".to_string(),
+        };
+        let item_warning = ItemWarningJoinRow {
+            id: "item_warning_test_1".to_string(),
+            item_id: item().id,
+            warning_id: warning.id.clone(),
+            priority: true,
+        };
+        let pull_response = json!({
+            "Ok": {
+                "siteId": 1,
+                "maxCursor": 3,
+                "lastCursorInBatch": 3,
+                "remaining": 0,
+                "records": [
+                    { "cursor": 1, "recordId": item_warning.id, "tableName": "ItemWarningJoin", "action": "Upsert", "data": item_warning, "storeId": null, "transferStoreId": null, "patientId": null },
+                    { "cursor": 2, "recordId": warning.id,      "tableName": "Warning",         "action": "Upsert", "data": warning,      "storeId": null, "transferStoreId": null, "patientId": null },
+                    { "cursor": 3, "recordId": item().id,       "tableName": "Item",            "action": "Upsert", "data": item(),       "storeId": null, "transferStoreId": null, "patientId": null },
+                ]
+            }
+        });
+
+        let (connection, _) = run_sync_v7_test(Test {
+            db_name: "test_sync_v7_integrates_item_warnings",
+            pull_responses: vec![pull_response],
+            ..Default::default()
+        })
+        .await;
+
+        for buf in SyncBufferRepository::new(&connection).get_all().unwrap() {
+            assert_eq!(
+                buf.integration_error, None,
+                "record {} ({}) failed to integrate",
+                buf.record_id, buf.table_name,
+            );
+        }
+        warning.assert_upserted(&connection);
+        item_warning.assert_upserted(&connection);
     }
 
     async fn test_sync_v7_push() {

@@ -1,8 +1,8 @@
 use super::{StorageConnection, name_oms_fields};
 
 use crate::{
-    ChangelogRepository, ChangelogSyncType, Delete, RowActionType, SourceSiteId, Upsert,
-    repository_error::RepositoryError,
+    ChangelogRepository, ChangelogSyncType, Delete, RowActionType, SourceSiteId, Upsert, lower,
+    repository_error::RepositoryError, trim, trim_spaces,
 };
 
 use diesel::prelude::*;
@@ -70,6 +70,22 @@ impl<'a> NameTagRowRepository<'a> {
             .first(self.connection.lock().connection())
             .optional()?;
         Ok(result)
+    }
+
+    /// Spaces around either name don't count, nor does letter case (central data import).
+    pub fn find_by_trimmed_name_any_case(
+        &self,
+        tag_name: &str,
+    ) -> Result<Vec<NameTagRow>, RepositoryError> {
+        Ok(name_tag::table
+            .filter(lower(trim(name_tag::name)).eq(lower(trim_spaces(tag_name))))
+            .order(name_tag::id.asc())
+            .load(self.connection.lock().connection())?)
+    }
+
+    /// Few, so read whole (central data import).
+    pub fn find_all(&self) -> Result<Vec<NameTagRow>, RepositoryError> {
+        Ok(name_tag::table.load(self.connection.lock().connection())?)
     }
 
     pub fn find_many_by_id(&self, ids: &[String]) -> Result<Vec<NameTagRow>, RepositoryError> {

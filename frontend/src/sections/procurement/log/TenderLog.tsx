@@ -8,13 +8,15 @@ import { useTenderPage } from '../frame/TenderPageContext';
 // stacked list. Its high-risk entries are the quote corrections, so the
 // switch and the tags call them that. Shown only to a user who can view the
 // log. Kept mounted while the panel is closed (so it slides like any panel and
-// keeps its filters); `open` says when to read the log afresh.
+// keeps its filters); `open` says when to read the log afresh. A changed
+// custom field (the Category among them) reads by its name and value words.
 export const TenderLog: Component<{ open: boolean }> = props => {
   const page = useTenderPage();
   return (
     <ActivityLogPanel
       storeId={page.storeId}
       recordId={page.tenderId}
+      customFieldScope="tender"
       layout="list"
       open={props.open}
       filterable

@@ -804,12 +804,13 @@ async fn hsh_upload_stopped_part_way_carries_on_after_the_deadline() {
 }
 
 /// The upload against a real HSH, when one is named (scripts/hsh/README.md, "The client's live
-/// test"). Without the variables it does nothing, so CI skips it. Each run leaves a draft test
-/// tender on that HSH.
+/// test"), and the first check after it. Without the variables it does nothing, so CI skips it.
+/// Each run leaves a draft test tender on that HSH.
 #[actix_rt::test]
 async fn hsh_upload_against_real_hsh() {
     use super::{
         HshClient,
+        check::apply_hsh_check,
         types::{HshFile, HshInsertTenderRequestLine, HshTenderRequestStatus, HshWorkflowType},
         upload::{HshUploadPlan, send_hsh_upload},
     };
@@ -834,6 +835,7 @@ async fn hsh_upload_against_real_hsh() {
         tender_id: id.clone(),
         settings: settings.clone(),
         description: "open mSupply upload test".to_string(),
+        // To the nanosecond, as a deadline can be held finer than HSH holds it
         closing_datetime: Utc::now() + Duration::days(7),
         incoterm: Some("CIF".to_string()),
         lines: vec![HshInsertTenderRequestLine {
@@ -889,7 +891,51 @@ async fn hsh_upload_against_real_hsh() {
     assert_eq!(uploads.len(), 1);
     assert_eq!(uploads[0].file_name, "terms.txt");
     // covers: OMS-REG-PRCM-HSH-03.23
-    assert!(client.quote_summaries(&id).await.unwrap().is_empty());
+    let summaries = client.quote_summaries(&id).await.unwrap();
+    assert!(summaries.is_empty());
+
+    // covers: OMS-REG-PRCM-HSH-07.3 — the first check after the upload finds the closing date the
+    // upload sent, as HSH holds it: it keeps the tender's deadline and logs no change
+    let (_, connection, connection_manager, _) =
+        setup_all("hsh_upload_against_real_hsh", MockDataInserts::all()).await;
+    let deadline = Some(plan.closing_datetime.naive_utc());
+    TenderRowRepository::new(&connection)
+        .upsert_one(&TenderRow {
+            advertising_route: Some(TenderAdvertisingRoute::Hsh),
+            response_deadline_datetime: deadline,
+            hsh_uploaded_datetime: Some(now()),
+            hsh_uploaded_by: Some(mock_user_account_a().id),
+            ..tender_row(&id, 1, TenderStatus::Confirmed)
+        })
+        .unwrap();
+    let on_hsh = client
+        .tender_request(&organisation.id, &id)
+        .await
+        .unwrap()
+        .unwrap();
+    let ctx = ServiceProvider::new(connection_manager)
+        .context(mock_store_a().id, mock_user_account_a().id)
+        .unwrap();
+    let check = apply_hsh_check(
+        &ctx,
+        &mock_store_a().id,
+        &id,
+        &on_hsh,
+        &summaries,
+        &chrono::FixedOffset::east_opt(0).unwrap(),
+    )
+    .unwrap();
+    // A draft on HSH until the user publishes it there: the check leaves it Confirmed
+    assert_eq!(check.tender.status, TenderStatus::Confirmed);
+    assert_eq!(check.tender.response_deadline_datetime, deadline);
+    assert!(
+        tender_logs(
+            &connection,
+            &id,
+            ActivityLogType::TenderClosingDateChangedOnHsh
+        )
+        .is_empty()
+    );
 }
 
 /// The tender as the database has it
