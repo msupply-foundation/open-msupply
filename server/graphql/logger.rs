@@ -46,6 +46,7 @@ impl QueryLogInfo {
             inner: Arc::new(Mutex::new(QueryInfoInner {
                 id: rng.random_range(100_000_000..=999_999_999),
                 start: Instant::now(),
+                operation: None,
             })),
         }
     }
@@ -61,6 +62,9 @@ pub struct QueryInfoInner {
     id: u64,
     /// Monotonic, so a clock change (NTP, a tablet's clock being reset) can't skew durations
     start: Instant,
+    /// What the duration line calls the request: the operation name, or `query`/`mutation`
+    /// when the client didn't name it. Set while parsing.
+    operation: Option<String>,
 }
 
 #[async_trait::async_trait]
@@ -103,7 +107,17 @@ impl Extension for LoggerExtension {
     ) -> ServerResult<ExecutableDocument> {
         let document = next.run(ctx, query, variables).await?;
         if let Some(info) = ctx.data_opt::<QueryLogInfo>() {
-            let info = info.inner.lock().await;
+            let mut info = info.inner.lock().await;
+
+            // A document with several operations runs the one the request names, which
+            // `execute` is given, so only a single operation is recorded here.
+            let mut operations = document.operations.iter();
+            if let (Some((name, operation)), None) = (operations.next(), operations.next()) {
+                info.operation = Some(match name {
+                    Some(name) => name.to_string(),
+                    None => operation.node.ty.to_string(),
+                });
+            }
 
             let mut variables = variables.clone();
             for (key, value) in variables.iter_mut() {
@@ -175,14 +189,18 @@ impl Extension for LoggerExtension {
                 }
             }
             // Durations at info level, so production logs (which run at info) can be used to
-            // find slow and frequently-run operations. Kept short, as busy central servers
-            // rotate their logs within days: the operation is on the request line, matched by
-            // QueryID. Measures server work only: from when the handler gets the request (body
-            // already read) to the end of execution, so not serialising, compressing or sending
-            // the response. Requests that fail to parse or validate get no duration line.
+            // find slow and frequently-run operations. Names the operation, so a slow line can
+            // be read without finding its request line, but not the root fields or variables:
+            // busy central servers rotate their logs within days. Measures server work only:
+            // from when the handler gets the request (body already read) to the end of
+            // execution, so not serialising, compressing or sending the response. Requests that
+            // fail to parse or validate get no duration line.
             // One decimal so the many sub-millisecond queries don't all log as 0ms.
+            let operation = operation_name
+                .or(info.operation.as_deref())
+                .unwrap_or("query");
             log::info!(target: "gql_logger",
-                       "[QueryID: {query_id}] Duration: {:.1}ms",
+                       "[QueryID: {query_id}] {operation} Duration: {:.1}ms",
                        info.start.elapsed().as_secs_f64() * 1000.0
             );
             log::debug!(target: "gql_logger",
