@@ -166,11 +166,16 @@ impl Extension for LoggerExtension {
             let query_start_time = info.start_time;
             let duration = Utc::now() - query_start_time;
 
-            // Log successful responses to the debug level
+            // Durations at info level, so production logs (which run at info) can be used to
+            // find slow and frequently-run operations. Match it to its request line by QueryID.
+            // The response body stays at debug: it holds whatever data the query returned.
+            log::info!(target: "gql_logger",
+                       "[QueryID: {query_id}] Duration: {}ms",
+                       duration.num_milliseconds()
+            );
             log::debug!(target: "gql_logger",
-                        "[QueryID: {query_id}] Response: {} Duration: {}ms",
-                        resp.data,
-                        duration.num_milliseconds()
+                        "[QueryID: {query_id}] Response: {}",
+                        resp.data
             );
         }
 

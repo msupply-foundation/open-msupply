@@ -19,8 +19,11 @@ pub fn compress() -> actix_web::middleware::Compress {
     actix_web::middleware::Compress::default()
 }
 
+/// Request log for everything except `/graphql`, which `GraphQLRequestLogger` logs (with its
+/// own duration). `%D` is the time to serve the request in milliseconds; for `/graphql/ws` it
+/// is how long the WebSocket stayed open, not a response time.
 pub fn logger() -> actix_web::middleware::Logger {
-    actix_web::middleware::Logger::new(r#""%r" FROM: "%{Referer}i" STATUS: %s"#)
+    actix_web::middleware::Logger::new(r#""%r" FROM: "%{Referer}i" STATUS: %s DURATION: %Dms"#)
         .log_level(Level::Info)
         .log_target("request_log")
         .exclude("/graphql")
