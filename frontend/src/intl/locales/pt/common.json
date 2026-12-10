@@ -2576,6 +2576,7 @@
   "messages.confirm-remove-item": "Tem certeza?",
   "messages.confirm-save-generic": "Estás pronto para salvar as mudanças?",
   "messages.confirm-save-stock-line": "Você gostaria de salvar as alterações dessa linha do estoque? Todas as alterações serão registradas e podem ser revistas mais tarde nessa tela.",
+  "messages.confirm-send-indicators-empty": "Está prestes a enviar um pedido interno, mas os seus indicadores não foram inseridos ou têm o valor 0. Deseja continuar?",
   "messages.confirm-sensor-update": "Isto confirmará as mudanças realizadas para este sensor",
   "messages.confirm-skip-dose": "Está prestes a administrar uma dose, apesar de as doses anteriores não terem sido administradas. Isto fará com que as doses anteriores deixem de poder ser editadas. Tens certeza de que deseja continuar?",
   "messages.confirm-status-as": "Confirmar o status como $t({{status}})?",

@@ -82,6 +82,7 @@ import { InternalOrderDetailContext } from './detailContext.generated';
 import { StoreOwnName } from './indicators.generated';
 import {
   applySavedIndicatorValue,
+  indicatorsEntered,
   ProgramIndicatorsTab,
   ProgramIndicatorValues,
 } from '../../../domain/indicators';
@@ -419,6 +420,12 @@ const InternalOrderDetailView: Component = () => {
     info()?.isEmergency === false &&
     !!info()?.otherParty.store &&
     indicatorNodes().length > 0;
+  // Send asks first when the order's indicators are all blank or zero
+  // (OMS-REG-REPL-12.12).
+  const indicatorsMissing = () =>
+    showIndicators() && !indicatorsEntered(indicatorNodes());
+  // Controlled so that warning can take the user back to the Indicators tab.
+  const [activeTab, setActiveTab] = createSignal('details');
   const showCustomerBreakdown = () =>
     (storePrefs()?.useConsumptionAndStockFromCustomersForInternalOrders ??
       false) &&
@@ -1153,7 +1160,7 @@ const InternalOrderDetailView: Component = () => {
           // The <Tabs> root wraps the Page from outside (its display: contents
           // keeps the flex chain intact): the strip renders in the Header, the
           // panels in the body.
-          <Tabs defaultValue="details">
+          <Tabs value={activeTab()} onValueChange={setActiveTab}>
             <Page
               fillBody
               sidePanelOpen={sidePanelOpen()}
@@ -1362,6 +1369,8 @@ const InternalOrderDetailView: Component = () => {
                       editReason={editReason()}
                       requiresAuthorisation={requiresAuth()}
                       keepZeroLines={keepZeroLines()}
+                      indicatorsMissing={indicatorsMissing()}
+                      onGoToIndicators={() => setActiveTab('indicators')}
                       onSent={onSent}
                       onReasonsNotProvided={ids =>
                         setReasonFlaggedIds(new Set(ids))
