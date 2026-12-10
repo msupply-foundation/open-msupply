@@ -1384,6 +1384,8 @@ const CLASSIFICATION: &[(&str, &[(&str, Class)])] = &[
         ("input.canCreateInternalOrderFromARequisition.storeId", Exempt(CENTRAL_DATA)),
         ("input.selectDestinationStoreForAnInternalOrder.storeId", Exempt(CENTRAL_DATA)),
         ("input.canChangeTargetMonthsOfStock.storeId", Exempt(CENTRAL_DATA)),
+        ("input.showActivityInInternalOrders.storeId", Exempt(CENTRAL_DATA)),
+        ("input.showForecastingInInternalOrders.storeId", Exempt(CENTRAL_DATA)),
         ("input.externalInboundShipmentLinesMustBeAuthorised.storeId", Exempt(CENTRAL_DATA)),
         ("input.numberOfMonthsToCheckForConsumptionWhenCalculatingOutOfStockProducts.storeId", Exempt(CENTRAL_DATA)),
         ("input.numberOfMonthsThresholdToShowLowStockAlertsForProducts.storeId", Exempt(CENTRAL_DATA)),

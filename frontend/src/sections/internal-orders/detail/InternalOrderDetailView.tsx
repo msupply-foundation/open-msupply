@@ -379,6 +379,13 @@ const InternalOrderDetailView: Component = () => {
   const showDoses = () => prefs()?.manageVaccinesInDoses ?? false;
   const showPricing = () => prefs()?.showIndicativePriceInRequisitions ?? false;
   const showExcess = () => prefs()?.warningForExcessRequest ?? false;
+  // The line's Activity — editor picker and table column — and the editor's
+  // forecast panel (OMS-REG-REPL-04.116, OMS-REG-REPL-17.33). Store
+  // preferences on unless set on the server; off here only until the read
+  // resolves, like every gate.
+  const showActivity = () => prefs()?.showActivityInInternalOrders ?? false;
+  const showForecasting = () =>
+    prefs()?.showForecastingInInternalOrders ?? false;
   const showDestination = () =>
     prefs()?.selectDestinationStoreForAnInternalOrder ?? false;
   const requiresAuth = () =>
@@ -969,15 +976,23 @@ const InternalOrderDetailView: Component = () => {
           },
         ] satisfies Column<Line, SortKey>[])
       : []),
-    {
-      // The line's Activity — what its stock is ordered for (issue 595).
-      // UNGATED, like the line editor's own picker: the activity is a property
-      // of the line, not of the order's kind. Blank when the line is held for
-      // nothing in particular.
-      c: { accessor: line => line.campaign?.name ?? '', id: COL.activity },
-      header: () => t('label.activity'),
-      ...getCellDefinition('activity'),
-    },
+    // The line's Activity — what its stock is ordered for (issue 595). Not
+    // gated by the order's kind, like the line editor's own picker: the
+    // activity is a property of the line. Blank when the line is held for
+    // nothing in particular; absent where the store doesn't order for
+    // activities (OMS-REG-REPL-04.116).
+    ...(showActivity()
+      ? ([
+          {
+            c: {
+              accessor: line => line.campaign?.name ?? '',
+              id: COL.activity,
+            },
+            header: () => t('label.activity'),
+            ...getCellDefinition('activity'),
+          },
+        ] satisfies Column<Line, SortKey>[])
+      : []),
     // Approval columns — only when the linked copy carries an approval status.
     ...(showApproval()
       ? ([
@@ -1511,6 +1526,8 @@ const InternalOrderDetailView: Component = () => {
                 showPricing={showPricing()}
                 showExcess={showExcess()}
                 showExtended={showExtended()}
+                showActivity={showActivity()}
+                showForecasting={showForecasting()}
                 orderInPacks={orderInPacks()}
                 initialLine={editorInitialLine()}
                 nextLine={resolveNextLine}

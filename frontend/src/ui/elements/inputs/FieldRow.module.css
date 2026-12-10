@@ -37,6 +37,15 @@
   grid-template-columns: auto minmax(0, 1fr);
 }
 
+/* labelWidth="fill": the label takes the free space and the value only its own
+   width — a figure is a short number, so reserving the control column's 8rem
+   for it would wrap a long label for nothing (a statistics panel). The label
+   never narrows past its longest word, so a long figure wraps its own
+   caption rather than overlapping it. */
+.row[data-label-width='fill'] {
+  grid-template-columns: minmax(min-content, 1fr) auto;
+}
+
 .label {
   color: var(--text-body);
   font-size: var(--text-sm);

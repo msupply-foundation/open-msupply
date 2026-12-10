@@ -35,6 +35,8 @@ export interface InsetPanelProps {
    * hooks and the chain rule: `DialogProps.size`.
    */
   dialogHeader?: boolean;
+  /** `data-testid` on the panel — for a panel a test has to find as a whole. */
+  testId?: string;
 }
 
 /*
@@ -54,6 +56,7 @@ export const InsetPanel = (props: InsetPanelProps): JSX.Element => {
       class={props.class ? `${styles.panel} ${props.class}` : styles.panel}
       data-gap={props.gap}
       data-dialog-header={props.dialogHeader ? '' : undefined}
+      data-testid={props.testId}
     >
       <Show when={head()}>
         <div class={styles.head}>{head()}</div>

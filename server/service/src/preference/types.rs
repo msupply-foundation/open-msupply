@@ -55,6 +55,8 @@ pub enum PrefKey {
     CanCreateInternalOrderFromARequisition,
     SelectDestinationStoreForAnInternalOrder,
     CanChangeTargetMonthsOfStock,
+    ShowActivityInInternalOrders,
+    ShowForecastingInInternalOrders,
     ExternalInboundShipmentLinesMustBeAuthorised,
     NumberOfMonthsToCheckForConsumptionWhenCalculatingOutOfStockProducts,
     NumberOfMonthsThresholdToShowLowStockAlertsForProducts,

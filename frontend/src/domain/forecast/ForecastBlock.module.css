@@ -10,16 +10,18 @@
   padding: var(--space-2) var(--space-4);
 }
 
-/* A figure and its muted caption, right-aligned at the row's end. */
+/* A figure and its muted caption, right-aligned at the row's end; the figure
+   keeps its measure word on its line, the label wrapping instead. */
 .figure {
   display: flex;
   flex-direction: column;
   align-items: flex-end;
-  inline-size: 100%;
   text-align: end;
+  white-space: nowrap;
 }
 
 .caption {
+  white-space: normal;
   font-size: var(--text-sm);
   color: var(--text-secondary);
 }
@@ -95,6 +97,30 @@
 /* An earlier step's result used as a term: bold, like the step heading that
    names it, so the chain between steps shows. */
 .term[data-ref] .termLabel {
+  font-weight: var(--weight-bold);
+  color: var(--text-body);
+}
+
+/* A course's or principal's working as a titled group with no fold of its
+   own (the flat calculation): a recessed panel, filled and ruled like the
+   editor's inset panels, so each group reads as one part on the dialog's
+   surface, its title over its steps. */
+.group {
+  display: flex;
+  flex-direction: column;
+  padding: var(--space-3) var(--space-4) var(--space-1);
+  background: var(--bg-group-light);
+  border: 1px solid var(--color-divider);
+  border-radius: var(--radius-md);
+}
+
+.group + .group {
+  margin-block-start: var(--space-3);
+}
+
+.groupTitle {
+  margin: 0;
+  font-size: var(--text-md);
   font-weight: var(--weight-bold);
   color: var(--text-body);
 }

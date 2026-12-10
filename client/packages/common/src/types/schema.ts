@@ -10157,7 +10157,9 @@ export enum PreferenceKey {
   RequisitionAutoFinalise = 'requisitionAutoFinalise',
   SecondThresholdForExpiringItems = 'secondThresholdForExpiringItems',
   SelectDestinationStoreForAnInternalOrder = 'selectDestinationStoreForAnInternalOrder',
+  ShowActivityInInternalOrders = 'showActivityInInternalOrders',
   ShowContactTracing = 'showContactTracing',
+  ShowForecastingInInternalOrders = 'showForecastingInInternalOrders',
   ShowIndicativePriceInRequisitions = 'showIndicativePriceInRequisitions',
   SkipIntermediateStatusesInOutbound = 'skipIntermediateStatusesInOutbound',
   SortByVvmStatusThenExpiry = 'sortByVvmStatusThenExpiry',
@@ -10276,7 +10278,9 @@ export type PreferencesNode = {
   requisitionAutoFinalise: Scalars['Boolean']['output'];
   secondThresholdForExpiringItems: Scalars['Int']['output'];
   selectDestinationStoreForAnInternalOrder: Scalars['Boolean']['output'];
+  showActivityInInternalOrders: Scalars['Boolean']['output'];
   showContactTracing: Scalars['Boolean']['output'];
+  showForecastingInInternalOrders: Scalars['Boolean']['output'];
   showIndicativePriceInRequisitions: Scalars['Boolean']['output'];
   sortByVvmStatusThenExpiry: Scalars['Boolean']['output'];
   /**
@@ -17778,7 +17782,9 @@ export type UpsertPreferencesInput = {
   selectDestinationStoreForAnInternalOrder?: InputMaybe<
     Array<BoolStorePrefInput>
   >;
+  showActivityInInternalOrders?: InputMaybe<Array<BoolStorePrefInput>>;
   showContactTracing?: InputMaybe<Scalars['Boolean']['input']>;
+  showForecastingInInternalOrders?: InputMaybe<Array<BoolStorePrefInput>>;
   showIndicativePriceInRequisitions?: InputMaybe<Array<BoolStorePrefInput>>;
   sortByVvmStatusThenExpiry?: InputMaybe<Array<BoolStorePrefInput>>;
   startWithUnnamedPatient?: InputMaybe<Scalars['Boolean']['input']>;

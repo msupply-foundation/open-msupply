@@ -17,7 +17,6 @@ import { Dialog } from '../../../../ui/elements/feedback/Dialog';
 import { Alert } from '../../../../ui/elements/feedback/Alert';
 import { Spinner } from '../../../../ui/elements/feedback/Spinner';
 import { InsetPanel } from '../../../../ui/layout/InsetPanel/InsetPanel';
-import { HStack } from '../../../../ui/layout/Stack/HStack';
 import { FieldRow } from '../../../../ui/elements/inputs/FieldRow';
 import { NumberField } from '../../../../ui/elements/inputs/NumberField';
 import { TextField } from '../../../../ui/elements/inputs/TextField';
@@ -25,9 +24,11 @@ import { TextArea } from '../../../../ui/elements/inputs/TextArea';
 import { Select } from '../../../../ui/elements/selectors/Select';
 import {
   CancelButton,
+  DialogCloseButton,
   DialogSaveButton,
   SaveAndNextButton,
 } from '../../../../ui/elements/buttons/StandardButtons';
+import { InlineLinkButton } from '../../../../ui/elements/buttons/InlineLinkButton';
 import {
   TargetQuantityBreakdown,
   ConsumptionHistoryChart,
@@ -77,7 +78,10 @@ import {
   type EntryMode,
 } from './internalOrderLineEdit';
 import {
-  ForecastBlock,
+  ForecastCalculation,
+  ForecastFigures,
+  ForecastMethodRow,
+  hasForecastCalculation,
   type ForecastMethod,
   type SupplyIntervalAndBufferFragment,
 } from '../../../../domain/forecast';
@@ -87,10 +91,11 @@ import { Num } from '../../../../ui/elements/typography/Num';
 // The internal-order line editor (spec/internal-orders S4): add an item (add
 // mode, general orders only — OMS-REG-REPL-04.63) or fill one line (edit mode,
 // any status; read-only opens with every control disabled). Panels: the item's
-// statistics, its stock movements (extended gate), the edits, and below them
-// the line's forecast (method + breakdown + the step into stock) and the
-// read-only context charts (the consumption history, then the target-quantity
-// breakdown and stock evolution under "Additional charts").
+// statistics, the edits, the line's forecast (method, monthly demand, the step
+// into stock — store preference) and its stock movements (extended gate); below
+// them the forecast's working under "Forecast calculation", then the read-only
+// context charts (the consumption history, then the target-quantity breakdown
+// and stock evolution under "Additional charts").
 
 export interface InternalOrderLineEditModalProps {
   open: boolean;
@@ -118,6 +123,16 @@ export interface InternalOrderLineEditModalProps {
    * (OMS-REG-REPL-04.79).
    */
   showExtended: boolean;
+  /**
+   * The line's Activity picker — off where the store doesn't order for
+   * activities (OMS-REG-REPL-04.116).
+   */
+  showActivity: boolean;
+  /**
+   * The forecast panel and its calculation — off where the store keeps the
+   * editor simple (OMS-REG-REPL-17.33).
+   */
+  showForecasting: boolean;
   orderInPacks: boolean;
   /** An existing line → edit mode; omitted → add mode. */
   initialLine?: InternalOrderLineFragment;
@@ -265,6 +280,19 @@ const LineEditContent = (
   const ADDITIONAL_CHARTS = 'additional-charts';
   const [openCharts, setOpenCharts] = createSignal<string[]>([]);
   const additionalChartsOpen = () => openCharts().includes(ADDITIONAL_CHARTS);
+
+  // The forecast's working, opened from the forecast panel's "How is this
+  // calculated?" in a dialog of its own over the editor.
+  const [calculationOpen, setCalculationOpen] = createSignal(false);
+
+  // Which panels the row holds beside the statistics and edits — the CSS
+  // module lays each set out (spec S4 › layout).
+  const panelLayout = () => {
+    if (props.showExtended && props.showForecasting) return 'all';
+    if (props.showExtended) return 'movements';
+    if (props.showForecasting) return 'forecast';
+    return 'basic';
+  };
 
   // The stock evolution, read only while "Additional charts" is open, so an
   // editor that never opens it never asks the server to project it. A saved
@@ -687,6 +715,7 @@ const LineEditContent = (
   }): JSX.Element => (
     <FieldRow
       label={rowProps.label}
+      labelWidth="fill"
       class={rowProps.highlight ? styles.highlight : undefined}
     >
       <span class={styles.statValue} data-testid={rowProps.testId}>
@@ -698,15 +727,32 @@ const LineEditContent = (
     </FieldRow>
   );
 
+  // Stock ÷ the line's forecast monthly demand — labelled so beside the
+  // measured AMC/AMD (#12082). In the forecast panel when it shows, else in the
+  // statistics.
+  const MonthsOfStockRow = (rowProps: { line: EditorLine }): JSX.Element => (
+    <StatRow
+      testId="line-mos-forecast"
+      label={t('label.months-of-stock-forecast-demand')}
+      value={
+        <>
+          <Num value={rowProps.line.monthsOfStock} /> {t('label.months')}
+        </>
+      }
+    />
+  );
+
   return (
     <Dialog
       open
       onClose={props.onClose}
       dismissable={!saving()}
       size={workingSize() ? 'large' : 'auto'}
-      // A CARD at the wide content measure, not the full-bleed sheet: the
-      // three panels (22 + 22 + 28rem and two `lg` gaps, 76rem) fit inside
-      // it, centred, and a general order's two panels sit in the same box. A
+      // A CARD at the wide content measure, not the full-bleed sheet: a row
+      // of three panels (22 + 22 + 28rem and two `lg` gaps, 76rem) fits
+      // inside it, centred; four (an extended order with its forecast)
+      // shrink below their caps to fit; fewer sit in the same box. Narrower,
+      // the panels re-lay out by the room they get (the CSS module). A
       // card also caps its HEIGHT at 80vh; this editor's content is short, so
       // that costs it nothing on a landscape tablet (the requisition editor's
       // does, so it stays a sheet). With a deployment's plugin panel below
@@ -798,243 +844,308 @@ const LineEditContent = (
       <Show when={current()}>
         {editorLine => (
           <>
-            <HStack
-              wrap
-              justify="center"
-              align="start"
-              gap="lg"
-              class={styles.panels}
-            >
-              {/* Left — the line's statistics (OMS-REG-REPL-04.74: every stock quantity in
-                the active entry mode; time quantities exempt), on a recessed
-                inset panel like the edits (#617). */}
-              <InsetPanel gap="sm" class={styles.column}>
-                <Show when={editorLine().unitName}>
-                  <StatRow
-                    label={t('label.unit')}
-                    value={editorLine().unitName!}
-                  />
-                </Show>
-                <Show when={editorLine().defaultPackSize > 0}>
-                  <StatRow
-                    label={t('label.default-pack-size')}
-                    value={<Num value={editorLine().defaultPackSize} />}
-                  />
-                </Show>
-                <Show when={dosesApply()}>
-                  <StatRow
-                    label={t('label.doses-per-unit')}
-                    value={<Num value={editorLine().doses} />}
-                  />
-                </Show>
-                <StatRow
-                  // Read by the activity-scoping test: this is the figure the
-                  // draft preview narrows (issue 595).
-                  testId="line-soh-value"
-                  label={t('label.our-soh')}
-                  value={stat(editorLine().availableStockOnHand)}
-                  caption={statCaption(editorLine().availableStockOnHand)}
-                />
-                <StatRow
-                  label={
-                    props.showExtended
-                      ? t('label.area-amc')
-                      : t('label.amc/amd')
-                  }
-                  value={stat(editorLine().averageMonthlyConsumption, true)}
-                  caption={statCaption(editorLine().averageMonthlyConsumption)}
-                />
-                {/* Stock ÷ the line's forecast monthly demand — labelled so
-                  beside the measured AMC/AMD above (#12082). */}
-                <StatRow
-                  label={t('label.months-of-stock-forecast-demand')}
-                  value={
-                    <>
-                      <Num value={editorLine().monthsOfStock} />{' '}
-                      {t('label.months')}
-                    </>
-                  }
-                />
-                {/* What the months of stock will be once the requested
-                  quantity arrives, taking it to arrive today; follows the
-                  Requested field as it's typed (OMS-REG-REPL-04.106). */}
-                <StatRow
-                  testId="line-mos-after-order"
-                  label={t('label.months-of-stock-after-order')}
-                  value={
-                    <>
-                      <Num
-                        value={monthsOfStockAfterOrder(
-                          editorLine(),
-                          requestedUnits()
-                        )}
-                      />{' '}
-                      {t('label.months')}
-                    </>
-                  }
-                  highlight
-                />
-                <Show when={props.showExtended}>
-                  <StatRow
-                    label={t('label.short-expiry')}
-                    value={stat(editorLine().expiringUnits)}
-                    caption={statCaption(editorLine().expiringUnits)}
-                  />
-                </Show>
-              </InsetPanel>
-
-              {/* Middle — stock movements (extended gate only), on its own
-                inset panel. */}
-              <Show when={props.showExtended}>
-                <InsetPanel gap="sm" class={styles.column}>
-                  <StatRow
-                    label={t('label.suggested')}
-                    value={stat(editorLine().suggestedQuantity, true)}
-                    caption={statCaption(editorLine().suggestedQuantity)}
-                    highlight
-                  />
-                  <StatRow
-                    label={t('label.incoming-stock')}
-                    value={stat(editorLine().incomingUnits)}
-                    caption={statCaption(editorLine().incomingUnits)}
-                  />
-                  <StatRow
-                    label={t('label.outgoing')}
-                    value={stat(editorLine().outgoingUnits)}
-                    caption={statCaption(editorLine().outgoingUnits)}
-                  />
-                  <StatRow
-                    label={t('label.losses')}
-                    value={stat(editorLine().lossInUnits)}
-                    caption={statCaption(editorLine().lossInUnits)}
-                  />
-                  <StatRow
-                    label={t('label.additions')}
-                    value={stat(editorLine().additionInUnits)}
-                    caption={statCaption(editorLine().additionInUnits)}
-                  />
-                  <StatRow
-                    label={t('label.days-out-of-stock')}
-                    value={`${roundedText(Math.round(editorLine().daysOutOfStock))} ${t('label.days')}`}
-                  />
-                </InsetPanel>
-              </Show>
-
-              {/* Right — the edits, on a recessed inset panel. */}
-              <InsetPanel gap="sm" class={styles.edits}>
-                {/* Suggested here only when the movements panel is absent. */}
-                <Show when={!props.showExtended}>
-                  <StatRow
-                    label={t('label.suggested')}
-                    value={stat(editorLine().suggestedQuantity, true)}
-                  />
-                </Show>
-
-                <FieldRow label={t('label.requested')}>
-                  <div class={styles.requestedRow}>
-                    <NumberField
-                      label={t('label.requested')}
-                      hideLabel
-                      min={0}
-                      decimalLimit={2}
-                      // Doses step a whole unit at a time: a one-dose step
-                      // rounds straight back up to the unit it left, so
-                      // ArrowDown would never move.
-                      step={entryMode() === 'doses' ? doses() : 1}
-                      data-testid="requested-quantity-input"
-                      ref={requestedField.ref}
-                      disabled={disabled() || saving()}
-                      value={requestedDisplay()}
-                      emptyValue={0}
-                      onChange={onRequestedChange}
+            {/* The panels, laid out by the room the dialog gives them
+              (spec S4 › layout; the CSS module has the three layouts). Source
+              order is the phone's order — statistics, edits, forecast,
+              movements — so focus reaches Requested before the method select
+              at every width. */}
+            <div class={styles.panelsFrame}>
+              <div class={styles.panels} data-layout={panelLayout()}>
+                {/* The line's statistics (OMS-REG-REPL-04.74: every stock
+                  quantity in the active entry mode; time quantities exempt),
+                  on a recessed inset panel like the edits (#617). */}
+                <InsetPanel gap="sm" class={styles.stats}>
+                  <Show when={editorLine().unitName}>
+                    <StatRow
+                      label={t('label.unit')}
+                      value={editorLine().unitName!}
                     />
-                    <Select
-                      label={t('label.units')}
-                      hideLabel
-                      testId="entry-mode-select"
-                      value={entryMode()}
-                      options={entryOptions()}
-                      disabled={disabled() || saving()}
-                      onValueChange={value => setEntryMode(value as EntryMode)}
+                  </Show>
+                  <Show when={editorLine().defaultPackSize > 0}>
+                    <StatRow
+                      label={t('label.default-pack-size')}
+                      value={<Num value={editorLine().defaultPackSize} />}
                     />
-                  </div>
-                </FieldRow>
-                <Show when={requestedCaption()}>
-                  {caption => <div class={styles.caption}>{caption()}</div>}
-                </Show>
-
-                {/* Excess-request warning (OMS-REG-REPL-04.70). */}
-                <Show when={excess()}>
-                  <Alert severity="warning" testId="excess-request-warning">
-                    {t('warning.requested-exceeds-suggested')}
-                  </Alert>
-                </Show>
-
-                {/* Indicative price rows (OMS-REG-REPL-10.6) — never re-expressed by the
-                  entry mode; the total tracks the requested units live. */}
-                <Show when={props.showPricing}>
+                  </Show>
+                  <Show when={dosesApply()}>
+                    <StatRow
+                      label={t('label.doses-per-unit')}
+                      value={<Num value={editorLine().doses} />}
+                    />
+                  </Show>
                   <StatRow
-                    label={t('label.indicative-price-per-unit')}
-                    value={
-                      editorLine().pricePerUnit == null
-                        ? '-'
-                        : formatCurrency(editorLine().pricePerUnit!)
+                    // Read by the activity-scoping test: this is the figure the
+                    // draft preview narrows (issue 595).
+                    testId="line-soh-value"
+                    label={t('label.our-soh')}
+                    value={stat(editorLine().availableStockOnHand)}
+                    caption={statCaption(editorLine().availableStockOnHand)}
+                  />
+                  <StatRow
+                    label={
+                      props.showExtended
+                        ? t('label.area-amc')
+                        : t('label.amc/amd')
                     }
-                  />
-                  <StatRow
-                    label={t('label.indicative-price')}
-                    value={formatCurrency(
-                      (editorLine().pricePerUnit ?? 0) * requestedUnits()
+                    value={stat(editorLine().averageMonthlyConsumption, true)}
+                    caption={statCaption(
+                      editorLine().averageMonthlyConsumption
                     )}
                   />
-                </Show>
+                  {/* With the forecast panel hidden (store preference), the
+                    forecast's demand still drives the suggestion — so the
+                    statistics keep what explains it: the monthly demand when
+                    it isn't the AMC above, and the months of stock it gives
+                    (OMS-REG-REPL-17.33). */}
+                  <Show when={!props.showForecasting}>
+                    <Show when={editorLine().forecast.forecastMethod !== 'AMC'}>
+                      <StatRow
+                        testId="line-monthly-demand"
+                        label={t('label.monthly-demand')}
+                        value={stat(editorLine().monthlyDemand)}
+                        caption={statCaption(editorLine().monthlyDemand)}
+                      />
+                    </Show>
+                    <MonthsOfStockRow line={editorLine()} />
+                  </Show>
+                  {/* What the months of stock will be once the requested
+                    quantity arrives, taking it to arrive today; follows the
+                    Requested field as it's typed (OMS-REG-REPL-04.106). */}
+                  <StatRow
+                    testId="line-mos-after-order"
+                    label={t('label.months-of-stock-after-order')}
+                    value={
+                      <>
+                        <Num
+                          value={monthsOfStockAfterOrder(
+                            editorLine(),
+                            requestedUnits()
+                          )}
+                        />{' '}
+                        {t('label.months')}
+                      </>
+                    }
+                    highlight
+                  />
+                  <Show when={props.showExtended}>
+                    <StatRow
+                      label={t('label.short-expiry')}
+                      value={stat(editorLine().expiringUnits)}
+                      caption={statCaption(editorLine().expiringUnits)}
+                    />
+                  </Show>
+                </InsetPanel>
 
-                {/* Reason (extended gate) — disabled/empty at equality (OMS-REG-REPL-04.80). */}
-                <Show when={props.showExtended}>
-                  <FieldRow label={t('label.reason')}>
-                    <ReasonSelect
-                      kind="requisition"
-                      label={t('label.reason')}
+                {/* The edits, on a recessed inset panel. */}
+                <InsetPanel gap="sm" class={styles.edits}>
+                  {/* Suggested here only when the movements panel is absent. */}
+                  <Show when={!props.showExtended}>
+                    <StatRow
+                      label={t('label.suggested')}
+                      value={stat(editorLine().suggestedQuantity, true)}
+                    />
+                  </Show>
+
+                  <FieldRow label={t('label.requested')}>
+                    <div class={styles.requestedRow}>
+                      <NumberField
+                        label={t('label.requested')}
+                        hideLabel
+                        min={0}
+                        decimalLimit={2}
+                        // Doses step a whole unit at a time: a one-dose step
+                        // rounds straight back up to the unit it left, so
+                        // ArrowDown would never move.
+                        step={entryMode() === 'doses' ? doses() : 1}
+                        data-testid="requested-quantity-input"
+                        ref={requestedField.ref}
+                        disabled={disabled() || saving()}
+                        value={requestedDisplay()}
+                        emptyValue={0}
+                        onChange={onRequestedChange}
+                      />
+                      <Select
+                        label={t('label.units')}
+                        hideLabel
+                        testId="entry-mode-select"
+                        value={entryMode()}
+                        options={entryOptions()}
+                        disabled={disabled() || saving()}
+                        onValueChange={value =>
+                          setEntryMode(value as EntryMode)
+                        }
+                      />
+                    </div>
+                  </FieldRow>
+                  <Show when={requestedCaption()}>
+                    {caption => <div class={styles.caption}>{caption()}</div>}
+                  </Show>
+
+                  {/* Excess-request warning (OMS-REG-REPL-04.70). */}
+                  <Show when={excess()}>
+                    <Alert severity="warning" testId="excess-request-warning">
+                      {t('warning.requested-exceeds-suggested')}
+                    </Alert>
+                  </Show>
+
+                  {/* Indicative price rows (OMS-REG-REPL-10.6) — never re-expressed by the
+                    entry mode; the total tracks the requested units live. */}
+                  <Show when={props.showPricing}>
+                    <StatRow
+                      label={t('label.indicative-price-per-unit')}
+                      value={
+                        editorLine().pricePerUnit == null
+                          ? '-'
+                          : formatCurrency(editorLine().pricePerUnit!)
+                      }
+                    />
+                    <StatRow
+                      label={t('label.indicative-price')}
+                      value={formatCurrency(
+                        (editorLine().pricePerUnit ?? 0) * requestedUnits()
+                      )}
+                    />
+                  </Show>
+
+                  {/* Reason (extended gate) — disabled/empty at equality (OMS-REG-REPL-04.80). */}
+                  <Show when={props.showExtended}>
+                    <FieldRow label={t('label.reason')}>
+                      <ReasonSelect
+                        kind="requisition"
+                        label={t('label.reason')}
+                        hideLabel
+                        inputTestId="variance-reason-input"
+                        disabled={disabled() || saving() || !variance()}
+                        value={
+                          variance() ? (reasonId() ?? undefined) : undefined
+                        }
+                        onChange={reason => setReasonId(reason?.id ?? null)}
+                      />
+                    </FieldRow>
+                  </Show>
+
+                  {/* The line's Activity (issue 595) — offered on every
+                    internal order, program-based or standard: what the stock
+                    is ordered for is a property of the line, not of the
+                    order's kind. A store that doesn't order for activities
+                    hides it (OMS-REG-REPL-04.116); the line keeps any activity
+                    it already has, since the draft starts from the line's. */}
+                  <Show when={props.showActivity}>
+                    <FieldRow label={t('label.activity')}>
+                      <ActivitySelect
+                        hideLabel
+                        inputTestId="line-activity-field"
+                        disabled={disabled() || saving() || previewing()}
+                        campaignId={campaign()?.id}
+                        campaign={campaign()}
+                        onChange={chosen =>
+                          onActivityChange(
+                            chosen ? { id: chosen.id, name: chosen.name } : null
+                          )
+                        }
+                      />
+                    </FieldRow>
+                  </Show>
+
+                  <FieldRow label={t('label.comment')}>
+                    <TextArea
+                      label={t('label.comment')}
                       hideLabel
-                      inputTestId="variance-reason-input"
-                      disabled={disabled() || saving() || !variance()}
-                      value={variance() ? (reasonId() ?? undefined) : undefined}
-                      onChange={reason => setReasonId(reason?.id ?? null)}
+                      rows={3}
+                      data-testid="line-comment-field"
+                      disabled={disabled() || saving()}
+                      value={comment()}
+                      onInput={e => setComment(e.currentTarget.value)}
                     />
                   </FieldRow>
+                </InsetPanel>
+
+                {/* The draft's forecast (spec S4 › the forecast): its method,
+                  the monthly demand it yields, the step into stock, and the
+                  months of stock that demand gives — the stored line's, or
+                  the server's preview of the line the draft would save (an
+                  add-mode draft, or a method change). Its working sits in
+                  "Forecast calculation" below. A store preference hides it
+                  (OMS-REG-REPL-17.33). */}
+                <Show when={props.showForecasting}>
+                  <InsetPanel
+                    gap="sm"
+                    class={styles.forecast}
+                    testId="line-forecast"
+                  >
+                    <ForecastMethodRow
+                      line={editorLine().forecast}
+                      options={editorLine().forecastMethodOptions}
+                      ownMethod={editorLine().ownForecastMethod}
+                      disabled={disabled() || saving() || previewing()}
+                      onMethodChange={method => void onMethodChange(method)}
+                    />
+                    <ForecastFigures
+                      line={editorLine().forecast}
+                      targetMonths={props.maxMonths}
+                      targetIntervalAndBuffer={props.targetIntervalAndBuffer}
+                      formatQuantity={forecastQuantity}
+                    />
+                    <MonthsOfStockRow line={editorLine()} />
+                    {/* The working behind the monthly demand, on request:
+                      none for an AMC forecast, whose demand is the AMC
+                      itself. */}
+                    <Show
+                      when={hasForecastCalculation(
+                        editorLine().forecast.forecastBreakdown
+                      )}
+                    >
+                      <div class={styles.calculationLink}>
+                        <InlineLinkButton
+                          tone="action"
+                          testId="forecast-calculation-trigger"
+                          onClick={() => setCalculationOpen(true)}
+                        >
+                          {t('button.how-is-this-calculated')}
+                        </InlineLinkButton>
+                      </div>
+                    </Show>
+                  </InsetPanel>
                 </Show>
 
-                {/* The line's Activity (issue 595) — offered on EVERY internal
-                  order, program-based or standard: what the stock is ordered
-                  for is a property of the line, not of the order's kind. */}
-                <FieldRow label={t('label.activity')}>
-                  <ActivitySelect
-                    hideLabel
-                    inputTestId="line-activity-field"
-                    disabled={disabled() || saving() || previewing()}
-                    campaignId={campaign()?.id}
-                    campaign={campaign()}
-                    onChange={chosen =>
-                      onActivityChange(
-                        chosen ? { id: chosen.id, name: chosen.name } : null
-                      )
-                    }
-                  />
-                </FieldRow>
-
-                <FieldRow label={t('label.comment')}>
-                  <TextArea
-                    label={t('label.comment')}
-                    hideLabel
-                    rows={3}
-                    data-testid="line-comment-field"
-                    disabled={disabled() || saving()}
-                    value={comment()}
-                    onInput={e => setComment(e.currentTarget.value)}
-                  />
-                </FieldRow>
-              </InsetPanel>
-            </HStack>
+                {/* Stock movements (extended gate only), on its own inset
+                  panel. */}
+                <Show when={props.showExtended}>
+                  <InsetPanel gap="sm" class={styles.movements}>
+                    <StatRow
+                      label={t('label.suggested')}
+                      value={stat(editorLine().suggestedQuantity, true)}
+                      caption={statCaption(editorLine().suggestedQuantity)}
+                      highlight
+                    />
+                    <StatRow
+                      label={t('label.incoming-stock')}
+                      value={stat(editorLine().incomingUnits)}
+                      caption={statCaption(editorLine().incomingUnits)}
+                    />
+                    <StatRow
+                      label={t('label.outgoing')}
+                      value={stat(editorLine().outgoingUnits)}
+                      caption={statCaption(editorLine().outgoingUnits)}
+                    />
+                    <StatRow
+                      label={t('label.losses')}
+                      value={stat(editorLine().lossInUnits)}
+                      caption={statCaption(editorLine().lossInUnits)}
+                    />
+                    <StatRow
+                      label={t('label.additions')}
+                      value={stat(editorLine().additionInUnits)}
+                      caption={statCaption(editorLine().additionInUnits)}
+                    />
+                    <StatRow
+                      label={t('label.days-out-of-stock')}
+                      value={`${roundedText(Math.round(editorLine().daysOutOfStock))} ${t('label.days')}`}
+                    />
+                  </InsetPanel>
+                </Show>
+              </div>
+            </div>
 
             {/* The plugin info-panel region (internal-orders ui-surface § S8 ›
               editor region): read-only decoration between the record panels
@@ -1054,31 +1165,33 @@ const LineEditContent = (
               )}
             </Show>
 
-            {/* Below — the draft's forecast (spec S4 › the forecast): its
-              method, the breakdown behind its monthly demand, and the step into
-              stock — the stored line's, or the server's preview of the line the
-              draft would save (an add-mode draft, or a method change). */}
-            <ForecastBlock
-              line={editorLine().forecast}
-              targetMonths={props.maxMonths}
-              targetIntervalAndBuffer={props.targetIntervalAndBuffer}
-              formatQuantity={forecastQuantity}
-              unitName={current()?.unitName}
-              itemName={current()?.itemName ?? ''}
-              options={editorLine().forecastMethodOptions}
-              ownMethod={editorLine().ownForecastMethod}
-              disabled={disabled() || saving() || previewing()}
-              onMethodChange={method => void onMethodChange(method)}
-              testId="line-forecast"
-            />
+            {/* "How is this calculated?" — the forecast's working, one group
+              per course or principal, read-only over the editor. Flat: the
+              dialog is the grouping, so no fold inside it. */}
+            <Dialog
+              open={calculationOpen()}
+              onClose={() => setCalculationOpen(false)}
+              title={t('heading.forecast-calculation')}
+              width="form"
+              testId="forecast-calculation-dialog"
+              actions={
+                <DialogCloseButton
+                  data-testid="forecast-calculation-close"
+                  onClick={() => setCalculationOpen(false)}
+                />
+              }
+            >
+              <div class={styles.forecastCalculationBody}>
+                <ForecastCalculation
+                  flat
+                  line={editorLine().forecast}
+                  unitName={current()?.unitName}
+                  itemName={current()?.itemName ?? ''}
+                />
+              </div>
+            </Dialog>
 
-            {/* Then the read-only context charts, on every line whatever its
-              forecast method: the consumption history (12 months), then
-              "Additional charts" — the target-quantity breakdown (client-side
-              from the line's monthly demand and stock) and the stock
-              evolution, closed to start (OMS-REG-REPL-04.107). The two series need the server's data —
-              the saved line's, or an add-mode draft's preview; absent them —
-              an order with no expected-delivery-date — they don't show. */}
+            {/* Then the read-only context charts. */}
             <div class={styles.charts}>
               <Show when={chartConsumption().length}>
                 <div class={styles.chartSection}>
