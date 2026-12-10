@@ -2,7 +2,10 @@ import { createMemo, createSignal, type Accessor } from 'solid-js';
 import { t } from '../../../intl';
 import { hasPermission } from '../../../store/storeContext';
 import { createCodeTakenCheck } from '../../../domain/patient/patientCode';
-import { futureDobError } from '../../../domain/patient/futureDates';
+import {
+  futureDobError,
+  futureDodError,
+} from '../../../domain/patient/futureDates';
 import {
   createDocumentForm,
   type DocumentForm,
@@ -132,6 +135,10 @@ const createPatientDocumentFormCore = (params: {
         }),
       },
       futureDobError(form?.draft.data.dateOfBirth),
+      futureDodError(
+        form?.draft.data.isDeceased === true,
+        form?.draft.data.dateOfDeath
+      ),
     ],
     readOnly: () => !canMutate(),
     versioning: type => documentFormVersioning('patient.form', type),

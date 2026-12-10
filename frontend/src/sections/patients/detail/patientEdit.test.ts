@@ -230,6 +230,38 @@ describe('patientFieldErrors (OMS-REG-DIS-01.91, DIS-02 .67 — no date of birth
   });
 });
 
+describe('patientFieldErrors (DIS-02 .68 — no date of death after today)', () => {
+  afterEach(() => vi.useRealTimers());
+  const dodErrors = (isDeceased: boolean, dateOfDeath: string | null) => {
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date(2026, 6, 22, 12));
+    return patientFieldErrors({ ...fullDraft(), isDeceased, dateOfDeath })
+      .filter(e => e.id === 'dateOfDeath' && e.failed)
+      .map(e => e.message);
+  };
+
+  it('refuses tomorrow while deceased, with the date-in-future message', () => {
+    expect(dodErrors(true, '2026-07-23')).toEqual(['error.date-in-future']);
+    expect(
+      isDraftValid({
+        ...fullDraft(),
+        isDeceased: true,
+        dateOfDeath: '2026-07-23',
+      })
+    ).toBe(false);
+  });
+
+  it('accepts today and a past date', () => {
+    expect(dodErrors(true, '2026-07-22')).toEqual([]);
+    expect(dodErrors(true, '2020-01-01')).toEqual([]);
+  });
+
+  // Not deceased: the field is hidden and no date of death is sent.
+  it('ignores a date of death on a patient not marked deceased', () => {
+    expect(dodErrors(false, '2099-01-01')).toEqual([]);
+  });
+});
+
 describe('toUpdateInput (OMS-REG-DIS-02.41 — plain edit is a destructive full replace)', () => {
   it('sends the FULL field set so omitted values clear (never partial)', () => {
     // Blank optional fields must go over the wire as explicit null, not "" and

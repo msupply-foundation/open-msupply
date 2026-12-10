@@ -176,6 +176,7 @@ export const PatientDetailsForm: Component<PatientDetailsFormProps> = props => {
                 props.setField('isDeceased', checked)
               }
               onDateOfDeathChange={date => props.setField('dateOfDeath', date)}
+              error={errorFor('dateOfDeath')}
               disabled={props.disabled}
             />
           </FormSection>

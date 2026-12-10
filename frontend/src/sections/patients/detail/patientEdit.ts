@@ -1,7 +1,10 @@
 import { t } from '../../../intl';
 import type { FieldError } from '../../../ui/layout/Form/formValidation';
 import type { Gender } from '../../../domain/patient';
-import { futureDobError } from '../../../domain/patient/futureDates';
+import {
+  futureDobError,
+  futureDodError,
+} from '../../../domain/patient/futureDates';
 import type { InsertPatientVariables } from '../list/insertPatient.generated';
 import type { UpdatePatientVariables } from './updatePatient.generated';
 import type { PatientResult } from './patient.generated';
@@ -92,11 +95,12 @@ export const patientFieldErrors = (
     failed: draft.lastName.trim() === '',
   },
   futureDobError(draft.dateOfBirth),
+  futureDodError(draft.isDeceased, draft.dateOfDeath),
 ];
 
 // The plain-path built-in form requires code + first name + last name, and no
-// date of birth after today, before it will submit (OMS-REG-DIS-01.5/.6/.30,
-// .91); the server itself requires only id + code.
+// date of birth or death after today, before it will submit
+// (OMS-REG-DIS-01.5/.6/.30, .91); the server itself requires only id + code.
 export const isDraftValid = (draft: PatientDraft): boolean =>
   patientFieldErrors(draft).every(e => !e.failed);
 
