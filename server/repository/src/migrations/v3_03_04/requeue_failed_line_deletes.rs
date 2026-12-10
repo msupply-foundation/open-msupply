@@ -17,6 +17,7 @@ const REQUISITION_LINE: LegacyDelete = LegacyDelete {
         JOIN name_link store_name_link ON store_name_link.name_id = requisition_name_link.name_id
         JOIN store s ON s.name_link_id = store_name_link.id
         WHERE rl.id = sync_buffer.record_id
+        ORDER BY s.is_disabled, s.id
         LIMIT 1",
     patient_id: "NULL",
 };
@@ -268,6 +269,9 @@ mod test {
                 INSERT INTO name_link (id, name_id) VALUES
                     ('our_name', 'our_name'),
                     ('their_name', 'their_name');
+                -- A store merged into `our_store` keeps its row, disabled, on the same name
+                INSERT INTO store (id, name_link_id, code, site_id, is_disabled) VALUES
+                    ('a_merged_store', 'our_name', 'MERGED', 100, true);
                 INSERT INTO store (id, name_link_id, code, site_id) VALUES
                     ('our_store', 'our_name', 'OUR', 100),
                     ('their_store', 'their_name', 'THEIR', 200);
