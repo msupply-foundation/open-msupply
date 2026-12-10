@@ -13,6 +13,8 @@ export interface DeleteShipmentActionProps {
   shipmentId: string;
   /** Deletable while NEW / ALLOCATED / PICKED (rules.md § deletion). */
   disabled: boolean;
+  /** Why the user may not delete — the edit permission they lack. */
+  disabledReason?: string | undefined;
 }
 
 // The side panel's record delete (spec S3 § record actions,
@@ -61,7 +63,8 @@ export const DeleteShipmentAction: Component<
         variant="danger"
         icon={<TrashIcon />}
         data-testid="delete-shipment-button"
-        disabled={props.disabled}
+        disabled={props.disabled || !!props.disabledReason}
+        disabledReason={props.disabledReason}
         onClick={openConfirm}
       >
         {t('label.delete')}

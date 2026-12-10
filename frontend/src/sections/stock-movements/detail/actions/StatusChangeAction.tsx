@@ -21,6 +21,8 @@ export interface StatusChangeActionProps {
   node: StockMovementInfoFragment;
   /** The advance succeeded — merge the returned info over the node in place. */
   onApplied: (node: StockMovementInfoFragment) => void;
+  /** Set when the user can't change the movement: shown beside the button. */
+  disabledReason?: string | undefined;
 }
 
 // The status-advance action (spec/stock-movements/ui-surface.md S2 § status
@@ -90,6 +92,8 @@ export const StatusChangeAction: Component<StatusChangeActionProps> = props => {
             onAction={openConfirm}
             menuLabel={advanceLabel(next())}
             testId="status-change-button"
+            disabled={!!props.disabledReason}
+            disabledReason={props.disabledReason}
           />
         )}
       </Show>

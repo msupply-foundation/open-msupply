@@ -46,7 +46,12 @@ import type { ReturnFieldEdit } from './returnEdit';
 
 export interface SupplierReturnSidePanelProps {
   node: SupplierReturnInfoFragment;
+  /** The fields' lock: the status lock or a missing permission. */
   disabled: boolean;
+  /** The status lock alone (rules § editability). */
+  statusLocked: boolean;
+  /** Why the user can't change the return (a missing permission). */
+  editReason?: string | undefined;
   /**
    * Whether the return holds any lines — only lines issued stock, so this and
    * the status together decide the delete confirmation's stock warning.
@@ -71,7 +76,7 @@ export const SupplierReturnSidePanel: Component<
   // Delete is offered while the return is editable (NEW or PICKED — the UI
   // offers it regardless of which; rules § deletion). A SHIPPED return is
   // read-only (isReturnDisabled), so it shares the standing gate.
-  const canDelete = () => !props.disabled;
+  const canDelete = () => !props.statusLocked;
 
   // A PICKED return has already issued its stock, so deleting it returns those
   // packs to the store (rules § deleting an issued return restores its stock) —
@@ -232,7 +237,8 @@ export const SupplierReturnSidePanel: Component<
             variant="danger"
             icon={<TrashIcon />}
             data-testid="delete-return-button"
-            disabled={!canDelete()}
+            disabled={!canDelete() || !!props.editReason}
+            disabledReason={props.editReason}
             onClick={() => setDeleteConfirm(true)}
           >
             {t('button.delete')}

@@ -130,6 +130,13 @@ impl EvaluationLine {
         self.quotes.iter().find(|quote| quote.quote.is_preferred)
     }
 
+    /// The evaluators are done with the line: it has a preferred quote, or every quote is
+    /// disqualified, so there is none to prefer. A line with no quotes isn't reviewed.
+    pub fn is_reviewed(&self) -> bool {
+        self.has_quotes()
+            && (self.preferred_quote().is_some() || self.disqualified_count == self.quote_count())
+    }
+
     fn new(line: TenderLineRow, mut quotes: Vec<EvaluationQuote>) -> EvaluationLine {
         quotes.sort_by(|a, b| supplier_name_order(&a.supplier_name_key(), &b.supplier_name_key()));
         let lowest: HashSet<String> = lowest_quote_ids(&quotes).into_iter().collect();

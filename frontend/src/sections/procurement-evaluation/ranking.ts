@@ -118,9 +118,10 @@ export const rereadsAfterRejection = (error: { __typename: string }): boolean =>
   error.__typename === 'PreferredQuoteRanksFirst';
 
 /**
- * The Pref · Rank column's width (rem): the star and the rank select at their
- * small size, or "After prices" while price blind.
+ * The Pref · Rank column's width (rem): the star at the decision buttons'
+ * size and the rank select at its small size, or "After prices" while price
+ * blind.
  */
-export const RANK_WIDTH_REM = 9.5;
+export const RANK_WIDTH_REM = 10;
 /** The +/- % column's width (rem): the adjustment input at its small size. */
 export const ADJUSTMENT_WIDTH_REM = 7;

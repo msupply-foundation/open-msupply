@@ -42,9 +42,10 @@ import {
 export interface DeleteCoursesActionProps {
   /** The selected course ids, in LIST ORDER (the order the run deletes in). */
   orderedIds: () => string[];
-  /** The screen's permission gate: true to proceed; otherwise the denial has
-   * been reported (the global permission-denied modal). */
-  guardEdit: () => boolean;
+  /** Why the user can't delete (the central-data permission is missing).
+   * Set, the button stays on screen, disabled, with this reason beside it
+   * (rules § access). */
+  disabledReason?: string | undefined;
   /** A run finished — every course, or stopped at a refusal: re-read the
    * list. */
   onRun: () => void;
@@ -66,17 +67,15 @@ export const DeleteCoursesAction: Component<
   DeleteCoursesActionProps
 > = props => {
   const [open, setOpen] = createSignal(false);
-  // Refused at the click, before the confirmation opens (rules § access).
-  const start = () => {
-    if (props.guardEdit()) setOpen(true);
-  };
   return (
     <>
       <Button
         variant="danger"
         icon={<TrashIcon />}
         data-testid="delete-lines-button"
-        onClick={start}
+        disabled={!!props.disabledReason}
+        disabledReason={props.disabledReason}
+        onClick={() => setOpen(true)}
       >
         {t('button.delete-lines')}
       </Button>

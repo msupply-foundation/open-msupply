@@ -41,7 +41,12 @@ import type { ReturnFieldEdit } from './returnEdit';
 
 export interface CustomerReturnSidePanelProps {
   node: CustomerReturnInfoFragment;
+  /** The fields' lock: the status lock or a missing permission. */
   disabled: boolean;
+  /** The status lock alone (rules § editability). */
+  statusLocked: boolean;
+  /** Why the user can't change the return (a missing permission). */
+  editReason?: string | undefined;
   /**
    * Whether the return holds any lines — only lines carry stock, so this and
    * the status together decide the delete confirmation's stock warning.
@@ -69,7 +74,7 @@ export const CustomerReturnSidePanel: Component<
   // The read-only gate stays: a transfer return at NEW is still in the sender's
   // hands (isReturnDisabled), which IS a standing property of the record, not
   // an admissibility question for the server.
-  const canDelete = () => !props.disabled;
+  const canDelete = () => !props.statusLocked;
 
   // Whether deleting reverses a receipt, which the confirmation warns about
   // (rules § deletion rules). Both halves have to hold for there to be stock the
@@ -222,7 +227,8 @@ export const CustomerReturnSidePanel: Component<
             variant="danger"
             icon={<TrashIcon />}
             data-testid="delete-return-button"
-            disabled={!canDelete()}
+            disabled={!canDelete() || !!props.editReason}
+            disabledReason={props.editReason}
             onClick={() => setDeleteConfirm(true)}
           >
             {t('button.delete')}

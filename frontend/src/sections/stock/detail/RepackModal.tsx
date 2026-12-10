@@ -21,7 +21,7 @@ import { createAddAction } from '../../../ui/utils/keyActions';
 import { createFocusTarget } from '../../../ui/utils/createFocusTarget';
 import { ALT_N } from '../../../ui/utils/shortcuts';
 import { LocationVolumeSelect } from '../../../domain/location';
-import { SelectReportModal } from '../../../domain/reports';
+import { SelectReportModal, viewReportsReason } from '../../../domain/reports';
 import {
   PlusCircleIcon,
   XCircleIcon,
@@ -86,7 +86,13 @@ const RepackContent = (props: {
   onClose: () => void;
   onRepacked: (fullRepackNewLineId: string | undefined) => void;
 }): JSX.Element => {
-  const canRepack = () => hasPermission('CREATE_REPACK');
+  // New is disabled with the reason beside it, never hidden, without the
+  // repack permission (ui-standards/validation § permission gating,
+  // OMS-REG-SMV-08.10); the history stays viewable (.11).
+  const repackReason = () =>
+    hasPermission('CREATE_REPACK')
+      ? undefined
+      : t('messages.repack-not-allowed');
 
   const [creating, setCreating] = createSignal(false);
   const [numberToRepack, setNumberToRepack] = createSignal<
@@ -193,13 +199,15 @@ const RepackContent = (props: {
   /*
    * Alt+N — New (spec/keyboard KB-R2, OMS-REG-KBD-01.14/.15). Registered after
    * the screen beneath, so it shadows the stock line's own Alt+N while this
-   * modal is open. Inert where the New button is absent, mid-save, and under
-   * the print dialog, which would otherwise hide the new repack it starts.
+   * modal is open. Inert mid-save and under the print dialog, which would
+   * otherwise hide the new repack it starts; unavailable, with the button's
+   * reason, without the repack permission (KB-R3).
    */
   createAddAction({
     name: 'button.new',
     run: startNew,
-    disabled: () => !canRepack() || saving() || printOpen(),
+    disabled: () => saving() || printOpen(),
+    disabledReason: repackReason,
   });
 
   const selectRepack = (row: RepackNode) => {
@@ -275,17 +283,17 @@ const RepackContent = (props: {
         testId="repack-modal"
         title={t('heading.repack-details')}
         headerActions={
-          <Show when={canRepack()}>
-            <Button
-              variant="secondary"
-              icon={<PlusCircleIcon />}
-              shortcut={ALT_N}
-              data-testid="repack-new-button"
-              onClick={startNew}
-            >
-              {t('button.new')}
-            </Button>
-          </Show>
+          <Button
+            variant="secondary"
+            icon={<PlusCircleIcon />}
+            shortcut={ALT_N}
+            data-testid="repack-new-button"
+            disabled={!!repackReason()}
+            disabledReason={repackReason()}
+            onClick={startNew}
+          >
+            {t('button.new')}
+          </Button>
         }
         actionsLead={
           <Show when={error()}>
@@ -321,7 +329,8 @@ const RepackContent = (props: {
             <Button
               variant="secondary"
               icon={<PrinterIcon />}
-              disabled={!panel().canPrint}
+              disabled={!panel().canPrint || !!viewReportsReason()}
+              disabledReason={viewReportsReason()}
               data-testid="repack-print-button"
               onClick={() => setPrintOpen(true)}
             >

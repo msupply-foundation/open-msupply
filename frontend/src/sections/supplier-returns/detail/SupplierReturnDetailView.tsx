@@ -10,6 +10,7 @@ import { useNavigate, useParams } from '@solidjs/router';
 import { graphqlFetch } from '../../../api/graphql';
 import { gated, notFound } from '../../../api/gated';
 import { t, tPlural } from '../../../intl';
+import { hasPermission } from '../../../store/storeContext';
 import { Page } from '../../../ui/layout/Page/Page';
 import { Header } from '../../../ui/layout/Header/Header';
 import { Breadcrumb } from '../../../ui/layout/Header/Breadcrumb';
@@ -373,9 +374,18 @@ const SupplierReturnDetailView: Component = () => {
   // Gated on `.state` rather than on `info()`, which suspends
   // (kdd/keyboard-layer — an action's `disabled` MUST NOT read a suspending
   // source; the palette evaluates it).
+  // Without the permission every change control stays on screen, disabled,
+  // with this reason (spec/ui-standards/validation.md § permission gating);
+  // the status lock hides them.
+  const editReason = () =>
+    hasPermission('SUPPLIER_RETURN_MUTATE')
+      ? undefined
+      : t('messages.edit-supplier-returns-not-allowed');
+
   createAddAction({
     name: 'button.add-item',
     run: openAdd,
+    disabledReason: editReason,
     disabled: () => {
       if (data.state !== 'ready' && data.state !== 'refreshing') return true;
       const node = data.latest;
@@ -520,6 +530,8 @@ const SupplierReturnDetailView: Component = () => {
       >
         {node => {
           const disabled = createMemo(() => isReturnDisabled(node()));
+          // Fields: locked by status or by the missing permission.
+          const blocked = () => disabled() || editReason() !== undefined;
           return (
             // The <Tabs> root wraps the whole Page from outside (display:
             // contents, so it adds no layout box): the TabList lives in the
@@ -535,7 +547,9 @@ const SupplierReturnDetailView: Component = () => {
                 sidePanelContent={
                   <SupplierReturnSidePanel
                     node={node()}
-                    disabled={disabled()}
+                    disabled={blocked()}
+                    statusLocked={disabled()}
+                    editReason={editReason()}
                     hasLines={hasLines()}
                     edit={edit}
                     onSetColour={setColour}
@@ -551,6 +565,8 @@ const SupplierReturnDetailView: Component = () => {
                           icon={<PlusCircleIcon />}
                           shortcut={ALT_N}
                           data-testid="add-item-button"
+                          disabled={!!editReason()}
+                          disabledReason={editReason()}
                           onClick={openAdd}
                         >
                           {t('button.add-item')}
@@ -591,7 +607,7 @@ const SupplierReturnDetailView: Component = () => {
                       <SupplierReturnToolbar
                         storeId={params.storeId}
                         node={node()}
-                        disabled={disabled()}
+                        disabled={blocked()}
                         edit={edit}
                         onChangeSupplier={id => void onChangeSupplier(id)}
                         supplierError={supplierError()}
@@ -604,7 +620,7 @@ const SupplierReturnDetailView: Component = () => {
                         scope="supplier_return"
                         recordId={node().id}
                         values={node().customFields}
-                        disabled={disabled()}
+                        disabled={blocked()}
                         layout="field"
                         onSave={patch =>
                           void saveField({ customFields: patch })
@@ -627,6 +643,7 @@ const SupplierReturnDetailView: Component = () => {
                         storeId={params.storeId}
                         node={node()}
                         disabled={disabled()}
+                        disabledReason={editReason()}
                         hasLines={hasLines()}
                         statusOptions={statusOptions()}
                         onSetHold={setHold}
@@ -643,6 +660,7 @@ const SupplierReturnDetailView: Component = () => {
                         returnId={node().id}
                         selectedLines={selectedLines}
                         onDeleted={onLinesChanged}
+                        disabledReason={editReason()}
                       />
                       <ContentFooterActions>
                         <Button
@@ -666,7 +684,7 @@ const SupplierReturnDetailView: Component = () => {
                     loading={tableLoading()}
                     sort={currentSort()}
                     onSort={onSort}
-                    onRowClick={disabled() ? undefined : openRow}
+                    onRowClick={blocked() ? undefined : openRow}
                     // Selection drives the footer's bulk delete, so it is
                     // offered only while the return is editable.
                     enableSelection={!disabled()}
@@ -679,6 +697,8 @@ const SupplierReturnDetailView: Component = () => {
                           variant="ghost"
                           shortcut={ALT_N}
                           data-testid="nothing-here-create-button"
+                          disabled={!!editReason()}
+                          disabledReason={editReason()}
                           onClick={openAdd}
                         >
                           {t('button.add-item')}
@@ -688,13 +708,15 @@ const SupplierReturnDetailView: Component = () => {
                     config={tableConfig.config()}
                     setConfig={tableConfig.setConfig}
                     configIsDefault={tableConfig.isConfigDefault()}
-                    // Central-server admins (EDIT_CENTRAL_DATA) can promote
-                    // their layout to the install-wide default.
+                    // Save as default: offered on the central server only, and
+                    // there disabled with the reason without the central-data
+                    // permission (createTableConfig).
                     onSaveGlobalDefault={
-                      tableConfig.canSaveGlobalDefault()
+                      tableConfig.offerGlobalDefault()
                         ? tableConfig.saveGlobalTableConfig
                         : undefined
                     }
+                    saveGlobalDefaultReason={tableConfig.globalDefaultReason()}
                     // Pagination renders as an overlay INSIDE the table, not in
                     // a page footer band (kdd/table-state). State stays
                     // page-owned / URL-backed; changing page drops the
@@ -719,7 +741,7 @@ const SupplierReturnDetailView: Component = () => {
                   <CustomFieldsEditTab
                     scope="supplier_return"
                     promoteToToolbar
-                    disabled={disabled()}
+                    disabled={blocked()}
                     values={node().customFields}
                     onSave={saveCustomFields}
                   />

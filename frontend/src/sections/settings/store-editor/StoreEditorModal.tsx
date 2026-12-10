@@ -228,6 +228,19 @@ export const StoreEditorModal = (props: {
   // only no-op stays disabled.
   const canEditPrefs = () => prefsEditable() && preferences().length > 0;
   const canEdit = () => canEditProperties() || canEditPrefs();
+  // The reason beside Save, Save and next and the GPS capture when it is the
+  // facility properties permission that leaves them closed (ui-standards ›
+  // validation § permission gating). Closed for another reason — a remote
+  // site where no property is remote-editable, nothing loaded yet — they get
+  // none: that isn't something the user's permissions decide.
+  const propertiesReason = () =>
+    session().canMutate
+      ? undefined
+      : t('messages.edit-facility-properties-not-allowed');
+  // Save's reason reads permissions only, not what has loaded: a user who may
+  // edit the preferences gets no reason while they load (the button is just
+  // disabled until they land), only a user who may edit neither part.
+  const saveReason = () => (prefsEditable() ? undefined : propertiesReason());
 
   const fields = () => propertyFields(definitions());
 
@@ -339,7 +352,8 @@ export const StoreEditorModal = (props: {
             loading={saving()}
             // Nothing editable → a Save that could only no-op or fail
             // (ui-standards › blocked affordances, D79).
-            disabled={!canEdit()}
+            disabled={!canEdit() || !!saveReason()}
+            disabledReason={saveReason()}
             onClick={() => void save(props.onClose)}
             data-testid="dialog-button-save"
           />
@@ -349,7 +363,10 @@ export const StoreEditorModal = (props: {
             {onSaveAndNext => (
               <SaveAndNextButton
                 loading={saving()}
-                disabled={!canEdit() || props.hasNext !== true}
+                disabled={
+                  !canEdit() || props.hasNext !== true || !!saveReason()
+                }
+                disabledReason={saveReason()}
                 onClick={() => void save(onSaveAndNext())}
                 data-testid="dialog-button-save-and-next"
               />
@@ -373,6 +390,7 @@ export const StoreEditorModal = (props: {
           // PROPERTIES editability — a preferences-only session must not
           // stage a position it can never save.
           disabled={!canEditProperties()}
+          disabledReason={canEditProperties() ? undefined : propertiesReason()}
           onCapture={(latitude, longitude) => {
             setDraft(current =>
               setProperty(

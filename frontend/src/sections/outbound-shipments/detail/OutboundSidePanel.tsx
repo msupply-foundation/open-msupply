@@ -51,6 +51,8 @@ export interface OutboundSidePanelProps {
    */
   storeId: string;
   disabled: boolean;
+  /** Why the user may not delete — the edit permission they lack. */
+  editReason?: string | undefined;
   /**
    * The _issue in foreign currency_ store preference — with the customer not
    * being a store, the ONLY gates on the change-currency control (spec S3 §
@@ -459,6 +461,7 @@ export const OutboundSidePanel: Component<OutboundSidePanelProps> = props => {
           <DeleteShipmentAction
             shipmentId={props.node.id}
             disabled={!isDeletable(props.node.status)}
+            disabledReason={props.editReason}
           />
           <DuplicateShipmentAction
             shipmentId={() => props.node.id}

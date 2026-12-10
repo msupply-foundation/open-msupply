@@ -119,6 +119,13 @@ Settled by the drafts, not yet by a Dari reviewer.
 | supplier (tenders)    | تمویل‌کننده           | `label.supplier` says _ذخیره گاه واکسین_; see open questions |
 | tender items          | اقلام                 |                                                              |
 
+### Terms settled in the v3.5.0-RC gap fill (2026-12-09)
+
+| English             | Dari          | Notes                                                                              |
+| ------------------- | ------------- | ---------------------------------------------------------------------------------- |
+| procurement officer | مسئول تدارکات | to confirm with a reviewer: _آفسیر تدارکات_, _کارمند تدارکات_ are the alternatives |
+| review (tenders)    | بازبینی       | as the tender screens already say, not _مرور_                                      |
+
 ## Open questions
 
 - **bid vs quote** (tenders, 2026-11): an RFT's responses are bids and an RFQ's quotes, on screen. Drafts use _آفر داوطلبی_ for bid and the catalog's _آفر_ for quote. Afghan procurement often calls a bid _آفر_ too, so a reviewer should confirm the two read apart.

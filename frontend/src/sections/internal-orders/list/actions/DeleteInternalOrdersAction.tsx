@@ -24,6 +24,8 @@ export interface DeleteInternalOrdersActionProps {
    * of a confirmation, and nothing is submitted (OMS-REG-REPL-04.60).
    */
   canDelete: () => boolean;
+  /** Why the action is withheld (a missing permission), shown beside it. */
+  disabledReason?: string | undefined;
 }
 
 // The internal-orders-list bulk delete (spec OMS-REG-REPL-04.59/.60): footer
@@ -52,6 +54,8 @@ export const DeleteInternalOrdersAction: Component<
       <Button
         variant="danger"
         icon={<TrashIcon />}
+        disabled={!!props.disabledReason}
+        disabledReason={props.disabledReason}
         data-testid="delete-lines-button"
         onClick={() => setOpen(true)}
       >

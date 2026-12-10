@@ -225,13 +225,15 @@ export const NamesList: Component<NamesListProps> = props => {
         config={tableConfig.config()}
         setConfig={tableConfig.setConfig}
         configIsDefault={tableConfig.isConfigDefault()}
-        // Central-server admins (EDIT_CENTRAL_DATA) can promote their layout to
-        // the install-wide default; everyone else gets no action.
+        // Save as default: offered on the central server only, and
+        // there disabled with the reason without the central-data
+        // permission (createTableConfig).
         onSaveGlobalDefault={
-          tableConfig.canSaveGlobalDefault()
+          tableConfig.offerGlobalDefault()
             ? tableConfig.saveGlobalTableConfig
             : undefined
         }
+        saveGlobalDefaultReason={tableConfig.globalDefaultReason()}
         // Pagination renders in the table's own footer bar (kdd/table-state),
         // not a page footer band; there is no selection/bulk bar at all
         // (read-only, OMS-REG-DIST-08.25, OMS-REG-REPL-08.18). Page-size

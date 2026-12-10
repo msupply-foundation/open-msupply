@@ -15,6 +15,8 @@ export type InternalOrderDetailContextResult = {
   canCreateInternalOrderFromARequisition: boolean;
   orderInPacks: boolean;
   canChangeTargetMonthsOfStock: boolean;
+  showActivityInInternalOrders: boolean;
+  showForecastingInInternalOrders: boolean;
 };
   storePreferences: {
   requestRequisitionRequiresAuthorisation: boolean;
@@ -25,5 +27,5 @@ export type InternalOrderDetailContextResult = {
 };
 
 export const InternalOrderDetailContext = {
-  query: "query internalOrderDetailContext($storeId: String!) {\n  preferences(storeId: $storeId) {\n    selectDestinationStoreForAnInternalOrder\n    manageVaccinesInDoses\n    showIndicativePriceInRequisitions\n    warningForExcessRequest\n    canCreateInternalOrderFromARequisition\n    orderInPacks\n    canChangeTargetMonthsOfStock\n  }\n  storePreferences(storeId: $storeId) {\n    requestRequisitionRequiresAuthorisation\n    useConsumptionAndStockFromCustomersForInternalOrders\n    extraFieldsInRequisition\n    keepRequisitionLinesWithZeroRequestedQuantityOnFinalised\n  }\n}",
+  query: "query internalOrderDetailContext($storeId: String!) {\n  preferences(storeId: $storeId) {\n    selectDestinationStoreForAnInternalOrder\n    manageVaccinesInDoses\n    showIndicativePriceInRequisitions\n    warningForExcessRequest\n    canCreateInternalOrderFromARequisition\n    orderInPacks\n    canChangeTargetMonthsOfStock\n    showActivityInInternalOrders\n    showForecastingInInternalOrders\n  }\n  storePreferences(storeId: $storeId) {\n    requestRequisitionRequiresAuthorisation\n    useConsumptionAndStockFromCustomersForInternalOrders\n    extraFieldsInRequisition\n    keepRequisitionLinesWithZeroRequestedQuantityOnFinalised\n  }\n}",
 } as TypedDocument<InternalOrderDetailContextResult, InternalOrderDetailContextVariables>;

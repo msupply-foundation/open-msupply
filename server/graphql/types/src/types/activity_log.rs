@@ -161,6 +161,7 @@ pub enum ActivityLogNodeType {
     TenderPublishedOnHsh,
     TenderQuotesDownloadedFromHsh,
     LabelPrinterSettingsUpdated,
+    TenderClosingDateChangedOnHsh,
 }
 
 #[Object]

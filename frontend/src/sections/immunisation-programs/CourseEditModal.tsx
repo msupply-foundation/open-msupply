@@ -102,8 +102,12 @@ export interface CourseEditModalProps {
   programId: string;
   /** The course being edited; omit to create a new one. */
   courseId?: string;
-  /** The screen's permission gate — Save refuses up front through it. */
-  guardEdit: () => boolean;
+  /**
+   * Why the user can't change courses (the central-data permission is
+   * missing). Set, the course opens read-only: every field is closed and Save
+   * stays on screen, disabled, with this reason beside it (rules § access).
+   */
+  readOnlyReason?: string | undefined;
   /** Cancel / dismiss — nothing is saved. */
   onClose: () => void;
   /** The save succeeded: the owner closes the dialog and refreshes. */
@@ -226,6 +230,8 @@ export const CourseEditModal: Component<CourseEditModalProps> = props => {
 
   // ─── Save (rules § the editor) ────────────────────────────────────────
   const [saving, setSaving] = createSignal(false);
+  // Closed while a save is in flight, and for good without the permission.
+  const locked = () => saving() || props.readOnlyReason !== undefined;
   // The completeness checks run from the start; which failures the editor
   // SHOWS follows the house timing (ui-standards › form submits validate on
   // click; courseEditor.ts § visibleProblems): the rules about what was typed
@@ -261,10 +267,10 @@ export const CourseEditModal: Component<CourseEditModalProps> = props => {
 
   const save = async () => {
     if (saving()) return; // re-entry guard
-    // Refused up front for a user without the central-data permission (rules
-    // § access; OMS-REG-IMM-01.71) — before the checks, so nothing is reported
-    // for a save that could never be sent.
-    if (!props.guardEdit()) return;
+    // A read-only editor never writes (rules § access; OMS-REG-IMM-01.71) —
+    // checked before the validation, so nothing is reported for a save that
+    // could never be sent.
+    if (props.readOnlyReason !== undefined) return;
     setArmed(true);
     const v = validateDraft(unwrap(draft));
     if (!v.ok) {
@@ -398,7 +404,7 @@ export const CourseEditModal: Component<CourseEditModalProps> = props => {
               // Whole years only (rules § input bounds): a fraction of a year
               // is months the other half already holds.
               decimalLimit={0}
-              disabled={saving()}
+              disabled={locked()}
               invalid={Boolean(error())}
               aria-describedby={describedBy()}
               value={entry().years}
@@ -414,7 +420,7 @@ export const CourseEditModal: Component<CourseEditModalProps> = props => {
               min={0}
               max={11}
               decimalLimit={2}
-              disabled={saving()}
+              disabled={locked()}
               invalid={Boolean(error())}
               aria-describedby={describedBy()}
               value={entry().months}
@@ -451,7 +457,7 @@ export const CourseEditModal: Component<CourseEditModalProps> = props => {
             hideLabel
             required
             size="small"
-            disabled={saving()}
+            disabled={locked()}
             error={doseError(dose.id, 'messages.required-field')}
             value={dose.label}
             onInput={event =>
@@ -489,7 +495,7 @@ export const CourseEditModal: Component<CourseEditModalProps> = props => {
             label={t('label.custom-age-label')}
             hideLabel
             size="small"
-            disabled={saving()}
+            disabled={locked()}
             value={dose.customAgeLabel ?? ''}
             onInput={event =>
               updateDose(dose.id, { customAgeLabel: event.currentTarget.value })
@@ -513,7 +519,7 @@ export const CourseEditModal: Component<CourseEditModalProps> = props => {
             width="compact"
             min={0}
             decimalLimit={0}
-            disabled={saving()}
+            disabled={locked()}
             value={dose.minIntervalDays}
             // A cleared interval reads as zero days (rules § input bounds).
             emptyValue={0}
@@ -542,7 +548,7 @@ export const CourseEditModal: Component<CourseEditModalProps> = props => {
           label={t('label.delete')}
           variant="danger"
           size="small"
-          disabled={saving()}
+          disabled={locked()}
           onClick={() => removeDose(info.row.original.id)}
         />
       ),
@@ -614,7 +620,10 @@ export const CourseEditModal: Component<CourseEditModalProps> = props => {
               on create, only once dirty on edit; busy while saving. */}
             <DialogSaveButton
               data-testid="dialog-button-save"
-              disabled={!canSave() || loading() || notFound()}
+              disabled={
+                !canSave() || loading() || notFound() || !!props.readOnlyReason
+              }
+              disabledReason={props.readOnlyReason}
               loading={saving()}
               onClick={() => void save()}
             />
@@ -651,7 +660,7 @@ export const CourseEditModal: Component<CourseEditModalProps> = props => {
                             label={t('label.immunisation-name')}
                             required
                             data-testid="vaccine-course-name-input"
-                            disabled={saving()}
+                            disabled={locked()}
                             error={fieldError('name')}
                             value={draft.name}
                             onInput={event =>
@@ -667,7 +676,7 @@ export const CourseEditModal: Component<CourseEditModalProps> = props => {
                             selectedItems={selectedItems()}
                             onChange={setItems}
                             inputTestId="vaccine-course-items-input"
-                            disabled={saving()}
+                            disabled={locked()}
                             error={fieldError('vaccineItems')}
                           />
                         </FormSection>
@@ -689,7 +698,7 @@ export const CourseEditModal: Component<CourseEditModalProps> = props => {
                             selectedItem={draft.demographic ?? undefined}
                             onChange={setGroup}
                             inputTestId="vaccine-course-demographic-input"
-                            disabled={saving()}
+                            disabled={locked()}
                           />
                           <FormRow>
                             <NumberField
@@ -699,7 +708,7 @@ export const CourseEditModal: Component<CourseEditModalProps> = props => {
                               min={0}
                               decimalLimit={1}
                               data-testid="vaccine-course-coverage-input"
-                              disabled={saving()}
+                              disabled={locked()}
                               error={fieldError('coverageRate')}
                               value={draft.coverageRate}
                               onChange={value =>
@@ -718,7 +727,7 @@ export const CourseEditModal: Component<CourseEditModalProps> = props => {
                               // blur instead.
                               decimalLimit={1}
                               data-testid="vaccine-course-wastage-input"
-                              disabled={saving()}
+                              disabled={locked()}
                               error={fieldError('wastageRate')}
                               value={draft.wastageRate}
                               onChange={value => setDraft('wastageRate', value)}
@@ -742,7 +751,7 @@ export const CourseEditModal: Component<CourseEditModalProps> = props => {
                               min={0}
                               decimalLimit={2}
                               data-testid="vaccine-course-annual-doses-per-person-input"
-                              disabled={saving()}
+                              disabled={locked()}
                               error={fieldError('annualDosesPerPerson')}
                               // What a blank counts, so a programme can see what
                               // it overrides: the doses for full protection, below.
@@ -766,7 +775,7 @@ export const CourseEditModal: Component<CourseEditModalProps> = props => {
                           <Checkbox
                             label={t('label.calculate-demand')}
                             testId="vaccine-course-gaps-checkbox"
-                            disabled={saving()}
+                            disabled={locked()}
                             checked={draft.useInGapsCalculations}
                             onChange={checked =>
                               setDraft('useInGapsCalculations', checked)
@@ -796,14 +805,14 @@ export const CourseEditModal: Component<CourseEditModalProps> = props => {
                       <Checkbox
                         label={t('label.can-skip-dose')}
                         testId="vaccine-course-skip-dose-checkbox"
-                        disabled={saving()}
+                        disabled={locked()}
                         checked={draft.canSkipDose}
                         onChange={checked => setDraft('canSkipDose', checked)}
                       />
                       <Button
                         icon={<PlusCircleIcon />}
                         data-testid="add-dose-button"
-                        disabled={saving()}
+                        disabled={locked()}
                         onClick={addDose}
                       >
                         {t('label.dose')}
@@ -829,7 +838,7 @@ export const CourseEditModal: Component<CourseEditModalProps> = props => {
                 <StoreRatesPanel
                   configs={draft.storeConfigs}
                   onChange={configs => setDraft('storeConfigs', configs)}
-                  disabled={saving()}
+                  disabled={locked()}
                 />
               </TabPanel>
             </>

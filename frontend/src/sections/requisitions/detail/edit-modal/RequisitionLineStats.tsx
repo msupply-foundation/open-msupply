@@ -6,10 +6,12 @@ import { Tabs, TabList, TabPanel } from '@/ui/elements/tabs/Tabs';
 import { InfoIcon } from '@/ui/icons';
 import { ForecastBlock, type ForecastLineFragment } from '@/domain/forecast';
 import {
-  figureInMode,
+  myStoreFigures,
+  targetFigures,
   unitsToMode,
   type EntryMode,
   type LineStats,
+  type StatsTabState,
 } from './requisitionLineEdit';
 import styles from './RequisitionLineStats.module.css';
 import { Num } from '@/ui/elements/typography/Num';
@@ -19,11 +21,12 @@ import { Num } from '@/ui/elements/typography/Num';
 // target-quantity breakdown, the customer's forecast beneath it on a
 // transfer-linked line (OMS-REG-DIST-05.37), and the volume block beneath both
 // (OMS-REG-DIST-05.34).
-// Every quantity displays re-expressed in the active representation, rounded UP
-// to a whole number (the figure rows' rounding), and swapping the
-// representation recalculates the bars. Both summaries come from a server read
-// keyed on the SAVED line — a not-yet-saved item has none (D75) and the tabs
-// sit in their empty state.
+// Every quantity displays re-expressed in the active representation at the
+// figure rows' rounding (the table's display rounding; AMC rounds UP), and
+// swapping the representation recalculates the bars. Both summaries come from
+// a server read keyed on the SAVED line — a not-yet-saved item has none (D75).
+// Until the stats are in, each tab says why (unsaved, loading, failed) rather
+// than drawing empty charts that read as no stock (OMS-REG-DIST-06.51).
 
 // The two sections' relative widths (the reference's calculatePercentage):
 // each section's bar is sized against the OTHER section's total, so the two
@@ -56,6 +59,8 @@ export const RequisitionLineStats: Component<{
   itemName: string;
   /** Withholds the other-stores legend row (spec S4 § stats tabs). */
   finalised: boolean;
+  /** Whether there are stats to draw (statsTabState); only 'ready' has. */
+  state: StatsTabState;
   /**
    * The customer's forecast, shown read-only beneath the breakdown — on a
    * transfer-linked line only (OMS-REG-DIST-05.37); null otherwise.
@@ -71,10 +76,6 @@ export const RequisitionLineStats: Component<{
     itemVolume: number;
   } | null;
 }> = props => {
-  // A stored unit quantity → the active representation, rounded UP (the same
-  // rounding as the figure rows, so a bar never disagrees with its figure).
-  const q = (units: number) =>
-    figureInMode(units, props.entryMode, props.packSize);
   // The heading's measure word is a category (always plural); a legend value's
   // inflects for the figure it suffixes.
   const measure = () => measureWord(props.entryMode, props.unitName);
@@ -140,15 +141,39 @@ export const RequisitionLineStats: Component<{
     );
   };
 
+  // A tab with no stats to draw — the same italic info note as an empty
+  // section, saying why, so it never reads as the store having no stock.
+  const StateNote = (): JSX.Element => (
+    <Show
+      when={props.state === 'unsaved'}
+      fallback={
+        <p class={styles.emptyNote} role="status" data-testid="line-stats-note">
+          <Show when={props.state === 'failed'} fallback={t('loading')}>
+            <InfoIcon /> {t('error.something-wrong')}
+          </Show>
+        </p>
+      }
+    >
+      <p
+        class={styles.emptyNote}
+        role="status"
+        data-testid="line-stats-unsaved"
+      >
+        <InfoIcon /> {t('messages.save-line-to-see-stats')}
+      </p>
+    </Show>
+  );
+
   // My store (spec S4 § stats tabs): our stock through the neutral ramp,
   // requested through the primary ramp — each darkest-first.
   const MyStore = (): JSX.Element => {
-    const s = () => props.stats?.responseStoreStats;
-    const soh = () => q(s()?.stockOnHand ?? 0);
-    const incoming = () => q(s()?.incomingStock ?? 0);
-    const onOrder = () => q(s()?.stockOnOrder ?? 0);
-    const requested = () => q(s()?.requestedQuantity ?? 0);
-    const other = () => q(s()?.otherRequestedQuantity ?? 0);
+    const figures = () =>
+      myStoreFigures(props.stats, props.entryMode, props.packSize);
+    const soh = () => figures().stockOnHand;
+    const incoming = () => figures().incomingStock;
+    const onOrder = () => figures().stockOnOrder;
+    const requested = () => figures().requested;
+    const other = () => figures().otherRequested;
     const ourTotal = () => soh() + incoming() + onOrder();
     const requestedTotal = () => requested() + other();
     return (
@@ -210,11 +235,12 @@ export const RequisitionLineStats: Component<{
   // axis, and bars are withheld (D87; the reference renders a degenerate
   // zero-width axis beneath the notes).
   const TargetBreakdown = (): JSX.Element => {
-    const s = () => props.stats?.requestStoreStats;
-    const amc = () => q(s()?.averageMonthlyConsumption ?? 0);
-    const soh = () => q(s()?.stockOnHand ?? 0);
-    const suggested = () => q(s()?.suggestedQuantity ?? 0);
-    const maxMonths = () => s()?.maxMonthsOfStock ?? 0;
+    const figures = () =>
+      targetFigures(props.stats, props.entryMode, props.packSize);
+    const amc = () => figures().amc;
+    const soh = () => figures().stockOnHand;
+    const suggested = () => figures().suggested;
+    const maxMonths = () => figures().maxMonths;
     const target = () => maxMonths() * amc();
     const canCalculate = () => amc() > 0 && !(soh() === 0 && suggested() === 0);
     // The axis shrinks when stock exceeds the target, else spans the row.
@@ -382,12 +408,16 @@ export const RequisitionLineStats: Component<{
         />
         <TabPanel value="my-store">
           <div class={styles.panelBody}>
-            <MyStore />
+            <Show when={props.state === 'ready'} fallback={<StateNote />}>
+              <MyStore />
+            </Show>
           </div>
         </TabPanel>
         <TabPanel value="customer">
           <div class={styles.panelBody}>
-            <TargetBreakdown />
+            <Show when={props.state === 'ready'} fallback={<StateNote />}>
+              <TargetBreakdown />
+            </Show>
             <Show when={props.forecast}>
               {forecast => (
                 <ForecastBlock

@@ -16,6 +16,8 @@ import {
   stopListening,
 } from '@/platform/barcodeScanner';
 import type {
+  RawScan,
+  ScanFailure,
   ScanHandlers,
   ScanOutcome,
   ScanSource,
@@ -351,6 +353,57 @@ describe('a camera (one scan per press)', () => {
     disposeRoot = undefined;
     await pending;
     await released;
+  });
+});
+
+// The Test scanner's Advanced list hears the same scans as the test section,
+// so it needs no listening of its own (OMS-REG-SET-05.55).
+describe('the diagnostic taps', () => {
+  it('SET-05.55 hand up every scan as it arrived, an unreadable one included', async () => {
+    await useSources([continuous]);
+    const raws: RawScan[] = [];
+    const { control, scans } = mount({ onRawScan: raw => raws.push(raw) });
+    await settle();
+
+    // A report in no known framing: unreadable, so never handed to onScan.
+    const unframed: RawScan = { kind: 'bytes', bytes: new Uint8Array([0x41, 0x42]) };
+    handlers?.onScan(unframed);
+    emit('0123');
+
+    expect(raws).toEqual([unframed, { kind: 'text', text: '0123' }]);
+    expect(scans).toEqual([{ kind: 'raw', content: '0123' }]);
+    expect(control.listening()).toBe(true);
+  });
+
+  it('SET-05.55 hand up a reading that failed while listening, with what arrived', async () => {
+    await useSources([continuous]);
+    const failures: ScanFailure[] = [];
+    mount({ onReadFailed: failure => failures.push(failure) });
+    await settle();
+
+    const partial: RawScan = { kind: 'keystrokes', keys: [] };
+    handlers?.onError?.({ message: 'undecodable key', raw: partial });
+    expect(failures).toEqual([{ message: 'undecodable key', raw: partial }]);
+  });
+
+  it("SET-05.55 hand up a camera's scan and its failure, but not a cancel", async () => {
+    await useSources([oneShot]);
+    const raws: RawScan[] = [];
+    const failures: ScanFailure[] = [];
+    const { control } = mount({
+      onRawScan: raw => raws.push(raw),
+      onReadFailed: failure => failures.push(failure),
+    });
+
+    nextOutcome = { ok: true, scan: { kind: 'text', text: 'ABC' } };
+    await control.press();
+    nextOutcome = { ok: false, cancelled: true };
+    await control.press();
+    nextOutcome = { ok: false, cancelled: false, message: 'camera busy' };
+    await control.press();
+
+    expect(raws).toEqual([{ kind: 'text', text: 'ABC' }]);
+    expect(failures).toEqual([{ message: 'camera busy' }]);
   });
 });
 

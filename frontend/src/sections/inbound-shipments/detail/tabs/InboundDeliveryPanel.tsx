@@ -166,10 +166,11 @@ export const InboundDeliveryPanel: Component<{
       config={tableConfig.config()}
       setConfig={tableConfig.setConfig}
       onSaveGlobalDefault={
-        tableConfig.canSaveGlobalDefault()
+        tableConfig.offerGlobalDefault()
           ? tableConfig.saveGlobalTableConfig
           : undefined
       }
+      saveGlobalDefaultReason={tableConfig.globalDefaultReason()}
       emptyMessage={t('error.no-inbound-items')}
     />
   );

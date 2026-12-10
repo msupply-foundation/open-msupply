@@ -23,6 +23,8 @@ export interface AddFromMasterListActionProps {
   customerNameId: string;
   /** Offered while NEW only (spec § adding from a master list). */
   visible: boolean;
+  /** Why the user may not add lines — the edit permission they lack. */
+  disabledReason?: string | undefined;
   /** Lines were added — the view refetches. */
   onCommitted: () => void;
 }
@@ -95,6 +97,8 @@ export const AddFromMasterListAction: Component<
         collapsible="narrow"
         title={t('button.add-from-master-list')}
         data-testid="add-from-master-list-button"
+        disabled={!!props.disabledReason}
+        disabledReason={props.disabledReason}
         onClick={() => {
           setError(undefined);
           setSelected(undefined);

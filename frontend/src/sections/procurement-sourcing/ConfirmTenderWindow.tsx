@@ -13,7 +13,7 @@ import { t, tPlural } from '@/intl';
 import {
   customFieldDefinitions,
   customFieldValue,
-  resolveOptionName,
+  optionDisplayName,
   shownCustomFields,
 } from '@/domain/customFields';
 import { graphqlFetch } from '@/api/graphql';
@@ -55,6 +55,7 @@ import {
   type GapStep,
 } from './confirmWindow';
 import { confirmTender, confirmedNotice } from './statusMoves';
+import { deadlinePassed } from './invitedSuppliers';
 import { TenderConfirmWindow } from './tenderStatusMoves.generated';
 import styles from './ConfirmTenderWindow.module.css';
 
@@ -135,7 +136,7 @@ export const ConfirmTenderWindow: Component<{
     if (!definition) return undefined;
     const value = customFieldValue(loaded()?.tender.customFields, CATEGORY_KEY);
     return typeof value === 'string' && value
-      ? resolveOptionName(definition, value)
+      ? optionDisplayName(definition, value)
       : '';
   };
   const summary = () => {
@@ -165,7 +166,10 @@ export const ConfirmTenderWindow: Component<{
     setWorking(false);
     if (outcome.kind === 'moved') {
       page.setNotice(
-        confirmedNotice(loaded()?.tender.advertisingRoute ?? null)
+        confirmedNotice(
+          loaded()?.tender.advertisingRoute ?? null,
+          deadlinePassed(loaded()?.tender.responseDeadlineDatetime, new Date())
+        )
       );
       page.refetch();
       props.onClose();

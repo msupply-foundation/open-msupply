@@ -4,10 +4,10 @@ import {
   applyOptionToggle,
   collapseSelectionToStored,
   expandStoredToSelection,
-  orderOptionsHierarchically,
   type CustomFieldDef,
   type OrderedOption,
 } from './parse';
+import { pickerOptions } from './display';
 
 // The editable MULTI_OPTION control (spec/ui-standards/custom-fields › option
 // fields): the same option hierarchy as CustomFieldOptionSelect, ticked in any
@@ -44,28 +44,20 @@ export const CustomFieldOptionMultiSelect = (props: {
   );
   // Deleted options are never offered, but ones already ticked stay listed so
   // they render their names and can be unticked. Dropping them would leave the
-  // value silently in place with nothing on screen to remove it.
+  // value silently in place with nothing on screen to remove it. A stored id
+  // the definition doesn't know (an option deleted before its row ever synced)
+  // is listed as "Unknown" (display › pickerOptions); the tick rule and the
+  // collapse to the stored set pass it through untouched, so an unrelated edit
+  // keeps it and unticking it removes it.
   // Memoised: every read of these mints a fresh array of fresh wrapper objects,
   // and MultiSelect compares by identity — without this the list and its
   // selection churn on every render (kdd/solid-reactivity-pitfalls §14).
   const items = createMemo((): OrderedOption[] =>
-    orderOptionsHierarchically(
-      props.def.options.filter(
-        option => !option.deletedDatetime || ticked().includes(option.id)
-      )
-    )
+    pickerOptions(props.def, ticked())
   );
   const selected = createMemo((): OrderedOption[] =>
     items().filter(o => ticked().includes(o.option.id))
   );
-  // Stored ids the definition doesn't know (an option deleted before its row
-  // ever synced). They can't be listed, so they can't be unticked — carrying
-  // them through an edit keeps a value the user can't see from being silently
-  // dropped by an unrelated change.
-  const unlisted = (): string[] => {
-    const known = new Set(props.def.options.map(o => o.id));
-    return props.value.filter(id => !known.has(id));
-  };
 
   return (
     <MultiSelect<OrderedOption>
@@ -81,10 +73,7 @@ export const CustomFieldOptionMultiSelect = (props: {
       onChange={next => {
         const nextIds = next.map(o => o.option.id);
         const toggled = applyOptionToggle(props.def.options, ticked(), nextIds);
-        props.onChange([
-          ...collapseSelectionToStored(props.def.options, toggled),
-          ...unlisted(),
-        ]);
+        props.onChange(collapseSelectionToStored(props.def.options, toggled));
       }}
       renderItem={o => (
         <span style={{ 'padding-inline-start': `${o.depth}rem` }}>

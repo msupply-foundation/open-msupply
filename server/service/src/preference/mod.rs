@@ -69,6 +69,8 @@ pub trait PreferenceServiceTrait: Sync + Send {
             can_create_internal_order_from_a_requisition,
             select_destination_store_for_an_internal_order,
             can_change_target_months_of_stock,
+            show_activity_in_internal_orders,
+            show_forecasting_in_internal_orders,
             external_inbound_shipment_lines_must_be_authorised,
             number_of_months_to_check_for_consumption_when_calculating_out_of_stock_products,
             number_of_months_threshold_to_show_low_stock_alerts_for_products,
@@ -149,6 +151,8 @@ pub trait PreferenceServiceTrait: Sync + Send {
             &input,
         )?;
         append_if_type(can_change_target_months_of_stock, &mut prefs, &input)?;
+        append_if_type(show_activity_in_internal_orders, &mut prefs, &input)?;
+        append_if_type(show_forecasting_in_internal_orders, &mut prefs, &input)?;
         append_if_type(
             external_inbound_shipment_lines_must_be_authorised,
             &mut prefs,

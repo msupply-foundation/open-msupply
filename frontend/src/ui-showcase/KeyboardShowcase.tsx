@@ -70,6 +70,13 @@ const DEMO_ENTRIES = [
     run: () => {},
   },
   { id: 'e', name: 'Settings', run: () => {} },
+  // Withheld for want of a permission (KB-P6): listed, marked, inert.
+  {
+    id: 'f',
+    name: 'New patient',
+    disabledReason: "You don't have permission to create patients",
+    run: () => {},
+  },
 ];
 
 export const KeyboardShowcase = () => {

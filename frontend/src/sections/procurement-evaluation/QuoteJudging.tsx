@@ -3,6 +3,7 @@ import {
   createSignal,
   For,
   on,
+  onCleanup,
   onMount,
   Show,
   untrack,
@@ -13,6 +14,8 @@ import { Button } from '@/ui/elements/buttons/Button';
 import { IconButton } from '@/ui/elements/buttons/IconButton';
 import { Popover } from '@/ui/elements/feedback/Popover';
 import { TextArea } from '@/ui/elements/inputs/TextArea';
+import { HStack } from '@/ui/layout/Stack/HStack';
+import { Stack } from '@/ui/layout/Stack/Stack';
 import { Select } from '@/ui/elements/selectors/Select';
 import {
   CheckIcon,
@@ -36,6 +39,7 @@ import {
   type EvaluationMode,
 } from './judging';
 import { decisionText, detailText, type LineQuote } from './linePage';
+import { guardClickAway } from './clickAway';
 import type { SourcingType } from './priceBlind';
 import styles from './EvaluateLine.module.css';
 
@@ -141,7 +145,7 @@ export const QuoteDecision = (props: QuoteDecisionProps) => {
                   label={decisionHint(option)}
                   icon={option === 'ACCEPTABLE' ? <CheckIcon /> : <CloseIcon />}
                   bordered
-                  size="small"
+                  size="small-field"
                   disabled={disabled()}
                   onClick={() => void props.onPress(option)}
                 />
@@ -167,9 +171,10 @@ export interface PreferredStarProps {
 }
 
 /**
- * The Preferred star: outlined until the quote is preferred, filled once it
- * is, named "Preferred" on hover and to screen readers. Pressing it marks the
- * quote preferred, or, lit, takes the mark off (rules § judging a quote).
+ * The Preferred star: boxed like the cross and tick, outlined until the quote
+ * is preferred, filled once it is, named "Preferred" on hover and to screen
+ * readers. Pressing it marks the quote preferred, or, lit, takes the mark off
+ * (rules § judging a quote).
  */
 export const PreferredStar = (props: PreferredStarProps) => {
   const lit = () => props.quote.isPreferred;
@@ -186,16 +191,16 @@ export const PreferredStar = (props: PreferredStarProps) => {
           aria-pressed={lit()}
           label={decisionHint('PREFERRED')}
           icon={<StarIcon filled={lit()} />}
-          size="small"
+          bordered
+          size="small-field"
           disabled={!props.editable}
           onClick={() => void props.onPress()}
         />
       }
     >
       <Button
-        variant="ghost"
-        size="small"
-        class={styles.star}
+        variant="secondary"
+        class={`${styles.star} ${styles.starLabelled}`}
         data-testid="quote-decision-preferred"
         data-lit={lit() ? '' : undefined}
         aria-pressed={lit()}
@@ -329,20 +334,53 @@ export interface QuoteNoteProps {
   onSave: (text: string) => void;
 }
 
+/** Marks a Note's trigger, so a press on another bid's Note opens its box
+ *  rather than only closing this one. Its own attribute, not the test id, so
+ *  renaming a test id can't change what the screen does. */
+const NOTE_TRIGGER_ATTRIBUTE = 'data-evaluation-note';
+const NOTE_TRIGGER_MARK = { [NOTE_TRIGGER_ATTRIBUTE]: '' };
+
+const isNoteTrigger = (target: EventTarget | null): boolean =>
+  target instanceof Element && !!target.closest(`[${NOTE_TRIGGER_ATTRIBUTE}]`);
+
 /**
  * The Note cell (ui-surface EV2 › evaluator comment): an icon button,
  * outlined while the quote has no comment and filled once it has one, the
  * comment on hover. Pressing it opens a box below it with the comment, saved
  * when the user leaves it, and the common comments, each added to the end of
- * the comment and saved. Read only, the comment opens on hover alone.
+ * the comment and saved; the box stays open for another. Done saves and
+ * closes it, as do X, Escape and a click away. A click away only closes it:
+ * the click doesn't also open the bid's panel under it (clickAway.ts), while
+ * a press on another bid's Note opens that bid's box. Read only, the comment
+ * opens on hover alone.
  */
 export const QuoteNote = (props: QuoteNoteProps) => {
   let field: HTMLTextAreaElement | undefined;
+  let box: HTMLElement | undefined;
   const hasComment = () => !!props.quote.evaluatorComment?.trim();
   const pickCommon = (common: string) => {
     const next = appendCommonComment(field?.value, common);
     if (field) field.value = next;
     props.onSave(next);
+  };
+  let stopGuard: (() => void) | undefined;
+  const opened = () => {
+    requestAnimationFrame(() => field?.focus());
+    stopGuard?.();
+    stopGuard = guardClickAway(
+      document,
+      target => target instanceof Node && !!box?.contains(target),
+      isNoteTrigger
+    );
+  };
+  const closed = () => {
+    stopGuard?.();
+    stopGuard = undefined;
+  };
+  onCleanup(closed);
+  const done = (close: () => void) => {
+    if (field) props.onSave(field.value);
+    close();
   };
   return (
     <span class={styles.note} onClick={event => event.stopPropagation()}>
@@ -373,39 +411,70 @@ export const QuoteNote = (props: QuoteNoteProps) => {
               ? `${styles.noteTrigger} ${styles.noteFilled}`
               : styles.noteTrigger
           }
-          triggerProps={{ title: noteHoverText(props.quote) }}
+          triggerProps={{
+            title: noteHoverText(props.quote),
+            ...NOTE_TRIGGER_MARK,
+          }}
           triggerTestId="quote-evaluator-comment"
           placement="bottom-end"
-          onOpen={() => requestAnimationFrame(() => field?.focus())}
+          onOpen={opened}
+          onClose={closed}
         >
-          <span class={styles.noteBox}>
-            <TextArea
-              ref={el => (field = el)}
-              label={t('tender.evaluation.evaluator-comment')}
-              hideLabel
-              size="small"
-              rows={4}
-              data-testid="quote-evaluator-comment-field"
-              placeholder={t('tender.evaluation.comment-placeholder')}
-              value={props.quote.evaluatorComment ?? ''}
-              onBlur={event => props.onSave(event.currentTarget.value)}
-            />
-            <span class={styles.commonList}>
-              <For each={commonComments()}>
-                {common => (
-                  <Button
-                    variant="ghost"
-                    size="small"
-                    data-testid="quote-common-comment"
-                    icon={<PlusCircleIcon />}
-                    onClick={() => pickCommon(common)}
-                  >
-                    {common}
-                  </Button>
-                )}
-              </For>
-            </span>
-          </span>
+          {close => (
+            // The box is a div: the Popover's panel already is one, so block
+            // content (Stack, HStack) is valid inside it.
+            <Stack gap="sm" class={styles.noteBox} ref={el => (box = el)}>
+              {/* The field's own label heads the box, with X at the end of
+                  its row, so the box has one label and the field's name is
+                  still "Evaluator comment". */}
+              <TextArea
+                ref={el => (field = el)}
+                label={t('tender.evaluation.evaluator-comment')}
+                labelInfo={
+                  <span class={styles.noteClose}>
+                    <IconButton
+                      icon={<CloseIcon />}
+                      label={t('button.close')}
+                      size="small"
+                      data-testid="quote-evaluator-comment-close"
+                      onClick={() => close()}
+                    />
+                  </span>
+                }
+                size="small"
+                rows={4}
+                data-testid="quote-evaluator-comment-field"
+                placeholder={t('tender.evaluation.comment-placeholder')}
+                value={props.quote.evaluatorComment ?? ''}
+                onBlur={event => props.onSave(event.currentTarget.value)}
+              />
+              <span class={styles.commonList}>
+                <For each={commonComments()}>
+                  {common => (
+                    <Button
+                      variant="ghost"
+                      size="small"
+                      data-testid="quote-common-comment"
+                      icon={<PlusCircleIcon />}
+                      onClick={() => pickCommon(common)}
+                    >
+                      {common}
+                    </Button>
+                  )}
+                </For>
+              </span>
+              <HStack justify="end">
+                <Button
+                  variant="primary"
+                  size="small"
+                  data-testid="quote-evaluator-comment-done"
+                  onClick={() => done(close)}
+                >
+                  {t('button.done')}
+                </Button>
+              </HStack>
+            </Stack>
+          )}
         </Popover>
       </Show>
     </span>

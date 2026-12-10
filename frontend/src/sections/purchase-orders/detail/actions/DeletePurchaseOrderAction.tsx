@@ -10,6 +10,8 @@ export interface DeletePurchaseOrderActionProps {
   orderNumber: number;
   /** True unless the order is New or Ready for approval. */
   disabled: boolean;
+  /** Why the action is withheld (a missing permission), shown beside it. */
+  disabledReason?: string | undefined;
   /** The deletion committed — the screen leaves for the orders list. */
   onDeleted: () => void;
 }
@@ -27,7 +29,8 @@ export const DeletePurchaseOrderAction: Component<
       <Button
         variant="secondary"
         icon={<TrashIcon />}
-        disabled={props.disabled}
+        disabled={props.disabled || !!props.disabledReason}
+        disabledReason={props.disabledReason}
         data-testid="delete-purchase-order-button"
         onClick={() => setOpen(true)}
       >

@@ -12,6 +12,7 @@ import { useNavigate, useParams, useSearchParams } from '@solidjs/router';
 import { graphqlFetch } from '@/api/graphql';
 import { gated } from '@/api/gated';
 import { t } from '@/intl';
+import { hasPermission } from '@/store/storeContext';
 import { Num } from '@/ui/elements/typography/Num';
 import { Page } from '@/ui/layout/Page/Page';
 import { Header } from '@/ui/layout/Header/Header';
@@ -231,6 +232,16 @@ const RequisitionDetailView: Component = () => {
     const node = info();
     return node ? isRequisitionEditable(node) : false;
   };
+  // Without the edit permission the requisition's fields close, and each
+  // action its state still allows stays on screen, disabled with this reason
+  // (ui-standards/validation.md § permission gating). An action the state
+  // closes is disabled or hidden as before, without one.
+  const editReason = () =>
+    hasPermission('REQUISITION_MUTATE')
+      ? undefined
+      : t('messages.edit-requisitions-not-allowed');
+  const canChange = () => editable() && editReason() === undefined;
+  const reasonWhen = (allowed: boolean) => (allowed ? editReason() : undefined);
   // A zero-supply placeholder (OMS-REG-DIST-06.12) on a requisition that can
   // still change: a Finalised one keeps its zero lines, and those need no more
   // work.
@@ -334,6 +345,7 @@ const RequisitionDetailView: Component = () => {
         !!node.linkedRequisition
       );
     },
+    disabledReason: () => reasonWhen(canAdd()),
   });
 
   // Add from master list (spec S2 § page actions, OMS-FUN-DIS-03.19): the S7
@@ -953,7 +965,7 @@ const RequisitionDetailView: Component = () => {
                 <RequisitionSidePanel
                   storeId={params.storeId}
                   node={node()}
-                  editable={editable()}
+                  editable={canChange()}
                   isProgram={isProgram()}
                   showPricing={showPricing()}
                   edit={edit}
@@ -981,10 +993,12 @@ const RequisitionDetailView: Component = () => {
                       icon={<PlusCircleIcon />}
                       collapsible="narrow"
                       testId="add-item-button"
-                      disabled={!canAdd()}
-                      disabledReason={t(
-                        'error.cannot-add-items-to-requisition'
-                      )}
+                      disabled={!canAdd() || editReason() !== undefined}
+                      disabledReason={
+                        canAdd()
+                          ? editReason()
+                          : t('error.cannot-add-items-to-requisition')
+                      }
                       value={addChoice()}
                       onValueChange={setAddChoice}
                       shortcut={ALT_N}
@@ -1008,6 +1022,7 @@ const RequisitionDetailView: Component = () => {
                       requisitionId={node().id}
                       toApproved={node().approvalStatus !== 'NONE'}
                       disabled={!editable()}
+                      disabledReason={reasonWhen(editable())}
                       onApplied={() => void refetch()}
                     />
                     {/* Export/Print — a read, offered on every status. */}
@@ -1045,7 +1060,7 @@ const RequisitionDetailView: Component = () => {
                   >
                     <RequisitionToolbar
                       node={node()}
-                      editable={editable()}
+                      editable={canChange()}
                       showApproval={showApproval()}
                       edit={edit}
                     />
@@ -1078,6 +1093,7 @@ const RequisitionDetailView: Component = () => {
                       storeId={params.storeId}
                       node={node()}
                       editable={editable()}
+                      editReason={editReason()}
                       // ONLY approval blocking → the status button shows disabled
                       // instead of hiding (spec S2 § footer).
                       approvalBlocked={
@@ -1109,6 +1125,7 @@ const RequisitionDetailView: Component = () => {
                       storeId={params.storeId}
                       selectedIds={selectedIds}
                       blocked={deleteBlock}
+                      disabledReason={reasonWhen(deleteBlock() === undefined)}
                       onDeleted={() => {
                         setSelectedIds([]);
                         void refetch();
@@ -1172,6 +1189,8 @@ const RequisitionDetailView: Component = () => {
                       <Button
                         variant="ghost"
                         shortcut={ALT_N}
+                        disabled={!!editReason()}
+                        disabledReason={editReason()}
                         data-testid="add-item-button"
                         onClick={() => setEditorLine({ mode: 'add' })}
                       >
@@ -1181,16 +1200,16 @@ const RequisitionDetailView: Component = () => {
                   }
                   config={tableConfig.config()}
                   setConfig={tableConfig.setConfig}
-                  // Central-server admins can promote this table's layout to
-                  // the shared install-wide default, the same as the list
-                  // (issue #1118 — detail tables offered no way to save table
-                  // defaults). Gate + action both off the config controller;
-                  // undefined for everyone else, so the action isn't offered.
+                  // Save as default, as on the list (#1118):
+                  // offered on the central server only, and
+                  // there disabled with the reason without
+                  // the central-data permission.
                   onSaveGlobalDefault={
-                    tableConfig.canSaveGlobalDefault()
+                    tableConfig.offerGlobalDefault()
                       ? tableConfig.saveGlobalTableConfig
                       : undefined
                   }
+                  saveGlobalDefaultReason={tableConfig.globalDefaultReason()}
                   // Leading-checkbox row selection for the bulk line delete
                   // (spec S2 § line table): checkbox-only — the row click
                   // stays bound to the editor. Always offered, on every
@@ -1225,7 +1244,7 @@ const RequisitionDetailView: Component = () => {
                   <ProgramIndicatorsTab
                     storeId={params.storeId}
                     nodes={indicatorNodes()}
-                    editable={editable()}
+                    editable={canChange()}
                     showCustomerBreakdown={false}
                     onSaved={onIndicatorSaved}
                   />
@@ -1239,7 +1258,7 @@ const RequisitionDetailView: Component = () => {
                 onClose={() => setEditorLine(undefined)}
                 storeId={params.storeId}
                 requisitionId={node().id}
-                editable={editable()}
+                editable={canChange()}
                 canAdd={canAdd()}
                 transferred={!!node().linkedRequisition}
                 showExtended={showExtended()}

@@ -14,11 +14,13 @@ import {
 /*
  * Real reads of real labels, 2026-09-23: six labels on one desk, read by
  * every input the app drives, transcribed from the Test scanner screen's
- * raw readouts. The property under test is the one the barcode registry
- * depends on — it keys on the code exactly, and has no screen that can list
- * or correct one — so ONE PHYSICAL LABEL MUST READ AS ONE THING, whichever
- * scanner, mode or decoder produced it (OMS-REG-BAC-01.69; test names lead
- * with the behaviours they cover).
+ * raw readouts (plus later reads where marked: the desktop app on
+ * 2026-09-25, and the EAN-13 again over usb-hid on 2026-12-10). The
+ * property under test is the one the barcode registry depends on — it keys
+ * on the code exactly, and has no screen that can list or correct one — so
+ * ONE PHYSICAL LABEL MUST READ AS ONE THING, whichever scanner, mode or
+ * decoder produced it (OMS-REG-BAC-01.69; test names lead with the
+ * behaviours they cover).
  *
  * Each capture is fed through the same conversion its source uses in the
  * app, then through the reading layer, and must equal its label's expected
@@ -163,7 +165,7 @@ const CAPTURES: Capture[] = [
     'Digit9 Digit3 Digit0 Digit0 Digit6 Digit5 Digit7 Digit2 Digit7 Digit0 Digit5 Digit2 Digit0'
   ),
 
-  // usb-hid, 15:09 — one framing: length, 00, AIM id, data, padding, code, 00
+  // usb-hid, 15:09 — length, 00, AIM id, data, padding, code at byte 61, 00
   {
     input: 'usb-hid',
     label: 'fullLabel',
@@ -205,6 +207,16 @@ const CAPTURES: Capture[] = [
     // This scanner calls an EAN-13 "]X9", where the Honeywell says "]E0".
     scan: report(
       '0d 00 5d 58 39 39 33 30 30 36 35 37 32 37 30 35 32 30 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 64 00'
+    ),
+  },
+
+  // usb-hid, 2026-12-10 — what is thought to be the same scanner, setup or
+  // firmware changed: "]E0" now, and the symbology code at byte 60
+  {
+    input: 'usb-hid',
+    label: 'ean13',
+    scan: report(
+      '0d 00 5d 45 30 39 33 30 30 36 35 37 32 37 30 35 32 30 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 64 00 00'
     ),
   },
 

@@ -126,10 +126,7 @@ fn delete_tender_parts(
         exchange_rate_repository.delete(&exchange_rate.id)?;
     }
 
-    let line_repository = TenderLineRowRepository::new(connection);
-    for line_id in &line_ids {
-        line_repository.delete(line_id)?;
-    }
+    TenderLineRowRepository::new(connection).delete_many(&line_ids)?;
     Ok(())
 }
 

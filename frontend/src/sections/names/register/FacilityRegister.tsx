@@ -285,10 +285,11 @@ const FacilityRegister: Component = () => {
           setConfig={tableConfig.setConfig}
           configIsDefault={tableConfig.isConfigDefault()}
           onSaveGlobalDefault={
-            tableConfig.canSaveGlobalDefault()
+            tableConfig.offerGlobalDefault()
               ? tableConfig.saveGlobalTableConfig
               : undefined
           }
+          saveGlobalDefaultReason={tableConfig.globalDefaultReason()}
           // Server-side pagination; the total reflects the full filtered set
           // (`.17`–`.19`). No selection column and no bulk-action footer.
           pagination={{

@@ -50,6 +50,8 @@ export interface DeleteReturnsActionProps {
   };
   /** Anything was deleted — clear the selection and re-query. */
   onDeleted: () => void;
+  /** Why the user may not delete — the return-edit permission they lack. */
+  disabledReason?: string | undefined;
 }
 
 // The returns-list bulk delete, shared by customer and supplier returns: the
@@ -90,6 +92,8 @@ export const DeleteReturnsAction: Component<
         variant="danger"
         icon={<TrashIcon />}
         data-testid="delete-lines-button"
+        disabled={!!props.disabledReason}
+        disabledReason={props.disabledReason}
         onClick={() => setOpen(true)}
       >
         {t('label.delete')}

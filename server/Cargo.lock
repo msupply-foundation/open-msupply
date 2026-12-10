@@ -4373,6 +4373,7 @@ dependencies = [
  "log",
  "rand 0.10.0",
  "repository",
+ "scraper",
  "serde",
  "serde_json",
  "service",

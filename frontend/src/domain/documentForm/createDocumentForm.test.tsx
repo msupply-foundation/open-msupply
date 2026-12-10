@@ -566,6 +566,24 @@ describe("the form's part in the save", () => {
     expect(saves()).toHaveLength(0);
   });
 
+  it("tells a contribution Save was attempted, and not after a Discard, as the form's own errors", async () => {
+    // A draft with nothing failing, so only Save arms its validation.
+    const form = await open(
+      documentPinnedTo(V2, v2, {
+        ...v1Fixture,
+        extension: { demo: { vitals: { weightKg: 70 } } },
+      }),
+      []
+    );
+    const participant = participate(form);
+    participant.setValidity('batch', { valid: false, message: 'Too many' });
+    expect(participant.saveAttempted()).toBe(false);
+    expect(await form.save()).toBeUndefined();
+    expect(participant.saveAttempted()).toBe(true);
+    form.discard();
+    expect(participant.saveAttempted()).toBe(false);
+  });
+
   it("clears the form's dirty state once saved, and lets an after-save step set it again", async () => {
     const form = await ready();
     let stillUnsaved = false;

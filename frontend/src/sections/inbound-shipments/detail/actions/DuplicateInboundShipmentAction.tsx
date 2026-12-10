@@ -24,7 +24,11 @@ export interface DuplicateInboundShipmentActionProps {
    * "actionable block"): the Button's `disabledReason`, shown on press, tap,
    * focus or hover.
    */
-  disabledReason?: string;
+  /**
+   * Why the user may not copy: the create permission they lack, or a selection
+   * of more than one shipment. Only read while `disabled`.
+   */
+  disabledReason?: string | undefined;
 }
 
 // "Make a copy" (spec OMS-REG-REPL-01.23–.25, rules → duplicating a shipment).

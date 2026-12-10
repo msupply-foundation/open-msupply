@@ -115,6 +115,7 @@ import {
   deliveryMethodText,
   deliveryTimeText,
   detailText,
+  isOver,
   isShort,
   lineCrumb,
   lineReadKey,
@@ -148,6 +149,7 @@ import {
   shelfLifeShortOf,
   shelfLifeText,
   showPricesIsNextStep,
+  showsPacks,
   showsLowest,
   showsRankCheapestFirst,
   shownScope,
@@ -200,6 +202,27 @@ const TwoLines = (props: {
       <span class={styles.second}>{props.second}</span>
     </Show>
   </span>
+);
+
+/** Short or Over: the offered quantity against the line's requested total,
+ *  when it differs (ui-surface EV2 › quotes). */
+const QuantityFlag = (props: { line: PageLine; quote: LineQuote }) => (
+  <>
+    <Show when={isShort(props.line, props.quote)}>
+      <StatusBadge
+        tone="warning"
+        testId="quote-flag-short"
+        label={t('tender.evaluation.short')}
+      />
+    </Show>
+    <Show when={isOver(props.line, props.quote)}>
+      <StatusBadge
+        tone="warning"
+        testId="quote-flag-over"
+        label={t('tender.evaluation.over')}
+      />
+    </Show>
+  </>
 );
 
 /** A column header with its hint: the header text, then an info mark whose
@@ -744,7 +767,7 @@ export const EvaluateLine: Component<EvaluateLineProps> = props => {
         id: QUOTE_COLUMN.quantity,
         c: { id: QUOTE_COLUMN.quantity, accessor: q => q.offeredQuantity },
         sortKey: QUOTE_SORT_KEY.quantity,
-        header: () => t('label.quantity'),
+        header: () => t('tender.evaluation.offered-quantity'),
         ...getTextCell(),
         size: remToPx(QUOTE_WIDTH_REM.quantity),
         cell: info => {
@@ -755,16 +778,18 @@ export const EvaluateLine: Component<EvaluateLineProps> = props => {
                 <TwoLines
                   first={offeredQuantityText(l(), quote)}
                   second={
-                    <span class={styles.marks}>
-                      <Show when={isShort(l(), quote)}>
-                        <StatusBadge
-                          tone="warning"
-                          testId="quote-flag-short"
-                          label={t('tender.evaluation.short')}
-                        />
-                      </Show>
-                      {packsText(quote)}
-                    </span>
+                    <Show
+                      when={
+                        isShort(l(), quote) ||
+                        isOver(l(), quote) ||
+                        showsPacks(quote)
+                      }
+                    >
+                      <span class={styles.marks}>
+                        <QuantityFlag line={l()} quote={quote} />
+                        <Show when={showsPacks(quote)}>{packsText(quote)}</Show>
+                      </span>
+                    </Show>
                   }
                 />
               )}
@@ -1321,11 +1346,9 @@ const QuoteDetails = (props: {
       </FieldRow>
     </SidePanelSection>
     <SidePanelSection value="offer" title={t('tender.sourcing.section-offer')}>
-      <FieldRow label={t('label.quantity')} readOnly>
+      <FieldRow label={t('tender.evaluation.offered-quantity')} readOnly>
         <span class={styles.marks}>
-          <Show when={isShort(props.line, props.quote)}>
-            <StatusBadge tone="warning" label={t('tender.evaluation.short')} />
-          </Show>
+          <QuantityFlag line={props.line} quote={props.quote} />
           {offeredQuantityText(props.line, props.quote)}
         </span>
       </FieldRow>

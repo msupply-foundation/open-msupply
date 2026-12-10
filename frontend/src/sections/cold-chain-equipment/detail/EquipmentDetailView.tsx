@@ -7,7 +7,7 @@ import {
 } from 'solid-js';
 import type { Component } from 'solid-js';
 import { useLocation, useNavigate, useParams } from '@solidjs/router';
-import { graphqlFetch, reportPermissionDenied } from '@/api/graphql';
+import { graphqlFetch } from '@/api/graphql';
 import { gated } from '@/api/gated';
 import { isCentralServer } from '@/api/serverInfo';
 import { hasPermission } from '@/store/storeContext';
@@ -196,15 +196,15 @@ const EquipmentDetailView: Component = () => {
     navigate(listPath());
   };
 
-  const onDelete = () => {
-    // Deleting needs ASSET_MUTATE; without it the user is told rather than
-    // shown a dead control (OMS-REG-CCE-07.23).
-    if (!hasPermission('ASSET_MUTATE')) {
-      reportPermissionDenied(['AssetMutate']);
-      return;
-    }
-    setConfirmingDelete(true);
-  };
+  // Editing, saving and deleting all need ASSET_MUTATE (rules ›
+  // permissions). Without it the fields are closed and Delete and Save stay on
+  // screen, disabled with this reason beside them (ui-standards/validation §
+  // permission gating; the fields and Save OMS-REG-CCE-06.53, Delete
+  // OMS-REG-CCE-07.23).
+  const editReason = () =>
+    hasPermission('ASSET_MUTATE')
+      ? undefined
+      : t('messages.edit-equipment-not-allowed');
 
   // Print the asset's label (ui-surface S2, OMS-REG-CCE-01.5). Not gated on a
   // configured printer: an unconfigured one is an outcome the dialog explains,
@@ -367,7 +367,9 @@ const EquipmentDetailView: Component = () => {
                       variant="danger"
                       icon={<TrashIcon />}
                       data-testid="delete-button"
-                      onClick={onDelete}
+                      disabled={!!editReason()}
+                      disabledReason={editReason()}
+                      onClick={() => setConfirmingDelete(true)}
                     >
                       {t('button.delete')}
                     </Button>
@@ -377,8 +379,9 @@ const EquipmentDetailView: Component = () => {
                     <Button
                       variant="primary"
                       data-testid="save-button"
+                      disabledReason={editReason()}
                       loading={saving()}
-                      disabled={!dirty() || saving()}
+                      disabled={!dirty() || saving() || !!editReason()}
                       onClick={() => setConfirmingSave(true)}
                     >
                       {t('button.save')}
@@ -396,7 +399,7 @@ const EquipmentDetailView: Component = () => {
                       form={draft()}
                       onChange={onChange}
                       isCentral={central()}
-                      disabled={saving()}
+                      disabled={saving() || editReason() !== undefined}
                     />
                   )}
                 </Show>
@@ -408,7 +411,7 @@ const EquipmentDetailView: Component = () => {
                       asset={record()}
                       form={draft()}
                       onChange={onChange}
-                      disabled={saving()}
+                      disabled={saving() || editReason() !== undefined}
                     />
                   )}
                 </Show>

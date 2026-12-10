@@ -113,6 +113,7 @@ fn generate_copy(
         hsh_uploaded_datetime: _,
         hsh_uploaded_by: _,
         hsh_upload_started_datetime: _,
+        hsh_download_not_loaded: _,
     } = original.clone();
 
     // The contract period is kept only while the term is a contract period.

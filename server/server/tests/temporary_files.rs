@@ -68,7 +68,7 @@ fn grants(user_id: &str) -> Vec<UserPermissionRow> {
     .collect()
 }
 
-// covers: OMS-REG-RPT-09.21, OMS-REG-CDIO-01.250
+// covers: OMS-REG-RPT-09.22, OMS-REG-CDIO-01.250
 
 #[test]
 fn a_file_made_through_graphql_downloads_only_for_the_user_who_asked_for_it() {

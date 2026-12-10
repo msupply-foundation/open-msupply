@@ -17,6 +17,7 @@ interface ButtonProps {
 }
 const buttons: ButtonProps[] = [];
 const dialogs: { dataId: string }[] = [];
+const held = new Set<string>(['REPORT']);
 
 vi.mock('@/ui/elements/buttons/Button', () => ({
   Button: (props: ButtonProps) => {
@@ -32,10 +33,15 @@ vi.mock('./SelectReportModal', () => ({
 }));
 vi.mock('@/ui/icons', () => ({ PrinterIcon: () => null }));
 vi.mock('@/intl', () => ({ t: (key: string) => key }));
+vi.mock('@/store/storeContext', () => ({
+  hasPermission: (permission: string) => held.has(permission),
+}));
 
 afterEach(() => {
   buttons.length = 0;
   dialogs.length = 0;
+  held.clear();
+  held.add('REPORT');
 });
 
 /** What a Show (or any accessor) currently renders. */
@@ -75,10 +81,28 @@ describe('ExportPrintButton', () => {
   // hover (Button.test.tsx); a title was never read on a touch screen (#2854).
   it('is disabled, saying why, when there is nothing to print', () => {
     const screen = mount();
+    expect(screen.button().disabled).toBeFalsy();
     screen.setDisabled(true);
     expect(screen.button().disabled).toBe(true);
     expect(screen.button().disabledReason).toBe('Nothing to print');
     expect(screen.button().title).not.toBe('Nothing to print');
+    screen.dispose();
+  });
+
+  // OMS-REG-RPT-12.6: every form needs View reports, so without it the
+  // trigger is withheld with the reason, not refused after the click.
+  it('is disabled with the View reports reason without the permission', () => {
+    held.clear();
+    const screen = mount();
+    expect(screen.button().disabled).toBe(true);
+    expect(screen.button().disabledReason).toBe(
+      'messages.view-reports-not-allowed'
+    );
+    // The permission reason wins over the screen's own.
+    screen.setDisabled(true);
+    expect(screen.button().disabledReason).toBe(
+      'messages.view-reports-not-allowed'
+    );
     screen.dispose();
   });
 

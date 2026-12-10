@@ -3,13 +3,15 @@ import { t, tPlural } from '@/intl';
 import { Button } from '@/ui/elements/buttons/Button';
 import { LockIcon } from '@/ui/icons';
 import { closePurchaseOrderLines } from '../purchaseOrderUpdate';
-import { LinesOutcomeDialog } from './LinesOutcomeDialog';
+import { LinesOutcomeDialog } from '@/domain/selection';
 
 export interface CloseLinesActionProps {
   storeId: string;
   selectedIds: () => string[];
   /** Offered on a SENT order, and only there. */
   disabled: boolean;
+  /** Why the action is withheld (a missing permission), shown beside it. */
+  disabledReason?: string | undefined;
   onChanged: () => void;
 }
 
@@ -24,7 +26,8 @@ export const CloseLinesAction: Component<CloseLinesActionProps> = props => {
       <Button
         variant="secondary"
         icon={<LockIcon />}
-        disabled={props.disabled}
+        disabled={props.disabled || !!props.disabledReason}
+        disabledReason={props.disabledReason}
         data-testid="close-lines-button"
         onClick={() => setOpen(true)}
       >

@@ -2,7 +2,7 @@ import { createSignal, Show, type Component } from 'solid-js';
 import { t } from '@/intl';
 import { Button } from '@/ui/elements/buttons/Button';
 import { PrinterIcon } from '@/ui/icons';
-import { SelectReportModal } from '@/domain/reports';
+import { SelectReportModal, viewReportsReason } from '@/domain/reports';
 
 // The prescription-request Export/Print action (spec/prescription-requests/
 // ui-surface.md S3 → spec/reports S4): the trigger, plus the reports vertical's
@@ -28,6 +28,8 @@ export const ExportPrintAction: Component<ExportPrintActionProps> = props => {
       <Button
         variant={props.leadingAction ? 'primary' : 'secondary'}
         icon={<PrinterIcon />}
+        disabled={!!viewReportsReason()}
+        disabledReason={viewReportsReason()}
         data-testid="export-or-print-button"
         onClick={() => setOpen(true)}
       >

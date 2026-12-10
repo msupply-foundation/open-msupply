@@ -17,6 +17,8 @@ export interface DeleteLinesActionProps {
    * line set is never spliced in; spec rules § server-paginated line table).
    */
   onDeleted: () => void;
+  /** Why the user can't delete lines (a missing permission). */
+  disabledReason?: string | undefined;
 }
 
 // Bulk line delete from the detail's line table (ui-surface S3 § footer — the
@@ -67,6 +69,8 @@ export const DeleteLinesAction: Component<DeleteLinesActionProps> = props => {
         variant="danger"
         icon={<TrashIcon />}
         data-testid="delete-lines-button"
+        disabled={!!props.disabledReason}
+        disabledReason={props.disabledReason}
         onClick={() => setConfirmOpen(true)}
       >
         {t('label.delete')}

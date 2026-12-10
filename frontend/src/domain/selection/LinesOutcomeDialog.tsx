@@ -6,7 +6,7 @@ import { Alert } from '@/ui/elements/feedback/Alert';
 import { Button } from '@/ui/elements/buttons/Button';
 import { CancelButton } from '@/ui/elements/buttons/StandardButtons';
 import { Stack } from '@/ui/layout/Stack/Stack';
-import type { LinesOutcome } from '../purchaseOrderUpdate';
+import type { LinesOutcome } from './linesOutcome';
 
 export interface LinesOutcomeDialogProps {
   selectedIds: () => string[];
@@ -19,17 +19,24 @@ export interface LinesOutcomeDialogProps {
   /** How many did go, shown beside the refusal. */
   appliedMessage: (applied: number) => string;
   resultTestId: string;
+  /** The dialog's test id: `confirmation-modal` unless the screen names one. */
+  testId?: string;
   /** The per-line fold over the snapshotted selection. */
   run: (ids: string[]) => Promise<LinesOutcome>;
   onClose: () => void;
-  /** Lines changed — the host clears its selection and re-reads. */
-  onChanged: () => void;
+  /**
+   * Lines changed — the host clears its selection and re-reads. Left out when
+   * `run` already did both before it resolved.
+   */
+  onChanged?: () => void;
 }
 
-// The confirm → working → error machine (kdd/action-modal) both line actions
-// share: a clean sweep closes — the rows changing is the confirmation — and a
-// refusal keeps the dialog up naming how many did go, since the wire answers
-// per line and can partly succeed. onChanged runs only once the dialog is
+// The confirm → working → error machine (kdd/action-modal) shared by the line
+// actions that answer per line (a purchase order's Delete and Close, a
+// tender's Delete): a clean sweep closes — the rows changing is the
+// confirmation — and a refusal keeps the dialog up naming how many did go and
+// the reason once, however many lines it refused, since the wire answers per
+// line and can partly succeed. onChanged runs only once the dialog is
 // closing, because the host's selection-gated footer unmounts on it.
 type Phase =
   | { kind: 'confirm' }
@@ -50,7 +57,7 @@ export const LinesOutcomeDialog = (props: LinesOutcomeDialogProps) => {
 
   const finish = (outcome: LinesOutcome) => {
     props.onClose();
-    if (outcome.applied > 0) props.onChanged();
+    if (outcome.applied > 0) props.onChanged?.();
   };
 
   const run = async () => {
@@ -76,7 +83,7 @@ export const LinesOutcomeDialog = (props: LinesOutcomeDialogProps) => {
       dismissable={phase().kind === 'confirm'}
       onClose={props.onClose}
       icon={props.icon}
-      testId="confirmation-modal"
+      testId={props.testId ?? 'confirmation-modal'}
       title={
         failure() === undefined
           ? t('heading.are-you-sure')

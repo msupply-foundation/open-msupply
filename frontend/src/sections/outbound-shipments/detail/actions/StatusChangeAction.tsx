@@ -60,6 +60,11 @@ export interface StatusChangeActionProps {
   preflight: () => Promise<StatusPreflight | undefined>;
   onSaved: (node: OutboundNode) => void;
   /**
+   * Why the user may not change the status — the edit permission they lack.
+   * The button stays shown, disabled with this beside it.
+   */
+  disabledReason?: string | undefined;
+  /**
    * Content rendered INSIDE the footer's action cluster, before the status
    * button — the cluster the bar's free space is pushed against, so whatever
    * goes here is docked to the inline end rather than left floating in the
@@ -230,6 +235,8 @@ export const StatusChangeAction: Component<StatusChangeActionProps> = props => {
               onValueChange={value => setPicked(value as SettableStatus)}
               onAction={status => void openConfirm(status)}
               menuLabel={t('button.confirm')}
+              disabled={!!props.disabledReason}
+              disabledReason={props.disabledReason}
             />
           )}
         </Show>

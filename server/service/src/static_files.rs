@@ -822,7 +822,7 @@ mod test {
         );
     }
 
-    // covers: OMS-REG-RPT-09.21
+    // covers: OMS-REG-RPT-09.22
 
     /// Someone else's lookup of a temporary file finds nothing, as if the id didn't exist.
     #[test]

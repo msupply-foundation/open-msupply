@@ -3291,7 +3291,7 @@ mod test {
         assert_eq!(response.headers().get(CACHE_CONTROL).unwrap(), "no-store");
     }
 
-    // covers: OMS-REG-RPT-09.21, OMS-REG-CDIO-01.250
+    // covers: OMS-REG-RPT-09.22, OMS-REG-CDIO-01.250
 
     /// A file id on its own downloads nothing: someone else's export, upload or report gets
     /// 404, as if it didn't exist, while the user it was made for still gets it.

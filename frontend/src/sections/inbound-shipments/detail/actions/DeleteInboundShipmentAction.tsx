@@ -27,6 +27,8 @@ export interface DeleteInboundShipmentActionProps {
    * is disabled, or the user can't edit the shipment.
    */
   disabled: boolean;
+  /** Why the user may not delete — the edit permission they lack. */
+  disabledReason?: string | undefined;
   /** Deleted — the view leaves for the list. */
   onDeleted: () => void;
 }
@@ -54,7 +56,8 @@ export const DeleteInboundShipmentAction: Component<
         variant="danger"
         icon={<TrashIcon />}
         data-testid="delete-shipment-button"
-        disabled={props.disabled}
+        disabled={props.disabled || !!props.disabledReason}
+        disabledReason={props.disabledReason}
         onClick={() => setOpen(true)}
       >
         {t('button.delete')}

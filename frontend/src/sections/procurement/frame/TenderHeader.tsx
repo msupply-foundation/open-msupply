@@ -11,7 +11,6 @@ import styles from './TenderHeader.module.css';
 // A tag colour per kind of tag, so the kind is learned.
 const TAG_COLOUR: Record<TenderTag['kind'], string> = {
   method: 'var(--tag-violet)',
-  sourcing: 'var(--tag-teal)',
   term: 'var(--tag-neutral)',
 };
 

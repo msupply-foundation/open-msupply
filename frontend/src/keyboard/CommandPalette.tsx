@@ -35,12 +35,14 @@ export const CommandPalette = (props: CommandPaletteProps) => {
         // KB-P3: "An action whose name is empty MUST NOT be listed — a nameless
         // entry exists to own a shortcut, not to be found by browsing."
         .filter(action => action.name !== undefined)
-        // A disabled action is inert AND unlisted (one field — see KeyAction).
+        // A disabled action is inert AND unlisted (see KeyAction). A withheld
+        // one (`disabledReason`) stays, marked unavailable (KB-P6).
         .filter(action => action.disabled?.() !== true)
         .map((action, index) => {
           // Resolved HERE, per open, so a language switch re-translates the
           // whole list — whichever `name` form the action carries.
           const name = actionName(action);
+          const disabledReason = action.disabledReason?.() || undefined;
           return {
             // Registration order is stable within a snapshot, and the index
             // keeps two same-named actions distinct as list rows.
@@ -48,6 +50,7 @@ export const CommandPalette = (props: CommandPaletteProps) => {
             name,
             keywords: action.keywords?.map(key => t(key)),
             ...(action.shortcut ? { shortcut: action.shortcut } : {}),
+            ...(disabledReason ? { disabledReason } : {}),
             run: action.run,
           };
         })

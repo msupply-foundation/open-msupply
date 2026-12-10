@@ -20,6 +20,8 @@ export type ChangelogTableName =
   | 'Category'
   | 'Clinician'
   | 'ClinicianStoreJoin'
+  | 'CommonMedicine'
+  | 'ConsumptionEstimate'
   | 'Contact'
   | 'ContactForm'
   | 'ContactTrace'
@@ -112,4 +114,5 @@ export type ChangelogTableName =
   | 'VaccineCourseDose'
   | 'VaccineCourseItem'
   | 'VaccineCourseStoreConfig'
+  | 'Warning'
   | { Other: string };
