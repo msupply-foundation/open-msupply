@@ -57,7 +57,8 @@ const resultsDir = process.env.RESULTS_DIR ?? '.e2e-results';
 const baselineDir = process.env.BASELINE_DIR ?? '.e2e-baseline';
 const baselineRunId = process.env.BASELINE_RUN_ID;
 
-// `id` is the BRANCH KEY — `develop`, or an RC branch like `v3.03.00-RC`.
+// `id` is the BRANCH KEY — `develop`, `main`, or an RC branch like
+// `v3.5.1-RC` (whose release tag, v3.5.1, shares its key).
 // It is the artifact name's suffix (e2e-report-<id>) as well as the lookup
 // key, so it is a wire contract with the workflow in both directions, and
 // it is what keeps each branch's lineage separate: an RC's run must never
