@@ -1,7 +1,7 @@
 import { createMemo, type Component } from 'solid-js';
 import { t } from '../../../../intl';
 import { formatNumber } from '../../../../intl/formatNumber';
-import { homeCurrency } from '../../../../intl/currency';
+import { formatCurrency, homeCurrency } from '../../../../intl/currency';
 import {
   DataTable,
   type Column,
@@ -20,31 +20,23 @@ import type {
 
 type Line = InboundLineFragment;
 
-// Money → always 2dp (spec: "all money rounded to 2dp"), locale-formatted, no
-// symbol — each money column names its currency in its header instead (a
-// single table mixes PO-currency and local columns, so a per-cell symbol would
-// be ambiguous, and the shared currency-cell helper is pinned to one code).
-const money = (value: number): string =>
-  formatNumber(value, { minimumFractionDigits: 2, maximumFractionDigits: 2 });
-
 const percent = (value: number): string =>
   `${formatNumber(value, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}%`;
 
 // Header label with its currency code appended, e.g. "Line total (EUR)".
-const withCode = (label: string, code: string): string =>
-  code ? `${label} (${code})` : label;
+const withCode = (label: string, code: string): string => `${label} (${code})`;
 
 // The detail "Financial" tab (spec S3 tabs → Financial; contract → Financial &
 // Delivery tab derivation). A read-only table over the shipment's lines,
 // keeping per-pack prices and line totals as SEPARATE columns: a per-pack
 // column is the price for ONE pack, never quantity × price. The two Line total
 // columns are the line's STORED totals (contract → Financial & Delivery tab
-// derivation). Every money column names its currency in the header; the PO
-// currency and the store's home (local) currency are distinct columns. The PO
-// price columns (before discount, discount %, after discount) show on every
-// shipment so a PO line discount is visible on the receipt; the local-cost and
-// PO-currency line total columns appear only when the shipment is in a foreign
-// currency.
+// derivation). Every money column names its currency in the header and shows
+// each figure with that currency's symbol; the PO currency and the store's
+// home (local) currency are distinct columns. The PO price columns (before
+// discount, discount %, after discount) show on every shipment so a PO line
+// discount is visible on the receipt; the local-cost and PO-currency line
+// total columns appear only when the shipment is in a foreign currency.
 //
 // The line-total columns carry summed footers; the Name column's footer
 // holds the "Total" label. Rows are sorted by PO line number so a PO line's
@@ -69,7 +61,9 @@ export const InboundFinancialPanel: Component<{
     const currency = props.node.purchaseOrder?.currency;
     return !!currency && !currency.isHomeCurrency;
   };
-  const poCode = () => props.node.purchaseOrder?.currency?.code ?? '';
+  // An order with no currency counts as home currency.
+  const poCode = () =>
+    props.node.purchaseOrder?.currency?.code || homeCurrency();
   const localCode = () => homeCurrency();
 
   // Per-line derivations (contract → Financial), pure over the line only —
@@ -109,6 +103,7 @@ export const InboundFinancialPanel: Component<{
   const moneyColumn = (
     id: string,
     header: string,
+    code: string,
     value: (line: Line) => number,
     footerTotal?: number
   ): Column<Line, never> => ({
@@ -125,18 +120,21 @@ export const InboundFinancialPanel: Component<{
     // TanStack caches each row's accessor value until the row model is
     // rebuilt, and a currency change rebuilds the columns (new rate) but not
     // the rows — a cached value would keep the old rate's figure.
-    cell: info => money(value(info.row.original)),
-    ...(footerTotal !== undefined ? { footer: () => money(footerTotal) } : {}),
+    cell: info => formatCurrency(value(info.row.original), code),
+    ...(footerTotal !== undefined
+      ? { footer: () => formatCurrency(footerTotal, code) }
+      : {}),
   });
 
   // A PO price column: blank on a line with no PO line, rather than 0.
   const poColumn = (
     id: string,
     header: string,
+    code: string,
     value: (line: Line) => number,
-    format: (value: number) => string = money
+    format: (value: number) => string = v => formatCurrency(v, code)
   ): Column<Line, never> => ({
-    ...moneyColumn(id, header, value),
+    ...moneyColumn(id, header, code, value),
     cell: info =>
       info.row.original.purchaseOrderLine
         ? format(value(info.row.original))
@@ -149,6 +147,8 @@ export const InboundFinancialPanel: Component<{
   // them change; the per-column closures then close over plain values.
   const columns = (): Column<Line, never>[] => {
     const r = rate();
+    const po = poCode();
+    const local = localCode();
     return [
       {
         c: { accessor: line => line.itemName, id: 'itemName' },
@@ -185,39 +185,45 @@ export const InboundFinancialPanel: Component<{
       },
       poColumn(
         'poPriceBeforeDiscount',
-        withCode(t('label.po-price-before-discount'), poCode()),
+        withCode(t('label.po-price-before-discount'), po),
+        po,
         line => line.purchaseOrderLine?.pricePerPackBeforeDiscount ?? 0
       ),
       poColumn(
         'discountPercentage',
         t('label.discount'),
+        po,
         discountPercentage,
         percent
       ),
       poColumn(
         'poPrice',
-        withCode(t('label.po-price-per-pack'), poCode()),
+        withCode(t('label.po-price-per-pack'), po),
+        po,
         poPricePerPack
       ),
       ...(foreign()
         ? [
             moneyColumn(
               'packCostPrice',
-              withCode(t('label.pack-cost-price'), localCode()),
+              withCode(t('label.pack-cost-price'), local),
+              local,
               line => poPricePerPack(line) * r
             ),
           ]
         : []),
       moneyColumn(
         'sellPrice',
-        withCode(t('label.pack-sell-price'), localCode()),
+        withCode(t('label.pack-sell-price'), local),
+        local,
         line => line.sellPricePerPack
       ),
       ...(foreign()
         ? [
             moneyColumn(
               'lineTotalPo',
-              withCode(t('label.line-total'), poCode()),
+              withCode(t('label.line-total'), po),
+              po,
               lineTotalPo,
               totalPo()
             ),
@@ -225,7 +231,8 @@ export const InboundFinancialPanel: Component<{
         : []),
       moneyColumn(
         'lineTotalLocal',
-        withCode(t('label.line-total'), localCode()),
+        withCode(t('label.line-total'), local),
+        local,
         lineTotalLocal,
         totalLocal()
       ),
