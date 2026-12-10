@@ -4665,6 +4665,7 @@
   "server-error.LineDoesNotExist": "Cette ligne n'existe plus",
   "server-error.LineLinkedToTransferredInvoice": "Ce stock provient d'un transfert de stock, il ne peut donc pas être supprimé",
   "server-error.LineUsedInStocktake": "Une partie de ce stock est en cours d'inventaire, il ne peut donc pas être supprimé",
+  "server-error.LocksOutSelf": "Déplacement impossible : c'est votre dernier dépôt sur ce serveur. Si vous le déplaciez vers un autre site, vous ne pourriez plus vous connecter",
   "server-error.NotACentralServer": "Cette opération n'est permise que sur le serveur central",
   "server-error.NotThisStoreRelocation": "Ce mouvement de stock appartient à un autre dépôt",
   "server-error.NotThisStoreRnRForm": "Ce formulaire appartient à un autre dépot",

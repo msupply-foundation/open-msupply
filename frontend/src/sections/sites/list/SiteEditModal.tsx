@@ -1,6 +1,7 @@
 import { createResource, createSignal, Show } from 'solid-js';
 import type { Component } from 'solid-js';
 import { graphqlFetch } from '@/api/graphql';
+import { rejectionFrom } from '@/api/rejection';
 import { gated } from '@/api/gated';
 import { t } from '@/intl';
 import { Dialog } from '@/ui/elements/feedback/Dialog';
@@ -178,6 +179,7 @@ export const SiteEditModal: Component<SiteEditModalProps> = props => {
             : t('label.settings-password');
       return t('error.field-must-be-specified', { field });
     }
+    if (current.kind === 'refused') return current.message;
     return t('error.unable-to-save-site');
   };
 
@@ -239,7 +241,7 @@ export const SiteEditModal: Component<SiteEditModalProps> = props => {
   };
 
   // One assignment call. `assignStoresToSite` carries NO error type, so its
-  // rejections (a store that does not exist, naming the missing ones) are
+  // rejections (a store that does not exist, or the user's last store) are
   // top-level errors — taken back here rather than thrown at the global modal,
   // so the editor can say what happened with its field changes already
   // committed.
@@ -253,10 +255,12 @@ export const SiteEditModal: Component<SiteEditModalProps> = props => {
       { returnGraphqlErrors: true }
     );
     if (result.kind === 'success') return undefined;
-    return {
-      kind: 'other',
-      description: result.kind === 'graphqlError' ? result.message : '',
-    };
+    return result.kind === 'graphqlError'
+      ? {
+          kind: 'refused',
+          ...rejectionFrom(result.errors, t('error.unable-to-save-site')),
+        }
+      : { kind: 'other', description: '' };
   };
 
   return (
@@ -493,7 +497,9 @@ export const SiteEditModal: Component<SiteEditModalProps> = props => {
 };
 
 /** The raw server message behind a non-field rejection, when it carried one. */
-const detailOf = (rejection: SaveRejection | undefined): string | undefined =>
-  rejection?.kind === 'other' && rejection.description !== ''
+const detailOf = (rejection: SaveRejection | undefined): string | undefined => {
+  if (rejection?.kind === 'refused') return rejection.detail;
+  return rejection?.kind === 'other' && rejection.description !== ''
     ? rejection.description
     : undefined;
+};

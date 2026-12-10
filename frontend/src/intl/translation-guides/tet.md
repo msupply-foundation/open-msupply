@@ -138,6 +138,7 @@ questions.
 - **Capitalisation**: 81 labels capitalise every word (_Remessa Foun_, _Naran Ujuáriu_).
 - **sync**: _sinkroniza_ (6) vs _sinál_ (`error.unknown-sync-error`), which means "signal".
 - **user's address**: _Ita_ (20) vs _Ita bo'ot_ (`auth.timeout-message`).
+- **site** (sync site): _sitio_ in 3 strings, including `server-error.LocksOutSelf`, but English _Site_ in `error.site-has-no-store`.
 
 ## Likely errors in existing translations
 

@@ -4464,6 +4464,7 @@
   "server-error.LineDoesNotExist": "آن سطر دیگر وجود ندارد",
   "server-error.LineLinkedToTransferredInvoice": "این مورد از طریق انتقال موجودی دریافت شده است، بنابراین نمی‌توان آن را حذف کرد",
   "server-error.LineUsedInStocktake": "بخشی از این موجودی در یک شمارش فزیکی در حال انجام شمرده شده است، بنابراین نمی‌توان آن را حذف کرد",
+  "server-error.LocksOutSelf": "این آخرین ذخیره گاه شما در این سرور است. نمی‌توانید آن را به سایت دیگری منتقل کنید، زیرا در آن صورت دیگر نمی‌توانید وارد شوید",
   "server-error.NotACentralServer": "این عملیات تنها در سرور مرکزی مجاز است",
   "server-error.NotThisStoreRelocation": "این جابجایی موجودی متعلق به ذخیره گاه دیگری است",
   "server-error.NotThisStoreRnRForm": "این فورم R&R متعلق به ذخیره گاه دیگری است",

@@ -2776,6 +2776,7 @@
   "sensors": "Сенсоры",
   "server-error.DemographicIndicatorHasNoName": "Демографический показатель не имеет названия",
   "server-error.InvalidDates": "Неверные даты",
+  "server-error.LocksOutSelf": "Это ваше последнее хранилище на этом сервере. Его нельзя переместить на другой участок, иначе вы больше не сможете войти в систему",
   "settings": "Настройки",
   "settings.label-printing": "Печать Лейблов",
   "settings.printer-address": "IP-адрес",

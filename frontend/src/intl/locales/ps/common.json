@@ -4464,6 +4464,7 @@
   "server-error.LineDoesNotExist": "دا کرښه نور شتون نلري",
   "server-error.LineLinkedToTransferredInvoice": "دا د سټاک لیږد له لارې ترلاسه شوی، نو دا نشي حذف کیدی",
   "server-error.LineUsedInStocktake": "د دې سټاک څخه ځینې په زیرمه شوي سټاک کې شمیرل کیږي، نو دا نشي حذف کیدی",
+  "server-error.LocksOutSelf": "دا په دې سرور کې ستاسو وروستی پلورنځی دی. تاسو نشئ کولی دا بل سایټ ته ولیږدوئ، ځکه چې بیا به ننوتلی نه شئ",
   "server-error.NotACentralServer": "عملیات یوازې په مرکزي سرور کې اجازه لري",
   "server-error.NotThisStoreRelocation": "دا ذخیره حرکت د بل پلورنځي پورې اړه لري",
   "server-error.NotThisStoreRnRForm": "دا R&R فورمه په بل پلورنځي پورې اړه لري",

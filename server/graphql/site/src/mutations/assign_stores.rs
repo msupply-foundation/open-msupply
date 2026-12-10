@@ -24,7 +24,7 @@ pub fn assign_stores_to_site(
     ctx: &Context<'_>,
     input: AssignStoresToSiteInput,
 ) -> Result<AssignStoresToSiteNode> {
-    validate_auth(
+    let user = validate_auth(
         ctx,
         &ResourceAccessRequest {
             resource: Resource::MutateSites,
@@ -34,7 +34,7 @@ pub fn assign_stores_to_site(
     )?;
 
     let service_provider = ctx.service_provider();
-    let service_context = service_provider.basic_context()?;
+    let service_context = service_provider.context(String::new(), user.user_id)?;
 
     let site_id = input.site_id;
     let store_ids = service_provider
@@ -58,6 +58,7 @@ fn map_error(error: ServiceError) -> async_graphql::Error {
     let graphql_error = match error {
         ServiceError::SiteDoesNotExist => BadUserInput(formatted_error),
         ServiceError::StoreDoesNotExist(_) => BadUserInput(formatted_error),
+        ServiceError::LocksOutSelf => BadUserInput(formatted_error),
         ServiceError::DatabaseError(_) => InternalError(formatted_error),
     };
 
