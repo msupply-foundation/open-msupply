@@ -114,6 +114,12 @@ export const InternalOrderStatusFooter: Component<
   const [indicatorsWarning, setIndicatorsWarning] = createSignal(false);
   const saved = createFlash<string>();
 
+  // Escape and the corner close decline like No (its cancel role).
+  const close = () => {
+    setOpen(false);
+    if (indicatorsWarning() && phase() === 'confirm') props.onGoToIndicators();
+  };
+
   const emptySend = () =>
     isEmptySend(props.node.lines.nodes, props.keepZeroLines);
 
@@ -211,7 +217,7 @@ export const InternalOrderStatusFooter: Component<
         <Dialog
           open
           dismissable={phase() !== 'sending'}
-          onClose={() => setOpen(false)}
+          onClose={close}
           testId="confirmation-modal"
           title={t('heading.are-you-sure')}
           description={
@@ -276,10 +282,7 @@ export const InternalOrderStatusFooter: Component<
                     variant="secondary"
                     confirms="cancel"
                     data-testid="go-back-to-indicators"
-                    onClick={() => {
-                      setOpen(false);
-                      props.onGoToIndicators();
-                    }}
+                    onClick={close}
                   >
                     {t('button.go-back-to-indicators')}
                   </Button>
