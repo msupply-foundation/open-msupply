@@ -1524,7 +1524,7 @@ struct AssetTestMutation(
     graphql_asset::logs::AssetLogMutations,
 );
 
-/// OMS-REG-CCE-06.53 (#2522): "Change asset status" alone lets a user record a status or a
+/// OMS-REG-CCE-06.54 (#2522): "Change asset status" alone lets a user record a status or a
 /// temperature mapping entry, and not add, edit or delete equipment. A user with neither it
 /// nor "Add / edit assets" can't record one either (OMS-REG-CCE-06.49). Checked against
 /// real permission rows.

@@ -98,15 +98,27 @@ describe('stock paths', () => {
   });
 
   // OMS-REG-DB-01.42, D71 — expiring soon: exactly the count's window,
-  // [today, today + 30d] — a batch expiring today is still usable.
-  it('expiring soon spans today … today + 30 days', () => {
+  // [today, today + 29d] — a batch expiring today is still usable.
+  it('expiring soon spans today … today + 29 days', () => {
     expect(DAYS_TILL_EXPIRED).toBe(30);
     expect(filterOf(expiringSoonStockPath(wednesday))).toEqual({
       expiryDate: {
         afterOrEqualTo: '2026-07-22', // today — not yet expired
-        beforeOrEqualTo: '2026-08-21', // +30d
+        beforeOrEqualTo: '2026-08-20', // +29d — day 30 is one-to-three-months
       },
     });
+  });
+
+  // OMS-REG-DB-01.43 — expiring soon and one-to-three-months don't overlap:
+  // the slice starts the day after the soon window ends.
+  it('one-to-three-months starts the day after expiring soon ends', () => {
+    const soonEnd = filterOf(expiringSoonStockPath(wednesday)).expiryDate as {
+      beforeOrEqualTo: string;
+    };
+    const threeStart = filterOf(expiringNextThreeMonthsStockPath(wednesday))
+      .expiryDate as { afterOrEqualTo: string };
+    expect(soonEnd.beforeOrEqualTo).toBe('2026-08-20');
+    expect(threeStart.afterOrEqualTo).toBe('2026-08-21');
   });
 
   // OMS-REG-DB-01.44 — the fixed 30–89-day slice: the 90th day is excluded.

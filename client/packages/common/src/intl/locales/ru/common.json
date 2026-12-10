@@ -2393,6 +2393,8 @@
   "report.two-or-more": "Два и более",
   "report.understocked": "Нехватка",
   "report.unit-cost": "Стоимость за единицу",
+  "report.units-expiring-12-months": "Единиц, истекающих через 12 месяцев",
+  "report.units-expiring-6-months": "Единиц, истекающих через 6 месяцев",
   "report.usage-2-months-prior": "Месячное использование (2 последних месяца)",
   "report.usage-last-month": "Месячное использование (прошлый месяц)",
   "report.usage-this-month": "Месячное использование (этот месяц)",

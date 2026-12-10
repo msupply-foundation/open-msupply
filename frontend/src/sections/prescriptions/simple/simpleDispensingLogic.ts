@@ -537,6 +537,28 @@ export const correctionBatch = <B extends StockBatch>(
     )[0];
 
 /**
+ * What shows where the system's figure stops staff (rules › correcting the
+ * stock). With some in stock there is a batch to add to. With none, the
+ * batches are read first, showing loading meanwhile; with no batch to add to
+ * it says to receive the stock, for anyone. Batches that couldn't be read
+ * (null) offer the correction, whose dialog says why it can't be saved.
+ */
+export const correctOffer = (
+  stock: number,
+  batches: readonly StockBatch[] | null | undefined,
+  allowed: boolean,
+  prefs: AllocationPreferences,
+  today: Date = new Date()
+): 'checking' | 'receive-first' | 'ask-someone' | 'correct' => {
+  if (stock <= 0) {
+    if (batches === undefined) return 'checking';
+    if (batches !== null && !correctionBatch(batches, prefs, today))
+      return 'receive-first';
+  }
+  return allowed ? 'correct' : 'ask-someone';
+};
+
+/**
  * Whether a count can be saved (rules › correcting the stock): something
  * counted, and more than the system shows. Correcting the stock here only adds
  * to it, and the same figure changes nothing.

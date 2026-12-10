@@ -9,7 +9,8 @@ export {
   type ExportPrintButtonProps,
 } from './ExportPrintButton';
 export type { SelectReportModalProps } from './SelectReportModal';
-export { listReportsByContext } from './reportsResource';
+export { reportChoices, type ReportChoices } from './reportsResource';
+export { viewReportsReason } from '../reportFiles/reportPermission';
 export type {
   Report,
   ReportContext,

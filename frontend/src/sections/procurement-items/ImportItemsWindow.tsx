@@ -20,6 +20,7 @@ import {
   IMPORT_ACCEPT,
   issuesCsv,
   problemCount,
+  readyTone,
   rowTone,
   type ReviewRow,
 } from './importItems';
@@ -204,7 +205,7 @@ export const ImportItemsWindow: Component<ImportItemsWindowProps> = props => {
         fallback={
           <Stack gap="md">
             <Text>
-              {t('tender.items.import-explanation')}{' '}
+              {t('tender.items.import-explanation-pack-optional')}{' '}
               <Button
                 variant="ghost"
                 icon={downloadIcon(template.outcome())}
@@ -254,7 +255,10 @@ export const ImportItemsWindow: Component<ImportItemsWindowProps> = props => {
         <Stack gap="md">
           <Switch
             fallback={
-              <Alert severity="success" testId="tender-items-import-review">
+              <Alert
+                severity={readyTone(summary())}
+                testId="tender-items-import-review"
+              >
                 <Text>
                   {tPlural('tender.items.import-ready', summary().rows, {
                     file: state.fileName(),
@@ -262,7 +266,10 @@ export const ImportItemsWindow: Component<ImportItemsWindowProps> = props => {
                 </Text>
                 <Show when={summary().differ > 0}>
                   <Text>
-                    {tPlural('tender.items.import-differ', summary().differ)}
+                    {tPlural(
+                      'tender.items.import-differ-as-saved',
+                      summary().differ
+                    )}
                   </Text>
                 </Show>
               </Alert>

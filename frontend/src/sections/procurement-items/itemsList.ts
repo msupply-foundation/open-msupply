@@ -1,4 +1,5 @@
 import { t, tPlural } from '@/intl';
+import type { LinesOutcome } from '@/domain/selection';
 import type {
   NextAction,
   StepFlag,
@@ -101,12 +102,16 @@ export const showsGrip = canChangeLines;
  * be added or the tender can still be returned to Planning to add them
  * (core ui-surface S5): enabled in Planning ({@link canChangeLines}), disabled
  * with its reason at Confirmed, and not shown once the tender is marked as
- * sent.
+ * sent, or once its upload to Health Supply Hub has started, as neither can
+ * go back to Planning (hsh rules § what HSH locks).
  */
 export const showsAddItems = (
   status: TenderStatus,
-  canMutate: boolean
-): boolean => canMutate && (status === 'PLANNING' || status === 'CONFIRMED');
+  canMutate: boolean,
+  hshUploadStarted = false
+): boolean =>
+  canMutate &&
+  (status === 'PLANNING' || (status === 'CONFIRMED' && !hshUploadStarted));
 
 /**
  * Add items' tooltip while it is shown disabled, at Confirmed: items are
@@ -304,6 +309,100 @@ export const moveOneTarget = (
   return target >= 1 && target <= lineCount ? target : undefined;
 };
 
+/**
+ * A move still saving: the lines it moves and the line number it sends the
+ * first of them to.
+ */
+export type LineMove = { ids: readonly string[]; lineNumber: number };
+
+/**
+ * The lines as the user last moved them, for Move up and Move down shown at
+ * once (#2926; core ui-surface S1 › saving): each move still saving, in the
+ * order made, takes its lines out and puts them back at its line number, with
+ * that number and the ones after it. The other lines keep the numbers the
+ * server gave them until it answers, which may renumber them (they show as
+ * waiting). With nothing moving, the lines are returned as they came.
+ */
+export const linesAsMoved = (
+  lines: readonly TenderLine[],
+  moves: readonly LineMove[]
+): readonly TenderLine[] => {
+  if (moves.length === 0) return lines;
+  return moves.reduce<readonly TenderLine[]>((order, move) => {
+    const ids = new Set(move.ids);
+    const moving = order.filter(line => ids.has(line.id));
+    if (moving.length === 0) return order;
+    const rest = order.filter(line => !ids.has(line.id));
+    const at = Math.min(Math.max(move.lineNumber - 1, 0), rest.length);
+    return [
+      ...rest.slice(0, at),
+      ...moving.map((line, index) => ({
+        ...line,
+        lineNumber: move.lineNumber + index,
+      })),
+      ...rest.slice(at),
+    ];
+  }, inLineOrder(lines));
+};
+
+/**
+ * Why Move up or Move down is disabled, or undefined while it can move the
+ * line (or nothing is selected, when the bar isn't shown): several lines are
+ * acted on; every selected line is hidden by the search or Show, so none is;
+ * or the one line is already at the end it would move past.
+ */
+export const moveOneReason = (
+  acted: readonly TenderLine[],
+  selectedCount: number,
+  lineCount: number,
+  direction: Direction
+): string | undefined => {
+  if (acted.length > 1) return t('tender.items.move-one-several-selected');
+  if (acted.length === 0)
+    return selectedCount > 0
+      ? tPlural('tender.items.move-selected-hidden', selectedCount)
+      : undefined;
+  if (moveOneTarget(acted, lineCount, direction) !== undefined)
+    return undefined;
+  return direction === 'up'
+    ? t('tender.items.move-up-first-line')
+    : t('tender.items.move-down-last-line');
+};
+
+/**
+ * Why Move to line… is disabled, or undefined while it can move the lines (or
+ * nothing is selected, when the bar isn't shown): every selected line is
+ * hidden by the search or Show, so none is acted on; or the lines acted on are
+ * every line of the tender, so the only line they fit at is the one they're
+ * already on and the window could move nothing.
+ */
+export const moveToLineReason = (
+  actedCount: number,
+  selectedCount: number,
+  lineCount: number
+): string | undefined => {
+  if (actedCount === 0)
+    return selectedCount > 0
+      ? tPlural('tender.items.move-selected-hidden', selectedCount)
+      : undefined;
+  return actedCount >= lineCount
+    ? tPlural('tender.items.move-to-line-all-selected', actedCount)
+    : undefined;
+};
+
+/**
+ * Why Delete is disabled, or undefined while it can delete the lines (or
+ * nothing is selected, when the bar isn't shown): every selected line is
+ * hidden by the search or Show, so none is acted on.
+ */
+export const deleteLinesReason = (
+  actedCount: number,
+  selectedCount: number
+): string | undefined =>
+  actedCount === 0 && selectedCount > 0
+    ? tPlural('tender.items.delete-selected-hidden', selectedCount)
+    : undefined;
+
 /** The highest line number `count` lines can go to: the rest must fit after. */
 export const moveMax = (lineCount: number, count: number): number =>
   lineCount - count + 1;
@@ -412,31 +511,40 @@ export const linesAfterRead = <T>(
 
 // ── Delete window ───────────────────────────────────────────────────────────
 
-export const deleteTitle = (count: number): string =>
-  tPlural('tender.items.delete-title', count);
-
-/** One line per line to delete: "Line 3: Amoxicillin 250mg". */
-export const deleteListing = (acted: readonly TenderLine[]): string[] =>
-  inLineOrder(acted).map(line =>
-    t('tender.items.delete-line', {
-      line: line.lineNumber,
-      name: shownItemDetails(line).name,
-    })
-  );
+/**
+ * What the Delete window asks: how many lines it deletes, as every other
+ * screen's bulk delete asks, not each line by name.
+ */
+export const deleteMessage = (count: number): string =>
+  tPlural('messages.confirm-delete-tender-lines', count);
 
 export type DeleteOutcome = {
   id: string;
   response: { __typename: string; error?: { description: string } };
 };
 
-/** The server's refusals, one description per refused line. */
-export const deleteRefusals = (outcomes: readonly DeleteOutcome[]): string[] =>
-  outcomes.flatMap(outcome =>
-    outcome.response.__typename === 'DeleteTenderLineError' &&
-    outcome.response.error
-      ? [outcome.response.error.description]
-      : []
-  );
+/**
+ * What the server's per-line answers come to: how many lines went, and the
+ * first refusal, shown once however many lines it refused.
+ */
+export const deleteOutcome = (
+  outcomes: readonly DeleteOutcome[]
+): LinesOutcome => {
+  let applied = 0;
+  let message: string | undefined;
+  for (const outcome of outcomes) {
+    if (outcome.response.__typename === 'DeleteResponse') applied += 1;
+    else message ??= outcome.response.error?.description;
+  }
+  return { applied, message };
+};
+
+/**
+ * Whether the delete was kept whole: what the tender header's save status
+ * counts.
+ */
+export const deleteKept = (outcome: LinesOutcome): boolean =>
+  outcome.applied > 0 && outcome.message === undefined;
 
 // ── What holds up confirming (rules § finding gaps) ─────────────────────────
 

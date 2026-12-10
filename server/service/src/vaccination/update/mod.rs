@@ -146,11 +146,12 @@ mod update {
         mock_immunisation_program_enrolment_a, mock_item_a, mock_patient, mock_stock_line_a,
         mock_stock_line_b_vaccine_item_a, mock_stock_line_vaccine_item_a, mock_store_a,
         mock_store_b, mock_user_account_a, mock_vaccination_a, mock_vaccine_course_a_dose_b,
+        mock_vaccine_item_a,
     };
     use repository::test_db::{setup_all, setup_all_with_data};
     use repository::{
-        InvoiceFilter, InvoiceRepository, InvoiceType, StockLineRowRepository, VaccinationRow,
-        VaccinationRowRepository,
+        InvoiceFilter, InvoiceRepository, InvoiceType, ItemRow, ItemRowRepository,
+        StockLineRowRepository, VaccinationRow, VaccinationRowRepository,
     };
 
     use crate::NullableUpdate;
@@ -401,6 +402,46 @@ mod update {
             ),
             Err(UpdateVaccinationError::NotNextDose)
         );
+    }
+
+    // covers: OMS-REG-DIS-06.80
+    #[actix_rt::test]
+    async fn a_dose_of_an_inactive_vaccine_stays_editable() {
+        let (_, connection, connection_manager, _) =
+            setup_all("update_vaccination_inactive_item", MockDataInserts::all()).await;
+        let items = ItemRowRepository::new(&connection);
+        items
+            .upsert_one(&ItemRow {
+                is_active: false,
+                ..items
+                    .find_one_by_id(&mock_vaccine_item_a().id)
+                    .unwrap()
+                    .unwrap()
+            })
+            .unwrap();
+        let service_provider = ServiceProvider::new(connection_manager);
+        let context = service_provider
+            .context(mock_store_a().id, mock_user_account_a().id)
+            .unwrap();
+
+        // The dose editor resends the item with every save.
+        let result = service_provider
+            .vaccination_service
+            .update_vaccination(
+                &context,
+                &mock_store_a().id,
+                UpdateVaccination {
+                    id: mock_vaccination_a().id,
+                    item_id: Some(NullableUpdate {
+                        value: Some(mock_vaccine_item_a().id),
+                    }),
+                    comment: Some("edited".to_string()),
+                    ..Default::default()
+                },
+            )
+            .unwrap();
+
+        assert_eq!(result.vaccination_row.comment, Some("edited".to_string()));
     }
 
     #[actix_rt::test]

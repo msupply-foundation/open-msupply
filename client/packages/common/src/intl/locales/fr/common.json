@@ -3092,6 +3092,8 @@
   "report.two-or-more": "Deux ou plus",
   "report.understocked": "Sous-stocké",
   "report.unit-cost": "Coût unitaire",
+  "report.units-expiring-12-months": "Unités expirant dans 12 mois",
+  "report.units-expiring-6-months": "Unités expirant dans 6 mois",
   "report.usage-2-months-prior": "Consommation (M-2)",
   "report.usage-last-month": "Consommation (M-1)",
   "report.usage-this-month": "Consommation (mois en cours)",

@@ -193,6 +193,7 @@ enum ActivityLogNodeType {
 	TENDER_PUBLISHED_ON_HSH
 	TENDER_QUOTES_DOWNLOADED_FROM_HSH
 	LABEL_PRINTER_SETTINGS_UPDATED
+	TENDER_CLOSING_DATE_CHANGED_ON_HSH
 }
 
 union ActivityLogResponse = ActivityLogConnector
@@ -1537,6 +1538,12 @@ enum CentralDataTableNode {
 	ITEM_STORE_JOIN
 	USER_STORE_JOIN
 	USER_PERMISSION
+	NAME_TAG
+	NAME_TAG_JOIN
+	PERIOD_SCHEDULE
+	PERIOD
+	PROGRAM_REQUISITION_SETTINGS
+	PROGRAM_REQUISITION_ORDER_TYPE
 }
 
 type CentralDataTooManyCells implements CentralDataImportErrorInterface {
@@ -4198,6 +4205,10 @@ type HelpDocumentNode {
 
 union HelpDocumentsResponse = HelpDocumentConnector
 
+type HomeCurrencyCodeInvalid implements InitialiseAsCentralServerErrorInterface {
+	description: String!
+}
+
 type HshCannotReach implements UpdateHshSettingsErrorInterface & TestHshConnectionErrorInterface {
 	description: String!
 }
@@ -4371,18 +4382,6 @@ type HshOrganisationNode {
 	id: String!
 	code: String!
 	name: String!
-}
-
-type HshPublishFailed implements UploadTenderToHshErrorInterface {
-	description: String!
-	"""
-	Why publishing failed
-	"""
-	kind: HshFailureKind!
-	"""
-	What Health Supply Hub said, in its own words
-	"""
-	hshDescription: String!
 }
 
 type HshQuotesNotClosed implements DownloadTenderQuotesFromHshErrorInterface {
@@ -4667,6 +4666,15 @@ input InitialiseAsCentralServerInputNode {
 	storeName: String!
 	adminUsername: String!
 	adminPassword: String!
+	"""
+	Three letters, or blank for USD.
+	"""
+	homeCurrencyCode: String
+	"""
+	The user's date in their own time zone, for the home currency's last-changed date.
+	Without it, the server's date.
+	"""
+	today: NaiveDate
 }
 
 union InitialiseAsCentralServerResponse = InitialiseAsCentralServerError | StandaloneCentralInitialisedNode
@@ -6502,15 +6510,19 @@ input ItemFilterInput {
 	"""
 	isVisibleOrOnHand: Boolean
 	"""
-	Items that are part of a masterlist which is visible in this store. This filter is ignored if `is_visible_or_on_hand` is true
+	Items that are part of a masterlist which is visible in this store. This filter is ignored if `isVisibleOrOnHand` is true
 	"""
 	isVisible: Boolean
 	"""
-	Items with available stock on hand, regardless of item visibility. This filter is ignored if `is_visible_or_on_hand` is true
+	Items with available stock on hand, regardless of item visibility. This filter is ignored if `isVisibleOrOnHand` is true
 	"""
 	hasStockOnHand: Boolean
 	codeOrName: StringFilterInput
 	isActive: Boolean
+	"""
+	Active items OR there is available stock of that item in this store. With `isVisibleOrOnHand`, an item with stock is included whether it's visible or active
+	"""
+	isActiveOrOnHand: Boolean
 	isVaccine: Boolean
 	masterListId: EqualFilterStringInput
 	isProgramItem: Boolean
@@ -7579,16 +7591,16 @@ type Mutations {
 	"""
 	deleteTenderQuote(storeId: String!, input: DeleteTenderQuoteInput!): DeleteTenderQuoteResponse!
 	"""
-	Uploads a confirmed tender to Health Supply Hub and publishes it there, so it becomes
-	Advertised. An upload that stopped part way carries on: what HSH already has is left as it
-	is, and one whose publishing stopped is published.
+	Uploads a confirmed tender to Health Supply Hub as a draft, and returns it still
+	Confirmed: the user invites suppliers and publishes it on HSH. An upload that stopped part
+	way carries on: what HSH already has is left as it is.
 	"""
 	uploadTenderToHsh(storeId: String!, input: UploadTenderToHshInput!): UploadTenderToHshResponse!
 	"""
 	Reads where an uploaded tender has got to on Health Supply Hub. Needs only the "view
-	tenders" ability. With the "create and edit tenders" ability it also publishes the tender
-	if its upload stopped before publishing, moves it to Advertised once HSH has published it,
-	and fills each invited supplier's date sent from HSH; anyone else's check only reads.
+	tenders" ability. With the "create and edit tenders" ability it also moves the tender to
+	Advertised once it has been published on HSH, and fills each invited supplier's date sent
+	from HSH; anyone else's check only reads. It never publishes the tender.
 	"""
 	checkTenderOnHsh(		storeId: String!,		input: CheckTenderOnHshInput!,
 		"""
@@ -12613,6 +12625,7 @@ enum TenderConfirmGap {
 	INCOTERM
 	ADVERTISEMENT_DATE
 	RESPONSE_DEADLINE
+	TERM
 	CONTRACT_PERIOD_LENGTH
 	CONTRACT_END_DATE
 	RESPONSE_DEADLINE_BEFORE_ADVERTISEMENT
@@ -12873,6 +12886,11 @@ enum TenderEvaluationLineView {
 	"""
 	QUOTES_STILL_TO_EVALUATE
 	"""
+	The lines with quotes the evaluators aren't done with: no preferred quote, and not every
+	quote disqualified
+	"""
+	NOT_REVIEWED
+	"""
 	The lines with quotes and no preferred quote
 	"""
 	NO_PREFERRED_QUOTE_YET
@@ -13060,6 +13078,22 @@ type TenderEvaluationSummaryNode {
 	counts these in place of the lines with a preferred quote
 	"""
 	linesWithAcceptableQuote: Int!
+	"""
+	The lines the NOT_REVIEWED view lists
+	"""
+	linesNotReviewed: Int!
+	"""
+	The lines the CHEAPEST_QUOTE_NOT_PREFERRED view lists
+	"""
+	linesCheapestNotPreferred: Int!
+	"""
+	The lines the NO_PREFERRED_QUOTE_YET view lists
+	"""
+	linesNoPreferredQuoteYet: Int!
+	"""
+	The lines the QUOTES_STILL_TO_EVALUATE view lists
+	"""
+	linesQuotesStillToEvaluate: Int!
 }
 
 input TenderExchangeRateInput {
@@ -13613,6 +13647,12 @@ type TenderNode {
 	part of it may be on HSH, so the tender is held as it is
 	"""
 	hshUploadStartedDatetime: DateTime
+	"""
+	What the latest download from Health Supply Hub couldn't load, or loaded without a
+	detail. Each download replaces it, so it lists what is still missing until a later
+	download loads it; empty before the first download
+	"""
+	hshDownloadNotLoaded: [HshNotLoadedNode!]!
 	hshUploadedBy: UserNode
 	"""
 	The tender's page on Health Supply Hub, once it is uploaded and while the server has an
@@ -13978,6 +14018,7 @@ enum TenderTerm {
 	ONE_OFF
 	CONTRACT_PERIOD
 	CONTRACT_END_DATE
+	NO_TERM
 }
 
 """

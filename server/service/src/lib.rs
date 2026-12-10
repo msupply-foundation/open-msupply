@@ -72,6 +72,7 @@ pub mod master_list;
 pub mod name;
 pub mod name_property;
 pub mod name_store_join;
+pub mod name_tag;
 pub mod number;
 pub mod period_schedule;
 pub mod permission;

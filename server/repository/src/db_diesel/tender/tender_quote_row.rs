@@ -1,5 +1,6 @@
 use super::{
-    tender_line_row::tender_line, tender_row::tender, tender_supplier_row::tender_supplier,
+    TENDER_IDS_PER_STATEMENT, tender_line_row::tender_line, tender_row::tender,
+    tender_supplier_row::tender_supplier,
 };
 use crate::{
     RepositoryError, StorageConnection,
@@ -152,14 +153,22 @@ impl<'a> TenderQuoteRowRepository<'a> {
         Ok(result)
     }
 
+    /// The quotes on these lines, in id order. A whole tender's line ids are read a batch at a
+    /// time (`TENDER_IDS_PER_STATEMENT`).
     pub fn find_many_by_tender_line_ids(
         &self,
         tender_line_ids: &[String],
     ) -> Result<Vec<TenderQuoteRow>, RepositoryError> {
-        Ok(tender_quote::table
-            .filter(tender_quote::tender_line_id.eq_any(tender_line_ids))
-            .order(tender_quote::id.asc())
-            .load(self.connection.lock().connection())?)
+        let mut rows = Vec::new();
+        for chunk in tender_line_ids.chunks(TENDER_IDS_PER_STATEMENT) {
+            rows.extend(
+                tender_quote::table
+                    .filter(tender_quote::tender_line_id.eq_any(chunk))
+                    .load::<TenderQuoteRow>(self.connection.lock().connection())?,
+            );
+        }
+        rows.sort_by(|a, b| a.id.cmp(&b.id));
+        Ok(rows)
     }
 
     pub fn delete(&self, id: &str) -> Result<(), RepositoryError> {

@@ -153,22 +153,21 @@ fn validate(
     if item_repo.find_one_by_id(&input.item_id)?.is_none() {
         return Err(UpsertAncillaryItemError::PrincipalItemDoesNotExist);
     }
-    if item_repo
+    let ancillary_item = item_repo
         .find_one_by_id(&input.ancillary_item_id)?
-        .is_none()
-    {
+        .ok_or(UpsertAncillaryItemError::AncillaryItemDoesNotExist)?;
+    let existing_link = AncillaryItemRowRepository::new(connection).find_one_by_id(&input.id)?;
+
+    // An inactive item is never ordered, so it takes no new link; a link already to it stays editable.
+    let keeps_its_ancillary = existing_link
+        .as_ref()
+        .is_some_and(|link| link.ancillary_item_id == ancillary_item.id);
+    if !ancillary_item.is_active && !keeps_its_ancillary {
         return Err(UpsertAncillaryItemError::AncillaryItemDoesNotExist);
     }
 
     // Self-link, cycle and depth checks (also reused at order time as a cheap precaution)
-    let excluding_id = if AncillaryItemRowRepository::new(connection)
-        .find_one_by_id(&input.id)?
-        .is_some()
-    {
-        Some(input.id.as_str())
-    } else {
-        None
-    };
+    let excluding_id = existing_link.is_some().then_some(input.id.as_str());
     validate_ancillary_item_link(
         connection,
         &input.item_id,

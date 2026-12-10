@@ -234,7 +234,7 @@ export interface AppliedSuppression {
    * change that: every built-in widget is hidden by its OWN gates — in
    * practice a user holding none of the count permissions — and no widget
    * contribution is visible. The body shows its empty state rather than a
-   * blank grid (OMS-REG-DB-01.62). False whenever a contribution is visible,
+   * blank grid (OMS-REG-DB-01.69). False whenever a contribution is visible,
    * so a plugin-contributed widget alone is a non-empty body.
    */
   empty: boolean;

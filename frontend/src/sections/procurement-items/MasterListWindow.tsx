@@ -1,10 +1,11 @@
-import { Match, Show, Switch, type Component } from 'solid-js';
+import { For, Match, Show, Switch, type Component } from 'solid-js';
 import { t, tPlural } from '@/intl';
 import { MasterListSelect } from '@/domain/masterList';
 import { Button } from '@/ui/elements/buttons/Button';
 import { CancelButton } from '@/ui/elements/buttons/StandardButtons';
 import { Alert } from '@/ui/elements/feedback/Alert';
 import { Dialog } from '@/ui/elements/feedback/Dialog';
+import { LiveRegion } from '@/ui/elements/feedback/LiveRegion';
 import { Spinner } from '@/ui/elements/feedback/Spinner';
 import { DataTable, type Column } from '@/ui/elements/table/DataTable';
 import { getTextCell } from '@/ui/elements/table/tableHelpers';
@@ -15,6 +16,7 @@ import { remToPx } from '@/ui/utils/rem';
 import type { MasterListItem } from './masterListAdd';
 import {
   createMasterListWindow,
+  masterListCounts,
   type MasterListWindowOptions,
 } from './masterListWindowState';
 
@@ -36,6 +38,10 @@ export const MasterListWindow: Component<MasterListWindowProps> = props => {
   const state = createMasterListWindow(props);
   const { listId, chosen, read, count, busy, refusal, choose, add } = state;
   const picker = createFocusTarget();
+  const counts = () => {
+    const list = read();
+    return list ? masterListCounts(list) : undefined;
+  };
 
   const rows = (): Row[] => {
     const list = read();
@@ -107,12 +113,26 @@ export const MasterListWindow: Component<MasterListWindowProps> = props => {
       <Stack gap="md">
         <MasterListSelect
           label={t('label.master-list')}
+          placeholder={t('placeholder.choose-a-list')}
           focusTarget={picker}
           inputTestId="tender-items-master-list-select"
           value={listId()}
           disabled={busy()}
           onChange={id => void choose(id ?? undefined)}
         />
+        {/* What adding the chosen list would do, as plain text
+            (masterListCounts says why). A live region on the window from the
+            start, so a screen reader reads the counts out when they appear;
+            a status region added together with its text is often not read. */}
+        <LiveRegion testId="tender-items-master-list-status">
+          <Show when={counts()}>
+            {lines => (
+              <Stack gap="sm" data-testid="tender-items-master-list-summary">
+                <For each={lines()}>{line => <Text>{line}</Text>}</For>
+              </Stack>
+            )}
+          </Show>
+        </LiveRegion>
         <Switch>
           <Match when={chosen()?.kind === 'reading'}>
             <Spinner center />
@@ -123,36 +143,13 @@ export const MasterListWindow: Component<MasterListWindowProps> = props => {
           <Match when={read()}>
             {list => (
               <>
-                <Show
-                  when={list().adding.length > 0}
-                  fallback={
-                    <Alert
-                      severity="info"
-                      testId="tender-items-master-list-summary"
-                    >
-                      {t('tender.items.master-list-all-on-tender')}
-                    </Alert>
-                  }
-                >
+                {/* A list with nothing to add says so in an info notice. */}
+                <Show when={list().adding.length === 0}>
                   <Alert
-                    severity="success"
+                    severity="info"
                     testId="tender-items-master-list-summary"
                   >
-                    <Text>
-                      {tPlural(
-                        'tender.items.master-list-adding',
-                        list().adding.length
-                      )}
-                    </Text>
-                    <Show when={list().skipping.length > 0}>
-                      <Text>
-                        {tPlural(
-                          'tender.items.master-list-skipping',
-                          list().skipping.length
-                        )}
-                      </Text>
-                    </Show>
-                    <Text>{t('tender.items.master-list-no-quantities')}</Text>
+                    {t('tender.items.master-list-all-on-tender')}
                   </Alert>
                 </Show>
                 <Show when={refusal()}>

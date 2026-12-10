@@ -9,5 +9,3 @@ source = "code"
 +++
 
 # Open mSupply Business Logic Layer
-
-[Stock movements](./images/stock_movement.md)

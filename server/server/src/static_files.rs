@@ -2989,7 +2989,7 @@ mod test {
 
     #[actix_rt::test]
     async fn status_log_files_need_only_the_permission_to_record_a_status() {
-        // OMS-REG-CCE-06.53 (#2522): a user who can change equipment status but not add or
+        // OMS-REG-CCE-06.54 (#2522): a user who can change equipment status but not add or
         // edit equipment attaches files to a status entry, and not to the equipment
         let harness = store_files_harness(
             "status_log_files_need_only_the_permission_to_record_a_status",

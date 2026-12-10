@@ -254,10 +254,11 @@ const SyncMessagesList: Component = () => {
         setConfig={tableConfig.setConfig}
         configIsDefault={tableConfig.isConfigDefault()}
         onSaveGlobalDefault={
-          tableConfig.canSaveGlobalDefault()
+          tableConfig.offerGlobalDefault()
             ? tableConfig.saveGlobalTableConfig
             : undefined
         }
+        saveGlobalDefaultReason={tableConfig.globalDefaultReason()}
         // Server-side pagination; the count reflects the full filtered set.
         pagination={{
           offset: query().offset,

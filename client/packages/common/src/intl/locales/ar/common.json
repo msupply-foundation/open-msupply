@@ -1842,6 +1842,8 @@
   "report.two-or-more": "مورّدان أو أكثر",
   "report.understocked": "مخزون ناقص",
   "report.unit-cost": "تكلفة الوحدة",
+  "report.units-expiring-12-months": "الوحدات التي تنتهي صلاحيتها خلال 12 شهراً",
+  "report.units-expiring-6-months": "الوحدات التي تنتهي صلاحيتها خلال 6 أشهر",
   "report.usage-2-months-prior": "الاستخدام الشهري (منذ 2 أشهر)",
   "report.usage-last-month": "الاستخدام الشهري (الشهر الماضي)",
   "report.usage-this-month": "الاستخدام الشهري (هذا الشهر)",

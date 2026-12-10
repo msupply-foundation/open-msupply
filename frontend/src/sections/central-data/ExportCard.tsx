@@ -27,6 +27,7 @@ import {
   type TableFilter,
 } from './centralDataLogic';
 import { saveStoredFile } from './saveStoredFile';
+import styles from './ExportCard.module.css';
 
 // S1's export card (spec/central-data/ui-surface.md § export card): one row
 // per table with its filters and how many records they match, then Download.
@@ -158,7 +159,9 @@ export const ExportCard = (props: {
               <th>{t('label.table')}</th>
               <th data-control>{t('label.search')}</th>
               <th data-control>{t('label.status')}</th>
-              <th data-numeric>{t('label.rows')}</th>
+              <th data-numeric class={styles.rows}>
+                {t('label.rows')}
+              </th>
             </tr>
           </thead>
           <tbody>

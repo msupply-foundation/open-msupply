@@ -291,10 +291,18 @@ async fn confirm_tender_is_rejected_while_a_page_has_a_gap() {
         }),
         gaps(vec![Gap::ResponseDeadline])
     );
-    // covers: OMS-REG-PRCM-PLN-02.21
+    // covers: OMS-REG-PRCM-PLN-02.29
     assert_eq!(
         attempt(TenderRow {
             term: None,
+            ..ready.clone()
+        }),
+        gaps(vec![Gap::Term])
+    );
+    // covers: OMS-REG-PRCM-PLN-02.28
+    assert_eq!(
+        attempt(TenderRow {
+            term: Some(TenderTerm::NoTerm),
             ..ready.clone()
         })
         .map(|tender| tender.status),

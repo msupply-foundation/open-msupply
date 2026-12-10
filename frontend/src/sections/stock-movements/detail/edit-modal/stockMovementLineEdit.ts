@@ -22,11 +22,12 @@ export const excludeAddedBatches = (
       !addedStockLineIds.includes(c.stockLineId)
   );
 
-// Only a held LOCATION disables a candidate (rules § lines: an on-hold batch
-// is not blocked). The composite onHold flag exists on the wire but the
-// disable follows the location alone, matching what the save would accept.
-// OMS-REG-SMV-10.9.
-export const isCandidateDisabled = (
+// A candidate sitting in a held LOCATION is marked, never blocked: on hold
+// stops issuing, not relocation, so stock is moved out of a held location to
+// release it (rules § lines). The marker follows the location alone — the
+// composite onHold flag on the wire also counts a held batch, which the label
+// doesn't call out. OMS-REG-SMV-10.9.
+export const isCandidateLocationHeld = (
   c: DraftStockMovementLineFragment
 ): boolean => c.sourceLocation?.onHold ?? false;
 
@@ -44,7 +45,9 @@ export const candidateLabelParams = (c: DraftStockMovementLineFragment) => ({
 // "(On hold)" on a location-held candidate (ui-surface § S3).
 export const candidateLabel = (c: DraftStockMovementLineFragment): string => {
   const label = t('label.stock-line-option', candidateLabelParams(c));
-  return isCandidateDisabled(c) ? `${label} (${t('label.on-hold')})` : label;
+  return isCandidateLocationHeld(c)
+    ? `${label} (${t('label.on-hold')})`
+    : label;
 };
 
 // Destination must differ from the batch's current location (rules § lines).

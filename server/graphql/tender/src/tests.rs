@@ -239,6 +239,7 @@ async fn insert_update_and_read_a_tender() {
             "INCOTERM",
             "ADVERTISEMENT_DATE",
             "RESPONSE_DEADLINE",
+            "TERM",
             "NO_LINES",
             "NO_INVITED_SUPPLIER"
         ])
@@ -307,6 +308,22 @@ async fn insert_update_and_read_a_tender() {
     );
     assert_eq!(
         tender["confirmGaps"],
+        json!(["RESPONSE_DEADLINE", "NO_LINES", "NO_INVITED_SUPPLIER"])
+    );
+
+    // No term is a term of its own, and holds up nothing.
+    let data = run(
+        &settings,
+        &update,
+        json!({
+            "storeId": mock_store_a().id,
+            "input": { "id": "new_tender", "term": { "value": "NO_TERM" } }
+        }),
+    )
+    .await;
+    assert_eq!(data["updateTender"]["term"], "NO_TERM");
+    assert_eq!(
+        data["updateTender"]["confirmGaps"],
         json!(["RESPONSE_DEADLINE", "NO_LINES", "NO_INVITED_SUPPLIER"])
     );
 
@@ -1040,7 +1057,7 @@ async fn each_tender_operation_needs_its_ability_in_the_store() {
         }
     }"#;
     let tender_vars = json!({ "storeId": store_a, "id": "tender" });
-    // covers: OMS-REG-PRCM-HSH-03.18
+    // covers: OMS-REG-PRCM-HSH-03.30
     forbidden(&run_as(&settings, "viewer", upload, tender_vars.clone()).await);
     forbidden(&run_as(&settings, "other_store", upload, tender_vars.clone()).await);
     let uploaded = run_as(&settings, "editor", upload, tender_vars.clone()).await;

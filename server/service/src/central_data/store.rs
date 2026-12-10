@@ -104,6 +104,7 @@ impl ImportTable for StoreTable {
         start: SheetStart,
     ) -> Result<Box<dyn SheetImport>, RepositoryError> {
         Ok(Box::new(StoreSheet {
+            importer: start.user_id.to_string(),
             today: start.today,
             added: start.added,
         }))
@@ -130,6 +131,7 @@ fn matches(filter: &ExportFilter, store: &Store) -> bool {
 }
 
 struct StoreSheet {
+    importer: String,
     /// A new store's `created_date`.
     today: NaiveDate,
     added: Rc<RefCell<Added>>,
@@ -214,7 +216,7 @@ impl SheetImport for StoreSheet {
         let new_name = names.find_one_by_id(&new.name_id)?;
         let change = Change::between(saved, &new, |store| !store.is_disabled);
         if change != Change::Unchanged {
-            for error in store_errors(connection, saved, &new)? {
+            for error in store_errors(connection, &self.importer, saved, &new)? {
                 let reads = reads(&error);
                 upsert_failure(row, &new, new_name.as_ref(), error).add_rule(reads, &mut errors)?;
             }
@@ -326,6 +328,20 @@ fn upsert_failure(
             .error(
                 SITE_ID,
                 format!("Site {} isn't on this server", store.site_id),
+            )
+            .into(),
+        UpsertStoreError::LocksOutSelf if store.is_disabled => row
+            .error(
+                IS_DISABLED,
+                "This is your last store on this server. You can't disable it, or you couldn't \
+                 log in again",
+            )
+            .into(),
+        UpsertStoreError::LocksOutSelf => row
+            .error(
+                SITE_ID,
+                "This is your last store on this server. You can't move it to another site, or \
+                 you couldn't log in again",
             )
             .into(),
     }

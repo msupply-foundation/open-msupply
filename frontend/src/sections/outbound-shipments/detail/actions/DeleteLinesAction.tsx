@@ -12,6 +12,8 @@ export interface DeleteLinesActionProps {
   /** The selected LINE rows (leaves — the view resolves group selections). */
   selectedLines: () => OutboundLineFragment[];
   disabled: boolean;
+  /** Why the user may not delete lines — the edit permission they lack. */
+  disabledReason?: string | undefined;
   /**
    * Something committed — the view refetches (stock released,
    * OMS-REG-SMV-03.13).
@@ -45,7 +47,8 @@ export const DeleteLinesAction: Component<DeleteLinesActionProps> = props => {
         variant="danger"
         icon={<TrashIcon />}
         data-testid="delete-lines-button"
-        disabled={props.disabled}
+        disabled={props.disabled || !!props.disabledReason}
+        disabledReason={props.disabledReason}
         onClick={() => setConfirmOpen(true)}
       >
         {t('label.delete')}

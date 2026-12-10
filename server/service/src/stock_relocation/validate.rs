@@ -21,8 +21,6 @@ pub struct CheckedMovement {
 pub enum ValidateMovementError {
     StockLineDoesNotExist,
     NotThisStoreStockLine,
-    SourceLocationOnHold(String),
-    DestinationLocationOnHold(String),
     DestinationLocationDoesNotExist,
     IncorrectLocationType,
     NotEnoughStock(String),
@@ -45,11 +43,10 @@ pub fn validate_line_movement(
             CommonStockLineError::DatabaseError(error) => DatabaseError(error),
         })?;
 
-    if let Some(source_location) = &stock_line.location_row
-        && source_location.on_hold
-    {
-        return Err(SourceLocationOnHold(source_location.id.clone()));
-    }
+    // A held location is not checked on either side: on hold stops stock being issued,
+    // not relocated, so stock can be moved into a held location (quarantine) and out of
+    // one (release). Moving needs the Edit stock permission, which every stock
+    // relocation mutation requires.
 
     if movement.number_of_packs < 1.0 {
         return Err(InvalidNumberOfPacks);
@@ -67,9 +64,6 @@ pub fn validate_line_movement(
             let destination = LocationRowRepository::new(connection)
                 .find_one_by_id(store_id, destination_location_id)?
                 .ok_or(DestinationLocationDoesNotExist)?;
-            if destination.on_hold {
-                return Err(DestinationLocationOnHold(destination.id.clone()));
-            }
             if let Some(restricted_type) = &stock_line.item_row.restricted_location_type_id
                 && destination.location_type_id.as_ref() != Some(restricted_type)
             {

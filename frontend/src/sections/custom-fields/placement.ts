@@ -170,6 +170,8 @@ export const valueTypeLabelKey = (
       return 'label.custom-field-type-boolean';
     case 'OPTION':
       return 'label.custom-field-type-option';
+    case 'MULTI_OPTION':
+      return 'label.custom-field-type-multi-option';
   }
   return 'label.custom-field-type-text';
 };

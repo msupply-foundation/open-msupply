@@ -1,8 +1,9 @@
 # The Simple screen's medicines (spec/prescriptions › the Simple screen): the
 # store's common medicines that it can still dispense, and any medicine chosen
 # from the screen's search (› another amount, and other medicines).
-# isVisibleOrOnHand drops an item that is no longer visible in the store and
-# has none on hand, so it gets no card — the same items the search offers.
+# isVisibleOrOnHand and isActiveOrOnHand drop an item that is no longer
+# visible in the store, or no longer active, and has none on hand, so it gets
+# no card — the same items the search offers.
 # Each batch carries what the shared allocation policy needs to choose batches
 # the way the line editor does — hold, expiry and VVM for the bars, expiry
 # (and VVM priority) for the fill order, the sell price for a line's price
@@ -19,7 +20,7 @@ query simpleDispensingItems(
     filter: {
       id: { equalAny: $ids }
       type: { equalTo: STOCK }
-      isActive: true
+      isActiveOrOnHand: true
       isVisibleOrOnHand: true
     }
     page: $page

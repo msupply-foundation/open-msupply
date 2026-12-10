@@ -6,7 +6,8 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 // registry by the menu, the palette and the router alike. This asserts the
 // registry rows the immunisation-programs spec relies on, and that no
 // PERMISSION gates the destination: reading needs none (rules § access), the
-// write permission is mirrored at the click, not the route.
+// write permission is mirrored on the screen's actions (disabled with the
+// reason), not the route.
 //
 // Anchors: rules § access (not a behaviour) (reads answer everywhere they
 // are reached), and the navigation half of OMS-REG-IMM-01.74 (every user

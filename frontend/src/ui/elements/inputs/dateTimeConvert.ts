@@ -2,14 +2,19 @@
  * Pure conversions shared by DateField / DateTimeField / TimeField. All local
  * arithmetic uses the device timezone (see ui-standards/inputs.md § Dates &
  * times) on plain JS Dates; the parsing and formatting here use no date
- * library. The default pattern is the app language's date-fns short date
- * (`localeDateFormat()`), the same `P` the table cells render, and month names
- * come from `locale()`: both are src/intl boundary imports recorded in
- * src/ui/CLAUDE.md. They follow the APP language, not the device locale: a
+ * library. The default pattern is the app language's numeric short date
+ * (`localeDateFormat()`), the same date the table cells render, and month
+ * names come from `monthNames()`: both are src/intl boundary imports recorded
+ * in src/ui/CLAUDE.md. They follow the APP language, not the device locale: a
  * French UI shows "juil.", whatever the OS is set to.
  */
 
-import { locale, localeDateFormat } from '../../../intl';
+import {
+  locale,
+  localeDateFormat,
+  monthNames,
+  toLatinDigits,
+} from '../../../intl';
 import {
   dateToCalendarDate,
   calendarDateToDate,
@@ -88,24 +93,6 @@ export const defaultDateFormat = (): string => localeDateFormat();
 
 const TOKEN = /yyyy|yy|MMMM|MMM|MM|M|dd|d/g;
 
-/**
- * Localised month names for the app language, `[short, long]` per month.
- * Always the Gregorian months the value is stored in: left to the browser,
- * Dari and Pashto would name the Solar Hijri month instead (Mizan for most
- * of October).
- */
-const monthNames = (): { short: string; long: string }[] =>
-  Array.from({ length: 12 }, (_, i) => ({
-    short: new Date(2000, i, 1).toLocaleDateString(locale(), {
-      month: 'short',
-      calendar: 'gregory',
-    }),
-    long: new Date(2000, i, 1).toLocaleDateString(locale(), {
-      month: 'long',
-      calendar: 'gregory',
-    }),
-  }));
-
 // Placeholder token letters per language — only the letters that differ from
 // English (day/year initials): French jour/année → J/A; M (mois) coincides.
 // Languages absent here (en, ar — the MUI convention keeps Latin tokens for
@@ -168,9 +155,10 @@ export const formatCalendarDate = (
 
 /**
  * Typed date text → ISO `YYYY-MM-DD`, interpreting the day/month/year ORDER
- * from `format`. Lenient about separators (`/ - .`, spaces) and month form
- * (numeric or a localised name). A format with no day token (`MMM yyyy`, a
- * month-only field) reads a month and year as that month's 1st. '' → null
+ * from `format`. Lenient about separators (`/ - .`, spaces), month form
+ * (numeric or a localised name) and digit system (Latin, Arabic-Indic or
+ * extended Arabic). A format with no day token (`MMM yyyy`, a month-only
+ * field) reads a month and year as that month's 1st. '' → null
  * (cleared); anything unparseable or out-of-range → undefined (invalid — the
  * caller keeps the text for a fix).
  */
@@ -178,7 +166,10 @@ export const parseDateInput = (
   text: string,
   format = defaultDateFormat()
 ): string | null | undefined => {
-  const s = text.trim();
+  // A Dari or Pashto keyboard types extended-Arabic digits (`۰۸`), an Arabic
+  // one Arabic-Indic (`٠٨`); both read as the Latin digits they stand for
+  // (#1327).
+  const s = toLatinDigits(text.trim());
   if (!s) return null;
 
   // The order the three components appear in the format.

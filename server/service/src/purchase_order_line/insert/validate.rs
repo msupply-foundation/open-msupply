@@ -43,6 +43,8 @@ pub fn validate(
                 .ok()
                 .flatten()
         })
+        // A purchase order brings stock in, so it takes no new line for an inactive item.
+        .filter(|item| item.is_active)
         .ok_or(InsertPurchaseOrderLineError::ItemDoesNotExist)?;
 
     let item_store = ItemStoreJoinRowRepository::new(connection)

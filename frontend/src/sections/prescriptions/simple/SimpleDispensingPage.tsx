@@ -1573,6 +1573,7 @@ const SimpleDispensingPage: Component = () => {
               storeId={storeOpened}
               // The same medicines as the line editor's search.
               includeHiddenWithStock
+              includeInactiveWithStock
               width="full"
               clearable={false}
               disabled={!canPress() || locked() || viewingId() !== undefined}
@@ -1721,6 +1722,7 @@ const SimpleDispensingPage: Component = () => {
             update(removeLine(lines, itemId));
           }}
           correctStock={{
+            storeId: storeOpened,
             allowed: canCorrect(),
             open: (itemId, refocus) =>
               setCorrecting({ itemId, typed: 0, refocus }),
@@ -1779,6 +1781,7 @@ const SimpleDispensingPage: Component = () => {
             available={available(card())}
             locked={locked()}
             correctStock={{
+              storeId: storeOpened,
               allowed: canCorrect(),
               open: (typed, refocus) =>
                 setCorrecting({ itemId: card().item.id, typed, refocus }),

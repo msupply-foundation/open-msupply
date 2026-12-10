@@ -13,11 +13,13 @@
   cursor: pointer;
 }
 
-/* An action that ends a sentence (an alert's Dismiss, a Change after a
-   value): the action blue links use, so it reads as something to press
-   rather than as part of what the sentence says. */
+/* An action that ends or starts a sentence (an alert's Dismiss, a Change
+   after a value, a card's Download the template): the action blue's readable
+   shade, so it reads as something to press rather than as part of what the
+   sentence says, and still clears 4.5:1 as body-size text on a card in both
+   themes (--secondary-main is a fill colour, 3.9:1 on white). */
 .button[data-tone='action'] {
-  color: var(--secondary-main);
+  color: var(--secondary-text);
 }
 
 @media (hover: hover) {
@@ -30,4 +32,19 @@
   outline: 2px solid var(--secondary-main);
   outline-offset: 2px;
   border-radius: var(--radius-sm);
+}
+
+/* `busy`: what it started is still running. A progress cursor, and the
+   thicker underline held off, so hovering doesn't invite a second press. */
+.button[aria-busy='true'] {
+  cursor: progress;
+  text-decoration-thickness: 1px;
+}
+
+/* The busy ring before the words: the library's Spinner at the text's size
+   (decorative, as aria-busy says it), spaced from the words and sitting on
+   the text's line. Inline, so the sentence wraps around it. */
+.busyRing {
+  margin-inline-end: 0.3em;
+  vertical-align: -0.1em;
 }

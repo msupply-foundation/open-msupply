@@ -55,6 +55,13 @@ pub fn generate_requisition_lines(
     item_ids: Vec<String>,
     period_end: Option<NaiveDate>,
 ) -> Result<Vec<RequisitionLineRow>, PluginOrRepositoryError> {
+    // An internal order brings stock in, so it takes no new line for an inactive item.
+    let item_ids: Vec<String> = ItemRowRepository::new(&ctx.connection)
+        .find_many_by_id(&item_ids)?
+        .into_iter()
+        .filter(|item| item.is_active)
+        .map(|item| item.id)
+        .collect();
     let item_stats_rows = get_item_stats(&ctx.connection, store_id, None, item_ids, period_end)?;
     let populate_price_per_unit = get_indicative_price_pref(&ctx.connection, store_id)?;
     let item_ids = item_stats_rows

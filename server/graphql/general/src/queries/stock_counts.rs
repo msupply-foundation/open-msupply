@@ -34,8 +34,11 @@ impl StockCounts {
         let service_ctx = service_provider.basic_context()?;
         let service = &service_provider.stock_expiry_count_service;
         let days_till_expired = self.days_till_expired.unwrap_or(7);
+        // The window stops the day before today + days_till_expired, so with 30
+        // a batch expiring on day 30 is counted in expiring_in_next_three_months
+        // (which starts there) and not in both.
         let date = Utc::now().with_timezone(&self.timezone_offset).date_naive()
-            + Duration::days(days_till_expired as i64);
+            + Duration::days(days_till_expired as i64 - 1);
         let expired = self.expired(ctx).await?;
         let expiring =
             service.count_expired_stock(&service_ctx, &self.store_id, None, Some(date))? - expired;

@@ -6,7 +6,8 @@ use repository::{
     ContextRow, ContextRowRepository, CurrencyRow, CurrencyRowRepository, ItemRow,
     ItemRowRepository, LocationRow, LocationRowRepository, LocationTypeRow,
     LocationTypeRowRepository, MasterListRow, MasterListRowRepository, NameRow, NameRowRepository,
-    NameRowType, RepositoryError, StorageConnection, StoreRow, StoreRowRepository, UnitRow,
+    NameRowType, NameTagRow, NameTagRowRepository, PeriodScheduleRow, PeriodScheduleRowRepository,
+    ProgramRow, RepositoryError, StorageConnection, StoreRow, StoreRowRepository, UnitRow,
     UnitRowRepository, UserAccountRow, UserAccountRowRepository, trim_spaces,
 };
 use std::collections::HashMap;
@@ -117,6 +118,36 @@ impl Keyed for ContextRow {
     }
 }
 
+/// By name, in any letter case, as sync from legacy mSupply finds a program's tags.
+impl Keyed for NameTagRow {
+    const ANY_CASE: bool = true;
+    fn id(&self) -> &str {
+        &self.id
+    }
+    fn key(&self) -> &str {
+        &self.name
+    }
+}
+
+impl Keyed for PeriodScheduleRow {
+    fn id(&self) -> &str {
+        &self.id
+    }
+    fn key(&self) -> &str {
+        &self.name
+    }
+}
+
+/// By name, its master list's.
+impl Keyed for ProgramRow {
+    fn id(&self) -> &str {
+        &self.id
+    }
+    fn key(&self) -> &str {
+        &self.name
+    }
+}
+
 /// `record`'s key, such as its code, for a message; `id` when there's no record.
 pub fn key_or<'a, R: Keyed>(record: Option<&'a R>, id: &'a str) -> &'a str {
     record.map_or(id, R::key)
@@ -178,6 +209,26 @@ impl KeyedTable for MasterListRowRepository<'_> {
         self.find_one_by_id(id)
     }
     fn find_by_key(&self, name: &str) -> Result<Vec<MasterListRow>, RepositoryError> {
+        self.find_by_trimmed_name(name)
+    }
+}
+
+impl KeyedTable for NameTagRowRepository<'_> {
+    type Record = NameTagRow;
+    fn find_by_id(&self, id: &str) -> Result<Option<NameTagRow>, RepositoryError> {
+        self.find_one_by_id(id)
+    }
+    fn find_by_key(&self, name: &str) -> Result<Vec<NameTagRow>, RepositoryError> {
+        self.find_by_trimmed_name_any_case(name)
+    }
+}
+
+impl KeyedTable for PeriodScheduleRowRepository<'_> {
+    type Record = PeriodScheduleRow;
+    fn find_by_id(&self, id: &str) -> Result<Option<PeriodScheduleRow>, RepositoryError> {
+        self.find_one_by_id(id)
+    }
+    fn find_by_key(&self, name: &str) -> Result<Vec<PeriodScheduleRow>, RepositoryError> {
         self.find_by_trimmed_name(name)
     }
 }
@@ -378,6 +429,22 @@ pub fn record_conflict(
     )
 }
 
+/// For a row whose lookup key another record already has. Names the earlier row that has it, or
+/// else the record's id. `record` is `None` for a record named only by its key.
+pub fn key_taken(
+    column: &str,
+    key: &str,
+    record: Option<&str>,
+    saved_id: &str,
+    earlier_row: Option<u32>,
+) -> String {
+    let by = record.map_or(String::new(), |record| format!(" by {record}"));
+    match earlier_row {
+        Some(earlier_row) => format!("{column} {key} is already used{by} on row {earlier_row}"),
+        None => format!("{column} {key} is already used{by} (id {saved_id})"),
+    }
+}
+
 /// A row's reference that differs from its record's, in a lookup key. On the code column if the
 /// row fills it, else the id column; each is (column, saved value).
 fn reference_conflict(
@@ -406,12 +473,14 @@ fn reference_conflict(
     )
 }
 
-/// For `Found::NewIdBesideKey`: the row repeats `record`'s whole key with another id.
-fn new_id_conflict(row: &Row, record: &str, saved_id: &str, id: &str) -> RowError {
-    row.error(
-        "id",
-        format!("id conflict: {record} has id {saved_id}, but this row has id {id}"),
-    )
+/// For `Found::NewIdBesideKey`: the row repeats `record`'s whole key with another id. Names the
+/// earlier row that has it, or else the record's id.
+fn new_id_conflict(row: &Row, record: &str, saved_id: &str) -> RowError {
+    let message = match row.changed_by(saved_id) {
+        Some(earlier_row) => format!("{record} already exists on row {earlier_row}"),
+        None => format!("{record} already exists (id {saved_id})"),
+    };
+    row.error("id", message)
 }
 
 /// How `find_by_id_or_composite_key` found the record it passes to `check`.
@@ -500,7 +569,7 @@ pub fn key_conflict<D>(
             record_id,
             id,
         ),
-        _ => new_id_conflict(row, &record, record_id, id),
+        _ => new_id_conflict(row, &record, record_id),
     }))
 }
 
@@ -576,6 +645,19 @@ pub fn find_record<T: KeyedTable>(
             record_conflict(column, name(saved), saved.key(), saved.id(), key, id),
         )
     };
+    let taken = |saved: &T::Record, key: &str| {
+        let record = name(saved);
+        row.error(
+            column,
+            key_taken(
+                column,
+                key,
+                (record != saved.key()).then_some(record),
+                saved.id(),
+                row.changed_by(saved.id()),
+            ),
+        )
+    };
     let Some(key) = key else {
         return Ok(Ok(match id {
             Some(id) => table.find_by_id(id)?,
@@ -592,7 +674,7 @@ pub fn find_record<T: KeyedTable>(
                 Some(saved) => Err(conflict(&saved, id, key)),
                 // A new id beside a saved key is a copied row with one column edited.
                 None => match by_key.first() {
-                    Some(saved) => Err(conflict(saved, id, key)),
+                    Some(saved) => Err(taken(saved, key)),
                     None => Ok(None),
                 },
             },
@@ -625,14 +707,26 @@ pub fn find_by_id_or_name<T: KeyedTable>(
     )
 }
 
-/// For a row whose name an active `noun` (`other_id`) already has.
-pub fn duplicate_name_error(row: &Row, noun: &str, other_id: &str, name: &str) -> RowError {
+/// For a row whose name another `noun` (`other_id`) already has. `has_active_flag` offers making
+/// one inactive too, as only an active record's name is taken in such a table.
+pub fn duplicate_name_error(
+    row: &Row,
+    noun: &str,
+    other_id: &str,
+    name: &str,
+    has_active_flag: bool,
+) -> RowError {
     // Nouns are ASCII, so the first byte is the first letter.
     let capitalised = format!("{}{}", noun[..1].to_uppercase(), &noun[1..]);
+    let or_inactive = if has_active_flag {
+        ", or make one of them inactive"
+    } else {
+        ""
+    };
     row.error(
         "name",
         format!(
-            "{capitalised} {other_id} is already named {name}. Give this {noun} another name, or make one of them inactive"
+            "{capitalised} {other_id} is already named {name}. Give this {noun} another name{or_inactive}"
         ),
     )
 }

@@ -9,6 +9,7 @@ import { Breadcrumb } from '../../../ui/layout/Header/Breadcrumb';
 import { HeaderButtons } from '../../../ui/layout/Header/HeaderButtons';
 import { Button } from '../../../ui/elements/buttons/Button';
 import { createAddAction } from '../../../ui/utils/keyActions';
+import { hasPermission } from '../../../store/storeContext';
 import { ALT_N } from '../../../ui/utils/shortcuts';
 import {
   DataTable,
@@ -236,10 +237,19 @@ const InternalOrdersList: Component = () => {
   // must not be started twice (OMS-REG-KBD-02.14/.15's "once activated, the
   // control MUST stop accepting a second activation", which for a key means
   // declining it).
+  // Creating and deleting both need the edit permission; without it they
+  // stay on screen, disabled with the reason (ui-standards/validation.md §
+  // permission gating).
+  const editReason = () =>
+    hasPermission('REQUISITION_MUTATE')
+      ? undefined
+      : t('messages.edit-internal-orders-not-allowed');
+
   createAddAction({
     name: 'label.new-internal-order',
     run: () => void startCreate(),
     disabled: () => context.loading || checking(),
+    disabledReason: editReason,
   });
 
   const onCreated = (id: string) => {
@@ -431,7 +441,8 @@ const InternalOrdersList: Component = () => {
               data-testid="new-internal-order-button"
               // Disabled until the store context (and so the stocktake-warning
               // gate) is known; busy while the on-click stocktake check runs.
-              disabled={context.loading || checking()}
+              disabled={context.loading || checking() || !!editReason()}
+              disabledReason={editReason()}
               loading={checking()}
               onClick={() => void startCreate()}
             >
@@ -499,7 +510,8 @@ const InternalOrdersList: Component = () => {
             variant="ghost"
             shortcut={ALT_N}
             data-testid="nothing-here-create-button"
-            disabled={context.loading || checking()}
+            disabled={context.loading || checking() || !!editReason()}
+            disabledReason={editReason()}
             onClick={() => void startCreate()}
           >
             {t('button.create-a-new-one')}
@@ -520,16 +532,18 @@ const InternalOrdersList: Component = () => {
             selectedIds={selectedIds}
             onDeleted={onDeleted}
             canDelete={allSelectedDeletable}
+            disabledReason={editReason()}
           />
         }
         config={tableConfig.config()}
         setConfig={tableConfig.setConfig}
         configIsDefault={tableConfig.isConfigDefault()}
         onSaveGlobalDefault={
-          tableConfig.canSaveGlobalDefault()
+          tableConfig.offerGlobalDefault()
             ? tableConfig.saveGlobalTableConfig
             : undefined
         }
+        saveGlobalDefaultReason={tableConfig.globalDefaultReason()}
         pagination={{
           offset: query().offset,
           pageSize: query().first,

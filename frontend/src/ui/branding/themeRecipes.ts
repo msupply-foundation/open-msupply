@@ -541,9 +541,9 @@ export const NOT_THEMABLE: Record<string, string> = {
   // An alias in tokens.css: its whole job is to track --secondary-main.
   '--info-main': 'aliases --secondary-main',
   // An alias too: the readable one of the accent's shades in each mode
-  // (light --secondary-dark, dark --secondary-main), so it follows the accent.
+  // (light --secondary-dark, dark --secondary-light), so it follows the accent.
   '--secondary-text':
-    'aliases --secondary-dark (light) / --secondary-main (dark)',
+    'aliases --secondary-dark (light) / --secondary-light (dark)',
   // Shadows and the scrim: no role (Carl 2026-07-30), reachable via `tokens`.
   '--shadow-1': 'no shadow role — use `tokens`',
   '--shadow-2': 'no shadow role — use `tokens`',

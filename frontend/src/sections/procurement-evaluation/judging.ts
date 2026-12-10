@@ -1,10 +1,10 @@
-import { localisedDateTime, t, type LocaleKey } from '@/intl';
+import { t, type LocaleKey } from '@/intl';
 import type {
   EvaluateTenderQuoteVariables,
   UpdateTenderLineEvaluationVariables,
 } from './evaluation.generated';
 import type { TenderStatus } from './evaluateList';
-import { quotesCloseNotice } from './evaluateList';
+import { quotesCloseNotice, quotesCloseText } from './evaluateList';
 import {
   decisionOf,
   decisionText,
@@ -54,7 +54,7 @@ export const evaluationMode = (
 
 /**
  * Before the response deadline the line page says when evaluation opens: the
- * tab's notice, "Quotes close on … They can be evaluated after that.". It is
+ * tab's notice, "Quotes close at … You can evaluate them after that.". It is
  * also the reason the disabled decisions give.
  */
 export const evaluationOpensNotice = (
@@ -416,14 +416,15 @@ const REJECTION_KEY: Record<string, LocaleKey | undefined> = {
 
 /** What a rejected change says, in the user's language; any other rejection
  *  falls back to the server's description. */
-export const rejectionText = (error: EvaluationRejection): string => {
+export const rejectionText = (
+  error: EvaluationRejection,
+  now: Date = new Date()
+): string => {
   if (
     error.__typename === 'TenderResponseDeadlineNotPassed' &&
     error.responseDeadlineDatetime
   )
-    return t('tender.evaluation.quotes-close-notice', {
-      datetime: localisedDateTime(error.responseDeadlineDatetime),
-    });
+    return quotesCloseText(error.responseDeadlineDatetime, now);
   if (
     error.__typename === 'TenderQuoteRankOutOfRange' &&
     error.acceptableQuoteCount !== undefined

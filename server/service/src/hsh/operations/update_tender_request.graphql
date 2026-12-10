@@ -1,7 +1,0 @@
-mutation UpdateTenderRequest($input: UpdateTenderRequestInput!) {
-  updateTenderRequest(input: $input) {
-    ... on TenderRequestNode {
-      ...TenderRequest
-    }
-  }
-}

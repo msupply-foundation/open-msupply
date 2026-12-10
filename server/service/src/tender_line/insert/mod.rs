@@ -5,7 +5,7 @@ use repository::{
 
 use crate::{
     activity_log::activity_log_entry,
-    invoice_line::validate::check_item_exists,
+    invoice_line::validate::check_active_item_exists,
     service_provider::ServiceContext,
     tender::common::{TenderLookupError, find_store_tender},
     tender_line::{
@@ -93,7 +93,7 @@ pub(crate) fn add_line(
     if repository.find_one_by_id_any_store(&input.id)?.is_some() {
         return Err(InsertTenderLineError::TenderLineAlreadyExists);
     }
-    if check_item_exists(connection, &input.item_id)?.is_none() {
+    if check_active_item_exists(connection, &input.item_id)?.is_none() {
         return Err(InsertTenderLineError::ItemDoesNotExist);
     }
     if visible_items(connection, store_id, vec![input.item_id.clone()])?.is_empty() {

@@ -10,9 +10,9 @@ export const pluralCategory = (
   locale: SupportedLocale,
   count: number
 ): Intl.LDMLPluralRule => {
-  // Use the number locale (bare language part) so plural rules match the
-  // language, not any numbering-system tag.
-  const tag = LOCALE_META[locale].numberLocale.split('-')[0] ?? locale;
+  // The CLDR locale's bare language, so plural rules match the language, not
+  // any region or numbering-system tag.
+  const tag = LOCALE_META[locale].cldr.split('-')[0] ?? locale;
   let rules = cache.get(tag);
   if (!rules) {
     rules = new Intl.PluralRules(tag);

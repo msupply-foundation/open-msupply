@@ -22,6 +22,14 @@
   padding: 1rem;
 }
 
+/* `fullWidth`: inside a card, whose edges and padding already frame it, the
+   panel fills the card's width and adds no padding of its own, so the upload
+   zone and the list line up with the card's other content. */
+.panel[data-full-width] {
+  max-width: none;
+  padding: 0;
+}
+
 /* Section heading above the upload zone / file list ("Upload documents",
    "Uploaded documents"). Type style comes from <Text variant="heading">; the
    panel owns only the spacing below it and its colour. */
@@ -39,6 +47,12 @@
   container-type: inline-size;
   display: flex;
   flex-direction: column;
+}
+
+/* An empty list with nothing to say (`emptyText={null}`, no heading) takes no
+   room, so no gap opens under the upload area. */
+.list[hidden] {
+  display: none;
 }
 
 /* Versioned list: file name, then who uploaded the row's version and when,

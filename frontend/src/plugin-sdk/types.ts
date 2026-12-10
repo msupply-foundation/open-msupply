@@ -485,6 +485,12 @@ export interface FormParticipation {
   onAfterSave: (
     handler: (context: SaveContext) => void | Promise<void>
   ) => void;
+  /**
+   * Whether the user has tried to save this form. Reactive. Pass it as
+   * `createFormValidation`'s `armed`, so a required field's error waits for
+   * Save, as the host's own forms do.
+   */
+  saveAttempted: () => boolean;
 }
 
 // ── The prescription payment-form slot ──────────────────────────────────────
@@ -1141,7 +1147,24 @@ export type ConfigurationEditorProps<Config = unknown> = {
   readonly value: Config;
   /** Report the WHOLE new value — the host stores exactly what it is given. */
   readonly onChange: (next: Config) => void;
+  /**
+   * The editor's part in the dialog's Save: a field reported invalid holds
+   * Save back, with its message shown beside the buttons; `saveAttempted`
+   * turns true when Save is pressed; a before-save handler can veto. One
+   * stable object, released with the editor.
+   */
+  readonly form: ConfigurationFormParticipation;
 };
+
+/**
+ * The part of `FormParticipation` a settings editor has. Not dirty state: the
+ * dialog's Save is always offered. Not after-save: the editor writes nothing of
+ * its own, since the host stores the whole value.
+ */
+export type ConfigurationFormParticipation = Pick<
+  FormParticipation,
+  'setValidity' | 'saveAttempted' | 'onBeforeSave'
+>;
 
 /**
  * A plugin's settings editor. `Config` defaults to `unknown` for the same

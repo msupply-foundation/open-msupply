@@ -1,7 +1,7 @@
 import { createMemo, createResource, createSignal, Show } from 'solid-js';
 import type { Component } from 'solid-js';
 import { useNavigate, useParams } from '@solidjs/router';
-import { graphqlFetch, reportPermissionDenied } from '../../../api/graphql';
+import { graphqlFetch } from '../../../api/graphql';
 import { gated } from '../../../api/gated';
 import { hasPermission } from '../../../store/storeContext';
 import { t } from '../../../intl';
@@ -227,21 +227,19 @@ const SupplierReturnsList: Component = () => {
     () => loadedPrefs()?.invoiceStatusOptions ?? []
   );
 
+  // Creating and deleting both need SUPPLIER_RETURN_MUTATE. Without it the
+  // controls are disabled with this reason beside them (ui-standards/
+  // validation § permission gating). The server enforces the same resource.
+  const editReason = () =>
+    hasPermission('SUPPLIER_RETURN_MUTATE')
+      ? undefined
+      : t('messages.edit-supplier-returns-not-allowed');
+
   const onNewReturn = () => {
-    // Preference gate first (rules § preference & permission gates): with
-    // manual returns disabled the notice shows even to a user lacking the
-    // permission.
+    // The preference gate (rules § preference & permission gates). The
+    // permission gate never reaches here: without it the control is disabled.
     if (manualReturnsDisabled()) {
       setDisabledNoticeOpen(true);
-      return;
-    }
-    // Then the standing permission mirror (validation § permission gating):
-    // creating requires SUPPLIER_RETURN_MUTATE. Lacking it, the global
-    // permission-denied modal shows at once — never a toast, and no supplier
-    // picker opens. The server enforces the same resource on the write
-    // regardless.
-    if (!hasPermission('SUPPLIER_RETURN_MUTATE')) {
-      reportPermissionDenied(['SupplierReturnMutate']);
       return;
     }
     setCreateOpen(true);
@@ -251,12 +249,13 @@ const SupplierReturnsList: Component = () => {
   // OMS-REG-KBD-01.14/.15). Declared by the SCREEN, once, for the two controls
   // that trigger it; each carries `shortcut={ALT_N}` for its badge.
   //
-  // Never disabled, because the control never is: `onNewReturn` owns the
-  // preference and permission gates and reports each in its own way (a notice,
-  // or the global permission-denied modal).
+  // Withheld with the controls when the permission is missing: the palette
+  // lists it as unavailable with the same reason. The preference gate stays
+  // in `onNewReturn`, which explains itself with a notice.
   createAddAction({
     name: 'button.new-return',
     run: onNewReturn,
+    disabledReason: editReason,
   });
 
   const currentSort = (): SortState<SortKey> | undefined => {
@@ -407,6 +406,8 @@ const SupplierReturnsList: Component = () => {
               icon={<PlusCircleIcon />}
               shortcut={ALT_N}
               data-testid="new-return-button"
+              disabled={!!editReason()}
+              disabledReason={editReason()}
               onClick={onNewReturn}
             >
               {t('button.new-return')}
@@ -438,6 +439,7 @@ const SupplierReturnsList: Component = () => {
                 stock). The confirmation says so: stock moving is worth
                 stating, even when it moves back. */}
             <DeleteReturnsAction
+              disabledReason={editReason()}
               storeId={params.storeId}
               selectedIds={selectedIds}
               deleteOne={deleteReturn}
@@ -494,6 +496,8 @@ const SupplierReturnsList: Component = () => {
             variant="ghost"
             shortcut={ALT_N}
             data-testid="nothing-here-create-button"
+            disabled={!!editReason()}
+            disabledReason={editReason()}
             onClick={onNewReturn}
           >
             {t('button.create-a-new-one')}
@@ -505,13 +509,15 @@ const SupplierReturnsList: Component = () => {
         config={tableConfig.config()}
         setConfig={tableConfig.setConfig}
         configIsDefault={tableConfig.isConfigDefault()}
-        // Central-server admins (EDIT_CENTRAL_DATA) can promote their layout to
-        // the install-wide default; everyone else gets no action.
+        // Save as default: offered on the central server only, and
+        // there disabled with the reason without the central-data
+        // permission (createTableConfig).
         onSaveGlobalDefault={
-          tableConfig.canSaveGlobalDefault()
+          tableConfig.offerGlobalDefault()
             ? tableConfig.saveGlobalTableConfig
             : undefined
         }
+        saveGlobalDefaultReason={tableConfig.globalDefaultReason()}
         // Pagination renders as an overlay INSIDE the table, not in a page
         // footer band — consistent with the stocktakes list (kdd/table-state).
         // State stays page-owned / URL-backed.

@@ -1636,7 +1636,7 @@
       "excel_template_buffer": null
     },
     {
-      "id": "item-usage_3_5_0_false",
+      "id": "item-usage_3_5_1_false",
       "name": "Item Usage",
       "description": null,
       "template": {
@@ -1661,7 +1661,7 @@
             "type": "TeraTemplate",
             "data": {
               "output": "Html",
-              "template": "<style>\n  {% include \"style.css\" %}\n</style>\n\n<div class=\"container\">\n  <table>\n    <thead>\n      <tr class=\"heading\">\n        <td>{{t(k=\"label.code\", f=\"Code\")}}</td>\n        <td>{{t(k=\"label.name\", f=\"Name\")}}</td>\n        <td>{{t(k=\"report.stock-on-hand\", f=\"Stock on hand\")}}</td>\n        <td>{{t(k=\"report.stock-on-order\", f=\"Stock on order\")}}</td>\n        <td>{{t(k=\"report.amc-12-months\", f=\"AMC (12 months)\")}}</td>\n        <td>{{t(k=\"report.amc-24-months\", f=\"AMC (24 months)\")}}</td>\n        <td>{{t(k=\"report.amc-for-lookback\", f=\"AMC (lookback period)\")}}</td>\n        <td>{{t(k=\"report.months-cover\", f=\"Months cover\")}}</td>\n        <td>\n          {{t(k=\"report.usage-this-month\", f=\"Monthly usage (this month)\")}}\n        </td>\n        <td>\n          {{t(k=\"report.usage-last-month\", f=\"Monthly usage (last month)\")}}\n        </td>\n        <td>\n          {{t(k=\"report.usage-2-months-prior\", f=\"Monthly usage (2 months\n          ago)\")}}\n        </td>\n        <td>{{t(k=\"report.expiring-6-months\", f=\"Expiring in 6 months\")}}</td>\n        <td>{{t(k=\"report.expiring-12-months\", f=\"Expiring in 12 months\")}}</td>\n      </tr>\n    </thead>\n    <tbody>\n      {% for item in data.items.nodes %}\n      <tr>\n        <td>{{item.code}}</td>\n        <td>{{item.name}}</td>\n        <td style=\"text-align: right\">{{item.SOH | round( precision=1)}}</td>\n        <td style=\"text-align: right\">{{item.stockOnOrder}}</td>\n        <td style=\"text-align: right\">{{item.AMC12 | round( precision=1)}}</td>\n        <td style=\"text-align: right\">{{item.AMC24 | round( precision=1)}}</td>\n        <td style=\"text-align: right\">{{item.AMC | round( precision=1)}}</td>\n        <td style=\"text-align: right\">{{item.MOS | round( precision=1)}}</td>\n        <td style=\"text-align: right\">{{item.monthConsumption}}</td>\n        <td style=\"text-align: right\">{{item.lastMonthConsumption  | round( precision=1)}}</td>\n        <td style=\"text-align: right\">{{item.twoMonthsAgoConsumption | round( precision=1)}}</td>\n        <td style=\"text-align: right\">{{item.expiringInSixMonths}}</td>\n        <td style=\"text-align: right\">{{item.expiringInTwelveMonths}}</td>\n      </tr>\n      {% endfor %}\n    </tbody>\n  </table>\n</div>\n"
+              "template": "<style>\n  {% include \"style.css\" %}\n</style>\n\n<div class=\"container\">\n  <table>\n    <thead>\n      <tr class=\"heading\">\n        <td>{{t(k=\"label.code\", f=\"Code\")}}</td>\n        <td>{{t(k=\"label.name\", f=\"Name\")}}</td>\n        <td>{{t(k=\"report.stock-on-hand\", f=\"Stock on hand\")}}</td>\n        <td>{{t(k=\"report.stock-on-order\", f=\"Stock on order\")}}</td>\n        <td>{{t(k=\"report.amc-12-months\", f=\"AMC (12 months)\")}}</td>\n        <td>{{t(k=\"report.amc-24-months\", f=\"AMC (24 months)\")}}</td>\n        <td>{{t(k=\"report.amc-for-lookback\", f=\"AMC (lookback period)\")}}</td>\n        <td>{{t(k=\"report.months-cover\", f=\"Months cover\")}}</td>\n        <td>\n          {{t(k=\"report.usage-this-month\", f=\"Monthly usage (this month)\")}}\n        </td>\n        <td>\n          {{t(k=\"report.usage-last-month\", f=\"Monthly usage (last month)\")}}\n        </td>\n        <td>\n          {{t(k=\"report.usage-2-months-prior\", f=\"Monthly usage (2 months\n          ago)\")}}\n        </td>\n        <td>{{t(k=\"report.units-expiring-6-months\", f=\"Units expiring in 6 months\")}}</td>\n        <td>{{t(k=\"report.units-expiring-12-months\", f=\"Units expiring in 12 months\")}}</td>\n      </tr>\n    </thead>\n    <tbody>\n      {% for item in data.items.nodes %}\n      <tr>\n        <td>{{item.code}}</td>\n        <td>{{item.name}}</td>\n        <td style=\"text-align: right\">{{item.SOH | round( precision=1)}}</td>\n        <td style=\"text-align: right\">{{item.stockOnOrder}}</td>\n        <td style=\"text-align: right\">{{item.AMC12 | round( precision=1)}}</td>\n        <td style=\"text-align: right\">{{item.AMC24 | round( precision=1)}}</td>\n        <td style=\"text-align: right\">{{item.AMC | round( precision=1)}}</td>\n        <td style=\"text-align: right\">{{item.MOS | round( precision=1)}}</td>\n        <td style=\"text-align: right\">{{item.monthConsumption}}</td>\n        <td style=\"text-align: right\">{{item.lastMonthConsumption  | round( precision=1)}}</td>\n        <td style=\"text-align: right\">{{item.twoMonthsAgoConsumption | round( precision=1)}}</td>\n        <td style=\"text-align: right\">{{item.expiringInSixMonths | round( precision=1)}}</td>\n        <td style=\"text-align: right\">{{item.expiringInTwelveMonths | round( precision=1)}}</td>\n      </tr>\n      {% endfor %}\n    </tbody>\n  </table>\n</div>\n"
             }
           },
           "query.graphql": {
@@ -1699,16 +1699,16 @@
             "type": "SQLQuery",
             "data": {
               "name": "expiringInSixMonths",
-              "query_sqlite": "WITH \n    this_month AS (\n        SELECT date(instant_to_calendar_date(datetime('now'), $timezone)) AS this_month\n    ),\n    six_months AS (\n        SELECT date(instant_to_calendar_date(datetime('now'), $timezone), '+6 months') AS six_months\n    )\nSELECT \n    stock_line.id,\n    i.item_id,\n    SUM(stock_line.available_number_of_packs) AS quantity\nFROM stock_line, six_months, this_month\nINNER JOIN item_link i ON i.id = stock_line.item_link_id\nWHERE stock_line.expiry_date < six_months AND stock_line.store_id = $storeId\nGROUP BY i.item_id\n",
-              "query_postgres": "WITH \n    this_month AS (\n        SELECT date_trunc('month', instant_to_calendar_date(now() AT TIME ZONE 'UTC', $timezone)) AS this_month\n    ),\n    six_months AS (\n        SELECT date_trunc('month', instant_to_calendar_date(now() AT TIME ZONE 'UTC', $timezone) + interval '6 months') AS six_months\n    )\nSELECT \n    s.id,\n    i.item_id,\n    SUM(s.available_number_of_packs) AS quantity\nFROM stock_line s\nINNER JOIN item_link i ON i.id = s.item_link_id\nINNER JOIN this_month ON true\nINNER JOIN six_months ON true\nWHERE s.expiry_date < six_months AND s.store_id = $storeId\nGROUP BY s.id, i.item_id\n"
+              "query_sqlite": "WITH \n    six_months AS (\n        SELECT date(instant_to_calendar_date(datetime('now'), $timezone), '+6 months', 'floor') AS six_months\n    )\nSELECT \n    i.item_id,\n    SUM(stock_line.total_number_of_packs * stock_line.pack_size) AS quantity\nFROM stock_line, six_months\nINNER JOIN item_link i ON i.id = stock_line.item_link_id\nWHERE stock_line.expiry_date < six_months AND stock_line.store_id = $storeId\nGROUP BY i.item_id\n",
+              "query_postgres": "WITH \n    six_months AS (\n        SELECT instant_to_calendar_date(now() AT TIME ZONE 'UTC', $timezone) + interval '6 months' AS six_months\n    )\nSELECT \n    i.item_id,\n    SUM(s.total_number_of_packs * s.pack_size) AS quantity\nFROM stock_line s\nINNER JOIN item_link i ON i.id = s.item_link_id\nINNER JOIN six_months ON true\nWHERE s.expiry_date < six_months AND s.store_id = $storeId\nGROUP BY i.item_id\n"
             }
           },
           "expiringInTwelveMonths": {
             "type": "SQLQuery",
             "data": {
               "name": "expiringInTwelveMonths",
-              "query_sqlite": "WITH \n    this_month AS (\n        SELECT date(instant_to_calendar_date(datetime('now'), $timezone)) AS this_month\n    ),\n    twelve_months AS (\n        SELECT date(instant_to_calendar_date(datetime('now'), $timezone), '+12 months') AS twelve_months\n    )\nSELECT \n    stock_line.id,\n    i.item_id,\n    SUM(stock_line.available_number_of_packs) AS quantity\nFROM stock_line, twelve_months, this_month\nINNER JOIN item_link i ON i.id = stock_line.item_link_id\nWHERE stock_line.expiry_date < twelve_months AND stock_line.store_id = $storeId\nGROUP BY item_id\n",
-              "query_postgres": "WITH \n    this_month AS (\n        SELECT date_trunc('month', instant_to_calendar_date(now() AT TIME ZONE 'UTC', $timezone)) AS this_month\n    ),\n    twelve_months AS (\n        SELECT date_trunc('month', instant_to_calendar_date(now() AT TIME ZONE 'UTC', $timezone) + interval '12 months') AS twelve_months\n    )\nSELECT \n    s.id,\n    i.item_id,\n    SUM(s.available_number_of_packs) AS quantity\nFROM stock_line s\nINNER JOIN item_link i ON i.id = s.item_link_id\nINNER JOIN this_month ON true\nINNER JOIN twelve_months ON true\nWHERE s.expiry_date < twelve_months AND s.store_id = $storeId\nGROUP BY s.id, i.item_id"
+              "query_sqlite": "WITH \n    twelve_months AS (\n        SELECT date(instant_to_calendar_date(datetime('now'), $timezone), '+12 months', 'floor') AS twelve_months\n    )\nSELECT \n    i.item_id,\n    SUM(stock_line.total_number_of_packs * stock_line.pack_size) AS quantity\nFROM stock_line, twelve_months\nINNER JOIN item_link i ON i.id = stock_line.item_link_id\nWHERE stock_line.expiry_date < twelve_months AND stock_line.store_id = $storeId\nGROUP BY i.item_id\n",
+              "query_postgres": "WITH \n    twelve_months AS (\n        SELECT instant_to_calendar_date(now() AT TIME ZONE 'UTC', $timezone) + interval '12 months' AS twelve_months\n    )\nSELECT \n    i.item_id,\n    SUM(s.total_number_of_packs * s.pack_size) AS quantity\nFROM stock_line s\nINNER JOIN item_link i ON i.id = s.item_link_id\nINNER JOIN twelve_months ON true\nWHERE s.expiry_date < twelve_months AND s.store_id = $storeId\nGROUP BY i.item_id\n"
             }
           },
           "stockOnOrder": {
@@ -1727,13 +1727,13 @@
       },
       "context": "REPORT",
       "sub_context": "StockAndItems",
-      "argument_schema_id": "for_report_item-usage_3_5_0_false",
+      "argument_schema_id": "for_report_item-usage_3_5_1_false",
       "comment": null,
       "is_custom": false,
-      "version": "3.5.0",
+      "version": "3.5.1",
       "code": "item-usage",
       "form_schema": {
-        "id": "for_report_item-usage_3_5_0_false",
+        "id": "for_report_item-usage_3_5_1_false",
         "type": "reportArgument",
         "json_schema": {
           "$schema": "http://json-schema.org/draft-07/schema#",
