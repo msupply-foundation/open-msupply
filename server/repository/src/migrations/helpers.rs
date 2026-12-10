@@ -150,6 +150,30 @@ pub(crate) fn seed_sync_push_request(
     Ok(())
 }
 
+// Inline keys: on Postgres the id column is an enum. A subquery so a missing row is null.
+/// The sync version this site has stored, if any.
+pub(crate) fn sync_version(connection: &StorageConnection) -> anyhow::Result<Option<String>> {
+    Ok(diesel::select(diesel::dsl::sql::<
+        diesel::sql_types::Nullable<diesel::sql_types::Text>,
+    >(
+        "(SELECT value_string FROM key_value_store WHERE id = 'SETTINGS_SYNC_VERSION')",
+    ))
+    .get_result(connection.lock().connection())?)
+}
+
+/// An integer from `key_value_store`, if the key has a row.
+pub(crate) fn key_value_int(
+    connection: &StorageConnection,
+    key: &'static str,
+) -> anyhow::Result<Option<i32>> {
+    Ok(diesel::select(diesel::dsl::sql::<
+        diesel::sql_types::Nullable<diesel::sql_types::Integer>,
+    >(&format!(
+        "(SELECT value_int FROM key_value_store WHERE id = '{key}')"
+    )))
+    .get_result(connection.lock().connection())?)
+}
+
 #[cfg(test)]
 #[actix_rt::test]
 async fn check_change_log_update() {

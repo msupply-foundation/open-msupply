@@ -1,4 +1,5 @@
 import {
+  createMemo,
   createResource,
   createSignal,
   Show,
@@ -186,13 +187,16 @@ const PatientDetailView: Component = () => {
     disabled: () => activeTab() !== 'insurance' || !editor.canMutate(),
   });
 
-  const [policiesData, { refetch: refetchPolicies }] = createResource(
-    () =>
-      hasInsurance()
-        ? { storeId: params.storeId, nameId: params.patientId }
-        : undefined,
-    fetchInsurancePolicies
-  );
+  // Waits for the patient: the server errors on policies for an unknown id,
+  // which would open the error modal over "Patient not found". A memo, so a
+  // re-read of the same patient doesn't refetch them.
+  const loadedPatientId = createMemo(() => gated(data)?.id);
+  const [policiesData, { refetch: refetchPolicies }] = createResource(() => {
+    const patientId = loadedPatientId();
+    return hasInsurance() && patientId
+      ? { storeId: params.storeId, nameId: patientId }
+      : undefined;
+  }, fetchInsurancePolicies);
   const policies = () => gated(policiesData) ?? [];
 
   // Program-module tabs (spec § program-module tabs): Programs / Encounters /

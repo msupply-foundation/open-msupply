@@ -12,6 +12,9 @@ use util::{
 
 use crate::{auth_data::AuthData, service_provider::ServiceContext};
 
+mod invoice_view;
+pub use invoice_view::*;
+
 #[derive(Debug, Clone)]
 pub enum PermissionDSL {
     HasPermission(PermissionType),

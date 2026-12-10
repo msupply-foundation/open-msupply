@@ -218,18 +218,62 @@ async fn advertising_route_changes() {
         Some(TenderAdvertisingRoute::Other)
     );
 
-    // covers: OMS-REG-PRCM-SRC-01.21
-    // Confirmed and not yet sent: the route still changes.
-    let updated = service
-        .update_tender_advertising_route(
+    // covers: OMS-REG-PRCM-SRC-01.24
+    // Confirmed: the route is part of what was confirmed, so it is refused and nothing is logged,
+    // whether or not anything has been sent.
+    assert_eq!(
+        service.update_tender_advertising_route(
             &context,
             &store_id,
             route("confirmed", TenderAdvertisingRoute::Other),
+        ),
+        Err(Error::RouteLocked)
+    );
+    assert_eq!(
+        tenders
+            .find_one_by_id_any_store("confirmed")
+            .unwrap()
+            .unwrap()
+            .advertising_route,
+        Some(TenderAdvertisingRoute::Hsh)
+    );
+    assert!(
+        tender_logs(
+            &connection,
+            "confirmed",
+            ActivityLogType::TenderAdvertisingRouteChanged
         )
+        .is_empty()
+    );
+
+    // covers: OMS-REG-PRCM-SRC-01.24
+    // Sending it yourself, Confirmed: moving it onto HSH is refused too, before any HSH check.
+    tenders
+        .upsert_one(&tender_row("confirmed_other", 9, TenderStatus::Confirmed))
         .unwrap();
     assert_eq!(
-        updated.advertising_route,
+        service.update_tender_advertising_route(
+            &context,
+            &store_id,
+            route("confirmed_other", TenderAdvertisingRoute::Hsh),
+        ),
+        Err(Error::RouteLocked)
+    );
+    assert_eq!(
+        tenders
+            .find_one_by_id_any_store("confirmed_other")
+            .unwrap()
+            .unwrap()
+            .advertising_route,
         Some(TenderAdvertisingRoute::Other)
+    );
+    assert!(
+        tender_logs(
+            &connection,
+            "confirmed_other",
+            ActivityLogType::TenderAdvertisingRouteChanged
+        )
+        .is_empty()
     );
 
     // covers: OMS-REG-PRCM-SRC-01.22
@@ -266,6 +310,40 @@ async fn advertising_route_changes() {
         tender_logs(
             &connection,
             "uploaded",
+            ActivityLogType::TenderAdvertisingRouteChanged
+        )
+        .is_empty()
+    );
+
+    // covers: OMS-REG-PRCM-SRC-01.22
+    // A tender in Planning whose upload to HSH has started is held too. No service move leaves a
+    // tender like this (return to Planning refuses it), so the row is seeded as it would be.
+    tenders
+        .upsert_one(&TenderRow {
+            hsh_upload_started_datetime: Some(Utc::now().naive_utc()),
+            ..hsh_tender("started_in_planning", 8, TenderStatus::Planning)
+        })
+        .unwrap();
+    assert_eq!(
+        service.update_tender_advertising_route(
+            &context,
+            &store_id,
+            route("started_in_planning", TenderAdvertisingRoute::Other),
+        ),
+        Err(Error::RouteLocked)
+    );
+    assert_eq!(
+        tenders
+            .find_one_by_id_any_store("started_in_planning")
+            .unwrap()
+            .unwrap()
+            .advertising_route,
+        Some(TenderAdvertisingRoute::Hsh)
+    );
+    assert!(
+        tender_logs(
+            &connection,
+            "started_in_planning",
             ActivityLogType::TenderAdvertisingRouteChanged
         )
         .is_empty()
@@ -509,7 +587,7 @@ async fn a_tender_sent_to_a_supplier_stays_off_hsh() {
     let service = &service_provider.tender_supplier_service;
     let store_id = mock_store_a().id;
     TenderRowRepository::new(&connection)
-        .upsert_one(&tender_row("sent_one", 1, TenderStatus::Confirmed))
+        .upsert_one(&tender_row("sent_one", 1, TenderStatus::Planning))
         .unwrap();
     let suppliers = TenderSupplierRowRepository::new(&connection);
     let invited = |id: &str, name_id: String, date_sent| repository::TenderSupplierRow {
@@ -532,7 +610,7 @@ async fn a_tender_sent_to_a_supplier_stays_off_hsh() {
         .unwrap();
 
     // covers: OMS-REG-PRCM-SRC-01.23
-    // Confirmed, with one supplier already sent the tender: moving onto HSH is refused, and both
+    // In Planning, with one supplier already sent the tender: moving onto HSH is refused, and both
     // suppliers stay with their dates
     assert_eq!(
         service.update_tender_advertising_route(

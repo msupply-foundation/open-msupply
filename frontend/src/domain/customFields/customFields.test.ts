@@ -22,7 +22,10 @@ import {
   customFieldDisplayString,
   customFieldFormText,
   EMPTY_FIELD_VALUE,
+  optionDisplayName,
+  pickerOptions,
 } from './display';
+import { customFieldCsvColumns } from './customFieldCsvColumns';
 
 // The shared custom-field interpreter (spec/ui-standards/custom-fields). The
 // reference dataset configures no custom fields, so these assert the contract-
@@ -156,7 +159,11 @@ describe('deleted options: resolvable, never offered', () => {
       displayMode: 'VISIBLE',
       options: [
         option({ id: 'live', name: 'Live' }),
-        option({ id: 'gone', name: 'Gone', deletedDatetime: '2026-01-01T00:00:00' }),
+        option({
+          id: 'gone',
+          name: 'Gone',
+          deletedDatetime: '2026-01-01T00:00:00',
+        }),
       ],
     }) as CustomFieldDef;
 
@@ -175,6 +182,69 @@ describe('deleted options: resolvable, never offered', () => {
     expect(
       customFieldDisplayString(parseCustomField(def()), { k: 'gone' })
     ).toBe('Gone');
+  });
+
+  // A legacy category deleted in mSupply before the move to OMS never syncs an
+  // option, and a new option may not have synced yet: either way the stored id
+  // names nothing (#12366). It reads as "Unknown" — not blank, which would
+  // pass for "not set", and never the raw id. Asserted as the dictionary KEY
+  // (no catalogue loads under test, so t() returns the key).
+  it('reads an id no option resolves as Unknown, never the raw id', () => {
+    const parsed = parseCustomField(def());
+    expect(customFieldDisplayString(parsed, { k: 'never-synced' })).toBe(
+      'label.unknown'
+    );
+    expect(customFieldFormText(parsed, { k: 'never-synced' })).toBe(
+      'label.unknown'
+    );
+    expect(optionDisplayName(def(), 'never-synced')).toBe('label.unknown');
+  });
+
+  it('lists an unresolvable id in a multi-option as Unknown', () => {
+    const multi = parseCustomField({ ...def(), valueType: 'MULTI_OPTION' });
+    expect(
+      customFieldDisplayString(multi, { k: ['live', 'never-synced', 'gone'] })
+    ).toBe('Live, Gone, label.unknown');
+  });
+
+  it('exports an unresolvable id blank, with no stray comma', () => {
+    const multi = { ...def(), key: 'm', valueType: 'MULTI_OPTION' as const };
+    const csv = customFieldCsvColumns([def(), multi]);
+    expect(
+      csv.values({ k: 'never-synced', m: ['live', 'never-synced', 'gone'] })
+    ).toEqual(['', 'Live, Gone']);
+  });
+
+  // The picker — the control a locked record renders too — must not show empty
+  // over a value the record holds.
+  it('lists a stored unresolvable id in the picker as Unknown', () => {
+    const listed = pickerOptions(def(), ['never-synced']).map(o => [
+      o.option.id,
+      o.option.name,
+    ]);
+    expect(listed).toEqual([
+      ['live', 'Live'],
+      ['never-synced', 'label.unknown'],
+    ]);
+    // Nothing stored, nothing extra: only the options on offer.
+    expect(pickerOptions(def(), ['']).map(o => o.option.id)).toEqual(['live']);
+  });
+
+  it('keeps an Unknown id through an unrelated edit, and drops it when unticked', () => {
+    const options = def().options;
+    const stored = ['never-synced'];
+    const ticked = expandStoredToSelection(options, stored);
+    // Ticking another option keeps the Unknown one.
+    expect(
+      collapseSelectionToStored(
+        options,
+        applyOptionToggle(options, ticked, [...ticked, 'live'])
+      )
+    ).toEqual(['live', 'never-synced']);
+    // Unticking the Unknown tag removes it.
+    expect(
+      collapseSelectionToStored(options, applyOptionToggle(options, ticked, []))
+    ).toEqual([]);
   });
 });
 

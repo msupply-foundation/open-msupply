@@ -111,6 +111,7 @@ export const DispensingList = (props: {
    * line's amount, the next thing to change or check.
    */
   correctStock: {
+    storeId: string;
     allowed: boolean;
     open: (itemId: string, refocus: () => void) => void;
   };
@@ -212,8 +213,15 @@ export const DispensingList = (props: {
   const amountFields = createFocusTargets();
 
   // Correct the stock beside a line's message (ui-surface S9).
-  const correctAction = (itemId: string, variant: 'secondary' | 'ghost') => (
+  const correctAction = (
+    itemId: string,
+    stock: () => number,
+    variant: 'secondary' | 'ghost'
+  ) => (
     <CorrectStockAction
+      storeId={props.correctStock.storeId}
+      itemId={itemId}
+      stock={stock()}
       allowed={props.correctStock.allowed}
       disabled={props.locked}
       variant={variant}
@@ -586,6 +594,10 @@ export const DispensingList = (props: {
                       // line holds units.
                       const counted = () => countedOf(card());
                       const stock = () => stockFor(card(), line.units);
+                      // What the system shows, without what an edited visit
+                      // already gave: with none, there may be no batch to
+                      // correct.
+                      const shown = () => card()?.stock ?? 0;
                       // What a short line can give instead: the stock, or a
                       // vaccine's whole doses within it.
                       const giveInstead = () =>
@@ -661,7 +673,11 @@ export const DispensingList = (props: {
                                       stock()
                                     )}
                                   </p>
-                                  {correctAction(line.itemId, 'secondary')}
+                                  {correctAction(
+                                    line.itemId,
+                                    shown,
+                                    'secondary'
+                                  )}
                                 </div>
                               </td>
                             </tr>
@@ -724,7 +740,7 @@ export const DispensingList = (props: {
                                         })}
                                       </Button>
                                     </Show>
-                                    {correctAction(line.itemId, 'ghost')}
+                                    {correctAction(line.itemId, shown, 'ghost')}
                                   </div>
                                 </div>
                               </td>

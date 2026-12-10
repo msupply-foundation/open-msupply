@@ -1,10 +1,11 @@
 import {
   formatCurrency,
+  localisedDate,
   localisedDateTime,
   t,
-  tPlural,
   type LocaleKey,
 } from '@/intl';
+import { countdown, daysUntil } from '../procurement/countdown';
 import { deliveryMethodText as deliveryMethod } from '../procurement/deliveryMethod';
 import { quotedAmount } from './quotedAmount';
 import type { TenderFrameFragment } from '../procurement/tender.generated';
@@ -17,10 +18,10 @@ import type {
 
 /*
  * The Evaluate tab's list of lines (spec/procurement/evaluation ui-surface
- * EV1, rules § the list of tender lines): which state the tab is in, the
- * summary, each row's words and the views. Plain functions, so the rules are
- * tested without a DOM. The server counts, filters and searches; this module
- * decides what is shown of it.
+ * EV1, rules § the list of tender lines): which state the tab is in, each
+ * row's words and colour, and the views with their counts. Plain functions,
+ * so the rules are tested without a DOM. The server counts, filters and
+ * searches; this module decides what is shown of it.
  */
 
 export type TenderStatus = TenderFrameFragment['status'];
@@ -57,15 +58,43 @@ const deadlinePassed = (deadline: string, now: Date): boolean =>
   new Date(deadline).getTime() <= now.getTime();
 
 /**
- * The empty state's line before quotes arrive: when quotes are due, or were
+ * When quotes close, plainly, then how far off that is in calendar days. A
+ * deadline at midnight reads as the end of the day before: "03/12/2026,
+ * 00:00" was read as the end of the 3rd.
+ */
+export const closingText = (deadline: string, now: Date): string => {
+  const due = new Date(deadline);
+  const midnight = due.getHours() === 0 && due.getMinutes() === 0;
+  const day = new Date(due.getFullYear(), due.getMonth(), due.getDate());
+  if (midnight) day.setDate(day.getDate() - 1);
+  const when = countdown(daysUntil(day, now));
+  return midnight
+    ? t('tender.evaluation.closing-midnight', {
+        date: localisedDate(day),
+        countdown: when,
+      })
+    : t('tender.evaluation.closing-datetime', {
+        datetime: localisedDateTime(deadline),
+        countdown: when,
+      });
+};
+
+/** "Quotes close at midnight at the end of 02/12/2026 (today). You can
+ *  evaluate them after that." */
+export const quotesCloseText = (deadline: string, now: Date): string =>
+  t('tender.evaluation.quotes-close-at', { when: closingText(deadline, now) });
+
+/**
+ * The empty state's line before quotes arrive: when quotes close, or were
  * due once the deadline has passed. Empty with no deadline set.
  */
 export const quotesDueText = (deadline: string | null, now: Date): string => {
   if (!deadline) return '';
-  const datetime = localisedDateTime(deadline);
   return deadlinePassed(deadline, now)
-    ? t('tender.evaluation.quotes-were-due-by', { datetime })
-    : t('tender.evaluation.quotes-due-by', { datetime });
+    ? t('tender.evaluation.quotes-were-due-by', {
+        datetime: localisedDateTime(deadline),
+      })
+    : quotesCloseText(deadline, now);
 };
 
 /**
@@ -78,9 +107,7 @@ export const quotesCloseNotice = (
   now: Date
 ): string | undefined =>
   status === 'RESPONSES_RECEIVED' && deadline && !deadlinePassed(deadline, now)
-    ? t('tender.evaluation.quotes-close-notice', {
-        datetime: localisedDateTime(deadline),
-      })
+    ? quotesCloseText(deadline, now)
     : undefined;
 
 /**
@@ -107,35 +134,7 @@ export const ratesConfirmed = (
   confirmedDatetime: string | null | undefined
 ): boolean => !!confirmedDatetime;
 
-// ── The summary ─────────────────────────────────────────────────────────────
-
-/** "n lines · n with no quotes · n of m evaluated · n with a preferred quote" */
-export const summaryText = (
-  summary: EvaluationSummary,
-  acceptableLines?: number
-): string =>
-  [
-    tPlural('tender.evaluation.summary-lines', summary.lineCount),
-    t('tender.evaluation.summary-no-quotes', {
-      count: summary.linesWithNoQuotes,
-    }),
-    t('tender.evaluation.summary-evaluated', {
-      count: summary.evaluatedLines,
-      total: summary.linesWithQuotes,
-    }),
-    // A direct-contracting tender has no preferred quotes: its last part
-    // counts the lines with an acceptable quote (rules § direct contracting).
-    acceptableLines === undefined
-      ? t('tender.evaluation.summary-preferred', {
-          count: summary.linesWithPreferredQuote,
-        })
-      : t('tender.evaluation.summary-acceptable', { count: acceptableLines }),
-  ].join(' · ');
-
 // ── Each row ────────────────────────────────────────────────────────────────
-
-/** A cell's words, and whether they are muted. */
-export type CellText = { text: string; muted: boolean };
 
 /** The lines in line-number order. The server sends them so; the same array
  *  comes back when it did, so a refresh doesn't rebuild the rows. */
@@ -154,53 +153,101 @@ export const lineItemName = (line: EvaluationLine): string =>
 export const quotesText = (line: EvaluationLine): string =>
   line.quoteCount > 0 ? String(line.quoteCount) : '';
 
-/** Evaluated: "n of m", muted while some are left, or "All"; blank with no
- *  quotes. */
-export const evaluatedText = (line: EvaluationLine): CellText | undefined => {
-  if (line.quoteCount === 0) return undefined;
-  return line.evaluatedCount >= line.quoteCount
-    ? { text: t('label.all'), muted: false }
-    : {
-        text: t('tender.n-of-total', {
-          count: line.evaluatedCount,
-          total: line.quoteCount,
-        }),
-        muted: true,
-      };
-};
+/**
+ * Where a line is, as its Preferred bid column says it (rules § the list of
+ * tender lines): no quotes; a preferred quote; every quote disqualified, so
+ * none is acceptable; or, with none preferred, every quote marked (choose a
+ * preferred one), some marked, or none.
+ */
+export type LineState =
+  | { kind: 'NO_QUOTES' }
+  | { kind: 'PREFERRED'; quote: PreferredQuote }
+  | { kind: 'NONE_ACCEPTABLE' }
+  | { kind: 'TO_CHOOSE' }
+  | { kind: 'PARTLY_MARKED'; marked: number; total: number }
+  | { kind: 'NOT_EVALUATED' };
 
-const PREFERRED_STATE_TEXT: Record<
-  Exclude<EvaluationLine['preferredQuoteState'], 'PREFERRED'>,
-  CellText & { text: LocaleKey }
-> = {
-  NO_QUOTES_RECEIVED: {
-    text: 'tender.evaluation.no-quotes-received',
-    muted: false,
-  },
-  NO_PREFERRED_QUOTE: {
-    text: 'tender.evaluation.no-preferred-quote',
-    muted: true,
-  },
-  NOT_EVALUATED: { text: 'tender.quote.not-evaluated', muted: true },
-};
-
-/** Preferred quote: the supplier, or the line's state in words. */
-export const preferredQuoteText = (line: EvaluationLine): CellText => {
+export const lineState = (line: EvaluationLine): LineState => {
+  if (line.quoteCount === 0) return { kind: 'NO_QUOTES' };
   if (line.preferredQuoteState === 'PREFERRED' && line.preferredQuote)
-    return { text: line.preferredQuote.supplierName, muted: false };
-  const state =
-    line.preferredQuoteState === 'PREFERRED'
-      ? PREFERRED_STATE_TEXT.NO_PREFERRED_QUOTE
-      : PREFERRED_STATE_TEXT[line.preferredQuoteState];
-  return { text: t(state.text), muted: state.muted };
+    return { kind: 'PREFERRED', quote: line.preferredQuote };
+  if (line.disqualifiedCount >= line.quoteCount)
+    return { kind: 'NONE_ACCEPTABLE' };
+  if (line.evaluatedCount === 0) return { kind: 'NOT_EVALUATED' };
+  if (line.evaluatedCount < line.quoteCount)
+    return {
+      kind: 'PARTLY_MARKED',
+      marked: line.evaluatedCount,
+      total: line.quoteCount,
+    };
+  return { kind: 'TO_CHOOSE' };
+};
+
+/** The evaluators are done with a line: it has a preferred quote, or every
+ *  quote is disqualified. */
+export const isReviewed = (line: EvaluationLine): boolean => {
+  const kind = lineState(line).kind;
+  return kind === 'PREFERRED' || kind === 'NONE_ACCEPTABLE';
+};
+
+/** A Preferred bid cell's words: muted while there is something left to do,
+ *  with a tick once the line is reviewed. "No quotes received" is plain: the
+ *  row's warning tint already marks it, and red words on that tint read
+ *  below AA contrast. */
+export type PreferredCell = {
+  text: string;
+  tone: 'plain' | 'muted';
+  tick: boolean;
+};
+
+/** Preferred bid: the supplier, or the line's state in words. */
+export const preferredQuoteCell = (line: EvaluationLine): PreferredCell => {
+  const state = lineState(line);
+  switch (state.kind) {
+    case 'NO_QUOTES':
+      return {
+        text: t('tender.evaluation.no-quotes-received'),
+        tone: 'plain',
+        tick: false,
+      };
+    case 'PREFERRED':
+      return { text: state.quote.supplierName, tone: 'plain', tick: true };
+    case 'NONE_ACCEPTABLE':
+      return {
+        text: t('tender.evaluation.no-acceptable-quote'),
+        tone: 'plain',
+        tick: true,
+      };
+    case 'TO_CHOOSE':
+      return {
+        text: t('tender.evaluation.choose-preferred-quote'),
+        tone: 'muted',
+        tick: false,
+      };
+    case 'PARTLY_MARKED':
+      return {
+        text: t('tender.evaluation.n-of-total-marked', {
+          count: state.marked,
+          total: state.total,
+        }),
+        tone: 'muted',
+        tick: false,
+      };
+    case 'NOT_EVALUATED':
+      return {
+        text: t('tender.quote.not-evaluated'),
+        tone: 'muted',
+        tick: false,
+      };
+  }
 };
 
 /** The preferred quote, while the line has one. */
 export const preferredQuote = (line: EvaluationLine): PreferredQuote | null =>
   line.preferredQuoteState === 'PREFERRED' ? line.preferredQuote : null;
 
-/** The preferred quote's manufacturer, packs, pack size and quantity: from
- *  the line's preferred quote, and blank on a line with none. */
+/** The preferred quote's manufacturer, packs, pack size and units: from the
+ *  line's preferred quote, and blank on a line with none. */
 export const manufacturerText = (line: EvaluationLine) =>
   preferredQuote(line)?.manufacturerName;
 export const offeredPacks = (line: EvaluationLine) =>
@@ -225,8 +272,10 @@ export const showsNotCheapest = (
 ): boolean =>
   confirmed && preferredQuote(line) !== null && line.preferredIsNotCheapest;
 
-/** The Total column shows once any line has a preferred quote. */
-export const showsTotalColumn = (summary: EvaluationSummary | undefined) =>
+/** The preferred quote's columns (Manufacturer, Offered packs, Offered pack
+ *  size, Offered units and Total) show once any line has a preferred quote:
+ *  until then they would be empty columns taking the table's width. */
+export const showsPreferredDetails = (summary: EvaluationSummary | undefined) =>
   (summary?.linesWithPreferredQuote ?? 0) > 0;
 
 /** "Total (USD)" once the rates are confirmed, else "Total". */
@@ -277,12 +326,12 @@ export const deliveryMethodText = (line: EvaluationLine): string => {
   return quote ? deliveryMethod(quote.deliveryMethod) : '';
 };
 
-/** Row marks: no quotes a warning, a preferred quote a success. */
+/** Row marks: no quotes a warning, a reviewed line a success. */
 export const lineTint = (
   line: EvaluationLine
 ): 'warning' | 'success' | undefined => {
   if (line.quoteCount === 0) return 'warning';
-  return preferredQuote(line) ? 'success' : undefined;
+  return isReviewed(line) ? 'success' : undefined;
 };
 
 /** A row with quotes opens its line page; one with none can't be opened. */
@@ -324,57 +373,105 @@ export const defaultColumnVisibility = (): Record<ExtraColumnId, false> =>
 
 // ── Views and search ────────────────────────────────────────────────────────
 
-/** The Show filter, as the filter bar holds it (`filter-input-show`). Present
- *  as null when the chip is on the bar with no view chosen. */
-export type ShowFilter = { show?: LineView | null };
+/** The list's filters, as the filter bar holds them: Code or name
+ *  (`filter-input-search`) and Show (`filter-input-show`), each added from
+ *  Add filter, as the prototype has them. Present as null when its chip is on
+ *  the bar with nothing chosen. */
+export type ListFilter = { show?: LineView | null; search?: string | null };
 
-/** The tab opens on All lines, its Show chip on the bar. */
-export const DEFAULT_SHOW: ShowFilter = { show: null };
+/** The tab opens on every line, with no filter on the bar. */
+export const DEFAULT_FILTER: ListFilter = {};
 
-const VIEW_LABEL: Record<Exclude<LineView, 'ALL_LINES'>, LocaleKey> = {
-  LINES_WITH_NO_QUOTES: 'tender.evaluation.show-no-quotes',
-  QUOTES_STILL_TO_EVALUATE: 'tender.evaluation.show-to-evaluate',
-  NO_PREFERRED_QUOTE_YET: 'tender.evaluation.show-no-preferred',
-  CHEAPEST_QUOTE_NOT_PREFERRED: 'tender.evaluation.show-cheapest-not-preferred',
+type OfferedView = Exclude<LineView, 'ALL_LINES'>;
+
+const VIEW_LABEL: Record<OfferedView, LocaleKey> = {
+  LINES_WITH_NO_QUOTES: 'tender.evaluation.view-no-quotes',
+  NOT_REVIEWED: 'tender.evaluation.view-not-reviewed',
+  NO_PREFERRED_QUOTE_YET: 'tender.evaluation.view-no-preferred',
+  CHEAPEST_QUOTE_NOT_PREFERRED: 'tender.evaluation.view-not-cheapest',
+  QUOTES_STILL_TO_EVALUATE: 'tender.evaluation.view-to-evaluate',
 };
 
-/** The views about preferred quotes, which a direct-contracting tender
- *  doesn't offer (rules § direct contracting). */
-const PREFERRED_VIEWS: readonly LineView[] = [
+/** Each view's name with no count, for while the counts aren't read yet. */
+const VIEW_NAME: Record<OfferedView, LocaleKey> = {
+  LINES_WITH_NO_QUOTES: 'tender.evaluation.view-name-no-quotes',
+  NOT_REVIEWED: 'tender.evaluation.view-name-not-reviewed',
+  NO_PREFERRED_QUOTE_YET: 'tender.evaluation.view-name-no-preferred',
+  CHEAPEST_QUOTE_NOT_PREFERRED: 'tender.evaluation.view-name-not-cheapest',
+  QUOTES_STILL_TO_EVALUATE: 'tender.evaluation.view-name-to-evaluate',
+};
+
+/** The views Show offers, in order. A direct-contracting tender has no
+ *  preferred quotes, so it offers the lines with quotes still to evaluate in
+ *  place of the views about them (rules § direct contracting). */
+const COMPETITIVE_VIEWS: readonly OfferedView[] = [
+  'LINES_WITH_NO_QUOTES',
+  'NOT_REVIEWED',
   'NO_PREFERRED_QUOTE_YET',
   'CHEAPEST_QUOTE_NOT_PREFERRED',
 ];
+const DIRECT_CONTRACTING_VIEWS: readonly OfferedView[] = [
+  'LINES_WITH_NO_QUOTES',
+  'QUOTES_STILL_TO_EVALUATE',
+];
 
-/** Whether Show offers a view: Cheapest quote not preferred only once the
- *  rates are confirmed, and no view about preferred quotes on a
- *  direct-contracting tender. */
+/** How many lines a view lists, over the whole tender whatever the filters:
+ *  the server counts each, with the rule the view lists by, so a count can't
+ *  disagree with its view. */
+const viewCount = (view: OfferedView, summary: EvaluationSummary): number => {
+  switch (view) {
+    case 'LINES_WITH_NO_QUOTES':
+      return summary.linesWithNoQuotes;
+    case 'NOT_REVIEWED':
+      return summary.linesNotReviewed;
+    case 'NO_PREFERRED_QUOTE_YET':
+      return summary.linesNoPreferredQuoteYet;
+    case 'CHEAPEST_QUOTE_NOT_PREFERRED':
+      return summary.linesCheapestNotPreferred;
+    case 'QUOTES_STILL_TO_EVALUATE':
+      return summary.linesQuotesStillToEvaluate;
+  }
+};
+
+/** Whether Show offers a view: Not the cheapest only once the rates are
+ *  confirmed, and the direct-contracting views on such a tender. */
 const offersView = (
   view: LineView,
   confirmed: boolean,
   directContracting: boolean
-): boolean =>
-  (confirmed || view !== 'CHEAPEST_QUOTE_NOT_PREFERRED') &&
-  !(directContracting && PREFERRED_VIEWS.includes(view));
+): view is OfferedView =>
+  (directContracting ? DIRECT_CONTRACTING_VIEWS : COMPETITIVE_VIEWS).includes(
+    view as OfferedView
+  ) &&
+  (confirmed || view !== 'CHEAPEST_QUOTE_NOT_PREFERRED');
 
-/** The views Show offers. All lines is the empty choice. */
+/** The views Show offers, each with how many lines it lists. All items is
+ *  the empty choice. Until the summary is read, a view names no count: "(0)"
+ *  would say there are none. */
 export const viewOptions = (
   confirmed: boolean,
-  directContracting = false
-): { value: Exclude<LineView, 'ALL_LINES'> | ''; label: string }[] => [
-  { value: '', label: t('label.all-lines') },
-  ...(Object.keys(VIEW_LABEL) as Exclude<LineView, 'ALL_LINES'>[])
+  directContracting: boolean,
+  summary: EvaluationSummary | undefined
+): { value: OfferedView | ''; label: string }[] => [
+  { value: '', label: t('label.all-items') },
+  ...(directContracting ? DIRECT_CONTRACTING_VIEWS : COMPETITIVE_VIEWS)
     .filter(view => offersView(view, confirmed, directContracting))
-    .map(view => ({ value: view, label: t(VIEW_LABEL[view]) })),
+    .map(view => ({
+      value: view,
+      label: summary
+        ? t(VIEW_LABEL[view], { count: viewCount(view, summary) })
+        : t(VIEW_NAME[view]),
+    })),
 ];
 
-/** The view the list is read with: one Show doesn't offer reads as All
- *  lines. */
+/** The view the list is read with: one Show doesn't offer reads as every
+ *  line. */
 export const effectiveView = (
-  show: ShowFilter,
+  filter: ListFilter,
   confirmed: boolean,
   directContracting = false
 ): LineView | undefined => {
-  const view = show.show ?? undefined;
+  const view = filter.show ?? undefined;
   if (!view || view === 'ALL_LINES') return undefined;
   return offersView(view, confirmed, directContracting) ? view : undefined;
 };
@@ -382,13 +479,12 @@ export const effectiveView = (
 /** The filter the list is read with: the view, and the search by item code
  *  or name. */
 export const linesFilter = (
-  show: ShowFilter,
-  search: string,
+  filter: ListFilter,
   confirmed: boolean,
   directContracting = false
 ): LinesFilter => {
-  const view = effectiveView(show, confirmed, directContracting);
-  const itemCodeOrName = search.trim();
+  const view = effectiveView(filter, confirmed, directContracting);
+  const itemCodeOrName = (filter.search ?? '').trim();
   return {
     ...(view ? { view } : {}),
     ...(itemCodeOrName ? { itemCodeOrName } : {}),

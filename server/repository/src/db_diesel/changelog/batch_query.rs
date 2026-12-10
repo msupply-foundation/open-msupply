@@ -107,6 +107,7 @@ pub enum Row {
     ItemDirection(ItemDirectionRow),
     ItemStoreJoin(ItemStoreJoinRow),
     ItemWarningJoin(ItemWarningJoinRow),
+    Warning(WarningRow),
     MasterListLine(MasterListLineRow),
     MasterListNameJoin(MasterListNameJoinRow),
     NameTag(NameTagRow),
@@ -740,6 +741,11 @@ fn fetch_rows_for_table(
             ChangelogTableName::ItemWarningJoin => {
                 for r in ItemWarningJoinRowRepository::new(connection).find_many_by_id(chunk)? {
                     out.insert(r.id.clone(), Row::ItemWarningJoin(r));
+                }
+            }
+            ChangelogTableName::Warning => {
+                for r in WarningRowRepository::new(connection).find_many_by_id(chunk)? {
+                    out.insert(r.id.clone(), Row::Warning(r));
                 }
             }
             ChangelogTableName::MasterListLine => {

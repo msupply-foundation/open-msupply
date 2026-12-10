@@ -25,7 +25,7 @@ import { linePriceDetails } from './evaluateLineCurrency';
 import { rankCell } from './ranking';
 import {
   lineTotal,
-  showsTotalColumn,
+  showsPreferredDetails,
   type EvaluationLine,
   type EvaluationSummary,
 } from './evaluateList';
@@ -271,7 +271,7 @@ const summary = { linesWithPreferredQuote: 1 } as EvaluationSummary;
 
 describe('OMS-REG-PRCM-EVL-03.9 a line with a preferred quote shows its total in the list while price blind', () => {
   it('shows the Total column, which no price-blind state hides', () => {
-    expect(showsTotalColumn(summary)).toBe(true);
+    expect(showsPreferredDetails(summary)).toBe(true);
     expect(lineTotal(preferredLine, true, HOME)).toBe(
       formatCurrency(550, HOME)
     );

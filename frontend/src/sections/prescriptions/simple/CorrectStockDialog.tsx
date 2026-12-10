@@ -21,15 +21,17 @@ import { Alert } from '@/ui/elements/feedback/Alert';
 import { Button } from '@/ui/elements/buttons/Button';
 import { NumberField } from '@/ui/elements/inputs/NumberField';
 import { createFocusTarget } from '@/ui/utils/createFocusTarget';
+import { SimpleCorrectStock } from './correctStock.generated';
 import {
-  SimpleCorrectionBatches,
-  SimpleCorrectStock,
-} from './correctStock.generated';
+  createCorrectionBatches,
+  readCorrectionBatches,
+} from './correctionBatches';
 import {
   canSaveCount,
   correctionBatch,
   correctionPacks,
   correctionReason,
+  correctOffer,
   countSame,
   countTooLow,
   enteredUnits,
@@ -40,35 +42,74 @@ import styles from './SimpleDispensing.module.css';
 
 /*
  * Correct the stock where the system's figure stops staff (rules › correcting
- * the stock): the button for staff who may adjust stock, or, for anyone
- * else, who can.
+ * the stock): the button, who can, or, with no batch to add to, to receive
+ * the stock first (correctOffer).
  */
 export const CorrectStockAction = (props: {
+  storeId: string;
+  itemId: string;
+  /** Units the system shows: with some, a batch to add to exists. */
+  stock: number;
   allowed: boolean;
   /** While the visit is locked (Dispense saving). */
   disabled?: boolean;
   variant?: 'secondary' | 'ghost';
   onCorrect: () => void;
-}) => (
-  <Show
-    when={props.allowed}
-    fallback={
-      <span class={styles.correctHint} data-testid="correct-stock-hint">
-        {t('messages.ask-someone-to-correct-stock')}
-      </span>
-    }
-  >
-    <Button
-      variant={props.variant ?? 'secondary'}
-      size="small"
-      disabled={props.disabled}
-      data-testid="correct-stock-button"
-      onClick={() => props.onCorrect()}
+}) => {
+  const batches = createCorrectionBatches({
+    get storeId() {
+      return props.storeId;
+    },
+    get itemId() {
+      return props.itemId;
+    },
+    get wanted() {
+      return props.stock <= 0;
+    },
+  });
+  const offer = () =>
+    correctOffer(
+      props.stock,
+      props.stock <= 0 ? batches() : null,
+      props.allowed,
+      prescriptionPreferences()
+    );
+
+  return (
+    <Switch
+      fallback={
+        <Button
+          variant={props.variant ?? 'secondary'}
+          size="small"
+          disabled={props.disabled}
+          data-testid="correct-stock-button"
+          onClick={() => props.onCorrect()}
+        >
+          {t('button.correct-the-stock')}
+        </Button>
+      }
     >
-      {t('button.correct-the-stock')}
-    </Button>
-  </Show>
-);
+      <Match when={offer() === 'checking'}>
+        <span class={styles.correctHint} data-testid="correct-stock-checking">
+          {t('loading')}
+        </span>
+      </Match>
+      <Match when={offer() === 'receive-first'}>
+        <span
+          class={styles.correctHint}
+          data-testid="correct-stock-receive-first"
+        >
+          {t('messages.receive-stock-first')}
+        </span>
+      </Match>
+      <Match when={offer() === 'ask-someone'}>
+        <span class={styles.correctHint} data-testid="correct-stock-hint">
+          {t('messages.ask-someone-to-correct-stock')}
+        </span>
+      </Match>
+    </Switch>
+  );
+};
 
 /*
  * Correct the stock (spec/prescriptions ui-surface S9, rules › correcting the
@@ -106,19 +147,7 @@ export const CorrectStockDialog = (props: {
   const [changed, setChanged] = createSignal<string | undefined>();
   const countField = createFocusTarget();
 
-  // The medicine's batches, or null when they couldn't be read. Background:
-  // an unread stock is this dialog's to say, and the app's error dialog would
-  // offer a reload that loses the visit.
-  const readBatches = async () => {
-    const result = await graphqlFetch(
-      SimpleCorrectionBatches,
-      { storeId: props.storeId, itemId: props.itemId },
-      { background: true }
-    );
-    if (result.kind !== 'success') return null;
-    const lines = result.data.stockLines;
-    return lines.__typename === 'StockLineConnector' ? lines.nodes : null;
-  };
+  const readBatches = () => readCorrectionBatches(props.storeId, props.itemId);
 
   // Read when the dialog opens, and again at Save, so the difference saved is
   // from the system's figure at that moment. Opened by a press on an open
