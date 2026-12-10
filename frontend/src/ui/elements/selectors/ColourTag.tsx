@@ -12,9 +12,10 @@ import styles from './ColourTag.module.css';
  *
  * - `ColourTagDot`: read-only, render instead of picker.
  * - `ColourTagPicker`: the dot with a Popover that opens the colour swatches.
+ *   A "No colour" swatch after the colours clears it (commits `''`).
  *   Opt-in custom-entry mode (`allowCustom` + `onReset`) adds a hex entry and
  *   a Reset under the swatches (SET-05.40, the store editor's colour
- *   preference).
+ *   preference); there Reset clears instead of the "No colour" swatch.
  */
 export const TAG_COLOURS = [
   // `name` is the stable identifier the e2e contract's `colour-swatch-<name>`
@@ -39,15 +40,16 @@ export const ColourTagDot = (props: {
 }) => (
   <span
     class={styles.dot}
-    style={{ '--tag-colour': props.colour ?? 'transparent' }}
+    style={{ '--tag-colour': props.colour || 'transparent' }}
     aria-hidden="true"
     onClick={e => e.stopPropagation()}
   />
 );
 
 export const ColourTagPicker = (props: {
-  // null = ring
+  // null or '' = ring
   colour: string | null;
+  /** Gets `''` when the user clears the colour. */
   onSelect: (colour: string) => void;
   /** Accessible name for the trigger; defaults to the standard "Tag colour". */
   label?: string;
@@ -65,24 +67,41 @@ export const ColourTagPicker = (props: {
   // Empty input is idle, not an error (rules § The store editor › Preferences).
   const showInvalid = () => hex().trim() !== '' && !committable();
 
-  const Swatches = (swatchProps: { onPick: (colour: string) => void }) => (
+  const Swatches = (swatchProps: {
+    onPick: (colour: string) => void;
+    withNone?: boolean;
+  }) => (
     <div class={styles.swatches}>
       <For each={TAG_COLOURS}>
-        {option => (
-          <button
-            type="button"
-            class={styles.swatch}
-            style={{ '--tag-colour': option.value }}
-            data-testid={`colour-swatch-${option.name}`}
-            aria-label={t(option.label)}
-            title={t(option.label)}
-            data-selected={
-              props.colour?.toLowerCase() === option.value ? '' : undefined
-            }
-            onClick={() => swatchProps.onPick(option.value)}
-          />
-        )}
+        {option => {
+          const selected = () => props.colour?.toLowerCase() === option.value;
+          return (
+            <button
+              type="button"
+              class={styles.swatch}
+              style={{ '--tag-colour': option.value }}
+              data-testid={`colour-swatch-${option.name}`}
+              aria-label={t(option.label)}
+              title={t(option.label)}
+              aria-pressed={selected()}
+              data-selected={selected() ? '' : undefined}
+              onClick={() => swatchProps.onPick(option.value)}
+            />
+          );
+        }}
       </For>
+      <Show when={swatchProps.withNone}>
+        <button
+          type="button"
+          class={`${styles.swatch} ${styles.swatchNone}`}
+          data-testid="colour-swatch-none"
+          aria-label={t('label.no-colour')}
+          title={t('label.no-colour')}
+          aria-pressed={!props.colour}
+          data-selected={props.colour ? undefined : ''}
+          onClick={() => swatchProps.onPick('')}
+        />
+      </Show>
     </div>
   );
 
@@ -112,7 +131,7 @@ export const ColourTagPicker = (props: {
         {(close: () => void) => (
           <Show
             when={props.allowCustom}
-            fallback={<Swatches onPick={props.onSelect} />}
+            fallback={<Swatches onPick={props.onSelect} withNone />}
           >
             {(() => {
               const commit = () => {
