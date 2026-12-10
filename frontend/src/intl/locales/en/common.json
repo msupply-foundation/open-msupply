@@ -3677,6 +3677,7 @@
   "messages.purchase-order-expected-dates-vary": "Lines on this Purchase Order have varying Expected Delivery Dates, so updating from this field has no effect. Edit lines directly.",
   "messages.purchase-order-finalise-warning": "Finalising this purchase order means that you will not be able to receive any more items against it. Are you sure you would like to go ahead?",
   "messages.purchase-order-outstanding-lines": "There are items with outstanding quantities. If you click OK then these items will be marked as closed for receiving.",
+  "messages.purchase-order-outstanding-lines-finalise-anyway": "There are items with outstanding quantities. If you press Finalise anyway, these items will be marked as closed for receiving.",
   "messages.purchase-order-ready-to-send": "An approved purchase order is ready to be sent to the supplier.",
   "messages.purchase-order-requested-dates-vary": "Lines on this Purchase Order have varying Requested Delivery Dates, so updating from this field has no effect. Edit lines directly.",
   "messages.reason-for-extra-packs_one": "Choose a reason for the extra pack",
