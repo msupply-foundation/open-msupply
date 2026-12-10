@@ -118,6 +118,7 @@ Don't introduce new abbreviations (_Qtd._, _Cód._, _Ref._): none appear in the 
   keep _AMC_.
 - **Tab**: no evidence for a browser/page tab; _aba_ (Brazilian) and _separador_ (European)
   are both unused.
+- **store**: _unidade de saúde_ (majority, used by `server-error.LocksOutSelf`) vs _armazém_ (`stores`, `error.no-stores`, `label.items-in-stores`) and _loja_ (`heading.configure-rates-per-store`, `warning.manual-store-requisition`).
 
 ## Likely errors in existing translations
 

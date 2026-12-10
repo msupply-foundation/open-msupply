@@ -171,3 +171,4 @@ Found while drafting. The skill doesn't fix these; they're for the PMs.
 - Out of date against changed English: `messages.confirm-delete-plugin` and
   `messages.plugin-deleted-successfully` leave out "it stays active until the server
   restarts".
+- `error.site-has-stores` spells _dépots_ without the circumflex: _dépôts_.

@@ -2191,6 +2191,7 @@
   "select-report": "Seleccionar Plantilla\"",
   "select-store": "Seleccionar Almacén",
   "sensors": "Sensores",
+  "server-error.LocksOutSelf": "Este es tu último almacén en este servidor. No puedes moverlo a otro sitio, porque ya no podrías volver a iniciar sesión",
   "settings": "Ajustes",
   "settings.label-printing": "Impresión de etiquetas",
   "settings.printer-address": "Dirección IP",

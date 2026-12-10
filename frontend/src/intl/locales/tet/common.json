@@ -1018,6 +1018,7 @@
   "select-language": "Hili Lingua",
   "select-report": "Hili Formatu",
   "select-store": "Hili Store",
+  "server-error.LocksOutSelf": "Ida ne'e mak Ita nia Store ikus iha servedor ida ne'e. Ita labele muda Store ida ne'e ba sitio seluk, tanba se lae Ita sei labele tama fali",
   "status.confirmed": "Konfirmadu",
   "status.finalised": "Finaliza Ona",
   "status.new": "Foun",

@@ -3329,6 +3329,7 @@
   "sensors": "Sensores",
   "server-error.DemographicIndicatorHasNoName": "O indicador demográfico não possui nome",
   "server-error.InvalidDates": "Datas inválidas",
+  "server-error.LocksOutSelf": "Esta é a sua última unidade de saúde neste servidor. Não é possível movê-la para outro site, pois não conseguiria voltar a iniciar sessão",
   "settings": "Configurações",
   "settings.barcode-scanner": "Leitor de códigos de barra",
   "settings.label-printing": "Impressão de etiquetas Zebra",
