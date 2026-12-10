@@ -3,6 +3,10 @@ import { t } from '../../../intl';
 import { hasPermission } from '../../../store/storeContext';
 import { createCodeTakenCheck } from '../../../domain/patient/patientCode';
 import {
+  futureDobError,
+  futureDodError,
+} from '../../../domain/patient/futureDates';
+import {
   createDocumentForm,
   type DocumentForm,
   type DocumentFormSource,
@@ -130,6 +134,11 @@ const createPatientDocumentFormCore = (params: {
           code: (form?.draft.data.code ?? '').trim(),
         }),
       },
+      futureDobError(form?.draft.data.dateOfBirth),
+      futureDodError(
+        form?.draft.data.isDeceased === true,
+        form?.draft.data.dateOfDeath
+      ),
     ],
     readOnly: () => !canMutate(),
     versioning: type => documentFormVersioning('patient.form', type),
