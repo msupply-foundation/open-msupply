@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   applySavedIndicatorValue,
+  indicatorsEntered,
   mergeIndicatorLines,
   type IndicatorNode,
 } from './indicators';
@@ -175,5 +176,41 @@ describe('applySavedIndicatorValue', () => {
   it('is a no-op for an id no cell carries', () => {
     const next = applySavedIndicatorValue(nodes, 'gone', '25');
     expect(mergeIndicatorLines(next)).toEqual(mergeIndicatorLines(nodes));
+  });
+});
+
+describe('indicatorsEntered (OMS-REG-REPL-12.12)', () => {
+  it('is false when every cell is blank or zero', () => {
+    expect(
+      indicatorsEntered([
+        node('a', 'A', [
+          column('c1', 'Value', 'v1', '0'),
+          column('c2', 'Count', 'v2', '-0'),
+          column('c3', 'Comment', 'v3', '  ', 'STRING'),
+        ]),
+        node('b', 'B', [column('c4', 'Value', null)]),
+      ])
+    ).toBe(false);
+  });
+
+  it('is true once any cell holds a non-zero number', () => {
+    expect(
+      indicatorsEntered([
+        node('a', 'A', [column('c1', 'Value', 'v1', '0')]),
+        node('b', 'B', [column('c2', 'Value', 'v2', '3')]),
+      ])
+    ).toBe(true);
+  });
+
+  it('is true once any cell holds text', () => {
+    expect(
+      indicatorsEntered([
+        node('a', 'A', [column('c1', 'Comment', 'v1', 'late', 'STRING')]),
+      ])
+    ).toBe(true);
+  });
+
+  it('is false with no indicators', () => {
+    expect(indicatorsEntered([])).toBe(false);
   });
 });

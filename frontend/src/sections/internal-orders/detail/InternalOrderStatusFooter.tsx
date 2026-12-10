@@ -44,7 +44,9 @@ import type { InternalOrderInfoFragment } from './internalOrderDetail.generated'
 // the same save; the server neither writes nor requires it (contract ›
 // lifecycle). A send that lands closes the dialog and hides the button, so the
 // bar's message slot flashes the status it reached, "Sent" (issue #1127;
-// spec/ui-standards/controls.md § action feedback).
+// spec/ui-standards/controls.md § action feedback). When the order's
+// indicators are all blank or zero, the confirm is a warning instead, whose
+// decline goes to the Indicators tab (OMS-REG-REPL-12.12).
 type Phase = 'confirm' | 'empty' | 'sending' | 'error';
 
 // OMS-REG-REPL-05.5/.15/.18: the send auto-comment. When the store requires
@@ -88,6 +90,10 @@ export interface InternalOrderStatusFooterProps {
    * order is then sendable (OMS-REG-REPL-05.17, D20).
    */
   keepZeroLines: boolean;
+  /** The order shows indicators and none is entered (OMS-REG-REPL-12.12). */
+  indicatorsMissing: boolean;
+  /** Switch to the Indicators tab — the indicators warning's decline. */
+  onGoToIndicators: () => void;
   /** A send succeeded — merge the returned node over the current one. */
   onSent: (node: InternalOrderInfoFragment) => void;
   /**
@@ -104,6 +110,8 @@ export const InternalOrderStatusFooter: Component<
   const [open, setOpen] = createSignal(false);
   const [phase, setPhase] = createSignal<Phase>('confirm');
   const [errorMessage, setErrorMessage] = createSignal<string>();
+  // Taken when the dialog opens, so an edit underneath can't swap the buttons.
+  const [indicatorsWarning, setIndicatorsWarning] = createSignal(false);
   const saved = createFlash<string>();
 
   const emptySend = () =>
@@ -138,6 +146,7 @@ export const InternalOrderStatusFooter: Component<
   const onConfirmSend = () => {
     // Empty-order refusal is a client check — no call (OMS-REG-REPL-05.17).
     setPhase(emptySend() ? 'empty' : 'confirm');
+    setIndicatorsWarning(props.indicatorsMissing);
     setErrorMessage(undefined);
     setOpen(true);
   };
@@ -214,9 +223,16 @@ export const InternalOrderStatusFooter: Component<
                   <Show when={ancillaryWarning()}>
                     <Alert severity="warning">{ancillaryWarning()}</Alert>
                   </Show>
-                  {t('messages.confirm-status-as', {
-                    status: t('label.sent'),
-                  })}
+                  <Show
+                    when={indicatorsWarning()}
+                    fallback={t('messages.confirm-status-as', {
+                      status: t('label.sent'),
+                    })}
+                  >
+                    <Alert severity="warning" testId="send-indicators-warning">
+                      {t('messages.confirm-send-indicators-empty')}
+                    </Alert>
+                  </Show>
                 </>
               }
             >
@@ -249,6 +265,35 @@ export const InternalOrderStatusFooter: Component<
                 </>
               }
             >
+              <Match
+                when={
+                  indicatorsWarning() &&
+                  (phase() === 'confirm' || phase() === 'sending')
+                }
+              >
+                <Show when={phase() === 'confirm'}>
+                  <Button
+                    variant="secondary"
+                    confirms="cancel"
+                    data-testid="go-back-to-indicators"
+                    onClick={() => {
+                      setOpen(false);
+                      props.onGoToIndicators();
+                    }}
+                  >
+                    {t('button.go-back-to-indicators')}
+                  </Button>
+                </Show>
+                <Button
+                  variant="primary"
+                  confirms="plain"
+                  data-testid="confirmation-modal-ok"
+                  loading={phase() === 'sending'}
+                  onClick={() => void run()}
+                >
+                  {t('button.confirm-send-order')}
+                </Button>
+              </Match>
               {/* empty / error: nothing to submit — a single Close. */}
               <Match when={phase() === 'empty' || phase() === 'error'}>
                 <Button
