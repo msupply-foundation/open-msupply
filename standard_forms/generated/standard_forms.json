@@ -566,8 +566,8 @@
       "excel_template_buffer": null
     },
     {
-      "id": "prescription-request_3_2_1_false",
-      "name": "Prescription Request",
+      "id": "prescription-request_3_2_2_false",
+      "name": "Prescription",
       "description": null,
       "template": {
         "index": {
@@ -606,7 +606,7 @@
       "argument_schema_id": null,
       "comment": null,
       "is_custom": false,
-      "version": "3.2.1",
+      "version": "3.2.2",
       "code": "prescription-request",
       "form_schema": null,
       "excel_template_buffer": null
