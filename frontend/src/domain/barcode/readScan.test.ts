@@ -144,6 +144,7 @@ describe('reading the hardware layer’s scans', () => {
       0,
       ...[...']d2', ...part].map(c => c.charCodeAt(0)),
     ]);
+    report[61] = 0x77; // the symbology code, so only the flag is wrong
     report[62] = 1;
     expect(readScan({ kind: 'bytes', bytes: report }).kind).toBe('unreadable');
   });

@@ -327,9 +327,9 @@ const TestScannerPage: Component = () => {
         kind: 'scan',
         id: generateUUID(),
         // The interpreted characters, and the untouched reading beside them.
-        // Only one HID framing is known and the keyboard layout is assumed,
-        // so what the transport actually produced is the evidence both get
-        // written from (src/domain/barcode/scanText.ts).
+        // Only the captured HID framings are known and the keyboard layout is
+        // assumed, so what the transport actually produced is the evidence
+        // both get written from (src/domain/barcode/scanText.ts).
         text: scanText(raw),
         raw,
         read,
