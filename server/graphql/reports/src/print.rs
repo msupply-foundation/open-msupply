@@ -114,7 +114,7 @@ pub async fn generate_report(
 
     let sort = sort.map(|s| s.to_domain());
     let service_provider = ctx.service_provider();
-    let service_context = service_provider.context(store_id.clone(), user.user_id)?;
+    let service_context = service_provider.context(store_id.clone(), user.user_id.clone())?;
     let service = &service_provider.report_service;
     let localisations = service_provider
         .localisations_service
@@ -169,6 +169,7 @@ pub async fn generate_report(
     let generated = tokio::task::spawn_blocking(move || {
         service_provider.report_service.generate_html_report(
             &base_dir,
+            &user.user_id,
             &resolved_report,
             report_data,
             arguments,
@@ -216,7 +217,7 @@ pub async fn generate_report_definition(
     let arguments = with_report_timezone(arguments);
 
     let service_provider = ctx.service_provider();
-    let service_context = service_provider.context(store_id.clone(), user.user_id)?;
+    let service_context = service_provider.context(store_id.clone(), user.user_id.clone())?;
     let service = &service_provider.report_service;
     let localisations = service_provider
         .localisations_service
@@ -277,6 +278,7 @@ pub async fn generate_report_definition(
     let generated = tokio::task::spawn_blocking(move || {
         service_provider.report_service.generate_html_report(
             &base_dir,
+            &user.user_id,
             &resolved_report,
             report_data,
             arguments,

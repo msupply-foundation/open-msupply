@@ -77,7 +77,7 @@ pub enum ApiError {
     ReadingFile(#[source] io::Error, PathBuf),
 }
 use ApiError as Error;
-use service::UploadedFile;
+use service::UploadResponse;
 
 impl Api {
     pub async fn new_with_token(
@@ -118,7 +118,7 @@ impl Api {
         .await
     }
 
-    pub async fn upload_file(&self, path: PathBuf) -> Result<UploadedFile, Error> {
+    pub async fn upload_file(&self, path: PathBuf) -> Result<UploadResponse, Error> {
         let url = self.url.join("upload").unwrap();
 
         // Bearer auth, same as gql requests — the pre-refactor `auth={"token"}` cookie is

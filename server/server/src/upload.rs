@@ -8,7 +8,7 @@ use actix_web::{
 };
 
 use service::{
-    UploadedFile,
+    UploadResponse,
     auth_data::AuthData,
     settings::Settings,
     static_files::{StaticFileCategory, StaticFileService},
@@ -44,9 +44,11 @@ async fn upload(
     auth_data: Data<AuthData>,
     request: HttpRequest,
 ) -> HttpResponse {
-    // Check that the user is authenticated
-    if let Err(error) = validate_cookie_auth(request.clone(), &auth_data) {
-        return auth_error_response(error, "You need to be logged in").error_response();
+    let user = match validate_cookie_auth(request.clone(), &auth_data) {
+        Ok(user) => user,
+        Err(error) => {
+            return auth_error_response(error, "You need to be logged in").error_response();
+        }
     };
 
     // `/files` serves what's uploaded here inline on the app's own origin, so a file a
@@ -59,10 +61,10 @@ async fn upload(
     let file_service = StaticFileService::new(&settings.server.base_dir).unwrap();
 
     let static_file = file_service
-        .move_temp_file(&file, &StaticFileCategory::Temporary, None)
+        .move_temp_file(&file, &StaticFileCategory::Temporary(user.user_id), None)
         .unwrap();
 
-    HttpResponse::Ok().json(UploadedFile {
+    HttpResponse::Ok().json(UploadResponse {
         file_id: static_file.id,
     })
 }

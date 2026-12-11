@@ -163,7 +163,7 @@ impl CentralReportMutations {
         ctx: &Context<'_>,
         file_id: String,
     ) -> Result<Vec<String>> {
-        let ids = install_uploaded_reports(ctx, file_id)?;
+        let ids = install_uploaded_reports(ctx, file_id).await?;
         Ok(ids)
     }
 
