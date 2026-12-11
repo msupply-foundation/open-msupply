@@ -167,11 +167,15 @@ export const DateTimeField = (props: DateTimeFieldProps) => {
     emit(dateIso, time());
   };
 
+  // Set when commitDate refuses the date, so Enter goes no further.
+  let refused = false;
   const commitDate = () => {
+    refused = false;
     if (!edited) return;
     const parsed = parseDateInput(dateText(), fmt());
     if (parsed === undefined) {
       showDate(parts()?.date); // invalid → revert
+      refused = true;
       return;
     }
     applyDate(parsed);
@@ -220,7 +224,10 @@ export const DateTimeField = (props: DateTimeFieldProps) => {
             }}
             onBlur={commitDate}
             onKeyDown={e => {
-              if (e.key === 'Enter') e.currentTarget.blur(); // commits via onBlur
+              if (e.key !== 'Enter') return;
+              e.currentTarget.blur(); // commits via onBlur
+              // A refused entry must not submit the form or confirm the dialog.
+              if (refused) e.preventDefault();
             }}
           />
           <Popover

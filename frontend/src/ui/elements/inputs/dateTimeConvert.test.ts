@@ -89,6 +89,18 @@ describe('default date format (numeric, #774)', () => {
     expect(parseDateInput('5/1/2026')).toBe('2026-01-05');
   });
 
+  it('OMS-REG-INV-03.112 — reads digits typed with no separators by position', () => {
+    expect(parseDateInput('01012020')).toBe('2020-01-01');
+    expect(parseDateInput('010120')).toBe('2020-01-01');
+    expect(parseDateInput('31122030')).toBe('2030-12-31');
+    expect(parseDateInput('20200102', 'yyyy-MM-dd')).toBe('2020-01-02');
+    expect(parseDateInput('01022020', 'MM/dd/yyyy')).toBe('2020-01-02');
+    expect(parseDateInput('102026', 'MMM yyyy')).toBe('2026-10-01');
+    expect(parseDateInput('31022020')).toBeUndefined();
+    expect(parseDateInput('1012020')).toBeUndefined();
+    expect(parseDateInput('2020')).toBeUndefined();
+  });
+
   it('still understands a typed month name, and rejects an impossible day', () => {
     expect(parseDateInput('19 Sep 2026')).toBe('2026-09-19');
     expect(parseDateInput('31/02/2026')).toBeUndefined();
