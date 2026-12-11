@@ -40,6 +40,10 @@ vi.mock('@kobalte/core/time-field', () => ({
 import { DateField, type DateFieldProps } from './DateField';
 import { DateTimeField, type DateTimeFieldProps } from './DateTimeField';
 import { setLocale } from '../../../intl';
+import {
+  DialogConfirmContext,
+  type DialogConfirmSlots,
+} from '../feedback/dialogConfirm';
 
 let dispose: (() => void) | undefined;
 beforeEach(() => {
@@ -61,6 +65,7 @@ const parts = (root: FakeElement, testId: string) => ({
   },
   clear: () =>
     root.all().find(el => el.getAttribute('data-testid') === `${testId}-clear`),
+  text: () => root.textContent,
 });
 
 /**
@@ -359,4 +364,129 @@ describe('OMS-REG-I18N-01.42 — a date typed in the locale’s own digits commi
       [new Date(2026, 10, 27, 0, 0).toISOString()],
     ]);
   });
+});
+
+// #3253: a date typed without slashes was emptied with no message, and Enter
+// then went on to create the stocktake without it.
+describe('OMS-REG-INV-03.112 — a typed date is taken or refused, never dropped', () => {
+  const enter = (input: FakeElement) =>
+    fire(input, 'keydown', { key: 'Enter' });
+
+  it('digits with no separators are read as the date', () => {
+    const { input, onChange } = mountDate({ value: null });
+    type(input(), '01012020');
+    input().blur();
+    type(input(), '311230');
+    input().blur();
+    expect(onChange.mock.calls).toEqual([['2020-01-01'], ['2030-12-31']]);
+    expect(input().value).toBe('31/12/2030');
+  });
+
+  it('text it can’t read stays, with a message saying what to type', () => {
+    const { input, onChange, text } = mountDate();
+    type(input(), '0101202');
+    input().blur();
+    expect(onChange).not.toHaveBeenCalled();
+    expect(input().value).toBe('0101202');
+    expect(input().getAttribute('aria-invalid')).toBe('true');
+    expect(text()).toContain('error.date-unreadable');
+  });
+
+  it('Enter on text it can’t read is kept from the form; a good date clears the message', () => {
+    const { input, onChange, text } = mountDate({ value: null });
+    type(input(), 'next week');
+    expect(enter(input()).defaultPrevented).toBe(true);
+    type(input(), '01012020');
+    expect(enter(input()).defaultPrevented).toBe(false);
+    expect(onChange.mock.calls).toEqual([['2020-01-01']]);
+    expect(text()).not.toContain('error.date-unreadable');
+  });
+
+  it('a typed day outside the bounds stays, with a message naming the bound', () => {
+    const { input, onChange, text } = mountDate({
+      value: null,
+      min: '2026-01-01',
+      max: '2026-12-31',
+    });
+    type(input(), '31/12/2025');
+    input().blur();
+    expect(text()).toContain('error.date-before-min');
+    type(input(), '01/01/2027');
+    input().blur();
+    expect(text()).toContain('error.date-after-max');
+    expect(input().value).toBe('01/01/2027');
+    expect(onChange).not.toHaveBeenCalled();
+  });
+
+  it('a date and time reads digits only, and keeps text it can’t read', () => {
+    const { input, onChange, text } = mountDateTime({ value: null });
+    type(input(), '27112026');
+    input().blur();
+    expect(onChange.mock.calls).toEqual([
+      [new Date(2026, 10, 27, 0, 0).toISOString()],
+    ]);
+    type(input(), '2711');
+    expect(enter(input()).defaultPrevented).toBe(true);
+    expect(input().value).toBe('2711');
+    expect(text()).toContain('error.date-unreadable');
+    expect(onChange).toHaveBeenCalledTimes(1);
+  });
+});
+
+// #3253: clicking Create went ahead while the date box held text it refused.
+describe('OMS-REG-INV-03.112 — a refused date withholds the window’s confirms', () => {
+  const mountInDialog = (Field: 'date' | 'dateTime') => {
+    const refusals = new Map<object, string>();
+    const slots: DialogConfirmSlots = {
+      claim: () => {},
+      release: () => {},
+      get: () => undefined,
+      refuse: (entry, reason) => {
+        if (reason === undefined) refusals.delete(entry);
+        else refusals.set(entry, reason);
+      },
+      refusal: () => refusals.values().next().value,
+    };
+    const root = createRoot(d => {
+      dispose = d;
+      return (
+        <div>
+          <DialogConfirmContext.Provider value={slots}>
+            {Field === 'date' ? (
+              <DateField label="Expiring before" testId="dob" value={null} />
+            ) : (
+              <DateTimeField
+                label="Expiring before"
+                testId="dob"
+                value={null}
+              />
+            )}
+          </DialogConfirmContext.Provider>
+        </div>
+      );
+    }) as unknown as FakeElement;
+    return { ...parts(root, 'dob'), refusals };
+  };
+
+  for (const field of ['date', 'dateTime'] as const) {
+    it(`${field}: reports text it refused, and withdraws it once a date is taken`, () => {
+      const { input, refusals } = mountInDialog(field);
+      type(input(), '0101202');
+      input().blur();
+      expect([...refusals.values()]).toEqual(['error.fix-field-first']);
+      type(input(), '01012020');
+      input().blur();
+      expect(refusals.size).toBe(0);
+    });
+
+    it(`${field}: withdraws it when the field goes away`, () => {
+      const { input, refusals } = mountInDialog(field);
+      type(input(), 'soon');
+      input().blur();
+      expect(refusals.size).toBe(1);
+      dispose?.();
+      dispose = undefined;
+      expect(refusals.size).toBe(0);
+    });
+  }
 });

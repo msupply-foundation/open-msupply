@@ -3,6 +3,7 @@ import {
   createSignal,
   createUniqueId,
   on,
+  onCleanup,
   Show,
   type JSX,
 } from 'solid-js';
@@ -10,6 +11,7 @@ import { TimeField as KTimeField } from '@kobalte/core/time-field';
 import { locale, t } from '../../../intl';
 import { CalendarIcon } from '../../icons';
 import { Popover } from '../feedback/Popover';
+import { useDialogConfirm } from '../feedback/dialogConfirm';
 import type { FocusTarget } from '../../utils/createFocusTarget';
 import { ClearButton } from './ClearButton';
 import { FieldShell } from './FieldShell';
@@ -101,8 +103,9 @@ const NO_TIME: TimeValue = {};
  * nothing above sees anything but UTC. A date with a blank time defaults to
  * midnight (23:59 for a `rangeEnd` field); clearing the date (or the ✕,
  * which empties the time too) emits null. A required field has no ✕ but can
- * still be blanked, so the form's required check reports it. Both parts are
- * buffered locally so the time survives being set before a date.
+ * still be blanked, so the form's required check reports it. A typed date it
+ * can't read stays with a message, and Enter on it goes no further. Both
+ * parts are buffered locally so the time survives being set before a date.
  */
 export const DateTimeField = (props: DateTimeFieldProps) => {
   const autoId = createUniqueId();
@@ -120,10 +123,27 @@ export const DateTimeField = (props: DateTimeFieldProps) => {
   );
   // Typed in since the last shown date — see DateField's `edited`.
   let edited = false;
+  // Why the typed date wasn't taken; cleared once a date is shown.
+  const [typedError, setTypedError] = createSignal<string>();
   const showDate = (dateIso: string | null | undefined) => {
     setDateText(formatCalendarDate(dateIso, fmt()));
     edited = false;
+    setTypedError(undefined);
   };
+  const error = () => props.error ?? typedError();
+  // Withhold the dialog's confirms while the text stands refused, so a click
+  // can't go ahead without it (ui-standards/inputs § dates).
+  const confirm = useDialogConfirm();
+  const entry = {};
+  createEffect(() =>
+    confirm?.refuse(
+      entry,
+      typedError()
+        ? t('error.fix-field-first', { label: props.label })
+        : undefined
+    )
+  );
+  onCleanup(() => confirm?.refuse(entry, undefined));
   // The instant last shown as set: the parent's, or one sent.
   let shown: string | null = null;
   const showValue = () => {
@@ -171,7 +191,9 @@ export const DateTimeField = (props: DateTimeFieldProps) => {
     if (!edited) return;
     const parsed = parseDateInput(dateText(), fmt());
     if (parsed === undefined) {
-      showDate(parts()?.date); // invalid → revert
+      setTypedError(
+        t('error.date-unreadable', { format: formatPlaceholder(fmt()) })
+      );
       return;
     }
     applyDate(parsed);
@@ -186,7 +208,7 @@ export const DateTimeField = (props: DateTimeFieldProps) => {
       width={props.width}
       hideLabel={props.hideLabel}
       required={props.required}
-      error={props.error}
+      error={error()}
       helperText={props.helperText}
       labelInfo={props.labelInfo}
       controlId={dateId()}
@@ -195,7 +217,7 @@ export const DateTimeField = (props: DateTimeFieldProps) => {
         <div
           class={styles.control}
           data-size={props.size === 'small' ? 'small' : undefined}
-          data-error={props.error ? '' : undefined}
+          data-error={error() ? '' : undefined}
           data-disabled={props.disabled ? '' : undefined}
           data-clearable={!props.required && !props.disabled ? '' : undefined}
         >
@@ -220,7 +242,11 @@ export const DateTimeField = (props: DateTimeFieldProps) => {
             }}
             onBlur={commitDate}
             onKeyDown={e => {
-              if (e.key === 'Enter') e.currentTarget.blur(); // commits via onBlur
+              if (e.key !== 'Enter') return;
+              commitDate();
+              // Rejected: stay put, and keep the Enter from the dialog or form.
+              if (typedError()) e.preventDefault();
+              else e.currentTarget.blur();
             }}
           />
           <Popover

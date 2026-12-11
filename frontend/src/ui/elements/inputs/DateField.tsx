@@ -3,12 +3,14 @@ import {
   createSignal,
   createUniqueId,
   on,
+  onCleanup,
   Show,
   type JSX,
 } from 'solid-js';
 import { locale, t } from '../../../intl';
 import { CalendarIcon } from '../../icons';
 import { Popover } from '../feedback/Popover';
+import { useDialogConfirm } from '../feedback/dialogConfirm';
 import { ClearButton } from './ClearButton';
 import { FieldShell } from './FieldShell';
 import { DatePickerPanel } from './DatePickerPanel';
@@ -95,11 +97,12 @@ const MONTH_FORMAT = 'MMM yyyy';
  * DatePickerPanel) behind a calendar icon — headless, so it renders identically
  * in every browser. Both display and typed parsing follow the `format` prop.
  *
- * Value IS the wire value: a calendar date, `YYYY-MM-DD` (schema `NaiveDate`, no
- * timezone) passes straight through. Typed text is parsed on blur/Enter
- * (invalid input reverts to the last value); picking from the calendar sets it
- * too; clearing (blank text, deselected day or ✕) emits null. `min`/`max`
- * make out-of-range days unselectable.
+ * Value IS the wire value: a calendar date, `YYYY-MM-DD` (schema `NaiveDate`,
+ * no timezone) passes straight through. Typed text is parsed on blur/Enter:
+ * text it can't read, or a day out of `min`/`max`, stays with a message
+ * saying what to type, and Enter on it goes no further. Picking from the
+ * calendar sets it too; clearing (blank text, deselected day or ✕) emits
+ * null. `min`/`max` make out-of-range days unselectable.
  */
 export const DateField = (props: DateFieldProps) => {
   const autoId = createUniqueId();
@@ -127,11 +130,28 @@ export const DateField = (props: DateFieldProps) => {
   let edited = false;
   // The value last shown as set: the parent's, or one sent.
   let shown: string | null = null;
+  // Why the typed text wasn't taken; cleared once a value is shown.
+  const [typedError, setTypedError] = createSignal<string>();
   const show = (iso: string | null | undefined) => {
     setText(formatCalendarDate(iso, fmt()));
     edited = false;
     shown = iso ?? null;
+    setTypedError(undefined);
   };
+  const error = () => props.error ?? typedError();
+  // Withhold the dialog's confirms while the text stands refused, so a click
+  // can't go ahead without it (ui-standards/inputs § dates).
+  const confirm = useDialogConfirm();
+  const entry = {};
+  createEffect(() =>
+    confirm?.refuse(
+      entry,
+      typedError()
+        ? t('error.fix-field-first', { label: props.label })
+        : undefined
+    )
+  );
+  onCleanup(() => confirm?.refuse(entry, undefined));
   createEffect(on([() => props.value, locale], ([v]) => show(v)));
   // A refused save (`error` on, value kept) reverts to the parent's value.
   createEffect(
@@ -159,27 +179,35 @@ export const DateField = (props: DateFieldProps) => {
   const commit = () => {
     if (!edited) return;
     const parsed = parseDateInput(text(), fmt());
-    // Rejection gate — parseDateInput is tri-state (undefined = unparseable,
-    // null = deliberately blanked, string = a valid calendar date). Any arm true →
-    // the entry reverts to the last good value, like invalid input; onChange
-    // never fires. ISO YYYY-MM-DD compares chronologically as a plain string.
-    if (
-      // Unparseable text: gibberish, or an impossible date (31 Feb).
-      parsed === undefined ||
-      // Blanked a field that can't be cleared. The calendar's deselect is
-      // guarded by DatePickerPanel's `required`.
-      (parsed === null && !canClear()) ||
-      // A valid date, but TYPED earlier than min — the calendar already makes
-      // such days unselectable; this closes the typed path.
-      (parsed != null &&
-        props.min !== undefined &&
-        bound(parsed) < bound(props.min)) ||
-      // A valid date, but TYPED later than max — same as min, other bound.
-      (parsed != null &&
-        props.max !== undefined &&
-        bound(parsed) > bound(props.max))
-    ) {
-      show(props.value); // invalid → revert
+    // parseDateInput is tri-state: undefined = unparseable (gibberish, 31
+    // Feb), null = blanked, string = a calendar date. A rejected entry never
+    // fires onChange; ISO YYYY-MM-DD compares chronologically as a string.
+    if (parsed === undefined) {
+      setTypedError(
+        t('error.date-unreadable', { format: formatPlaceholder(fmt()) })
+      );
+      return;
+    }
+    // The calendar's deselect is guarded by DatePickerPanel's `required`.
+    if (parsed === null && !canClear()) {
+      show(props.value);
+      return;
+    }
+    // Out-of-range days are unselectable in the calendar; this is typing.
+    if (parsed && props.min && bound(parsed) < bound(props.min)) {
+      setTypedError(
+        t('error.date-before-min', {
+          date: formatCalendarDate(props.min, fmt()),
+        })
+      );
+      return;
+    }
+    if (parsed && props.max && bound(parsed) > bound(props.max)) {
+      setTypedError(
+        t('error.date-after-max', {
+          date: formatCalendarDate(props.max, fmt()),
+        })
+      );
       return;
     }
     apply(parsed);
@@ -191,7 +219,7 @@ export const DateField = (props: DateFieldProps) => {
       width={props.width}
       hideLabel={props.hideLabel}
       required={props.required}
-      error={props.error}
+      error={error()}
       warning={props.warning}
       warningTestId={props.warningTestId}
       helperText={props.helperText}
@@ -202,7 +230,7 @@ export const DateField = (props: DateFieldProps) => {
         <div
           class={styles.control}
           data-size={props.size === 'small' ? 'small' : undefined}
-          data-error={props.error ? '' : undefined}
+          data-error={error() ? '' : undefined}
           data-disabled={props.disabled ? '' : undefined}
           data-clearable={canClear() && !props.disabled ? '' : undefined}
         >
@@ -227,7 +255,11 @@ export const DateField = (props: DateFieldProps) => {
             }}
             onBlur={commit}
             onKeyDown={e => {
-              if (e.key === 'Enter') e.currentTarget.blur(); // commits via onBlur
+              if (e.key !== 'Enter') return;
+              commit();
+              // Rejected: stay put, and keep the Enter from the dialog or form.
+              if (typedError()) e.preventDefault();
+              else e.currentTarget.blur();
             }}
           />
           <Show when={text() !== '' && canClear() && !props.disabled}>
