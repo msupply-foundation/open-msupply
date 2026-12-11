@@ -281,6 +281,8 @@ export const DateTimeField = (props: DateTimeFieldProps) => {
             value={time() ?? NO_TIME}
             onChange={(t: TimeValue | null) => {
               setTime(t ?? undefined);
+              // A refused date stays; the time waits for a date to be taken.
+              if (edited) return;
               emit(parts()?.date ?? null, t ?? undefined);
             }}
             aria-label={t('label.field-time-part', { label: props.label })}

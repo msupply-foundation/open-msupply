@@ -450,6 +450,21 @@ describe('OMS-REG-INV-03.112 — a typed date is taken or refused, never dropped
     expect(text()).toContain('error.date-unreadable');
     expect(onChange).toHaveBeenCalledTimes(1);
   });
+
+  it('a date and time: a time set while the date is refused keeps the refusal, and goes with the date taken next', () => {
+    const { input, onChange, text } = mountDateTime();
+    type(input(), '2711');
+    input().blur();
+    time.props?.onChange?.({ hour: 14, minute: 30 });
+    expect(onChange).not.toHaveBeenCalled();
+    expect(input().value).toBe('2711');
+    expect(text()).toContain('error.date-unreadable');
+    type(input(), '27/11/2026');
+    input().blur();
+    expect(onChange.mock.calls).toEqual([
+      [new Date(2026, 10, 27, 14, 30).toISOString()],
+    ]);
+  });
 });
 
 // #3253: clicking Create went ahead while the date box held text it refused.
