@@ -18,7 +18,8 @@ import {
  */
 
 const claimsOf = (
-  buttons: { role: ConfirmRole; disabledReason?: string; disabled?: boolean }[]
+  buttons: { role: ConfirmRole; disabledReason?: string; disabled?: boolean }[],
+  refusal?: string
 ) => {
   const claims = new Map<ConfirmRole, ConfirmClaim>();
   const slots: DialogConfirmSlots = {
@@ -27,6 +28,8 @@ const claimsOf = (
       if (claims.get(role) === claim) claims.delete(role);
     },
     get: role => claims.get(role),
+    refuse: () => {},
+    refusal: () => refusal,
   };
   // Left undisposed: disposing releases the claims under test.
   createRoot(() => {
@@ -85,5 +88,30 @@ describe('a dialog confirm withheld for a permission', () => {
     const get = claimsOf([{ role: 'plain', disabledReason: '' }]);
     expect(get('plain')?.disabled()).toBe(false);
     expect(saveTarget(get)).toBe(get('plain'));
+  });
+});
+
+// #3253: a click on Create went ahead while the date box held text it refused.
+describe('OMS-REG-INV-03.112 — a field holding refused text withholds the confirms', () => {
+  const REFUSED = 'Fix “Items expiring before” first.';
+
+  it('withholds Save and Save & next with the field’s reason, and leaves Cancel', () => {
+    const get = claimsOf(
+      [{ role: 'plain' }, { role: 'continuing' }, { role: 'cancel' }],
+      REFUSED
+    );
+    expect(get('plain')?.disabled()).toBe(true);
+    expect(get('plain')?.reason()).toBe(REFUSED);
+    expect(get('continuing')?.reason()).toBe(REFUSED);
+    expect(get('cancel')?.disabled()).toBe(false);
+    expect(enterTarget(get)).toBeUndefined();
+  });
+
+  it('keeps a permission reason ahead of the field’s', () => {
+    const get = claimsOf(
+      [{ role: 'plain', disabled: true, disabledReason: REASON }],
+      REFUSED
+    );
+    expect(get('plain')?.reason()).toBe(REASON);
   });
 });

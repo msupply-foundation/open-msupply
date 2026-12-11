@@ -176,11 +176,14 @@ export const Button = (props: ButtonProps) => {
   // Disabled with a reason: aria-disabled instead of disabled, and the reason
   // shown on press, focus or hover (DisabledReason). Not while loading — busy
   // is its own state, natively disabled so nothing re-fires.
+  // A confirm is also withheld while a field in its dialog holds refused text.
   const blocked = createDisabledReason(
     () =>
-      local.disabled && !local.loading
-        ? local.disabledReason || undefined
-        : undefined,
+      local.loading
+        ? undefined
+        : local.disabled
+          ? local.disabledReason || undefined
+          : confirmClaim.refusal(),
     () => props['data-testid']
   );
   const isBlocked = () => blocked.reason() !== undefined;

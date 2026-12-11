@@ -68,6 +68,18 @@ export interface DialogConfirmSlots {
   claim: (role: ConfirmRole, claim: ConfirmClaim) => void;
   release: (role: ConfirmRole, claim: ConfirmClaim) => void;
   get: (role: ConfirmRole) => ConfirmClaim | undefined;
+  /**
+   * A field holding text it refused (a date it can't read) reports it, with
+   * the reason the confirms show; `undefined` withdraws it. Keyed by any
+   * object the field owns.
+   */
+  refuse: (entry: object, reason: string | undefined) => void;
+  /**
+   * The first standing refusal's reason. While there is one, the confirms
+   * (plain and continuing) are withheld with it, so a click can't go ahead
+   * with the value the field refused (ui-standards/inputs § dates).
+   */
+  refusal: () => string | undefined;
 }
 
 export const DialogConfirmContext = createContext<DialogConfirmSlots>();

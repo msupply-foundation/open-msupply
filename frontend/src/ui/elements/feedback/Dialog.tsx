@@ -566,6 +566,9 @@ export const Dialog = (props: DialogProps) => {
    * footer's role; that is the constraint this note records.
    */
   const claims = new Map<ConfirmRole, ConfirmClaim>();
+  const [refusals, setRefusals] = createSignal<ReadonlyMap<object, string>>(
+    new Map()
+  );
   const confirmSlots: DialogConfirmSlots = {
     claim: (role, claim) => {
       // Two buttons claiming one role means the footer has two confirms and only
@@ -583,6 +586,16 @@ export const Dialog = (props: DialogProps) => {
       if (claims.get(role) === claim) claims.delete(role);
     },
     get: role => claims.get(role),
+    // A signal, unlike the claims: the confirms render withheld from it.
+    refuse: (entry, reason) =>
+      setRefusals(prev => {
+        if (reason === undefined && !prev.has(entry)) return prev;
+        const next = new Map(prev);
+        if (reason === undefined) next.delete(entry);
+        else next.set(entry, reason);
+        return next;
+      }),
+    refusal: () => refusals().values().next().value,
   };
 
   /*

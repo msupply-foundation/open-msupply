@@ -44,10 +44,20 @@ export const createConfirmClaim = (
    * cancels nothing there.
    */
   claimed: boolean;
+  /**
+   * Why this confirm is withheld by a field inside the dialog that holds text
+   * it refused (DialogConfirmSlots.refusal). Only for the plain and continuing
+   * roles: Cancel stays available.
+   */
+  refusal: () => string | undefined;
 } => {
   const slots = useDialogConfirm();
   const declared = role();
   let element: HTMLButtonElement | undefined;
+  const refusal = () =>
+    declared === 'plain' || declared === 'continuing'
+      ? slots?.refusal()
+      : undefined;
 
   // Stable identity, so release() can check it still holds THIS claim — a
   // <Show> swap can mount the replacement before the old one's cleanup runs,
@@ -58,14 +68,19 @@ export const createConfirmClaim = (
     // Button collapses `disabled || loading` onto the element, so the claim
     // has to read both or Enter re-fires an in-flight confirm
     // (OMS-REG-KBD-02.14/.15).
-    disabled: () => props.disabled === true || props.loading === true,
+    disabled: () =>
+      props.disabled === true ||
+      props.loading === true ||
+      refusal() !== undefined,
     // As on Button, a reason is read only while disabled, and not while busy
     // (kdd/disabled-reason). The palette lists a Save withheld this way as
     // unavailable with it (KB-P6).
     reason: () =>
-      props.disabled === true && props.loading !== true
-        ? props.disabledReason || undefined
-        : undefined,
+      props.loading === true
+        ? undefined
+        : props.disabled === true
+          ? props.disabledReason || undefined
+          : refusal(),
   };
 
   const claimed = slots !== undefined && declared !== undefined;
@@ -79,5 +94,6 @@ export const createConfirmClaim = (
       element = el;
     },
     claimed,
+    refusal,
   };
 };
