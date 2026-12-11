@@ -4241,6 +4241,7 @@
   "server-error.LineDoesNotExist": "ແຖວນັ້ນບໍ່ມີແລ້ວ",
   "server-error.LineLinkedToTransferredInvoice": "ສະຕ໋ອກນີ້ໄດ້ຮັບຜ່ານການໂອນສະຕ໋ອກ, ສະນັ້ນລຶບບໍ່ໄດ້",
   "server-error.LineUsedInStocktake": "ສະຕ໋ອກນີ້ບາງສ່ວນຖືກນັບໃນການກວດນັບສະຕ໋ອກທີ່ກຳລັງດຳເນີນການ, ສະນັ້ນລຶບບໍ່ໄດ້",
+  "server-error.LocksOutSelf": "ນີ້ແມ່ນສາງສຸດທ້າຍຂອງທ່ານໃນເຊີບເວີນີ້. ທ່ານບໍ່ສາມາດຍ້າຍມັນໄປສະຖານທີ່ອື່ນໄດ້, ເພາະບໍ່ດັ່ງນັ້ນທ່ານຈະບໍ່ສາມາດເຂົ້າສູ່ລະບົບໄດ້ອີກ",
   "server-error.NotACentralServer": "ການດຳເນີນການນີ້ອະນຸຍາດໃຫ້ເຮັດໄດ້ຢູ່ເຊີບເວີກາງເທົ່ານັ້ນ",
   "server-error.NotThisStoreRelocation": "ການເຄື່ອນໄຫວສະຕ໋ອກນີ້ເປັນຂອງສາງອື່ນ",
   "server-error.NotThisStoreRnRForm": "ແບບຟອມ R&R ນີ້ເປັນຂອງສາງອື່ນ",

@@ -2478,6 +2478,7 @@
   "select-report": "اختر النموذج",
   "select-store": "اختر المتجر",
   "sensors": "المستشعرات",
+  "server-error.LocksOutSelf": "هذا آخر متجر لك على هذا الخادم. لا يمكنك نقله إلى موقع آخر، وإلا فلن تتمكن من تسجيل الدخول مرة أخرى",
   "settings": "الإعدادات",
   "settings.label-printing": "طباعة الملصقات",
   "settings.printer-address": "عنوان IP",

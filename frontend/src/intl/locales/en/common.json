@@ -4394,6 +4394,7 @@
   "server-error.LineDoesNotExist": "That line no longer exists",
   "server-error.LineLinkedToTransferredInvoice": "This was received through a stock transfer, so it can't be deleted",
   "server-error.LineUsedInStocktake": "Some of this stock is counted in a stocktake in progress, so it can't be deleted",
+  "server-error.LocksOutSelf": "This is your last store on this server. You can't move it to another site, or you couldn't log in again",
   "server-error.NotACentralServer": "Operation is only permitted on central server",
   "server-error.NotThisStoreRelocation": "This stock movement belongs to another store",
   "server-error.NotThisStoreRnRForm": "This R&R form belongs to another store",

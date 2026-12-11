@@ -145,7 +145,7 @@ Settled by the drafts, not yet by a Dari reviewer.
   `title.upload-reports`.
 - **record**: _رکورد_ (19) vs _ریکارد_ (7, `messages.forms-on-server`).
 - **sheet**: _ورق_ (`report.stocktake-sheet`) vs _برگه_ (`report.stock-take-sheet`).
-- **store**: _ذخیره گاه_ (76) vs _ذخیرگاه_ (26).
+- **store**: _ذخیره گاه_ (76) vs _ذخیرگاه_ (26). New strings use the majority _ذخیره گاه_ until this is settled.
 - **total**: _مجموع_ (33) vs _کل_ (14, `description.total`).
 - **dispensing record**: _نسخه_ (`button.view-prescription`, `label.cancel-prescription`,
   `label.create-prescription`, `error.prescription-not-found`,
