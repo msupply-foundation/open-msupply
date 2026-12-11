@@ -191,9 +191,22 @@ export const parseDateInput = (
   // names additionally lose a TRAILING dot (`oct.`, `ຕລ.`, the abbreviation
   // mark). A separator between digits stands (`23.04.2023` must stay three
   // parts).
-  const parts = s
+  let parts: string[] | null = s
     .replace(/(?<=[\p{L}\p{M}])[.,'’](?=[\p{L}\p{M}])/gu, '')
     .match(/[\p{L}\p{M}]+|\d+/gu);
+  // Digits with no separators (`01012020`, `010120`) split by position: two
+  // digits each for day and month, the rest (two or four) for the year.
+  if (parts?.length === 1 && /^\d+$/.test(parts[0])) {
+    const digits = parts[0];
+    const yearWidth = digits.length - 2 * (order.length - 1);
+    if (yearWidth !== 2 && yearWidth !== 4) return undefined;
+    let at = 0;
+    parts = order.map(kind => {
+      const width = kind === 'y' ? yearWidth : 2;
+      at += width;
+      return digits.slice(at - width, at);
+    });
+  }
   if (!parts || parts.length !== order.length) return undefined;
 
   const names = monthNames().map(n => ({

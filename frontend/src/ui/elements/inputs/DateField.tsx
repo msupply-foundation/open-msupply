@@ -156,7 +156,10 @@ export const DateField = (props: DateFieldProps) => {
     props.onChange?.(iso);
   };
 
+  // Set when commit refuses the entry, so Enter goes no further.
+  let refused = false;
   const commit = () => {
+    refused = false;
     if (!edited) return;
     const parsed = parseDateInput(text(), fmt());
     // Rejection gate — parseDateInput is tri-state (undefined = unparseable,
@@ -180,6 +183,7 @@ export const DateField = (props: DateFieldProps) => {
         bound(parsed) > bound(props.max))
     ) {
       show(props.value); // invalid → revert
+      refused = true;
       return;
     }
     apply(parsed);
@@ -227,7 +231,10 @@ export const DateField = (props: DateFieldProps) => {
             }}
             onBlur={commit}
             onKeyDown={e => {
-              if (e.key === 'Enter') e.currentTarget.blur(); // commits via onBlur
+              if (e.key !== 'Enter') return;
+              e.currentTarget.blur(); // commits via onBlur
+              // A refused entry must not submit the form or confirm the dialog.
+              if (refused) e.preventDefault();
             }}
           />
           <Show when={text() !== '' && canClear() && !props.disabled}>

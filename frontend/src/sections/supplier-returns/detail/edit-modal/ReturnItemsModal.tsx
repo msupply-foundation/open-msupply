@@ -245,7 +245,9 @@ const ReturnItemsContent = (props: ContentProps): JSX.Element => {
     if (removing && !zeroConfirmed()) {
       setMessage({
         severity: 'warning',
-        text: t('messages.zero-return-quantity-will-delete-lines'),
+        text: t(
+          'messages.zero-return-quantity-will-delete-lines-press-next-step'
+        ),
       });
       setZeroConfirmed(true);
       return false;

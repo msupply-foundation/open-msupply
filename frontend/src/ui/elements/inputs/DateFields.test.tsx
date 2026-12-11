@@ -360,3 +360,36 @@ describe('OMS-REG-I18N-01.42 — a date typed in the locale’s own digits commi
     ]);
   });
 });
+
+describe('OMS-REG-INV-03.112 — a date typed with no separators commits; Enter on an unreadable one goes no further', () => {
+  it('a date field sends 01012020 as 1 January 2020', () => {
+    const { input, onChange } = mountDate({ value: null });
+    type(input(), '01012020');
+    input().blur();
+    expect(onChange.mock.calls).toEqual([['2020-01-01']]);
+    expect(input().value).toBe('01/01/2020');
+  });
+
+  it('Enter on a date it can read lets the form go ahead', () => {
+    const { input } = mountDate({ value: null });
+    type(input(), '01012020');
+    const event = fire(input(), 'keydown', { key: 'Enter' });
+    expect(event.defaultPrevented).toBe(false);
+  });
+
+  it('Enter on a date it can’t read stops the form going ahead', () => {
+    const { input, onChange } = mountDate({ value: null });
+    type(input(), '0101');
+    const event = fire(input(), 'keydown', { key: 'Enter' });
+    expect(event.defaultPrevented).toBe(true);
+    expect(onChange).not.toHaveBeenCalled();
+  });
+
+  it('a date and time: Enter on a date it can’t read stops the form going ahead', () => {
+    const { input, onChange } = mountDateTime();
+    type(input(), 'not a date');
+    const event = fire(input(), 'keydown', { key: 'Enter' });
+    expect(event.defaultPrevented).toBe(true);
+    expect(onChange).not.toHaveBeenCalled();
+  });
+});
