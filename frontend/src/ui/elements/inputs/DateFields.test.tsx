@@ -418,6 +418,25 @@ describe('OMS-REG-INV-03.112 — a typed date is taken or refused, never dropped
     expect(onChange).not.toHaveBeenCalled();
   });
 
+  it('a date and time: a typed day outside the bounds stays, with a message naming the bound', () => {
+    const { input, onChange, text } = mountDateTime({
+      value: null,
+      min: new Date(2026, 0, 1, 9, 0).toISOString(),
+      max: new Date(2026, 11, 31, 17, 0).toISOString(),
+    });
+    type(input(), '31/12/2025');
+    input().blur();
+    expect(text()).toContain('error.date-before-min');
+    type(input(), '01/01/2027');
+    input().blur();
+    expect(text()).toContain('error.date-after-max');
+    expect(input().value).toBe('01/01/2027');
+    type(input(), '31/12/2026');
+    input().blur();
+    expect(onChange).toHaveBeenCalledTimes(1);
+    expect(text()).not.toContain('error.date-after-max');
+  });
+
   it('a date and time reads digits only, and keeps text it can’t read', () => {
     const { input, onChange, text } = mountDateTime({ value: null });
     type(input(), '27112026');

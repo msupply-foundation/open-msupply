@@ -1,11 +1,13 @@
 import { createRoot } from 'solid-js';
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { createConfirmClaim } from '../buttons/createConfirmClaim';
 import {
   DialogConfirmContext,
   enterTarget,
+  firstRefusal,
   saveTarget,
   saveUnlisted,
+  withRefusal,
   type ConfirmClaim,
   type ConfirmRole,
   type DialogConfirmSlots,
@@ -43,6 +45,8 @@ const claimsOf = (
   });
   return (role: ConfirmRole) => claims.get(role);
 };
+
+afterEach(() => vi.unstubAllGlobals());
 
 const REASON = "You don't have permission to edit patients";
 
@@ -113,5 +117,74 @@ describe('OMS-REG-INV-03.112 — a field holding refused text withholds the conf
       REFUSED
     );
     expect(get('plain')?.reason()).toBe(REASON);
+  });
+
+  it('names the first field still refusing, and lifts once every field withdraws', () => {
+    const expiry = {};
+    const received = {};
+    let refusals: ReadonlyMap<object, string> = new Map();
+    refusals = withRefusal(refusals, expiry, REFUSED);
+    refusals = withRefusal(refusals, received, 'Fix “Received” first.');
+    expect(firstRefusal(refusals)).toBe(REFUSED);
+    refusals = withRefusal(refusals, expiry, undefined);
+    expect(firstRefusal(refusals)).toBe('Fix “Received” first.');
+    refusals = withRefusal(refusals, received, undefined);
+    expect(firstRefusal(refusals)).toBeUndefined();
+  });
+
+  it('hands back the same refusals when nothing changes', () => {
+    const entry = {};
+    const none: ReadonlyMap<object, string> = new Map();
+    expect(withRefusal(none, entry, undefined)).toBe(none);
+    const one = withRefusal(none, entry, REFUSED);
+    expect(withRefusal(one, entry, REFUSED)).toBe(one);
+  });
+
+  // Alt+S fires from inside the field (OMS-REG-KBD-01.2, KB-E4): focus has
+  // to leave it, as on a mouse press, so the field reads its text first.
+  // `onBlur` stands for the field: it refuses its text as focus leaves it.
+  const saveFromKey = (onBlur: () => string | undefined) => {
+    const steps: string[] = [];
+    let claim: ConfirmClaim | undefined;
+    let refused: string | undefined;
+    const field = { focus: () => steps.push('field') };
+    vi.stubGlobal('document', { activeElement: field });
+    const slots: DialogConfirmSlots = {
+      claim: (_, c) => (claim = c),
+      release: () => {},
+      get: () => claim,
+      refuse: () => {},
+      refusal: () => refused,
+    };
+    createRoot(() => {
+      DialogConfirmContext.Provider({
+        value: slots,
+        get children() {
+          const { ref } = createConfirmClaim(() => 'plain', {});
+          ref({
+            focus: () => {
+              steps.push('button');
+              refused = onBlur();
+            },
+            click: () => steps.push('click'),
+          } as unknown as HTMLButtonElement);
+          return null;
+        },
+      });
+    });
+    return { activate: (o?: { focus?: boolean }) => claim?.activate(o), steps };
+  };
+
+  it('OMS-REG-KBD-01.2 — Save run from a key focuses the button before clicking it', () => {
+    const { activate, steps } = saveFromKey(() => undefined);
+    activate({ focus: true });
+    activate();
+    expect(steps).toEqual(['button', 'click', 'click']);
+  });
+
+  it('OMS-REG-KBD-01.2 — focus goes back to the field when it withholds that Save', () => {
+    const { activate, steps } = saveFromKey(() => REFUSED);
+    activate({ focus: true });
+    expect(steps).toEqual(['button', 'click', 'field']);
   });
 });

@@ -3,14 +3,13 @@ import {
   createSignal,
   createUniqueId,
   on,
-  onCleanup,
   Show,
   type JSX,
 } from 'solid-js';
 import { locale, t } from '../../../intl';
 import { CalendarIcon } from '../../icons';
 import { Popover } from '../feedback/Popover';
-import { useDialogConfirm } from '../feedback/dialogConfirm';
+import { createDialogRefusal } from '../feedback/dialogConfirm';
 import { ClearButton } from './ClearButton';
 import { FieldShell } from './FieldShell';
 import { DatePickerPanel } from './DatePickerPanel';
@@ -139,19 +138,11 @@ export const DateField = (props: DateFieldProps) => {
     setTypedError(undefined);
   };
   const error = () => props.error ?? typedError();
-  // Withhold the dialog's confirms while the text stands refused, so a click
-  // can't go ahead without it (ui-standards/inputs § dates).
-  const confirm = useDialogConfirm();
-  const entry = {};
-  createEffect(() =>
-    confirm?.refuse(
-      entry,
-      typedError()
-        ? t('error.fix-field-first', { label: props.label })
-        : undefined
-    )
+  createDialogRefusal(() =>
+    typedError()
+      ? t('error.fix-field-first', { label: props.label })
+      : undefined
   );
-  onCleanup(() => confirm?.refuse(entry, undefined));
   createEffect(on([() => props.value, locale], ([v]) => show(v)));
   // A refused save (`error` on, value kept) reverts to the parent's value.
   createEffect(

@@ -64,7 +64,14 @@ export const createConfirmClaim = (
   // and an unchecked release would then clear the new claim and leave the slot
   // empty.
   const claim: ConfirmClaim = {
-    activate: () => element?.click(),
+    activate: options => {
+      if (!options?.focus) return element?.click();
+      const from = document.activeElement as HTMLElement | null;
+      element?.focus();
+      element?.click();
+      // Withheld by the field it just left: put the user back in that field.
+      if (refusal() !== undefined) from?.focus();
+    },
     // Button collapses `disabled || loading` onto the element, so the claim
     // has to read both or Enter re-fires an in-flight confirm
     // (OMS-REG-KBD-02.14/.15).

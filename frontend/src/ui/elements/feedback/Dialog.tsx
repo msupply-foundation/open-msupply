@@ -26,8 +26,10 @@ import { createStackEntry } from './dialogStack';
 import {
   DialogConfirmContext,
   enterTarget,
+  firstRefusal,
   saveTarget,
   saveUnlisted,
+  withRefusal,
   type ConfirmClaim,
   type ConfirmRole,
   type DialogConfirmSlots,
@@ -588,14 +590,8 @@ export const Dialog = (props: DialogProps) => {
     get: role => claims.get(role),
     // A signal, unlike the claims: the confirms render withheld from it.
     refuse: (entry, reason) =>
-      setRefusals(prev => {
-        if (reason === undefined && !prev.has(entry)) return prev;
-        const next = new Map(prev);
-        if (reason === undefined) next.delete(entry);
-        else next.set(entry, reason);
-        return next;
-      }),
-    refusal: () => refusals().values().next().value,
+      setRefusals(prev => withRefusal(prev, entry, reason)),
+    refusal: () => firstRefusal(refusals()),
   };
 
   /*
@@ -757,7 +753,8 @@ export const Dialog = (props: DialogProps) => {
     createAction({
       name: 'button.save',
       shortcut: ALT_S,
-      run: () => saveTarget(lookup)?.activate(),
+      // A date typed but not yet committed must be read before Save runs.
+      run: () => saveTarget(lookup)?.activate({ focus: true }),
       disabled: () => saveUnlisted(lookup),
       // A Save withheld for a permission is listed unavailable with its
       // reason (KB-P6), not as an ordinary entry that does nothing.

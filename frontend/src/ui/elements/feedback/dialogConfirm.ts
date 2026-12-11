@@ -1,4 +1,4 @@
-import { createContext, useContext } from 'solid-js';
+import { createContext, createEffect, onCleanup, useContext } from 'solid-js';
 
 /*
  * How a <Dialog> learns which of its footer buttons confirms it
@@ -45,8 +45,13 @@ export interface ConfirmClaim {
    * what a mouse does. That is KB-E4's "a button already activates on Enter;
    * nothing may re-fire it on top of that" — we route through the one activation
    * path rather than adding a second.
+   *
+   * `focus` moves focus to the button first, as a mouse press does, so a field
+   * still holding focus commits (or refuses) its text before the click. If
+   * that field then withholds the button, focus goes back to it. For Alt+S
+   * and the palette; Enter needs none, as the field commits on Enter.
    */
-  activate: () => void;
+  activate: (options?: { focus?: boolean }) => void;
   /**
    * Whether the button is currently inert. An ACCESSOR, read at keypress time,
    * so there is no subscription and no remount risk — and it must fold in
@@ -119,3 +124,34 @@ export const saveUnlisted = (get: ClaimLookup): boolean => {
  * SaveButton in a page toolbar claims nothing.
  */
 export const useDialogConfirm = () => useContext(DialogConfirmContext);
+
+/**
+ * Withhold the surrounding dialog's confirms while `reason` is set: a field
+ * holding text it refused, so a click can't go ahead without it
+ * (ui-standards/inputs § dates). Outside a dialog it does nothing.
+ */
+export const createDialogRefusal = (reason: () => string | undefined) => {
+  const confirm = useDialogConfirm();
+  const entry = {};
+  createEffect(() => confirm?.refuse(entry, reason()));
+  onCleanup(() => confirm?.refuse(entry, undefined));
+};
+
+/** A dialog's refusals with `entry`'s set to `reason`, or withdrawn when it is
+ * `undefined`. The same map back when nothing changes, so readers don't wake. */
+export const withRefusal = (
+  prev: ReadonlyMap<object, string>,
+  entry: object,
+  reason: string | undefined
+): ReadonlyMap<object, string> => {
+  if (reason === undefined && !prev.has(entry)) return prev;
+  if (reason !== undefined && prev.get(entry) === reason) return prev;
+  const next = new Map(prev);
+  if (reason === undefined) next.delete(entry);
+  else next.set(entry, reason);
+  return next;
+};
+
+/** The reason the confirms show: the first field still refusing. */
+export const firstRefusal = (refusals: ReadonlyMap<object, string>) =>
+  refusals.values().next().value;
