@@ -21,16 +21,16 @@ On top of managing the milestone and creating the release, the release team will
 
 ## Bug triage
 
-Bugs are created with the `needs triage` label. The release team should review new bugs to spot any that are critical.
+Bugs are created with the `needs triage` label. The release team reviews new bugs to spot any that are critical. A bug with the Priority field set has been checked by the release team, so a bug with `needs triage` and no Priority is still waiting for that review.
 
 If the bug is critical and requires a hot fix:
-- The `Severity: Hotfix` label should be assigned
+- The Priority field should be set to Urgent
 - Milestone should be assigned (either patch or current RC)
 - A team should be assigned to implement the fix immediately
 - The `needs triage` label should be removed
 
 For non-critical bugs:
-- Assign a preliminary severity label to help the triage team
+- Set a preliminary Priority (High, Medium or Low) to help the triage team, which also marks the bug as checked
 - Keep `needs triage`
 - The bug will be properly triaged by the triage team at the next weekly meeting
 
