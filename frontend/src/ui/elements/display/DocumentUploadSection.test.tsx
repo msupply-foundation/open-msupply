@@ -66,7 +66,8 @@ const byTestId = (root: FakeElement, id: string) =>
 const mount = (
   accept: string | undefined = ACCEPT,
   maxSize = MAX,
-  headingHidden?: boolean
+  headingHidden?: boolean,
+  disabledReason?: string
 ) => {
   const onUpload = vi.fn();
   const root = createRoot(d => {
@@ -78,6 +79,7 @@ const mount = (
           accept={accept}
           maxSize={maxSize}
           headingHidden={headingHidden}
+          disabledReason={disabledReason}
         />
       </div>
     );
@@ -201,5 +203,40 @@ describe('DocumentUploadSection heading', () => {
     const { root } = mount(ACCEPT, MAX, true);
     expect(headings(root)).toEqual([]);
     expect(byTestId(root, 'document-upload-input')).toHaveLength(1);
+  });
+});
+
+// A user without the record's change permission sees the zone, disabled with
+// the reason under it (ui-standards/validation § permission gating;
+// OMS-REG-CCE-06.55 for equipment documents).
+describe('DocumentUploadSection disabled with a reason', () => {
+  const REASON = "You don't have permission to edit equipment";
+
+  it('.55 shows the reason under the zone and takes no file', () => {
+    const { root, onUpload, drop, browse } = mount(ACCEPT, MAX, false, REASON);
+    const reason = byTestId(root, 'document-upload-disabled-reason');
+    expect(reason.map(el => el.textContent)).toEqual([REASON]);
+    // Solid sets `disabled` as a property.
+    expect((browse as unknown as { disabled: unknown }).disabled).toBe(true);
+    drop([file('report.pdf')]);
+    expect(onUpload).not.toHaveBeenCalled();
+  });
+
+  it('.55 describes the Browse button with the reason as well as what the zone takes', () => {
+    const { root, browse } = mount(ACCEPT, MAX, false, REASON);
+    const texts = browse
+      .getAttribute('aria-describedby')!
+      .split(' ')
+      .map(
+        id => root.all().find(el => el.getAttribute('id') === id)?.textContent
+      );
+    expect(texts).toEqual([REASON, ACCEPTS]);
+  });
+
+  it('shows no reason and takes files when none is given', () => {
+    const { root, onUpload, drop } = mount();
+    expect(byTestId(root, 'document-upload-disabled-reason')).toHaveLength(0);
+    drop([file('report.pdf')]);
+    expect(onUpload).toHaveBeenCalledTimes(1);
   });
 });

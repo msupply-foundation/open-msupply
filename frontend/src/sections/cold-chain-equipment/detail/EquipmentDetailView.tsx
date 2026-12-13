@@ -427,6 +427,7 @@ const EquipmentDetailView: Component = () => {
               <TabPanel value="documents">
                 <DocumentsTab
                   asset={record()}
+                  editReason={editReason()}
                   onChanged={() => void refetch()}
                 />
               </TabPanel>

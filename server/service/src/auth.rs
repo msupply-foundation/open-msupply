@@ -2424,3 +2424,63 @@ mod common_medicines_permission_test {
         assert!(!Resource::QueryCommonMedicines.requires_store_active_on_site());
     }
 }
+
+/// Adding equipment (`insertAsset`) needs "Add / edit assets", or the scan-create permission
+/// in its place, with store access or central data edit. Store access alone, or with only
+/// "Change asset status" or "Edit central data", is refused (#2522).
+#[cfg(test)]
+mod add_asset_permission_test {
+    use repository::{PermissionType, UserPermissionRow};
+
+    use super::{Resource, ResourceAccessRequest, all_permissions, validate_resource_permissions};
+
+    fn validate(permissions: &[PermissionType]) -> Result<(), String> {
+        let required = all_permissions()
+            .get(&Resource::AddAsset)
+            .expect("AddAsset must be mapped")
+            .clone();
+        let rows: Vec<UserPermissionRow> = permissions
+            .iter()
+            .map(|permission| UserPermissionRow {
+                id: format!("{permission:?}"),
+                user_id: "test_user_id".to_string(),
+                permission: permission.clone(),
+                store_id: Some("store_a".to_string()),
+                context_id: None,
+            })
+            .collect();
+        validate_resource_permissions(
+            "test_user_id",
+            &rows,
+            &ResourceAccessRequest {
+                resource: Resource::AddAsset,
+                store_id: Some("store_a".to_string()),
+                require_central_standalone: false,
+            },
+            &required,
+            &mut Vec::new(),
+        )
+    }
+
+    #[test]
+    fn adding_equipment_needs_a_permission_to_add_it() {
+        use PermissionType::*;
+
+        for allowed in [
+            vec![StoreAccess, AssetMutate],
+            vec![StoreAccess, AssetMutateViaDataMatrix],
+            vec![EditCentralData, AssetMutate],
+        ] {
+            assert!(validate(&allowed).is_ok(), "{allowed:?} was refused");
+        }
+
+        for refused in [
+            vec![StoreAccess],
+            vec![StoreAccess, AssetStatusMutate],
+            vec![StoreAccess, EditCentralData],
+            vec![AssetMutate],
+        ] {
+            assert!(validate(&refused).is_err(), "{refused:?} was allowed");
+        }
+    }
+}

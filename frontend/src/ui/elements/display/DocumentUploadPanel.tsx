@@ -57,6 +57,14 @@ export interface DocumentUploadPanelProps {
   /** Hide the upload zone even when `onUpload` is given (e.g. read-only
    * status). */
   canUpload?: boolean;
+  /**
+   * Why the user can't add or remove documents — for a permission, the one
+   * they lack. Set, the upload zone and every row's remove action stay on
+   * screen, disabled, with this reason (ui-standards/validation § permission
+   * gating: a permission's control is disabled with its reason, not hidden,
+   * unlike `canUpload`/`canDelete`, which hide it for a record's status).
+   */
+  disabledReason?: string;
   /** Accept list + per-file size limit, forwarded to the upload zone and
    * named in the dialog that reports a refused file. */
   accept?: string;
@@ -237,6 +245,7 @@ export const DocumentUploadPanel = (
     'onUpload',
     'onDelete',
     'canUpload',
+    'disabledReason',
     'accept',
     'maxSize',
     'listHeading',
@@ -348,6 +357,8 @@ export const DocumentUploadPanel = (
           variant="danger"
           size="small"
           data-testid="document-remove-button"
+          disabled={!!local.disabledReason}
+          disabledReason={local.disabledReason}
           onClick={() =>
             setPendingDelete({
               document: row.document,
@@ -408,6 +419,7 @@ export const DocumentUploadPanel = (
             onUpload={files => local.onUpload?.(files)}
             accept={local.accept}
             maxSize={local.maxSize}
+            disabledReason={local.disabledReason}
           />
         </section>
       </Show>

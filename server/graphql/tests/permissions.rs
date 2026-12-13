@@ -7,8 +7,9 @@ use repository::{
     InvoiceRow, InvoiceType, PermissionType, StorageConnectionManager, UserPermissionRow,
     UserPermissionRowRepository,
     mock::{
-        MockData, MockDataInserts, mock_inbound_shipment_a, mock_name_a, mock_outbound_shipment_a,
-        mock_prescription_a, mock_purchase_order_a, mock_store_a, mock_supplier_return_a,
+        MockData, MockDataInserts, mock_asset_b, mock_inbound_shipment_a, mock_name_a,
+        mock_outbound_shipment_a, mock_prescription_a, mock_purchase_order_a, mock_store_a,
+        mock_supplier_return_a,
     },
 };
 use service::{
@@ -1567,20 +1568,28 @@ async fn test_graphql_permissions_asset_status_only() {
             .await
         }
     };
-    let insert_log = |log_type: &str| {
+    // On store_a's own equipment, so the entry is saved and the reply is the new entry
+    let insert_log = |log_id: &str, fields: &str| {
         format!(
             r#"mutation {{
-                  insertAssetLog(storeId: "store_a", input: {{ id: "new_log", assetId: "no_such_asset", type: {log_type} }}) {{
+                  insertAssetLog(storeId: "store_a", input: {{ id: "{log_id}", assetId: "{asset_id}", {fields} }}) {{
                     __typename
                   }}
-                }}"#
+                }}"#,
+            asset_id = mock_asset_b().id,
         )
     };
     let forbidden = |result: &serde_json::Value| result["errors"][0]["message"] == "Forbidden";
 
-    for log_type in ["STATUS_UPDATE", "TEMPERATURE_MAPPING"] {
-        let result = run(insert_log(log_type)).await;
-        assert!(!forbidden(&result), "{log_type} was refused: {result}");
+    for (log_id, fields) in [
+        ("status_log", "type: STATUS_UPDATE, status: FUNCTIONING"),
+        ("mapping_log", "type: TEMPERATURE_MAPPING"),
+    ] {
+        let result = run(insert_log(log_id, fields)).await;
+        assert_eq!(
+            result["data"]["insertAssetLog"]["__typename"], "AssetLogNode",
+            "{log_id} wasn't recorded: {result}"
+        );
     }
 
     for (name, query) in [
@@ -1605,7 +1614,11 @@ async fn test_graphql_permissions_asset_status_only() {
     UserPermissionRowRepository::new(&connection)
         .delete(&permission(PermissionType::AssetStatusMutate).id)
         .unwrap();
-    let result = run(insert_log("STATUS_UPDATE")).await;
+    let result = run(insert_log(
+        "refused_log",
+        "type: STATUS_UPDATE, status: FUNCTIONING",
+    ))
+    .await;
     assert!(forbidden(&result), "{result}");
 }
 

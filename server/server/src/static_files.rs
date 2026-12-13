@@ -330,11 +330,14 @@ fn check_help_document_editable(
     Ok(())
 }
 
-/// Whether a sync file route reads a record's files or changes them.
+/// Whether a sync file route reads a record's files, adds to them or removes one.
 #[derive(Clone, Copy, PartialEq)]
 enum FileAccess {
     Read,
     Change,
+    /// Removing a file needs the record's change permission, like `Change`, except for a
+    /// status log's (see `asset_file_access`)
+    Remove,
 }
 
 /// Who may use the files attached to a record.
@@ -366,9 +369,11 @@ enum RecordLookup {
 
 /// The same rule for equipment as its GraphQL calls (`asset_store_scope`): a store's
 /// equipment is that store's, unless this is the central server. `change` is the permission
-/// to change the record's files: `EditAsset` for the equipment's own, and for a status log's,
+/// to add files to the record: `EditAsset` for the equipment's own, and for a status log's,
 /// `MutateAssetStatus`, the permission that records the log, since its files are added with
-/// it (#2522).
+/// it (#2522). Removing a file always needs `EditAsset`: a status log's files can't be
+/// removed in either front end (OMS-REG-CCE-06.54), so recording a status doesn't let a
+/// user remove the files on another user's entry.
 fn asset_file_access(
     asset_store_id: Option<String>,
     access: FileAccess,
@@ -377,6 +382,7 @@ fn asset_file_access(
     let resource = match access {
         FileAccess::Read => Resource::QueryAsset,
         FileAccess::Change => change,
+        FileAccess::Remove => Resource::EditAsset,
     };
     match (
         asset_store_id.as_deref().and_then(asset_store_scope),
@@ -393,7 +399,7 @@ fn asset_file_access(
         // signed in to, which this route isn't told. Without a store, it only passes for a
         // central data editor, so it would refuse a store user the GraphQL calls let edit this
         // equipment. Signing in is checked until the front ends send the store.
-        (None, FileAccess::Change) => RecordFileAccess::AnySignedInUser,
+        (None, FileAccess::Change | FileAccess::Remove) => RecordFileAccess::AnySignedInUser,
     }
 }
 
@@ -401,25 +407,25 @@ fn invoice_resource(invoice_type: &InvoiceType, external: bool, access: FileAcce
     use FileAccess::*;
     match (invoice_type, access) {
         (InvoiceType::OutboundShipment, Read) => Resource::QueryOutboundShipment,
-        (InvoiceType::OutboundShipment, Change) => Resource::MutateOutboundShipment,
+        (InvoiceType::OutboundShipment, Change | Remove) => Resource::MutateOutboundShipment,
         (InvoiceType::InboundShipment, Read) if external => Resource::QueryInboundShipmentExternal,
-        (InvoiceType::InboundShipment, Change) if external => {
+        (InvoiceType::InboundShipment, Change | Remove) if external => {
             Resource::MutateInboundShipmentExternal
         }
         (InvoiceType::InboundShipment, Read) => Resource::QueryInboundShipment,
-        (InvoiceType::InboundShipment, Change) => Resource::MutateInboundShipment,
+        (InvoiceType::InboundShipment, Change | Remove) => Resource::MutateInboundShipment,
         (InvoiceType::Prescription, Read) => Resource::QueryPrescription,
-        (InvoiceType::Prescription, Change) => Resource::MutatePrescription,
+        (InvoiceType::Prescription, Change | Remove) => Resource::MutatePrescription,
         (InvoiceType::SupplierReturn, Read) => Resource::QuerySupplierReturn,
-        (InvoiceType::SupplierReturn, Change) => Resource::MutateSupplierReturn,
+        (InvoiceType::SupplierReturn, Change | Remove) => Resource::MutateSupplierReturn,
         (InvoiceType::CustomerReturn, Read) => Resource::QueryCustomerReturn,
-        (InvoiceType::CustomerReturn, Change) => Resource::MutateCustomerReturn,
+        (InvoiceType::CustomerReturn, Change | Remove) => Resource::MutateCustomerReturn,
         (InvoiceType::InventoryAddition | InvoiceType::InventoryReduction, Read)
         | (InvoiceType::Repack, Read) => Resource::QueryStockLine,
-        (InvoiceType::InventoryAddition | InvoiceType::InventoryReduction, Change) => {
+        (InvoiceType::InventoryAddition | InvoiceType::InventoryReduction, Change | Remove) => {
             Resource::MutateInventoryAdjustment
         }
-        (InvoiceType::Repack, Change) => Resource::CreateRepack,
+        (InvoiceType::Repack, Change | Remove) => Resource::CreateRepack,
     }
 }
 
@@ -466,7 +472,7 @@ fn record_file_access(
                         resource: Resource::QueryRequisition,
                     })
                 }
-                (Some(row), Change) => in_store(
+                (Some(row), Change | Remove) => in_store(
                     row.store_id,
                     Resource::QueryRequisition,
                     Resource::MutateRequisition,
@@ -770,7 +776,7 @@ async fn delete_sync_file(
         &auth_data,
         &table_name,
         &record_id,
-        FileAccess::Change,
+        FileAccess::Remove,
     )?;
     check_purchase_order_document_editable(&service_provider, &table_name, &record_id)?;
     check_help_document_editable(
@@ -3038,6 +3044,39 @@ mod test {
         let response =
             actix_test::call_service(&app, upload("/sync_files/asset/store_b_asset")).await;
         assert_eq!(response.status(), StatusCode::FORBIDDEN);
+
+        // A status entry's files can't be removed in either front end, so recording a
+        // status doesn't let the user remove them: that stays with "Add / edit assets"
+        let file_ids = record_file_ids(&harness.service_provider, "store_b_asset_log");
+        assert_eq!(file_ids.len(), 1);
+        let file_uri = format!("/sync_files/asset_log/store_b_asset_log/{}", file_ids[0]);
+        let response = actix_test::call_service(
+            &app,
+            delete_request(&file_uri, &harness.user_cookie).to_request(),
+        )
+        .await;
+        assert_eq!(response.status(), StatusCode::FORBIDDEN);
+        assert_eq!(
+            record_file_ids(&harness.service_provider, "store_b_asset_log"),
+            file_ids
+        );
+
+        UserPermissionRowRepository::new(&connection)
+            .upsert_one(&UserPermissionRow {
+                id: "user_b_asset_mutate".to_string(),
+                user_id: mock_user_account_b().id,
+                store_id: Some(mock_store_b().id),
+                permission: PermissionType::AssetMutate,
+                context_id: None,
+            })
+            .unwrap();
+        let response = actix_test::call_service(
+            &app,
+            delete_request(&file_uri, &harness.user_cookie).to_request(),
+        )
+        .await;
+        assert_eq!(response.status(), StatusCode::OK);
+        assert!(record_file_ids(&harness.service_provider, "store_b_asset_log").is_empty());
     }
 
     #[actix_rt::test]
