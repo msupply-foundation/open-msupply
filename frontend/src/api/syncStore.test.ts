@@ -127,3 +127,78 @@ describe('live channel reconnect', () => {
     expect(subs).toHaveLength(3);
   });
 });
+
+// The status reads at session start and on each established channel
+// (spec/sync-modal/contract.md § Channel heartbeat; #3299). A page load used to
+// read twice: once for the sync cell as it appeared, and once for the channel
+// a few ms later. Now the first read waits for the channel, so that one read
+// is also made after the subscription is up and misses no change.
+describe('status reads at session start', () => {
+  const statusReads = async () => {
+    const { graphqlFetch } = await import('./graphql');
+    const fetch = vi.mocked(graphqlFetch);
+    fetch.mockClear();
+    return fetch;
+  };
+
+  it('reads once on a page load, after the channel is up', async () => {
+    const fetch = await statusReads();
+    await load();
+    vi.advanceTimersByTime(50);
+    expect(fetch).not.toHaveBeenCalled();
+    subs[0].onEstablished?.();
+    expect(fetch).toHaveBeenCalledTimes(1);
+    vi.advanceTimersByTime(60_000);
+    expect(fetch).toHaveBeenCalledTimes(1);
+  });
+
+  it('reads without the channel when it is slow, and again once it is up', async () => {
+    const fetch = await statusReads();
+    await load();
+    vi.advanceTimersByTime(999);
+    expect(fetch).not.toHaveBeenCalled();
+    vi.advanceTimersByTime(1);
+    expect(fetch).toHaveBeenCalledTimes(1);
+    // The read came before the subscription, so a change between the two is
+    // only caught by the channel's own read.
+    subs[0].onEstablished?.();
+    expect(fetch).toHaveBeenCalledTimes(2);
+  });
+
+  it('reads at once when the channel fails before it is up', async () => {
+    const fetch = await statusReads();
+    await load();
+    subs[0].onFailure();
+    expect(fetch).toHaveBeenCalledTimes(1);
+    // Not a second time when the wait runs out.
+    vi.advanceTimersByTime(999);
+    expect(fetch).toHaveBeenCalledTimes(1);
+    vi.advanceTimersByTime(1);
+    subs[1].onEstablished?.();
+    expect(fetch).toHaveBeenCalledTimes(2);
+  });
+
+  it('reads again on every reconnect', async () => {
+    const fetch = await statusReads();
+    await load();
+    subs[0].onEstablished?.();
+    subs[0].onFailure();
+    vi.advanceTimersByTime(1_000);
+    subs[1].onEstablished?.();
+    subs[1].onFailure();
+    vi.advanceTimersByTime(2_000);
+    subs[2].onEstablished?.();
+    expect(fetch).toHaveBeenCalledTimes(3);
+  });
+
+  it('does not read after logout, and the next session reads first again', async () => {
+    const fetch = await statusReads();
+    const { startSyncWatch, stopSyncWatch } = await load();
+    stopSyncWatch();
+    vi.advanceTimersByTime(60_000);
+    expect(fetch).not.toHaveBeenCalled();
+    startSyncWatch();
+    vi.advanceTimersByTime(1_000);
+    expect(fetch).toHaveBeenCalledTimes(1);
+  });
+});

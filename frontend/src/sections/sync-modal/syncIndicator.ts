@@ -24,12 +24,13 @@ import { syncNow, triggerActive } from './syncTrigger';
 // sync itself — derived from the shared substrate store. Called in component
 // scope by the shell (src/nav/ShellLayout.tsx).
 //
-// Owns the indicator's SLOW cadence (spec/chrome § sync status): an immediate
-// first read at session start (the cell must not wait out the first interval),
-// then a minutely re-evaluation that both re-ages the "Synced …" line and
-// doubles as the slow fallback poll while the live channel is down. The modal
-// owns the fast/live cadence; the subscription + reconnection live in the
-// substrate store.
+// Owns the indicator's SLOW cadence (spec/chrome § sync status): a minutely
+// re-evaluation that both re-ages the "Synced …" line and doubles as the slow
+// fallback poll while the live channel is down. The first read at session start
+// is the substrate store's (startSyncWatch): it waits for the live channel, so
+// a page load reads once, not once here and again when the channel comes up
+// (#3299). The modal owns the fast/live cadence; the subscription +
+// reconnection live in the substrate store.
 export const createSyncIndicator = (): {
   status: () => {
     label: string;
@@ -44,7 +45,6 @@ export const createSyncIndicator = (): {
   // "Synced 3 minutes ago" line re-evaluate while the app stays open.
   const [now, setNow] = createSignal(new Date());
 
-  void pollSyncStatus();
   const timer = setInterval(() => {
     setNow(new Date());
     if (!liveConnected()) void pollSyncStatus();

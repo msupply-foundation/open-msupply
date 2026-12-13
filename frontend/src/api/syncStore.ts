@@ -74,6 +74,25 @@ let establishedAt: number | undefined;
 let wasSyncing = false;
 let disposeReconnectTriggers: (() => void) | undefined;
 
+// The session's first status read (#3299). The stream sends no initial frame,
+// so every established channel is followed by a read (onEstablished below), and
+// on a page load that read is the first one. Reading as well while the channel
+// connects would send the same request twice, and reading INSTEAD, before the
+// channel is up, would miss a change made between the read and the
+// subscription starting (on a slow connection that gap is long). So the first
+// read waits for the channel, but no longer than this: if the channel is slow
+// or refused, the status is read without it.
+const FIRST_READ_WAIT_MS = 1_000;
+let firstReadTimer: number | undefined;
+let firstReadDone = false;
+const firstRead = () => {
+  if (firstReadTimer != null) clearTimeout(firstReadTimer);
+  firstReadTimer = undefined;
+  if (firstReadDone || !watching()) return;
+  firstReadDone = true;
+  void pollSyncStatus();
+};
+
 // Spec (sync-modal › After a run completes; SYNC-03.31): when a run observed
 // while the app is open completes, re-read the session user (store list), the
 // entered store's preferences + permissions, the shared caches, and custom
@@ -118,6 +137,10 @@ const connect = () => {
     onEstablished: () => {
       establishedAt = Date.now();
       setLiveConnected(true);
+      // This connection's read below is the session's first, if none was made.
+      firstReadDone = true;
+      if (firstReadTimer != null) clearTimeout(firstReadTimer);
+      firstReadTimer = undefined;
       // The stream sends no initial frame, so whatever changed while the
       // channel was down — a run that started or finished, records queued —
       // would otherwise stay unseen until the next change. One read catches
@@ -142,6 +165,8 @@ const connect = () => {
       setLiveConnected(false);
       disposeSubscription?.();
       disposeSubscription = undefined;
+      // Not waiting out the reconnect for the first read.
+      firstRead();
       if (
         establishedAt != null &&
         Date.now() - establishedAt >= RECONNECT_STABLE_MS
@@ -175,6 +200,8 @@ const onVisibilityChange = () => {
 export const startSyncWatch = (): void => {
   if (watching()) return;
   setWatching(true);
+  firstReadDone = false;
+  firstReadTimer = window.setTimeout(firstRead, FIRST_READ_WAIT_MS);
   document.addEventListener('visibilitychange', onVisibilityChange);
   createRoot(dispose => {
     disposeReconnectTriggers = dispose;
@@ -198,6 +225,8 @@ export const stopSyncWatch = (): void => {
   disposeReconnectTriggers = undefined;
   if (reconnectTimer != null) clearTimeout(reconnectTimer);
   reconnectTimer = undefined;
+  if (firstReadTimer != null) clearTimeout(firstReadTimer);
+  firstReadTimer = undefined;
   // The next session's watch starts its backoff afresh.
   reconnectDelay = RECONNECT_BASE_MS;
   establishedAt = undefined;
