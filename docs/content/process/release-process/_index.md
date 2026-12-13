@@ -19,9 +19,9 @@ On top of managing the milestone and creating the release, the release team will
 - Update docs before the release
 - Update the [release spreadsheet](https://docs.google.com/spreadsheets/d/1VmviJcym4owNtLXq2uQRG4k4PHhN3_BJA004m8l3iao) with expected release dates and status
 
-## Bug triage
+## Daily bug triage
 
-Bugs are created with the `needs triage` label. The release team reviews new bugs to spot any that are critical. A bug with the Priority field set has been checked by the release team, so a bug with `needs triage` and no Priority is still waiting for that review.
+Bugs are created with the `needs triage` label. The Priority field may already be set, by the issue triage skill or when the issue was created, but that doesn't mean the release team has looked at the bug. Each day, someone from the release team should read all new bugs with a Priority of High or Urgent.
 
 If the bug is critical and requires a hot fix:
 - The Priority field should be set to Urgent
@@ -29,8 +29,8 @@ If the bug is critical and requires a hot fix:
 - A team should be assigned to implement the fix immediately
 - The `needs triage` label should be removed
 
-For non-critical bugs:
-- Set a preliminary Priority (High, Medium or Low) to help the triage team, which also marks the bug as checked
+For other High priority bugs:
+- Check the Priority and milestone are right for the current release
 - Keep `needs triage`
 - The bug will be properly triaged by the triage team at the next weekly meeting
 
