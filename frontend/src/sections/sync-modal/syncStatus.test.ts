@@ -3,6 +3,7 @@ import type { SyncStatusFragment } from '../../api/initialisation.generated';
 import {
   advanceTriggerState,
   armTrigger,
+  AWAITING_STATUS_TRIGGER,
   durationUnits,
   IDLE_TRIGGER,
   statusLineKind,
@@ -406,6 +407,14 @@ describe('Sync-now busy state machine (SYNC-03.25)', () => {
     expect(advanceTriggerState(IDLE_TRIGGER, v7({ isSyncing: true }))).toBe(
       IDLE_TRIGGER
     );
+  });
+
+  // OMS-REG-FTR-03.30: pressed before the first status, busy while it's read.
+  it('holds, whatever status arrives, while waiting for the status to arm against', () => {
+    for (const status of [idleStatus, v7({ isSyncing: false }), undefined])
+      expect(advanceTriggerState(AWAITING_STATUS_TRIGGER, status)).toBe(
+        AWAITING_STATUS_TRIGGER
+      );
   });
 
   it('holds through a stale pre-run tick — the same status must not release it', () => {

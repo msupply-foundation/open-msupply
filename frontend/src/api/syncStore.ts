@@ -79,15 +79,20 @@ let disposeReconnectTriggers: (() => void) | undefined;
 // on a page load that read is the first one. Reading as well while the channel
 // connects would send the same request twice, and reading INSTEAD, before the
 // channel is up, would miss a change made between the read and the
-// subscription starting (on a slow connection that gap is long). So the first
-// read waits for the channel, but no longer than this: if the channel is slow
-// or refused, the status is read without it.
+// subscription starting: on a slow connection, most of a second. Read once the
+// channel is acknowledged, that gap shrinks to the moment between the
+// subscribe frame going out and the server starting the subscription. So the
+// first read waits for the channel, but no longer than this: if the channel is
+// slow or refused, the status is read without it.
 const FIRST_READ_WAIT_MS = 1_000;
 let firstReadTimer: number | undefined;
 let firstReadDone = false;
-const firstRead = () => {
+const cancelFirstReadTimer = () => {
   if (firstReadTimer != null) clearTimeout(firstReadTimer);
   firstReadTimer = undefined;
+};
+const firstRead = () => {
+  cancelFirstReadTimer();
   if (firstReadDone || !watching()) return;
   firstReadDone = true;
   void pollSyncStatus();
@@ -139,8 +144,7 @@ const connect = () => {
       setLiveConnected(true);
       // This connection's read below is the session's first, if none was made.
       firstReadDone = true;
-      if (firstReadTimer != null) clearTimeout(firstReadTimer);
-      firstReadTimer = undefined;
+      cancelFirstReadTimer();
       // The stream sends no initial frame, so whatever changed while the
       // channel was down — a run that started or finished, records queued —
       // would otherwise stay unseen until the next change. One read catches
@@ -225,8 +229,7 @@ export const stopSyncWatch = (): void => {
   disposeReconnectTriggers = undefined;
   if (reconnectTimer != null) clearTimeout(reconnectTimer);
   reconnectTimer = undefined;
-  if (firstReadTimer != null) clearTimeout(firstReadTimer);
-  firstReadTimer = undefined;
+  cancelFirstReadTimer();
   // The next session's watch starts its backoff afresh.
   reconnectDelay = RECONNECT_BASE_MS;
   establishedAt = undefined;

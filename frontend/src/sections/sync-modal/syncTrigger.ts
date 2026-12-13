@@ -10,6 +10,7 @@ import { SYNC_TRIGGER_BACKSTOP_POLL_MS } from '../../config';
 import {
   advanceTriggerState,
   armTrigger,
+  AWAITING_STATUS_TRIGGER,
   IDLE_TRIGGER,
   type TriggerState,
 } from './syncStatus';
@@ -80,6 +81,26 @@ export const triggerActive = (): boolean => trigger().active;
  * (#840) is the exception: the server forces a manual sync past the pause. */
 export const syncNow = (): void => {
   if (triggerActive() || syncStatus()?.isSyncing || syncBlocked()) return;
+  if (syncStatus() != null) return startSync();
+  // Pressed before the first status has arrived (the page has just loaded; the
+  // session's first read waits for the live channel, up to ~1 s). Busy from the
+  // click, as always, but the run can't start yet: armed with no status, the
+  // first one to land, however old, would release the busy state at once, and
+  // whether sync is paused isn't known either. So read the status first.
+  setTrigger(AWAITING_STATUS_TRIGGER);
+  void (async () => {
+    // A read that a newer one overtakes (the session's own first read
+    // starting meanwhile) publishes nothing, so one more try. If the status
+    // still can't be read, the sync starts anyway.
+    for (let tries = 0; tries < 2 && syncStatus() == null; tries++)
+      await pollSyncStatus();
+    // Disarmed meanwhile: signed out, so the session it was pressed in is gone.
+    if (trigger() !== AWAITING_STATUS_TRIGGER) return;
+    if (syncStatus()?.isSyncing || syncBlocked()) setTrigger(IDLE_TRIGGER);
+    else startSync();
+  })();
+};
+const startSync = (): void => {
   setTrigger(armTrigger(syncStatus()));
   // Fire-and-forget; a request that itself fails releases the busy state (the
   // failure surfaces through the global unexpected-error handling).

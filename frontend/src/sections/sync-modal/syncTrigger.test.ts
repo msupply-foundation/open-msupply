@@ -37,7 +37,13 @@ const RUN_DONE = v7({
 type Handlers = { onEstablished?: () => void };
 const server = vi.hoisted(() => ({
   status: undefined as unknown,
+  paused: false,
   statusReads: 0,
+  manualSyncs: 0,
+  // While set, status reads wait here until the test answers them, oldest
+  // first.
+  hold: false,
+  held: [] as (() => void)[],
   subs: [] as { onEstablished?: () => void }[],
 }));
 
@@ -49,19 +55,23 @@ vi.mock('../../api/subscription', () => ({
 }));
 vi.mock('../../api/graphql', () => ({
   graphqlFetch: vi.fn(async (doc: { query: string }) => {
-    if (doc.query.startsWith('mutation manualSync'))
+    if (doc.query.startsWith('mutation manualSync')) {
+      server.manualSyncs++;
       return { kind: 'success', data: { manualSync: 'Sync triggered' } };
+    }
     server.statusReads++;
-    return {
+    const answer = () => ({
       kind: 'success',
       data: {
         latestSyncStatus: server.status,
         numberOfRecordsInPushQueue: 0,
-        isSyncPaused: false,
+        isSyncPaused: server.paused,
         isMaintenanceMode: false,
         isSyncApiPaused: false,
       },
-    };
+    });
+    if (!server.hold) return answer();
+    return new Promise(resolve => server.held.push(() => resolve(answer())));
   }),
 }));
 vi.mock('../../auth/authContext', () => ({
@@ -102,7 +112,11 @@ beforeEach(() => {
     Object.assign(new EventTarget(), { visibilityState: 'visible' })
   );
   server.status = PRE_RUN;
+  server.paused = false;
   server.statusReads = 0;
+  server.manualSyncs = 0;
+  server.hold = false;
+  server.held.length = 0;
   server.subs.length = 0;
 });
 afterEach(async () => {
@@ -136,5 +150,88 @@ describe('Sync-now backstop read', () => {
     expect(triggerActive()).toBe(false);
     await vi.advanceTimersByTimeAsync(SYNC_TRIGGER_BACKSTOP_POLL_MS * 3);
     expect(server.statusReads).toBe(0);
+  });
+});
+
+// Sync now pressed in the moment after a page load, before the first status
+// has arrived (that read waits for the live channel, up to ~1 s; #3299).
+describe('Sync now before the first status', () => {
+  const pressBeforeFirstStatus = async () => {
+    const store = await import('../../api/syncStore');
+    const trigger = await import('./syncTrigger');
+    store.startSyncWatch();
+    expect(store.syncStatus()).toBeUndefined();
+    trigger.syncNow();
+    // Busy from the click itself (OMS-REG-FTR-03.20), status or no status.
+    expect(trigger.triggerActive()).toBe(true);
+    return { ...store, ...trigger };
+  };
+
+  // OMS-REG-FTR-03.30
+  it('reads the status first, then stays busy until the run moves on', async () => {
+    const { triggerActive } = await pressBeforeFirstStatus();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(server.statusReads).toBe(1);
+    expect(server.manualSyncs).toBe(1);
+    expect(triggerActive()).toBe(true);
+
+    // The page's own first read lands, still before the run: no release.
+    await vi.advanceTimersByTimeAsync(1_000);
+    expect(server.statusReads).toBe(2);
+    expect(triggerActive()).toBe(true);
+
+    server.status = RUN_DONE;
+    await vi.advanceTimersByTimeAsync(SYNC_TRIGGER_BACKSTOP_POLL_MS);
+    expect(triggerActive()).toBe(false);
+  });
+
+  it('still waits for the status when the page’s own read overtakes its read', async () => {
+    server.hold = true;
+    const { triggerActive } = await pressBeforeFirstStatus();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(server.statusReads).toBe(1);
+    // The page's first read starts while Sync now's is still out.
+    await vi.advanceTimersByTimeAsync(1_000);
+    expect(server.statusReads).toBe(2);
+    server.held.shift()?.(); // overtaken: publishes nothing
+    await vi.advanceTimersByTimeAsync(0);
+    expect(server.manualSyncs).toBe(0);
+    expect(triggerActive()).toBe(true);
+    server.hold = false;
+    server.held.splice(0).forEach(answer => answer());
+    await vi.advanceTimersByTimeAsync(0);
+    expect(server.manualSyncs).toBe(1);
+    expect(triggerActive()).toBe(true);
+  });
+
+  it('does not start a sync the read shows is paused', async () => {
+    server.paused = true;
+    const { triggerActive } = await pressBeforeFirstStatus();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(server.manualSyncs).toBe(0);
+    expect(triggerActive()).toBe(false);
+  });
+
+  it('starts one sync however many times it is pressed while reading', async () => {
+    server.hold = true;
+    const { syncNow } = await pressBeforeFirstStatus();
+    syncNow();
+    syncNow();
+    server.hold = false;
+    server.held.splice(0).forEach(answer => answer());
+    await vi.advanceTimersByTimeAsync(0);
+    expect(server.statusReads).toBe(1);
+    expect(server.manualSyncs).toBe(1);
+  });
+
+  it('starts nothing if the user signs out while it reads', async () => {
+    server.hold = true;
+    const { stopSyncWatch, triggerActive } = await pressBeforeFirstStatus();
+    stopSyncWatch();
+    server.hold = false;
+    server.held.splice(0).forEach(answer => answer());
+    await vi.advanceTimersByTimeAsync(0);
+    expect(server.manualSyncs).toBe(0);
+    expect(triggerActive()).toBe(false);
   });
 });
