@@ -55,7 +55,7 @@ So the gate only merges work that came from the chain itself:
 
 - **Only merge PRs tmf-ci-bot opened.** A merge PR a person opens on the same branch name is left to them.
 - **Only branches nobody else pushed to.** If anyone but tmf-ci-bot has pushed to the branch since it was created, the gate comments once to say it won't merge the PR, and leaves it for a person to merge. That person's commits haven't been reviewed, and the bot's merge would skip the approval the rulesets ask for. It does the same if it can't find the branch's creation in GitHub's push history, since it then can't tell who pushed.
-- **Only into the branch the PR's name says**, which must be `develop` or an RC.
+- **Only into the branch the PR's name says**, which must be `develop`, `main` or an RC.
 - **Claude can't push, or reach anything that can.** Claude's job has a read-only token and no stored git credentials, and the write token is never in it. Claude's work leaves that job only as data: the commit, as a git bundle, and its report. A separate job on a fresh runner checks out `develop`'s scripts and checks the commit is the one the chain expects: a merge of the right branch onto the PR's head, or one fix-up commit with the fixed prefix. It labels the PR first if Claude flagged anything, so CI on that commit can't let the gate merge it, then pushes.
 
 ## When a person is needed
