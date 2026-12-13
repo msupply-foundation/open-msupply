@@ -1,8 +1,7 @@
 # build
 **/target
-/target-postgres
-/target-amd64
-/target-postgres-amd64
+
+/target*
 schema.graphql
 
 # emacs
@@ -48,6 +47,7 @@ app_data/
 # operational logfiles
 **/*.log
 **/*.gz
+log/
 
 # report builder server credentials
 report_builder/config.yaml
@@ -61,3 +61,6 @@ sensor_*.txt
 
 # Load test artifacts
 load_test/
+
+# frontend build artifacts
+frontend/

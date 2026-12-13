@@ -2,6 +2,7 @@ use std::sync::Arc;
 
 use crate::activity_log::system_log;
 use crate::ledger_fix::find_ledger_discrepancies::find_stock_line_ledger_discrepancies;
+use crate::sync::maintenance_mode::is_maintenance_mode;
 use crate::{activity_log::system_error_log, service_provider::ServiceProvider};
 
 use chrono::{NaiveDateTime, TimeDelta, Utc};
@@ -54,6 +55,14 @@ impl LedgerFixDriver {
                 continue;
             }
 
+            // While OMS central integrates its own buffer in maintenance mode, ledgers are only
+            // half integrated and every one would be logged as a discrepancy. Skip without
+            // recording a run, so the next check runs it once the mode is off.
+            if is_maintenance_mode_or_log(&service_provider) {
+                log::info!("Ledger fix: skipping run, maintenance mode is on");
+                continue;
+            }
+
             ledger_fix(service_provider.clone()).await;
             set_last_ledger_fix_run(&service_provider);
         }
@@ -99,6 +108,19 @@ async fn ledger_fix(service_provider: Arc<ServiceProvider>) {
     }
 }
 
+fn is_maintenance_mode_or_log(service_provider: &ServiceProvider) -> bool {
+    let result = service_provider
+        .basic_context()
+        .and_then(|ctx| is_maintenance_mode(&ctx.connection));
+    match result {
+        Ok(on) => on,
+        Err(error) => {
+            log::error!("Ledger fix: could not read maintenance mode, running anyway: {error:?}");
+            false
+        }
+    }
+}
+
 impl LedgerFixTrigger {
     pub fn trigger(&self) {
         if let Err(error) = self.sender.try_send(None) {
@@ -122,7 +144,9 @@ async fn delay(service_provider: Arc<ServiceProvider>, duration: Duration) -> bo
         Ok(value) => value,
         Err(error) => {
             // Don't panic the main loop on a transient DB error - skip and retry next interval.
-            log::error!("Ledger fix: skipping run, could not read last run (DB unavailable?): {error:?}");
+            log::error!(
+                "Ledger fix: skipping run, could not read last run (DB unavailable?): {error:?}"
+            );
             return false;
         }
     };
@@ -167,9 +191,7 @@ fn set_last_ledger_fix_run(service_provider: &ServiceProvider) {
     let ctx = match service_provider.basic_context() {
         Ok(ctx) => ctx,
         Err(error) => {
-            log::error!(
-                "Ledger fix: could not record last run, DB context unavailable: {error:?}"
-            );
+            log::error!("Ledger fix: could not record last run, DB context unavailable: {error:?}");
             return;
         }
     };

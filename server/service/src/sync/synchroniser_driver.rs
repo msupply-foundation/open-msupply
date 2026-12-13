@@ -1,24 +1,34 @@
-use std::{future::Future, sync::Arc};
+use std::{
+    future::Future,
+    sync::{
+        atomic::{AtomicBool, Ordering},
+        Arc,
+    },
+};
 
 use crate::service_provider::ServiceProvider;
-use crate::sync::is_initialised;
+use crate::sync::{is_initialised, maintenance_mode::is_maintenance_mode, CentralServerConfig};
 
-use super::{
-    file_sync_driver::FileSyncTrigger, settings::SyncSettings, synchroniser::Synchroniser,
-};
+use super::file_sync_driver::FileSyncTrigger;
+use super::sync_pause::is_sync_paused;
+use super::{settings::SyncSettings, synchroniser_runner::Synchroniser};
 use tokio::{
     sync::mpsc::{self, Receiver, Sender},
     time::Duration,
 };
 
 pub struct SynchroniserDriver {
-    receiver: Receiver<Option<String>>,
+    receiver: Receiver<()>,
     file_sync_trigger: FileSyncTrigger,
+    forced: Arc<AtomicBool>,
 }
 
 #[derive(Clone)]
 pub struct SyncTrigger {
-    sender: Sender<Option<String>>,
+    sender: Sender<()>,
+    /// Set by `trigger_forced`: the next run may go ahead despite the sync pause, as long as
+    /// maintenance mode is still on when it starts. Consumed at the start of every run.
+    forced: Arc<AtomicBool>,
 }
 
 /// Used to 'drive' synchronisation, it's tasks:
@@ -31,12 +41,17 @@ impl SynchroniserDriver {
         // Worst-case scenario, we produce an infinite stream of sync instructions and always go
         // straight from one sync to the next, but that's OK.
         let (sender, receiver) = mpsc::channel(1);
+        let forced = Arc::new(AtomicBool::new(false));
 
         (
-            SyncTrigger { sender },
+            SyncTrigger {
+                sender,
+                forced: forced.clone(),
+            },
             SynchroniserDriver {
                 receiver,
                 file_sync_trigger,
+                forced,
             },
         )
     }
@@ -53,68 +68,132 @@ impl SynchroniserDriver {
     ///    * If not initialised await only for manual trigger
     ///    * do sync if any of the above were triggered
     pub async fn run(mut self, service_provider: Arc<ServiceProvider>, force_run: bool) {
+        // Standalone central has no upstream to sync with, park forever.
+        if CentralServerConfig::is_standalone_central() {
+            log::info!("Standalone central server. Sync driver disabled");
+            std::future::pending::<()>().await;
+            return;
+        }
+
         if force_run || is_initialised(&service_provider) {
-            self.sync(service_provider.clone(), None).await;
+            self.sync_unless_paused(service_provider.clone()).await;
         }
 
         loop {
             // Need to check is_initialsed from database on every iteration, since it could have been updated
-            let fetch_patient_id = if is_initialised(&service_provider) {
+            if is_initialised(&service_provider) {
                 tokio::select! {
                     // Wait for trigger
-                    Some(patient_id) = self.receiver.recv() => patient_id,
+                    Some(_) = self.receiver.recv() => {},
                     // OR wait for SyncSettings.interval_seconds
                     _ = async {
                         // Need to get interval_seconds from database on every iteration, since it could have been updated
                         let sync_settings = get_sync_settings(&service_provider);
                         let duration = Duration::from_secs(sync_settings.interval_seconds);
                         tokio::time::sleep(duration).await;
-                     } => None,
+                     } => {},
                     else => break,
-                }
+                };
             } else {
                 // If not initialised just wait for manual trigger
                 if self.receiver.recv().await.is_none() {
                     break;
                 }
-                None
-            };
+            }
 
-            self.sync(service_provider.clone(), fetch_patient_id).await;
+            self.sync_unless_paused(service_provider.clone()).await;
         }
     }
 
-    pub async fn sync(
-        &self,
-        service_provider: Arc<ServiceProvider>,
-        fetch_patient_id: Option<String>,
-    ) {
-        // Error is already logged, keeping result with `_` to avoid compilation warning
-        // We initialise new instance of Syncrhoniser since SyncSettings could have changed
+    /// The admin pause (Admin > Sync settings) applies to every scheduled and manual run of an
+    /// initialised site, including a central server's outbound sync to legacy central. A site
+    /// still initialising is never paused: the flag only takes effect once the first sync has
+    /// completed. The manual-sync mutation refuses while paused, so a trigger arriving here on
+    /// a paused site is the scheduled interval or a race with the switch.
+    ///
+    /// The one exception is a forced run in maintenance mode (#840): a server admin starts it
+    /// with manual sync, and it runs the full cycle so OMS central integrates its own buffer
+    /// without the outer transaction. Maintenance mode is re-checked here, so a forced trigger
+    /// left over from before the mode was turned off does not run.
+    async fn sync_unless_paused(&self, service_provider: Arc<ServiceProvider>) {
+        let forced = self.forced.swap(false, Ordering::SeqCst);
+        if is_initialised(&service_provider) && is_sync_paused(&service_provider) {
+            if !(forced && is_maintenance_mode_or_log(&service_provider)) {
+                log::info!("Sync is paused, skipping scheduled sync");
+                return;
+            }
+            log::info!("Maintenance mode: running a forced sync despite the sync pause");
+        }
+        self.sync(service_provider).await;
+    }
 
-        // Pause file sync
+    pub async fn sync(&self, service_provider: Arc<ServiceProvider>) {
+        // Pause file sync while the main sync cycle runs; the tus chunk loop observes this at
+        // chunk boundaries and yields, and the first unpause() after initialisation is what
+        // lets the (paused-by-default) FileSyncDriver start uploading at all.
         self.file_sync_trigger.pause();
 
-        let _ = Synchroniser::new(get_sync_settings(&service_provider), service_provider)
-            .unwrap()
-            .sync(fetch_patient_id)
-            .await;
+        // Error is already logged inside the sync flow, keeping result with `_` to avoid compilation warning.
+        // We initialise a new instance on every tick since SyncSettings could have changed.
+        let settings = get_sync_settings(&service_provider);
+        match Synchroniser::new(settings, service_provider) {
+            Ok(synchroniser) => {
+                let _ = synchroniser.sync().await;
+            }
+            Err(error) => {
+                log::error!("Failed to construct synchroniser: {error:#?}");
+            }
+        }
 
-        // Unpause file sync
         self.file_sync_trigger.unpause();
     }
 }
 
 impl SyncTrigger {
-    pub fn trigger(&self, fetch_patient_id: Option<String>) {
-        if let Err(error) = self.sender.try_send(fetch_patient_id) {
+    pub fn trigger(&self) {
+        if let Err(error) = self.sender.try_send(()) {
             log::error!("Problem triggering sync {error:#?}")
         }
+    }
+
+    /// Trigger a run that goes ahead despite the sync pause, as long as maintenance mode is on
+    /// when it starts (#840). Callers check maintenance mode first; the driver checks again.
+    pub fn trigger_forced(&self) {
+        self.forced.store(true, Ordering::SeqCst);
+        self.trigger();
     }
 
     pub(crate) fn new_void() -> SyncTrigger {
         SyncTrigger {
             sender: mpsc::channel(1).0,
+            forced: Arc::new(AtomicBool::new(false)),
+        }
+    }
+
+    /// A trigger whose receiver the test holds, so it can assert whether a
+    /// code path fired a sync (e.g. `ensure_site_is_v7`'s central kick).
+    #[cfg(test)]
+    pub(crate) fn new_test() -> (SyncTrigger, mpsc::Receiver<()>) {
+        let (sender, receiver) = mpsc::channel(1);
+        (
+            SyncTrigger {
+                sender,
+                forced: Arc::new(AtomicBool::new(false)),
+            },
+            receiver,
+        )
+    }
+}
+
+fn is_maintenance_mode_or_log(service_provider: &ServiceProvider) -> bool {
+    let result = service_provider
+        .basic_context()
+        .and_then(|ctx| is_maintenance_mode(&ctx.connection));
+    match result {
+        Ok(on) => on,
+        Err(error) => {
+            log::error!("Failed to read maintenance mode, not forcing sync: {error:#?}");
+            false
         }
     }
 }

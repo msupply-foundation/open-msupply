@@ -83,12 +83,14 @@ export const FooterComponent = ({
       label: t('button.delete-lines'),
       icon: <DeleteIcon />,
       onClick: confirmAndDelete,
+      testId: 'delete-lines-button',
     },
     {
       label: t('button.print-prescription-label'),
       icon: <PrinterIcon />,
       onClick: handlePrintLabels,
       loading: isPrintingLabels,
+      testId: 'print-labels-button',
     },
   ];
 
@@ -134,6 +136,7 @@ export const FooterComponent = ({
 
               <Box flex={1} display="flex" justifyContent="flex-end" gap={2}>
                 <ButtonWithIcon
+                  data-testid="close-button"
                   shrinkThreshold="lg"
                   Icon={<XCircleIcon />}
                   label={t('button.close')}

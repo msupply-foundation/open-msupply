@@ -2,25 +2,22 @@ use std::time::{Duration, Instant, SystemTime};
 
 use crate::{
     cursor_controller::CursorController,
-    sync::{
-        get_sync_push_changelogs_filter, sync_status::logger::SyncStepProgress,
-        GetActiveStoresOnSiteError, SyncChangelogError,
-    },
+    sync::{sync_status::logger::SyncStepProgress, GetActiveStoresOnSiteError},
 };
 
 use super::{
     api::*,
     sync_status::logger::{SyncLogger, SyncLoggerError},
     translations::{
-        translate_changelogs_to_sync_records, PushSyncRecord, PushTranslationError,
+        translate_rows_to_sync_records, PushSyncRecord, PushTranslationError,
         ToSyncRecordTranslationType,
     },
 };
 
 use log::info;
 use repository::{
-    ChangelogRepository, KeyType, KeyValueStoreRepository, RepositoryError, StorageConnection,
-    SyncBufferRowRepository,
+    ChangelogFilter, ChangelogRepository, CursorAndLimit, KeyType, KeyValueStoreRepository,
+    LegacyDataFilterError, QueryWithData, RepositoryError, StorageConnection, SyncBufferRepository,
 };
 
 use thiserror::Error;
@@ -48,6 +45,8 @@ pub(crate) enum RemotePullError {
     ParsingRecordError(#[from] ParsingSyncRecordError),
     #[error(transparent)]
     SyncLoggerError(#[from] SyncLoggerError),
+    #[error("Central server site id not configured (SettingsSyncCentralServerSiteId)")]
+    CentralServerSiteIdNotSet,
 }
 
 #[derive(Error, Debug)]
@@ -63,7 +62,7 @@ pub(crate) enum RemotePushError {
     #[error("Problem getting active stores on site during remote push")]
     GetActiveStoresOnSiteError(#[from] GetActiveStoresOnSiteError),
     #[error("Problem getting changelog during remote push")]
-    SyncChangelogError(#[from] SyncChangelogError),
+    LegacyDataFilterError(#[from] LegacyDataFilterError),
     #[error(transparent)]
     SyncLoggerError(#[from] SyncLoggerError),
 }
@@ -115,8 +114,10 @@ impl RemoteDataSynchroniser {
 
         if !worker_running {
             if let Err(error) = self.sync_api_v5.post_initialise().await {
-                // Tolerate transient errors (connection/unknown) and "central busy" codes, then poll.
-                if !(error.is_connection() || error.is_unknown() || error.is_central_busy()) {
+                // Tolerate transient errors (connection/unknown/dropped response body) and
+                // "central busy" codes, then poll. Safe for a POST: this never re-sends it, it
+                // only moves on to polling for the outcome.
+                if !(error.is_transient() || error.is_central_busy()) {
                     return Err(error.into());
                 }
             }
@@ -155,7 +156,10 @@ impl RemoteDataSynchroniser {
                 Ok(info) => info,
                 // Transient poll failures don't affect the worker; retry until the stall timeout.
                 Err(error) if error.is_transient() => {
-                    log::warn!("Polling central site info failed (will retry): {:#?}", error);
+                    log::warn!(
+                        "Polling central site info failed (will retry): {:#?}",
+                        error
+                    );
                     if last_progress.elapsed() >= stall_timeout {
                         return Err(WaitForInitialisationError::TimeoutReached);
                     }
@@ -225,7 +229,7 @@ impl RemoteDataSynchroniser {
         &self,
         connection: &StorageConnection,
     ) -> Result<(), RepositoryError> {
-        let cursor = ChangelogRepository::new(connection).latest_cursor()?;
+        let cursor = ChangelogRepository::new(connection).max_cursor()?;
 
         CursorController::new(KeyType::RemoteSyncPushCursor).update(connection, cursor + 1)?;
         Ok(())
@@ -238,20 +242,23 @@ impl RemoteDataSynchroniser {
         batch_size: u32,
         logger: &mut SyncLogger<'a>,
     ) -> Result<(), RemotePullError> {
-        let step_progress = SyncStepProgress::PullRemote;
-
         let msupply_central_server_id = KeyValueStoreRepository::new(connection)
-            .get_i32(KeyType::SettingsSyncCentralServerSiteId)?;
+            .get_i32(KeyType::SettingsSyncCentralServerSiteId)?
+            .ok_or(RemotePullError::CentralServerSiteIdNotSet)?;
 
         log::info!(
             "Pulling remote data with batch size {} and msupply_central_server_id {}",
             batch_size,
-            msupply_central_server_id.unwrap_or_default()
+            msupply_central_server_id
         );
 
+        let mut pulled: u64 = 0;
         loop {
             // Retry while central is busy with another sync session for this site
             // (legacy central gates sync per-site); wait for idle then re-request.
+            // A response body cut off mid-read is retried with backoff - records stay queued
+            // centrally until acknowledged, so re-requesting returns the same batch.
+            let mut dropped_body_retries = DroppedBodyRetries::default();
             let sync_batch = loop {
                 match self.sync_api_v5.get_queued_records(batch_size).await {
                     Ok(batch) => break batch,
@@ -262,6 +269,14 @@ impl RemoteDataSynchroniser {
                                 CENTRAL_BUSY_TIMEOUT_SECONDS,
                             )
                             .await?;
+                    }
+                    Err(error) if error.is_dropped_response_body() => {
+                        if !dropped_body_retries
+                            .wait_before_retry("Pulling queued records", &error)
+                            .await
+                        {
+                            return Err(error.into());
+                        }
                     }
                     Err(error) => return Err(error.into()),
                 }
@@ -283,12 +298,12 @@ impl RemoteDataSynchroniser {
 
             let number_of_pulled_records = sync_buffer_rows.len() as u64;
 
-            logger.progress(step_progress.clone(), remaining)?;
+            logger.pull_remote_progress(pulled, remaining)?;
 
             if number_of_pulled_records > 0 {
                 connection
                     .transaction_sync(|t_con| {
-                        SyncBufferRowRepository::new(t_con).upsert_many(&sync_buffer_rows)
+                        SyncBufferRepository::new(t_con).insert_many(&sync_buffer_rows)
                     })
                     .map_err(|e| e.to_inner_error())?;
 
@@ -297,7 +312,8 @@ impl RemoteDataSynchroniser {
                 break;
             }
 
-            logger.progress(step_progress.clone(), remaining - number_of_pulled_records)?;
+            pulled += number_of_pulled_records;
+            logger.pull_remote_progress(pulled, remaining - number_of_pulled_records)?;
         }
 
         Ok(())
@@ -311,23 +327,30 @@ impl RemoteDataSynchroniser {
         logger: &mut SyncLogger<'a>,
     ) -> Result<(), RemotePushError> {
         let changelog_repo = ChangelogRepository::new(connection);
-        let change_log_filter = get_sync_push_changelogs_filter(connection)?;
+        let change_log_filter = ChangelogFilter::all_data_for_legacy_central(connection)?;
         let cursor_controller = CursorController::new(KeyType::RemoteSyncPushCursor);
 
         loop {
             // TODO inside transaction
             let cursor = cursor_controller.get(connection)?;
-            let changelogs =
-                changelog_repo.changelogs(cursor, batch_size, change_log_filter.clone())?;
-            let change_logs_total = changelog_repo.count(cursor, change_log_filter.clone())?;
+            let QueryWithData {
+                rows,
+                last_cursor_in_batch,
+                remaining,
+                ..
+            } = changelog_repo.query_with_data(
+                change_log_filter.clone(),
+                CursorAndLimit {
+                    cursor: cursor as i64,
+                    limit: batch_size as i64,
+                },
+            )?;
 
-            logger.progress(SyncStepProgress::Push, change_logs_total)?;
+            logger.progress(SyncStepProgress::Push, remaining)?;
 
-            let last_pushed_cursor = changelogs.last().map(|log| log.cursor);
-
-            let records = translate_changelogs_to_sync_records(
+            let records = translate_rows_to_sync_records(
                 connection,
-                changelogs,
+                rows,
                 vec![ToSyncRecordTranslationType::PushToLegacyCentral],
             )?
             .into_iter()
@@ -336,7 +359,7 @@ impl RemoteDataSynchroniser {
 
             let response = match self
                 .sync_api_v5
-                .post_queued_records(change_logs_total, records)
+                .post_queued_records(remaining, records)
                 .await
             {
                 Ok(response) => response,
@@ -355,12 +378,9 @@ impl RemoteDataSynchroniser {
                 Err(error) => return Err(error.into()),
             };
 
-            // Update cursor only if record for that cursor has been pushed/processed
-            if let Some(last_pushed_cursor_id) = last_pushed_cursor {
-                cursor_controller.update(connection, last_pushed_cursor_id as u64 + 1)?;
-            };
+            cursor_controller.update(connection, last_cursor_in_batch)?;
 
-            match (response.integration_started, change_logs_total) {
+            match (response.integration_started, remaining) {
                 (true, 0) => break,
                 (false, 0) => return Err(RemotePushError::IntegrationNotStarted),
                 _ => continue,
@@ -380,8 +400,13 @@ impl RemoteDataSynchroniser {
         let poll_period = Duration::from_secs(poll_period_seconds);
         let timeout = Duration::from_secs(timeout_seconds);
         info!("Awaiting central server operation...");
+        let mut first_check = true;
+
         loop {
-            tokio::time::sleep(poll_period).await;
+            if !first_check {
+                tokio::time::sleep(poll_period).await;
+            }
+            first_check = false;
 
             match self.sync_api_v5.get_site_status().await {
                 Ok(response) if response.code == SiteStatusCodeV5::Idle => {
@@ -514,7 +539,10 @@ mod test {
         let result = synchroniser(&server.base_url())
             .wait_for_initialisation(0, 600)
             .await;
-        assert_matches!(result, Err(WaitForInitialisationError::InitialisationFailed));
+        assert_matches!(
+            result,
+            Err(WaitForInitialisationError::InitialisationFailed)
+        );
     }
 
     /// Worker gone (idle) but not completed -> no progress -> stall timeout (recoverable).
@@ -543,8 +571,7 @@ mod test {
         let server = MockServer::start();
         server.mock(|when, then| {
             when.method(GET).path("/sync/v5/site");
-            then.status(200)
-                .body(site_info_body("started", Some(5)));
+            then.status(200).body(site_info_body("started", Some(5)));
         });
         server.mock(|when, then| {
             when.method(GET).path("/sync/v5/site_status");
@@ -646,6 +673,66 @@ mod test {
             central_server_url: "http://localhost".to_string(),
             is_central_server: false,
             msupply_central_site_id: 1,
+            sync_version: repository::SyncVersion::V5V6,
         }
+    }
+
+    /// Pull remote: a queued-records body cut off mid-read is re-requested, and the batch
+    /// served to the retry is saved and acknowledged.
+    #[actix_rt::test]
+    async fn test_pull_retries_dropped_response_body() {
+        use crate::sync::{
+            api::test_helpers::{set_central_server_site_id, ScriptedResponse, ScriptedServer},
+            sync_status::logger::SyncLogger,
+        };
+        use repository::{mock::MockDataInserts, test_db};
+
+        let (_, connection, _, _) = test_db::setup_all(
+            "remote_test_pull_retries_dropped_response_body",
+            MockDataInserts::none(),
+        )
+        .await;
+
+        let server = ScriptedServer::start(vec![
+            // GET queued_records, attempt 1: cut short.
+            ScriptedResponse::TruncatedBody {
+                content_length: 5000,
+                body: r#"{"queueLength": 1, "data": [{"syncOutId": "ID1", "tabl"#,
+            },
+            // GET queued_records, the retry: served in full.
+            ScriptedResponse::Complete(
+                r#"{
+                    "queueLength": 1,
+                    "data": [
+                        {
+                            "syncOutId": "ID1",
+                            "tableName": "test_table_1",
+                            "recordId": "record_from_retry",
+                            "action": "delete"
+                        }
+                    ]
+                }"#
+                .to_string(),
+            ),
+            // POST acknowledged_records.
+            ScriptedResponse::Complete(String::new()),
+            // GET queued_records: queue drained - ends the loop.
+            ScriptedResponse::Complete(r#"{ "queueLength": 0, "data": [] }"#.to_string()),
+        ]);
+
+        set_central_server_site_id(&connection);
+        let mut logger = SyncLogger::start(&connection).unwrap();
+        let result = synchroniser(server.url())
+            .pull(&connection, 100, &mut logger)
+            .await;
+
+        assert!(result.is_ok(), "Expected Ok, got {:#?}", result);
+        let buffered = SyncBufferRepository::new(&connection)
+            .find_latest_by_record_id_slow_unindexed("record_from_retry")
+            .unwrap();
+        assert!(
+            buffered.is_some(),
+            "Batch from the retried request was not saved"
+        );
     }
 }

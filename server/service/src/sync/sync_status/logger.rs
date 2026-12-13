@@ -1,7 +1,7 @@
-use crate::subscription::{SubscriptionTrigger, SubscriptionTriggerHandle};
+use crate::subscription::{SubscriptionTrigger, SubscriptionTriggerHandle, SyncLogRow};
 use log::{debug, error, info};
 use repository::{
-    RepositoryError, StorageConnection, SyncApiErrorCode, SyncLogRow, SyncLogRowRepository,
+    RepositoryError, StorageConnection, SyncApiErrorCode, SyncLogV5V6Row, SyncLogV5V6RowRepository,
 };
 use thiserror::Error;
 use util::format_error;
@@ -36,7 +36,6 @@ pub(crate) enum SyncStep {
 #[derive(Clone)]
 pub(crate) enum SyncStepProgress {
     PullCentral,
-    PullRemote,
     PullCentralV6,
     Push,
     PushCentralV6,
@@ -51,7 +50,7 @@ enum SyncApiErrorVariant<'a> {
 /// Connection-free state that can cross thread boundaries (e.g. into
 /// `tokio::task::spawn_blocking`). Re-attach with `with_connection`.
 pub struct SyncLoggerHandle {
-    row: SyncLogRow,
+    row: SyncLogV5V6Row,
     subscription_trigger: Option<SubscriptionTriggerHandle>,
 }
 
@@ -59,7 +58,7 @@ impl SyncLoggerHandle {
     /// Attach a connection to make a usable `SyncLogger`.
     pub fn with_connection<'a>(self, connection: &'a StorageConnection) -> SyncLogger<'a> {
         SyncLogger {
-            sync_log_repo: SyncLogRowRepository::new(connection),
+            sync_log_repo: SyncLogV5V6RowRepository::new(connection),
             row: self.row,
             subscription_trigger: self.subscription_trigger,
         }
@@ -67,8 +66,8 @@ impl SyncLoggerHandle {
 }
 
 pub struct SyncLogger<'a> {
-    sync_log_repo: SyncLogRowRepository<'a>,
-    row: SyncLogRow,
+    sync_log_repo: SyncLogV5V6RowRepository<'a>,
+    row: SyncLogV5V6Row,
     subscription_trigger: Option<SubscriptionTriggerHandle>,
 }
 
@@ -93,13 +92,13 @@ impl<'a> SyncLogger<'a> {
 
     pub fn start(connection: &'a StorageConnection) -> Result<SyncLogger<'a>, SyncLoggerError> {
         info!("Sync started");
-        let row = SyncLogRow {
+        let row = SyncLogV5V6Row {
             id: util::uuid::uuid(),
             started_datetime: chrono::Utc::now().naive_utc(),
             ..Default::default()
         };
 
-        let sync_log_repo = SyncLogRowRepository::new(connection);
+        let sync_log_repo = SyncLogV5V6RowRepository::new(connection);
         let logger = SyncLogger {
             sync_log_repo,
             row,
@@ -136,16 +135,16 @@ impl<'a> SyncLogger<'a> {
     fn update(&self) -> Result<(), SyncLoggerError> {
         self.sync_log_repo.upsert_one(&self.row)?;
         if let Some(handle) = &self.subscription_trigger {
-            handle.send(SubscriptionTrigger::SyncStatus(self.row.clone()));
+            handle.send(SubscriptionTrigger::SyncStatus(SyncLogRow::V5V6(
+                self.row.clone(),
+            )));
         }
         Ok(())
     }
 
     pub fn done(&mut self) -> Result<(), SyncLoggerError> {
-        self.row = SyncLogRow {
+        self.row = SyncLogV5V6Row {
             finished_datetime: Some(chrono::Utc::now().naive_utc()),
-            duration_in_seconds: (chrono::Utc::now().naive_utc() - self.row.started_datetime)
-                .num_seconds() as i32,
             ..self.row.clone()
         };
 
@@ -157,37 +156,35 @@ impl<'a> SyncLogger<'a> {
     pub(crate) fn start_step(&mut self, step: SyncStep) -> Result<(), SyncLoggerError> {
         info!("Sync step started {step:?}");
         self.row = match step {
-            SyncStep::PrepareInitial => SyncLogRow {
+            SyncStep::PrepareInitial => SyncLogV5V6Row {
                 prepare_initial_started_datetime: Some(chrono::Utc::now().naive_utc()),
                 ..self.row.clone()
             },
-            SyncStep::Push => SyncLogRow {
+            SyncStep::Push => SyncLogV5V6Row {
                 push_started_datetime: Some(chrono::Utc::now().naive_utc()),
                 ..self.row.clone()
             },
-            SyncStep::PullCentral => SyncLogRow {
+            SyncStep::PullCentral => SyncLogV5V6Row {
                 pull_central_started_datetime: Some(chrono::Utc::now().naive_utc()),
                 ..self.row.clone()
             },
-            SyncStep::PullRemote => SyncLogRow {
+            SyncStep::PullRemote => SyncLogV5V6Row {
                 pull_remote_started_datetime: Some(chrono::Utc::now().naive_utc()),
                 ..self.row.clone()
             },
-            SyncStep::Integrate => SyncLogRow {
+            SyncStep::Integrate => SyncLogV5V6Row {
                 integration_started_datetime: Some(chrono::Utc::now().naive_utc()),
                 ..self.row.clone()
             },
-            SyncStep::PullCentralV6 => SyncLogRow {
+            SyncStep::PullCentralV6 => SyncLogV5V6Row {
                 pull_v6_started_datetime: Some(chrono::Utc::now().naive_utc()),
                 ..self.row.clone()
             },
-            SyncStep::PushCentralV6 => SyncLogRow {
+            SyncStep::PushCentralV6 => SyncLogV5V6Row {
                 push_v6_started_datetime: Some(chrono::Utc::now().naive_utc()),
                 ..self.row.clone()
             },
         };
-        self.row.duration_in_seconds =
-            (chrono::Utc::now().naive_utc() - self.row.started_datetime).num_seconds() as i32;
 
         self.update()?;
         Ok(())
@@ -195,13 +192,13 @@ impl<'a> SyncLogger<'a> {
 
     pub(crate) fn done_step(&mut self, step: SyncStep) -> Result<(), SyncLoggerError> {
         self.row = match step {
-            SyncStep::PrepareInitial => SyncLogRow {
+            SyncStep::PrepareInitial => SyncLogV5V6Row {
                 prepare_initial_finished_datetime: Some(chrono::Utc::now().naive_utc()),
                 ..self.row.clone()
             },
             SyncStep::Push => {
                 Self::log(self.row.push_progress_done.unwrap_or(0), "Pushed");
-                SyncLogRow {
+                SyncLogV5V6Row {
                     push_finished_datetime: Some(chrono::Utc::now().naive_utc()),
                     ..self.row.clone()
                 }
@@ -211,7 +208,7 @@ impl<'a> SyncLogger<'a> {
                     self.row.pull_central_progress_done.unwrap_or(0),
                     "Pulled central",
                 );
-                SyncLogRow {
+                SyncLogV5V6Row {
                     pull_central_finished_datetime: Some(chrono::Utc::now().naive_utc()),
                     ..self.row.clone()
                 }
@@ -221,7 +218,7 @@ impl<'a> SyncLogger<'a> {
                     self.row.pull_remote_progress_done.unwrap_or(0),
                     "Pulled remote",
                 );
-                SyncLogRow {
+                SyncLogV5V6Row {
                     pull_remote_finished_datetime: Some(chrono::Utc::now().naive_utc()),
                     ..self.row.clone()
                 }
@@ -237,7 +234,7 @@ impl<'a> SyncLogger<'a> {
                     self.row.integration_progress_done.as_ref().unwrap_or(&0),
                     duration
                 );
-                SyncLogRow {
+                SyncLogV5V6Row {
                     integration_finished_datetime: Some(chrono::Utc::now().naive_utc()),
                     ..self.row.clone()
                 }
@@ -247,7 +244,7 @@ impl<'a> SyncLogger<'a> {
                     self.row.pull_v6_progress_done.unwrap_or(0),
                     "Pulled central v6",
                 );
-                SyncLogRow {
+                SyncLogV5V6Row {
                     pull_v6_finished_datetime: Some(chrono::Utc::now().naive_utc()),
                     ..self.row.clone()
                 }
@@ -257,7 +254,7 @@ impl<'a> SyncLogger<'a> {
                     self.row.push_v6_progress_done.unwrap_or(0),
                     "Pushed central v6",
                 );
-                SyncLogRow {
+                SyncLogV5V6Row {
                     push_v6_finished_datetime: Some(chrono::Utc::now().naive_utc()),
                     ..self.row.clone()
                 }
@@ -265,21 +262,24 @@ impl<'a> SyncLogger<'a> {
         };
 
         info!("Sync step finished {step:?}");
-        self.row.duration_in_seconds =
-            (chrono::Utc::now().naive_utc() - self.row.started_datetime).num_seconds() as i32;
 
         self.update()?;
         Ok(())
     }
 
     pub(crate) fn error(&mut self, error: &SyncError) -> Result<(), SyncLoggerError> {
-        error!("Error in sync: {}", format_error(error));
-
         // Convert to sync log error
 
         let SyncLogError { message, code } = SyncLogError::from_sync_error(error);
 
-        self.row = SyncLogRow {
+        // An expected maintenance state, not a fault on this site
+        if code == Some(SyncApiErrorCode::SyncApiPaused) {
+            info!("Sync skipped: {}", format_error(error));
+        } else {
+            error!("Error in sync: {}", format_error(error));
+        }
+
+        self.row = SyncLogV5V6Row {
             error_message: Some(message),
             error_code: code,
             ..self.row.clone()
@@ -326,25 +326,16 @@ impl<'a> SyncLogger<'a> {
             SyncStepProgress::PullCentral => {
                 let (total, done) = get_progress(remaining, self.row.pull_central_progress_total);
 
-                SyncLogRow {
+                SyncLogV5V6Row {
                     pull_central_progress_total: total,
                     pull_central_progress_done: done,
-                    ..self.row.clone()
-                }
-            }
-            SyncStepProgress::PullRemote => {
-                let (total, done) = get_progress(remaining, self.row.pull_remote_progress_total);
-
-                SyncLogRow {
-                    pull_remote_progress_total: total,
-                    pull_remote_progress_done: done,
                     ..self.row.clone()
                 }
             }
             SyncStepProgress::Push => {
                 let (total, done) = get_progress(remaining, self.row.push_progress_total);
 
-                SyncLogRow {
+                SyncLogV5V6Row {
                     push_progress_total: total,
                     push_progress_done: done,
                     ..self.row.clone()
@@ -352,7 +343,7 @@ impl<'a> SyncLogger<'a> {
             }
             SyncStepProgress::PullCentralV6 => {
                 let (total, done) = get_progress(remaining, self.row.pull_v6_progress_total);
-                SyncLogRow {
+                SyncLogV5V6Row {
                     pull_v6_progress_total: total,
                     pull_v6_progress_done: done,
                     ..self.row.clone()
@@ -360,7 +351,7 @@ impl<'a> SyncLogger<'a> {
             }
             SyncStepProgress::PushCentralV6 => {
                 let (total, done) = get_progress(remaining, self.row.push_v6_progress_total);
-                SyncLogRow {
+                SyncLogV5V6Row {
                     push_v6_progress_total: total,
                     push_v6_progress_done: done,
                     ..self.row.clone()
@@ -368,16 +359,31 @@ impl<'a> SyncLogger<'a> {
             }
             SyncStepProgress::Integrate => {
                 let (total, done) = get_progress(remaining, self.row.integration_progress_total);
-                SyncLogRow {
+                SyncLogV5V6Row {
                     integration_progress_total: total,
                     integration_progress_done: done,
                     ..self.row.clone()
                 }
             }
         };
-        self.row.duration_in_seconds =
-            (chrono::Utc::now().naive_utc() - self.row.started_datetime).num_seconds() as i32;
 
+        self.update()?;
+        Ok(())
+    }
+
+    /// Remote pull progress as records pulled so far out of pulled + still queued. Legacy central
+    /// can keep queuing while a pull runs, so the total is re-estimated every batch instead of
+    /// being fixed at the first queue length (which left `done` stuck at 0 while the queue grew).
+    pub(crate) fn pull_remote_progress(
+        &mut self,
+        pulled: u64,
+        remaining: u64,
+    ) -> Result<(), SyncLoggerError> {
+        self.row = SyncLogV5V6Row {
+            pull_remote_progress_total: Some((pulled + remaining) as i32),
+            pull_remote_progress_done: Some(pulled as i32),
+            ..self.row.clone()
+        };
         self.update()?;
         Ok(())
     }
@@ -390,6 +396,13 @@ impl SyncLogError {
             SyncError::V6NotConfigured
             | SyncError::SyncApiV6CreatingError(SyncApiV6CreatingError::CannotParseSyncUrl(_, _)) => {
                 Self::new(SyncApiErrorCode::CentralV6NotConfigured, sync_error)
+            }
+
+            // v7_url_and_upgrade failure has its own stable error code so the
+            // frontend can surface a distinct message regardless of which v5
+            // error happened underneath.
+            SyncError::V7UpgradeFailed(_) => {
+                Self::new(SyncApiErrorCode::V7UpgradeFailed, sync_error)
             }
 
             // Sync Api Error
@@ -438,6 +451,10 @@ impl SyncLogError {
             SyncApiErrorVariant::V6(SyncApiErrorVariantV6::ParsedError(
                 SyncParsedErrorV6::SyncVersionMismatch(_, _, _),
             )) => return Self::new(SyncApiErrorCode::V6ApiVersionIncompatible, sync_error),
+
+            SyncApiErrorVariant::V6(SyncApiErrorVariantV6::ParsedError(
+                SyncParsedErrorV6::SyncApiPaused,
+            )) => return Self::new(SyncApiErrorCode::SyncApiPaused, sync_error),
 
             // map connection errors
             SyncApiErrorVariant::V6(SyncApiErrorVariantV6::ConnectionError(_))
@@ -489,7 +506,9 @@ fn v5_to_sync_log_error_code(code: &SyncErrorCodeV5) -> Option<SyncApiErrorCode>
 mod test {
     use crate::sync::{
         api::{ParsedError, SyncApiError, SyncApiErrorVariantV5, SyncErrorCodeV5},
+        api_v6::{SyncApiErrorV6, SyncApiErrorVariantV6, SyncParsedErrorV6},
         central_data_synchroniser::CentralPullError,
+        central_data_synchroniser_v6::RemotePushErrorV6,
         remote_data_synchroniser::{
             PostInitialisationError, RemotePullError, RemotePushError, WaitForSyncOperationError,
         },
@@ -607,6 +626,21 @@ mod test {
             SyncLogError {
                 message: format_error(&sync_error),
                 code: Some(SyncApiErrorCode::HardwareIdMismatch)
+            }
+        );
+        // RemotePushErrorV6 -> ParsedError::SyncApiPaused -> SyncApiPaused
+        let sync_error =
+            SyncError::RemotePushErrorV6(RemotePushErrorV6::SyncApiError(SyncApiErrorV6 {
+                source: SyncApiErrorVariantV6::ParsedError(SyncParsedErrorV6::SyncApiPaused),
+                url: Url::parse("http://localhost").unwrap(),
+                route: "push".to_string(),
+            }));
+        let sync_log_error = SyncLogError::from_sync_error(&sync_error);
+        assert_eq!(
+            sync_log_error,
+            SyncLogError {
+                message: format_error(&sync_error),
+                code: Some(SyncApiErrorCode::SyncApiPaused)
             }
         );
     }

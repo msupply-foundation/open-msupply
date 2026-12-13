@@ -27,6 +27,11 @@ pub mod contact_trace_row;
 mod context_row;
 pub mod currency;
 mod currency_row;
+pub mod custom_field;
+pub mod custom_field_option_row;
+pub mod custom_field_row;
+pub mod custom_field_scope_row;
+pub mod custom_fields_json;
 pub mod days_out_of_stock;
 pub mod days_out_of_stock_query;
 pub mod demographic;
@@ -75,6 +80,7 @@ pub mod item_store_join;
 pub mod item_variant;
 pub mod item_warning_join;
 pub mod item_warning_join_row;
+pub mod json_custom_field_filter;
 pub mod key_value_store;
 pub mod location;
 pub mod location_movement;
@@ -105,6 +111,9 @@ pub mod plugin_data;
 pub mod plugin_data_row;
 pub mod preference;
 mod preference_row;
+pub mod prescription_request;
+pub mod prescription_request_line_row;
+pub mod prescription_request_row;
 pub mod printer;
 pub mod printer_row;
 pub mod program_enrolment;
@@ -136,6 +145,8 @@ pub mod sensor;
 pub mod sensor_row;
 pub mod shipping_method;
 pub mod shipping_method_row;
+pub mod site;
+pub mod site_row;
 pub mod stock_line;
 pub mod stock_line_ledger;
 pub mod stock_line_ledger_discrepancy;
@@ -158,8 +169,10 @@ pub mod sync_file_reference;
 pub mod sync_file_reference_row;
 pub mod sync_log;
 mod sync_log_row;
+pub mod sync_log_v7;
 pub mod sync_message;
 pub mod sync_message_row;
+pub mod sync_request;
 pub mod system_log_row;
 pub mod temperature_breach;
 pub mod temperature_breach_config;
@@ -192,16 +205,23 @@ pub use assets::*;
 pub use backend_plugin_row::*;
 pub use barcode_row::*;
 pub use campaign::*;
+pub use category_row::*;
 pub use changelog::*;
 pub use clinician::*;
 pub use clinician_link_row::*;
 pub use clinician_row::*;
 pub use clinician_store_join_row::*;
 pub use consumption::*;
+pub use contact_form_row::*;
 pub use contact_row::*;
 pub use context_row::*;
 pub use currency::*;
 pub use currency_row::*;
+pub use custom_field::*;
+pub use custom_field_option_row::*;
+pub use custom_field_row::*;
+pub use custom_field_scope_row::*;
+pub use custom_fields_json::*;
 pub use days_out_of_stock::*;
 pub use days_out_of_stock_query::*;
 pub use demographic_indicator::*;
@@ -235,8 +255,10 @@ pub use item_ledger::*;
 pub use item_link_row::*;
 pub use item_row::*;
 pub use item_store_join::*;
+pub use item_variant::*;
 pub use item_warning_join::*;
 pub use item_warning_join_row::*;
+pub use json_custom_field_filter::*;
 pub use key_value_store::*;
 pub use location_movement_row::*;
 pub use location_row::*;
@@ -249,6 +271,7 @@ pub use master_list_name_join::*;
 pub use master_list_row::*;
 pub(crate) use migration_fragment_log::*;
 pub use name::*;
+pub use name_insurance_join_row::*;
 pub use name_link_row::*;
 pub use name_property::*;
 pub use name_property_row::*;
@@ -264,6 +287,9 @@ pub use plugin_data::*;
 pub use plugin_data_row::*;
 pub use preference::*;
 pub use preference_row::*;
+pub use prescription_request::*;
+pub use prescription_request_line_row::*;
+pub use prescription_request_row::*;
 pub use printer_row::*;
 pub use program_enrolment::*;
 pub use program_enrolment_row::*;
@@ -293,6 +319,8 @@ pub use sensor::*;
 pub use sensor_row::*;
 pub use shipping_method::*;
 pub use shipping_method_row::*;
+pub use site::*;
+pub use site_row::*;
 pub use stock_line::*;
 pub use stock_line_row::*;
 pub use stock_movement::*;
@@ -313,8 +341,11 @@ pub use sync_file_reference::*;
 pub use sync_file_reference_row::*;
 pub use sync_log::*;
 pub use sync_log_row::*;
+pub use sync_log_v7::*;
 pub use sync_message::*;
 pub use sync_message_row::*;
+pub use sync_request::*;
+pub use system_log_row::*;
 pub use temperature_breach::*;
 pub use temperature_breach_config::*;
 pub use temperature_breach_config_row::*;
@@ -332,6 +363,8 @@ pub use vaccination::*;
 pub use vaccination_card::*;
 pub use vaccination_course::*;
 pub use vaccination_row::*;
+pub use vaccine_course::*;
+pub use vvm_status::*;
 pub use warning::*;
 pub use warning_row::*;
 
@@ -339,8 +372,6 @@ use diesel::{
     prelude::*,
     r2d2::{ConnectionManager, Pool, PooledConnection},
     result::{DatabaseErrorKind as DieselDatabaseErrorKind, Error as DieselError},
-    sql_query,
-    sql_types::Text,
 };
 
 #[cfg(not(feature = "postgres"))]
@@ -459,17 +490,4 @@ fn get_connection(
             extra: format!("{:?}", error),
         }
     })
-}
-
-#[derive(QueryableByName, Debug, PartialEq)]
-pub struct JsonRawRow {
-    #[diesel(sql_type = Text)]
-    pub json_row: String,
-}
-// TODO should accept parameters
-pub fn raw_query(
-    connection: &StorageConnection,
-    query: String,
-) -> Result<Vec<JsonRawRow>, RepositoryError> {
-    Ok(sql_query(&query).get_results::<JsonRawRow>(connection.lock().connection())?)
 }

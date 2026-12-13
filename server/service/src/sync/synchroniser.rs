@@ -1,14 +1,20 @@
 use crate::{
     processors::ProcessorType,
     service_provider::{ServiceContext, ServiceProvider},
-    sync::{sync_buffer::SyncBufferSource, sync_status::logger::SyncStep, CentralServerConfig},
+    sync::{
+        maintenance_mode::integration_uses_transaction,
+        repair_source_site_id::repair_source_site_id, sync_buffer::get_sync_buffer_for_table,
+        sync_status::logger::SyncStep, CentralServerConfig,
+    },
 };
 use log::warn;
 use repository::{
     KeyType, KeyValueStoreRepository, RepositoryError, StorageConnection, SyncAction,
+    SyncBufferRepository, SyncVersion,
 };
 
 use std::sync::Arc;
+use std::time::Instant;
 use thiserror::Error;
 use util::format_error;
 
@@ -24,19 +30,27 @@ use super::{
         WaitForSyncOperationError,
     },
     settings::{SyncSettings, SYNC_V5_VERSION, SYNC_V6_VERSION},
-    sync_buffer::SyncBuffer,
-    sync_status::logger::{SyncLogger, SyncLoggerError},
+    sync_on_central::adjust_v6_cursor,
+    sync_status::logger::{SyncLogger, SyncLoggerError, SyncStepProgress},
     translation_and_integration::{TranslationAndIntegration, TranslationAndIntegrationResults},
-    translations::{all_translators, pull_integration_order},
+    translations::{all_translators, pull_integration_order, SyncTranslators},
 };
 
+/// Pending sync buffer rows fetched per query during integration (v5/v6 and v7), so memory stays
+/// bounded however much is pending.
+pub(crate) const INTEGRATION_BATCH_SIZE: i64 = 10_000;
+/// Without the outer integration transaction, how many buffer rows commit together. Small enough
+/// to release SQLite's write lock regularly, large enough that commits are not the bottleneck on
+/// Postgres (one WAL flush per chunk rather than per record).
+const INTEGRATION_COMMIT_SIZE: usize = 500;
 const INTEGRATION_POLL_PERIOD_SECONDS: u64 = 1;
 const INTEGRATION_TIMEOUT_SECONDS: u64 = 30;
-pub struct Synchroniser {
+
+pub struct SynchroniserV5V6 {
     settings: SyncSettings,
     service_provider: Arc<ServiceProvider>,
     central: CentralDataSynchroniser,
-    sync_v5_settings: SyncApiSettings,
+    pub(crate) sync_v5_settings: SyncApiSettings,
     remote: RemoteDataSynchroniser,
     sync_v6_version: u32,
 }
@@ -53,6 +67,8 @@ pub(crate) enum SyncError {
     DatabaseError(#[from] RepositoryError),
     #[error(transparent)]
     SyncLoggerError(#[from] SyncLoggerError),
+    #[error("Failed to upgrade site to v7 via legacy server")]
+    V7UpgradeFailed(#[source] SyncApiError),
     #[error("Error while requesting initialisation from central server")]
     PostInitialisationError(#[from] PostInitialisationError),
     #[error("Error while pushing remote records")]
@@ -70,7 +86,7 @@ pub(crate) enum SyncError {
     #[error("Error while pulling remote records")]
     RemotePullError(#[from] RemotePullError),
     #[error("Error while integrating records")]
-    IntegrationError(RepositoryError),
+    IntegrationError(#[source] RepositoryError),
     #[error("Other error: {0}")]
     Other(String),
 }
@@ -108,7 +124,7 @@ impl std::fmt::Debug for SyncError {
 /// pulled from the central server through this queue.
 /// 3) Remote data is regularly pushed to the central server.
 ///
-impl Synchroniser {
+impl SynchroniserV5V6 {
     pub(crate) fn new(
         settings: SyncSettings,
         service_provider: Arc<ServiceProvider>,
@@ -124,7 +140,7 @@ impl Synchroniser {
     ) -> anyhow::Result<Self> {
         let sync_v5_settings = SyncApiV5::new_settings(&settings, &service_provider, sync_version)?;
         let sync_api_v5 = SyncApiV5::new(sync_v5_settings.clone())?;
-        Ok(Synchroniser {
+        Ok(SynchroniserV5V6 {
             remote: RemoteDataSynchroniser {
                 sync_api_v5: sync_api_v5.clone(),
             },
@@ -136,12 +152,12 @@ impl Synchroniser {
         })
     }
 
-    pub(crate) async fn sync(&self, fetch_patient_id: Option<String>) -> Result<(), SyncError> {
+    pub(crate) async fn sync(&self) -> Result<(), SyncError> {
         let ctx = self.service_provider.basic_context()?;
         let mut logger = SyncLogger::start(&ctx.connection)?
             .with_subscription_trigger(self.service_provider.subscription_trigger.clone());
 
-        let sync_result = self.sync_inner(&mut logger, &ctx, fetch_patient_id).await;
+        let sync_result = self.sync_inner(&mut logger, &ctx).await;
 
         if let Err(error) = &sync_result {
             logger.error(error)?;
@@ -157,7 +173,6 @@ impl Synchroniser {
         &self,
         logger: &mut SyncLogger<'a>,
         ctx: &'a ServiceContext,
-        fetch_patient_id: Option<String>,
     ) -> Result<(), SyncError> {
         let batch_size = &self.settings.batch_size;
         let sync_status_service = &self.service_provider.sync_status_service;
@@ -168,9 +183,33 @@ impl Synchroniser {
             return Ok(());
         }
 
-        // Get site info for initialisation status and for omSupply central url required in SynchroniserV6
+        // Get site info for initialisation status and for central server config
         let site_info = self.remote.sync_api_v5.get_site_info().await?;
         CentralServerConfig::set_central_server_config(&site_info);
+
+        // Now that we know whether this site is central, ensure the code-defined
+        // mSupply mapping properties exist. Central-server only — remotes receive
+        // them over v7 and must never seed their own (see the properties dev
+        // doc). Change-aware, so steady-state syncs add no changelog churn; a new
+        // mapping property added in a later version is picked up on the next sync.
+        if CentralServerConfig::is_central_server() && !CentralServerConfig::is_standalone_central()
+        {
+            crate::sync::central_mapping_custom_fields::seed_central_mapping_custom_fields(
+                &ctx.connection,
+            )?;
+        }
+
+        // Builtin custom fields are OMS-authored rather than mapped from OG, so
+        // unlike the mapping properties above they are meaningful on a central
+        // with no legacy central behind it — gated on being central, not on
+        // being a *synced* central. (A standalone central never gets here at
+        // all: its sync driver parks, so it seeds from the server's startup
+        // path instead.) Change-aware, so steady-state syncs add no changelog
+        // churn, and a builtin added in a later version is picked up on the
+        // next sync.
+        if CentralServerConfig::is_central_server() {
+            crate::custom_field::builtin::seed_builtin_custom_fields(&ctx.connection)?;
+        }
 
         let central_sync_server_id = site_info.msupply_central_site_id;
         // Set central server site id in key value store, so it can be used by other code which hasn't called the get_site_info api
@@ -178,6 +217,10 @@ impl Synchroniser {
             KeyType::SettingsSyncCentralServerSiteId,
             Some(site_info.msupply_central_site_id),
         )?;
+
+        // Must run after the central site id is known and before the push and integration
+        // below, which both read what it corrects - see `repair_source_site_id`.
+        repair_source_site_id(&ctx.connection, central_sync_server_id)?;
 
         // First check sync status
 
@@ -197,15 +240,22 @@ impl Synchroniser {
         // First push before pulling, this avoids records being pulled from central server
         // and overwriting existing records waiting to be pulled
 
-        // We'll push records to open-mSupply first, then push to Legacy mSupply
-
-        let v6_sync = match CentralServerConfig::get() {
-            CentralServerConfig::NotConfigured => return Err(SyncError::V6NotConfigured),
-            CentralServerConfig::IsCentralServer | CentralServerConfig::ForcedCentralServer => None,
-            CentralServerConfig::CentralServerUrl(url) => {
-                let v6_sync =
-                    SynchroniserV6::new(&url, &self.sync_v5_settings, self.sync_v6_version)?;
-                Some(v6_sync)
+        // We'll push records to open-mSupply first, then push to Legacy mSupply.
+        // V6 push/pull only happens on remote sites; central OMS handles its own
+        // mirror via the v5/v6 server endpoints, not the v6 client.
+        let v6_sync = if CentralServerConfig::is_central_server() {
+            None
+        } else {
+            match CentralServerConfig::get() {
+                CentralServerConfig::NotConfigured => return Err(SyncError::V6NotConfigured),
+                CentralServerConfig::IsCentralServer
+                | CentralServerConfig::ForcedCentralServer
+                | CentralServerConfig::StandaloneCentral => None,
+                CentralServerConfig::CentralServerUrl(url) => Some(SynchroniserV6::new(
+                    &url,
+                    &self.sync_v5_settings,
+                    self.sync_v6_version,
+                )?),
             }
         };
 
@@ -260,23 +310,14 @@ impl Synchroniser {
         if let Some(v6_sync) = &v6_sync {
             logger.start_step(SyncStep::PullCentralV6)?;
 
-            match fetch_patient_id {
-                Some(patient_id) => {
-                    v6_sync
-                        .patient_pull(&ctx.connection, batch_size.central_pull, patient_id, logger)
-                        .await?;
-                }
-                None => {
-                    v6_sync
-                        .pull(
-                            &ctx.connection,
-                            batch_size.central_pull,
-                            is_initialised,
-                            logger,
-                        )
-                        .await?;
-                }
-            }
+            v6_sync
+                .pull(
+                    &ctx.connection,
+                    batch_size.central_pull,
+                    is_initialised,
+                    logger,
+                )
+                .await?;
 
             logger.done_step(SyncStep::PullCentralV6)?;
         }
@@ -284,11 +325,18 @@ impl Synchroniser {
         // INTEGRATE RECORDS
         logger.start_step(SyncStep::Integrate)?;
 
+        // Without the outer transaction only in maintenance mode (#840), or while initialising
+        // with `disable_integration_transaction` set. See `integration_uses_transaction`.
+        let use_transaction = integration_uses_transaction(
+            &ctx.connection,
+            is_initialised,
+            self.settings.disable_integration_transaction,
+        )?;
         let (upserts, deletes, merges) = integrate_and_translate_sync_outer(
             &self.service_provider,
             logger,
-            SyncBufferSource::Central(central_sync_server_id),
-            !self.settings.disable_integration_transaction,
+            central_sync_server_id,
+            use_transaction,
         )
         .await?;
 
@@ -303,40 +351,81 @@ impl Synchroniser {
             if let Some(v6_sync) = &v6_sync {
                 v6_sync.advance_push_cursor(&ctx.connection)?;
             }
-            self.service_provider.site_is_initialised_trigger.trigger();
-            // Trigger ledger fix after initialisation
-            self.service_provider.ledger_fix_trigger.trigger();
         }
 
-        ctx.processors_trigger
-            .trigger_requisition_transfer_processors();
-        ctx.processors_trigger.trigger_invoice_transfer_processors();
+        // After a successful v5+v6 sync on a remote, ask the legacy server
+        // for the v7 URL. On success, persist KV + carry cursors over and
+        // kick off a v7 get_token in the background. On failure, surface the
+        // error so the sync log records it and the frontend can show it.
+        if !CentralServerConfig::is_central_server() {
+            self.try_upgrade_to_v7(ctx).await?;
+        }
 
-        ctx.processors_trigger
-            .trigger_processor(ProcessorType::ContactFormEmail);
-
-        // This should be before plugin processor below, in case there is a processor error, need to be able
-        // to sync new plugin version to avoid bricking the app
-        ctx.processors_trigger
-            .trigger_processor(ProcessorType::LoadPlugin);
-
-        ctx.processors_trigger
-            .trigger_processor(ProcessorType::AssignRequisitionNumber);
-
-        ctx.processors_trigger
-            .trigger_processor(ProcessorType::AssignPrescriptionNumber);
-
-        ctx.processors_trigger
-            .trigger_processor(ProcessorType::Plugins);
-
-        ctx.processors_trigger
-            .trigger_processor(ProcessorType::RequisitionAutoFinalise);
+        // Deliberately *after* try_upgrade_to_v7, and as late in the cycle as possible. On
+        // first initialisation this fires site_is_initialised_trigger, whose consumers (the
+        // graphql schema swap and FileSyncTrigger::start — see server/src/lib.rs) read the
+        // initialisation state that SyncLogger::done writes once we return. Firing before the
+        // v7 upgrade handed them a site that still looked uninitialised across a whole HTTP
+        // round trip — which parked the FileSyncDriver forever (issue #12232) — and, if the
+        // upgrade failed, spent the one-shot callback on a sync that never completed. Nothing
+        // between here and SyncLogger::done awaits, so `done` is guaranteed to land first.
+        // FileSyncDriver no longer relies on that (see FILE_SYNC_NOT_INITIALISED_DELAY), but
+        // the trigger's other consumers do. V7 orders these the same way, see
+        // sync_v7::sync::sync_inner.
+        run_post_sync_triggers(ctx, &self.service_provider, is_initialised);
 
         ctx.processors_trigger
             .trigger_processor(ProcessorType::SupportUploadFiles);
 
         Ok(())
     }
+
+    async fn try_upgrade_to_v7(&self, ctx: &ServiceContext) -> Result<(), SyncError> {
+        use crate::cursor_controller::CursorController;
+        use repository::SyncVersion;
+
+        let response = match self.remote.sync_api_v5.v7_url_and_upgrade().await {
+            Ok(r) => r,
+            // Treat any v7_url_and_upgrade error (e.g. 503 stores_not_migrated
+            // while a fleet is mid-migration) as a sync failure. The next sync
+            // cycle will retry; meanwhile the frontend can show the error.
+            Err(error) => return Err(SyncError::V7UpgradeFailed(error)),
+        };
+
+        let kv = KeyValueStoreRepository::new(&ctx.connection);
+        kv.set_string(KeyType::SettingsSyncUrl, Some(response.v7_url))?;
+        SyncVersion::set(&ctx.connection, SyncVersion::V7)?;
+
+        // Carry v6 cursors over to v7. See `adjust_v6_pull_cursor` for why we subtract 1.
+        let v6_push = CursorController::new(KeyType::SyncPushCursorV6).get(&ctx.connection)?;
+        let v7_push = adjust_v6_cursor(v6_push) as u64;
+        log::info!("V6->V7 cursor copy: push {} -> {}", v6_push, v7_push);
+        CursorController::new(KeyType::SyncPushCursorV7).update(&ctx.connection, v7_push)?;
+        let v6_pull = CursorController::new(KeyType::SyncPullCursorV6).get(&ctx.connection)?;
+        let v7_pull = adjust_v6_cursor(v6_pull) as u64;
+        log::info!("V6->V7 cursor copy: pull {} -> {}", v6_pull, v7_pull);
+        CursorController::new(KeyType::SyncPullCursorV7).update(&ctx.connection, v7_pull)?;
+
+        // The v7 token is acquired lazily at the start of the next sync cycle
+        // (see `SynchroniserV7::sync`), so any get_token failure surfaces
+        // through the v7 sync log instead of being lost here.
+        log::info!("v7 upgrade complete; switching to v7 on next sync cycle");
+        Ok(())
+    }
+}
+
+pub(crate) fn run_post_sync_triggers(
+    ctx: &ServiceContext,
+    service_provider: &ServiceProvider,
+    was_initialised: bool,
+) {
+    if !was_initialised {
+        service_provider.site_is_initialised_trigger.trigger();
+        // Trigger ledger fix after initialisation
+        service_provider.ledger_fix_trigger.trigger();
+    }
+
+    ctx.processors_trigger.trigger_all();
 }
 
 /// Async wrapper around the synchronous `integrate_and_translate_sync_buffer`.
@@ -352,7 +441,7 @@ impl Synchroniser {
 async fn integrate_and_translate_sync_outer(
     service_provider: &ServiceProvider,
     logger: &mut SyncLogger<'_>,
-    record_type: SyncBufferSource,
+    source_site_id: i32,
     use_transaction: bool,
 ) -> Result<
     (
@@ -374,7 +463,7 @@ async fn integrate_and_translate_sync_outer(
             let result = integrate_and_translate_sync_buffer(
                 &ctx.connection,
                 Some(&mut logger),
-                record_type,
+                source_site_id,
                 use_transaction,
             )
             .map_err(SyncError::IntegrationError)?;
@@ -392,8 +481,8 @@ async fn integrate_and_translate_sync_outer(
 /// Translation And Integration of sync buffer, pub since used in CLI
 pub fn integrate_and_translate_sync_buffer(
     connection: &StorageConnection,
-    logger: Option<&mut SyncLogger<'_>>,
-    record_type: SyncBufferSource,
+    mut logger: Option<&mut SyncLogger<'_>>,
+    source_site_id: i32,
     use_transaction: bool,
 ) -> Result<
     (
@@ -404,15 +493,15 @@ pub fn integrate_and_translate_sync_buffer(
     RepositoryError,
 > {
     // Integration is done inside a transaction, to make sure all records are available at the same time
-    // and maintain logical data integrity. During initialisation nested transactions cause significant
-    // reduction in speed of this operation, since the system is not available during initialisation we don't need
-    // overall transaction to enforce logical data integrity:
-    // - initialised: create outer transaction and sub transaction for every upsert and every delete
-    //               (sub transaction is needed to 'skip' errors in postgres, see IntegrationRecords.integrate)
-    // - not initialised: no transactions at all
+    // and maintain logical data integrity, with a sub transaction for every upsert and every delete
+    // (needed to 'skip' errors in postgres, see IntegrationRecords.integrate).
+    //
+    // Without `use_transaction` (see `integration_uses_transaction`: maintenance mode, or initialising
+    // with `disable_integration_transaction`) there is no outer transaction, and each
+    // INTEGRATION_COMMIT_SIZE chunk commits in its own transaction instead (see `process_action`).
 
     // Closure, to be run in a transaction or without a transaction
-    let integrate_and_translate = |connection: &StorageConnection| -> Result<
+    let mut integrate_and_translate = |connection: &StorageConnection| -> Result<
         (
             TranslationAndIntegrationResults,
             TranslationAndIntegrationResults,
@@ -423,56 +512,33 @@ pub fn integrate_and_translate_sync_buffer(
         let translators = all_translators();
         let table_order = pull_integration_order(&translators);
 
-        let sync_buffer = SyncBuffer::new(connection);
-        let translation_and_integration = TranslationAndIntegration::new(connection, &sync_buffer);
+        // Seed integration progress total with the global pending count so the logger
+        // reports a real total across all (action, table) batches, not just the first 10k slice.
+        let total_pending = SyncBufferRepository::new(connection).count_pending(
+            source_site_id,
+            SyncVersion::V5V6,
+            None,
+            Some(&table_order),
+        )? as u64;
+        if let Some(logger) = logger.as_mut() {
+            logger
+                .progress(SyncStepProgress::Integrate, total_pending)
+                .map_err(SyncLoggerError::to_repository_error)?;
+        }
 
-        // Translate and integrate upserts (ordered by referential database constraints)
-        let upsert_sync_buffer_records = sync_buffer.get_ordered_sync_buffer_records(
-            SyncAction::Upsert,
+        let mut integrator = SyncBufferIntegrator::new(
+            connection,
             &table_order,
-            record_type,
-        )?;
+            &translators,
+            source_site_id,
+            total_pending,
+        );
 
-        // Translate and integrate delete (ordered by referential database constraints, in reverse)
-        let delete_sync_buffer_records = sync_buffer.get_ordered_sync_buffer_records(
-            SyncAction::Delete,
-            &table_order,
-            record_type,
-        )?;
+        let upserts = integrator.process_action(SyncAction::Upsert, logger.as_deref_mut())?;
+        let deletes = integrator.process_action(SyncAction::Delete, logger.as_deref_mut())?;
+        let merges = integrator.process_action(SyncAction::Merge, logger.as_deref_mut())?;
 
-        let upsert_integration_result = translation_and_integration
-            .translate_and_integrate_sync_records(
-                &upsert_sync_buffer_records,
-                &translators,
-                logger,
-            )?;
-
-        // pass the logger here
-        let delete_integration_result = translation_and_integration
-            .translate_and_integrate_sync_records(
-                &delete_sync_buffer_records,
-                &translators,
-                None,
-            )?;
-
-        let merge_sync_buffer_records = sync_buffer.get_ordered_sync_buffer_records(
-            SyncAction::Merge,
-            &table_order,
-            record_type,
-        )?;
-
-        let merge_integration_result: TranslationAndIntegrationResults =
-            translation_and_integration.translate_and_integrate_sync_records(
-                &merge_sync_buffer_records,
-                &translators,
-                None,
-            )?;
-
-        Ok((
-            upsert_integration_result,
-            delete_integration_result,
-            merge_integration_result,
-        ))
+        Ok((upserts, deletes, merges))
     };
 
     let result = if use_transaction {
@@ -486,6 +552,133 @@ pub fn integrate_and_translate_sync_buffer(
     Ok(result)
 }
 
+/// Drives integration of every pending sync buffer row for each `SyncAction`
+/// (Upsert/Delete/Merge), one `INTEGRATION_BATCH_SIZE`-sized chunk per table at a time.
+///
+/// `done_so_far`, `total_errored`, and `last_progress_time` accumulate across every
+/// `process_action` call, so the progress log reports cumulative totals and a rec/s window that
+/// spans both integration and the next batch's fetch, rather than resetting between actions.
+struct SyncBufferIntegrator<'a> {
+    connection: &'a StorageConnection,
+    table_order: &'a [&'a str],
+    translators: &'a SyncTranslators,
+    source_site_id: i32,
+    total_pending: u64,
+    done_so_far: u64,
+    total_errored: u32,
+    last_progress_time: Instant,
+}
+
+impl<'a> SyncBufferIntegrator<'a> {
+    fn new(
+        connection: &'a StorageConnection,
+        table_order: &'a [&'a str],
+        translators: &'a SyncTranslators,
+        source_site_id: i32,
+        total_pending: u64,
+    ) -> Self {
+        Self {
+            connection,
+            table_order,
+            translators,
+            source_site_id,
+            total_pending,
+            done_so_far: 0,
+            total_errored: 0,
+            // Reset *after* each log, so the next batch's rec/s window covers both the fetch of
+            // the next 10k records and their integration.
+            last_progress_time: Instant::now(),
+        }
+    }
+
+    /// Process every pending row for a single `SyncAction`, one `INTEGRATION_BATCH_SIZE`-sized
+    /// chunk per table at a time, accumulating progress into `self`.
+    fn process_action(
+        &mut self,
+        action: SyncAction,
+        mut logger: Option<&mut SyncLogger>,
+    ) -> Result<TranslationAndIntegrationResults, RepositoryError> {
+        let mut integrator = TranslationAndIntegration::new(self.connection);
+        let table_order = self.table_order.iter().copied();
+        // Get ordered table names, for upsert we sort in referential constraint order
+        // and for delete in reverse of referential constraint order
+        let tables: Vec<&str> = match action {
+            SyncAction::Upsert => table_order.collect(),
+            SyncAction::Delete => table_order.rev().collect(),
+            SyncAction::Merge => table_order.collect(),
+        };
+        for table in tables {
+            loop {
+                let fetch_started = Instant::now();
+                let records = get_sync_buffer_for_table(
+                    self.connection,
+                    action.clone(),
+                    table,
+                    self.source_site_id,
+                    INTEGRATION_BATCH_SIZE,
+                )?;
+                let fetch_time = fetch_started.elapsed();
+                if records.is_empty() {
+                    break;
+                }
+                let batch_size = records.len() as u64;
+                let integrate_started = Instant::now();
+                // One transaction per `INTEGRATION_COMMIT_SIZE` chunk of the fetched batch.
+                // Inside the outer integration transaction this reuses it and changes nothing.
+                // Without it (maintenance mode, or initialising with
+                // `disable_integration_transaction`) each chunk commits on its own, instead of a
+                // WAL flush for every record and every buffer mark, which on Postgres made
+                // integration commit-bound. A failing write does not abort the chunk: its record
+                // is marked errored and the chunk carries on. On Postgres each write (a row and
+                // its changelog row) is a savepoint inside it; SQLite only undoes the failing
+                // statement. Either way the record's earlier writes are not undone (#847). A crash loses at most the chunk in progress, and
+                // its buffer marks roll back with it, so those rows are pending again.
+                let mut batch_errors = 0;
+                for chunk in records.chunks(INTEGRATION_COMMIT_SIZE) {
+                    batch_errors += self
+                        .connection
+                        .transaction_sync(|_| {
+                            integrator.translate_and_integrate_sync_records(chunk, self.translators)
+                        })
+                        .map_err(|error| error.to_inner_error())?;
+                }
+                let integrate_time = integrate_started.elapsed();
+                self.done_so_far += batch_size;
+                self.total_errored += batch_errors;
+
+                let elapsed = self.last_progress_time.elapsed();
+                let rec_per_sec = if elapsed.as_secs_f64() > 0.0 {
+                    batch_size as f64 / elapsed.as_secs_f64()
+                } else {
+                    0.0
+                };
+                // Fetch vs integrate split for this batch, to tell a slow buffer query from slow
+                // translation and upserts. The rec/s window also covers the progress write.
+                log::info!(
+                    "Integration progress - table: {table}, integrated: {}, total: {}, errored: {} ({:.1} rec/s; fetch {:.2}s, integrate {:.2}s)",
+                    self.done_so_far,
+                    self.total_pending,
+                    self.total_errored,
+                    rec_per_sec,
+                    fetch_time.as_secs_f64(),
+                    integrate_time.as_secs_f64(),
+                );
+                self.last_progress_time = Instant::now();
+
+                if let Some(logger) = logger.as_deref_mut() {
+                    logger
+                        .progress(
+                            SyncStepProgress::Integrate,
+                            self.total_pending.saturating_sub(self.done_so_far),
+                        )
+                        .map_err(SyncLoggerError::to_repository_error)?;
+                }
+            }
+        }
+        Ok(integrator.result)
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use repository::mock::MockDataInserts;
@@ -493,6 +686,208 @@ mod tests {
     use crate::test_helpers::{setup_all_and_service_provider, ServiceTestContext};
 
     use super::*;
+
+    /// Without the outer transaction each batch commits on its own (maintenance mode, #840).
+    /// Both shapes must integrate the same rows and mark a failing one as an error, rather than
+    /// the failure aborting its batch.
+    #[actix_rt::test]
+    async fn integration_with_and_without_the_outer_transaction_agree() {
+        use crate::sync::test::test_data::unit;
+        use repository::{IntegrationResult, SyncBufferRowInsert, UnitRowRepository};
+
+        for use_transaction in [true, false] {
+            let ServiceTestContext { connection, .. } = setup_all_and_service_provider(
+                &format!("integration_with_and_without_outer_transaction_{use_transaction}"),
+                MockDataInserts::none(),
+            )
+            .await;
+
+            let good = unit::test_pull_upsert_records();
+            let mut rows: Vec<SyncBufferRowInsert> = good
+                .iter()
+                .map(|record| SyncBufferRowInsert::from(record.sync_buffer_row.clone()))
+                .collect();
+            // Missing every required field, so translation fails for this row alone.
+            rows.push(SyncBufferRowInsert {
+                record_id: "broken_unit".to_string(),
+                data: repository::SyncRecordData(serde_json::json!({ "ID": "broken_unit" })),
+                ..rows[0].clone()
+            });
+            SyncBufferRepository::new(&connection)
+                .insert_many(&rows)
+                .unwrap();
+
+            integrate_and_translate_sync_buffer(&connection, None, 0, use_transaction).unwrap();
+
+            for record in &good {
+                assert!(
+                    UnitRowRepository::new(&connection)
+                        .find_one_by_id(&record.sync_buffer_row.record_id)
+                        .unwrap()
+                        .is_some(),
+                    "use_transaction={use_transaction}: {} not integrated",
+                    record.sync_buffer_row.record_id
+                );
+            }
+            let buffer = SyncBufferRepository::new(&connection).get_all().unwrap();
+            assert!(buffer.iter().all(|row| row.is_integrated));
+            let broken = buffer
+                .iter()
+                .find(|row| row.record_id == "broken_unit")
+                .unwrap();
+            assert_eq!(broken.integration_result, Some(IntegrationResult::Error));
+        }
+    }
+
+    /// An invoice deleted in legacy mSupply arrives with its line deletes in the same sync.
+    /// The lines have to be deleted before the invoice, or the invoice delete fails on the
+    /// lines' foreign key and the invoice stays, with no lines (#3067).
+    #[actix_rt::test]
+    async fn legacy_delete_of_an_invoice_and_its_lines_in_one_sync() {
+        use repository::{
+            mock::{mock_item_a, mock_name_a, mock_store_a},
+            InvoiceLineRow, InvoiceLineRowRepository, InvoiceRow, InvoiceRowRepository,
+            SyncBufferRowInsert, SyncRecordData,
+        };
+
+        let ServiceTestContext { connection, .. } = setup_all_and_service_provider(
+            "legacy_delete_of_an_invoice_and_its_lines_in_one_sync",
+            MockDataInserts::all(),
+        )
+        .await;
+
+        let invoice = InvoiceRow {
+            id: "deleted_in_legacy".to_string(),
+            name_id: mock_name_a().id,
+            store_id: mock_store_a().id,
+            ..Default::default()
+        };
+        InvoiceRowRepository::new(&connection)
+            .upsert_one(&invoice)
+            .unwrap();
+        let line_ids = ["deleted_in_legacy_line_1", "deleted_in_legacy_line_2"];
+        for line_id in line_ids {
+            InvoiceLineRowRepository::new(&connection)
+                .upsert_one(&InvoiceLineRow {
+                    id: line_id.to_string(),
+                    invoice_id: invoice.id.clone(),
+                    item_id: mock_item_a().id,
+                    ..Default::default()
+                })
+                .unwrap();
+        }
+
+        // Legacy mSupply makes the user delete the lines first, so they come first in the sync
+        let delete = |table_name: &str, record_id: &str| SyncBufferRowInsert {
+            table_name: table_name.to_string(),
+            record_id: record_id.to_string(),
+            action: SyncAction::Delete,
+            data: SyncRecordData(serde_json::json!({})),
+            ..Default::default()
+        };
+        SyncBufferRepository::new(&connection)
+            .insert_many(&[
+                delete("trans_line", line_ids[0]),
+                delete("trans_line", line_ids[1]),
+                delete("transact", &invoice.id),
+            ])
+            .unwrap();
+
+        integrate_and_translate_sync_buffer(&connection, None, 0, true).unwrap();
+
+        let errors: Vec<String> = SyncBufferRepository::new(&connection)
+            .get_all()
+            .unwrap()
+            .into_iter()
+            .filter_map(|row| row.integration_error)
+            .collect();
+        assert_eq!(errors, Vec::<String>::new());
+        for line_id in line_ids {
+            assert_eq!(
+                InvoiceLineRowRepository::new(&connection).find_one_by_id(line_id),
+                Ok(None)
+            );
+        }
+        assert_eq!(
+            InvoiceRowRepository::new(&connection).find_one_by_id(&invoice.id),
+            Ok(None)
+        );
+    }
+
+    /// A requisition deleted in legacy mSupply arrives with its line deletes in the same sync.
+    /// The lines have to be deleted before the requisition, or the requisition delete fails on
+    /// the lines' foreign key and the requisition stays.
+    #[actix_rt::test]
+    async fn legacy_delete_of_a_requisition_and_its_lines_in_one_sync() {
+        use repository::{
+            mock::{mock_item_a, mock_name_a, mock_store_a},
+            RequisitionLineRow, RequisitionLineRowRepository, RequisitionRow,
+            RequisitionRowRepository, SyncBufferRowInsert, SyncRecordData,
+        };
+
+        let ServiceTestContext { connection, .. } = setup_all_and_service_provider(
+            "legacy_delete_of_a_requisition_and_its_lines_in_one_sync",
+            MockDataInserts::all(),
+        )
+        .await;
+
+        let requisition = RequisitionRow {
+            id: "deleted_in_legacy".to_string(),
+            name_id: mock_name_a().id,
+            store_id: mock_store_a().id,
+            ..Default::default()
+        };
+        RequisitionRowRepository::new(&connection)
+            .upsert_one(&requisition)
+            .unwrap();
+        let line_ids = ["deleted_in_legacy_line_1", "deleted_in_legacy_line_2"];
+        for line_id in line_ids {
+            RequisitionLineRowRepository::new(&connection)
+                .upsert_one(&RequisitionLineRow {
+                    id: line_id.to_string(),
+                    requisition_id: requisition.id.clone(),
+                    item_id: mock_item_a().id,
+                    ..Default::default()
+                })
+                .unwrap();
+        }
+
+        // Legacy mSupply makes the user delete the lines first, so they come first in the sync
+        let delete = |table_name: &str, record_id: &str| SyncBufferRowInsert {
+            table_name: table_name.to_string(),
+            record_id: record_id.to_string(),
+            action: SyncAction::Delete,
+            data: SyncRecordData(serde_json::json!({})),
+            ..Default::default()
+        };
+        SyncBufferRepository::new(&connection)
+            .insert_many(&[
+                delete("requisition_line", line_ids[0]),
+                delete("requisition_line", line_ids[1]),
+                delete("requisition", &requisition.id),
+            ])
+            .unwrap();
+
+        integrate_and_translate_sync_buffer(&connection, None, 0, true).unwrap();
+
+        let errors: Vec<String> = SyncBufferRepository::new(&connection)
+            .get_all()
+            .unwrap()
+            .into_iter()
+            .filter_map(|row| row.integration_error)
+            .collect();
+        assert_eq!(errors, Vec::<String>::new());
+        for line_id in line_ids {
+            assert_eq!(
+                RequisitionLineRowRepository::new(&connection).find_one_by_id(line_id),
+                Ok(None)
+            );
+        }
+        assert_eq!(
+            RequisitionRowRepository::new(&connection).find_one_by_id(&requisition.id),
+            Ok(None)
+        );
+    }
 
     #[actix_rt::test]
     async fn test_disabled_sync() {
@@ -504,7 +899,7 @@ mod tests {
 
         let ctx = service_provider.basic_context().unwrap();
         let service = &service_provider.settings;
-        let s = Synchroniser::new(
+        let s = SynchroniserV5V6::new(
             SyncSettings {
                 url: "http://0.0.0.0:0".to_string(),
                 ..Default::default()
@@ -514,10 +909,10 @@ mod tests {
         .unwrap();
 
         // First check that synch fails (due to wrong url)
-        assert!(s.sync(None).await.is_err());
+        assert!(s.sync().await.is_err());
 
         // Check that disabling return Ok(())
         service.disable_sync(&ctx).unwrap();
-        assert!(s.sync(None).await.is_ok());
+        assert!(s.sync().await.is_ok());
     }
 }

@@ -1,20 +1,16 @@
 use std::collections::HashMap;
 
 use repository::{
-    EqualFilter, Pagination, PermissionType, RepositoryError, UserPermissionFilter,
-    UserPermissionRepository, UserPermissionRow,
+    EqualFilter, KeyType, KeyValueStoreRepository, Pagination, PermissionType, RepositoryError,
+    StorageConnection, StoreRowRepository, UserPermissionFilter, UserPermissionRepository,
+    UserPermissionRow,
 };
 use util::{
     constants::{PATIENT_CONTEXT_ID, PLUGIN_USER_ID},
     uuid::uuid,
 };
 
-use crate::{
-    auth_data::AuthData,
-    service_provider::ServiceContext,
-    settings::is_develop,
-    token::{JWTValidationError, OmSupplyClaim, TokenService},
-};
+use crate::{auth_data::AuthData, service_provider::ServiceContext};
 
 #[derive(Debug, Clone)]
 pub enum PermissionDSL {
@@ -85,6 +81,7 @@ pub enum Resource {
     QueryOutboundShipment,
     QueryInboundShipment,
     QueryPrescription,
+    QueryPrescriptionRequest,
     QuerySupplierReturn,
     QueryCustomerReturn,
     // outbound shipment
@@ -98,6 +95,7 @@ pub enum Resource {
     MutateCustomerReturn,
     // prescription
     MutatePrescription,
+    MutatePrescriptionRequest,
     // reporting
     Report,
     ReportDev,
@@ -118,11 +116,13 @@ pub enum Resource {
     // patient
     QueryPatient,
     MutatePatient,
+    AllocatePatientNumber,
     // patient program
     QueryProgram,
     QueryEncounter,
     QueryContactTrace,
     MutateProgram,
+    AllocateProgramNumber,
     MutateEncounter,
     MutateContactTrace,
     // RnR
@@ -164,6 +164,9 @@ pub enum Resource {
     // Campaigns
     QueryCampaigns,
     MutateCampaigns,
+    // Custom fields (config)
+    QueryCustomFieldConfig,
+    MutateCustomFieldConfig,
     // Purchase Order
     QueryPurchaseOrder,
     MutatePurchaseOrder,
@@ -177,6 +180,145 @@ pub enum Resource {
     // Help documents
     QueryHelpDocuments,
     MutateHelpDocuments,
+
+    MutateSites,
+}
+
+impl Resource {
+    /// Whether this resource writes records that only the site hosting the store may author:
+    /// the tables classed `RemoteOwned` in the sync styles (invoices, requisitions, stocktakes,
+    /// stock lines, purchase orders, R&R forms, ...), encounters and contact traces, and the
+    /// store's number counters, which don't sync. Requests for these are rejected when the
+    /// request's store is not active on this site, see [`validate_store_active_on_site`].
+    ///
+    /// Reads, and writes to data central is allowed to edit for any store (assets, locations,
+    /// preferences, name properties, ...), return false.
+    ///
+    /// Deliberately an exhaustive match: adding a resource forces a decision here.
+    pub fn requires_store_active_on_site(&self) -> bool {
+        match self {
+            // Store owned data, only the site hosting the store may write it
+            Resource::MutateStockLine
+            | Resource::CreateRepack
+            | Resource::MutateStocktake
+            | Resource::InsertStocktakeLine
+            | Resource::UpdateStocktakeLine
+            | Resource::DeleteStocktakeLine
+            | Resource::MutateInventoryAdjustment
+            | Resource::MutateRequisition
+            | Resource::RequisitionSend
+            | Resource::CreateOutboundShipmentFromRequisition
+            | Resource::MutateOutboundShipment
+            | Resource::MutateInboundShipment
+            | Resource::VerifyInboundShipment
+            | Resource::MutateInboundShipmentExternal
+            | Resource::AuthoriseInboundShipmentExternal
+            | Resource::VerifyInboundShipmentExternal
+            | Resource::MutateSupplierReturn
+            | Resource::MutateCustomerReturn
+            | Resource::MutatePrescription
+            | Resource::MutatePrescriptionRequest
+            | Resource::MutateRnRForms
+            | Resource::MutateVvmStatus
+            | Resource::MutatePurchaseOrder
+            | Resource::AuthorisePurchaseOrder
+            | Resource::FinalisePurchaseOrder
+            // Synced as `Remote` + `Patient`, but edits from other sites reach the store's site
+            // through sync, never through these mutations
+            | Resource::MutateEncounter
+            | Resource::MutateContactTrace
+            // Number counters aren't synced, so another site would hand out duplicate numbers
+            | Resource::AllocatePatientNumber
+            | Resource::AllocateProgramNumber => true,
+
+            // Reads, allowed for any store
+            Resource::RouteMe
+            | Resource::QueryName
+            | Resource::QueryLocation
+            | Resource::QuerySensor
+            | Resource::QueryTemperatureLog
+            | Resource::QueryTemperatureBreach
+            | Resource::QueryStore
+            | Resource::StoreAccess
+            | Resource::QueryMasterList
+            | Resource::QueryItems
+            | Resource::StockCount
+            | Resource::QueryStockLine
+            | Resource::QueryContact
+            | Resource::QueryStocktake
+            | Resource::QueryRequisition
+            | Resource::RequisitionChart
+            | Resource::RequisitionStats
+            | Resource::InvoiceCount
+            | Resource::QueryInvoice
+            | Resource::QueryOutboundShipment
+            | Resource::QueryInboundShipment
+            | Resource::QueryInboundShipmentExternal
+            | Resource::QueryPrescription
+            | Resource::QueryPrescriptionRequest
+            | Resource::QuerySupplierReturn
+            | Resource::QueryCustomerReturn
+            | Resource::Report
+            | Resource::ReportDev
+            | Resource::QueryLog
+            | Resource::QueryClinician
+            | Resource::QueryDocument
+            | Resource::QueryDocumentRegistry
+            | Resource::QueryJsonSchema
+            | Resource::QueryPatient
+            | Resource::QueryProgram
+            | Resource::QueryEncounter
+            | Resource::QueryContactTrace
+            | Resource::QueryRnRForms
+            | Resource::SyncInfo
+            | Resource::QueryReasonOptions
+            | Resource::QueryStorePreferences
+            | Resource::QueryAsset
+            | Resource::QueryDemographic
+            | Resource::QueryVaccineCourse
+            | Resource::ReadPluginData
+            | Resource::PluginGraphql
+            | Resource::QueryVvmStatus
+            | Resource::QueryCampaigns
+            | Resource::QueryCustomFieldConfig
+            | Resource::QueryPurchaseOrder
+            | Resource::QueryHelpDocuments
+            | Resource::NoPermissionRequired => false,
+
+            // Central, shared or patient data that may be edited for a store on another site
+            Resource::MutateNameProperties
+            | Resource::ConfigureNameProperties
+            | Resource::MutateLocation
+            | Resource::MutateSensor
+            | Resource::MutateTemperatureBreach
+            | Resource::ColdChainApi
+            | Resource::MutateItems
+            | Resource::MutateItemNamesCodesAndUnits
+            | Resource::ServerAdmin
+            | Resource::ManualSync
+            | Resource::MutateClinician
+            | Resource::MutateDocument
+            | Resource::MutateDocumentRegistry
+            | Resource::MutateJsonSchema
+            | Resource::MutatePatient
+            | Resource::MutateProgram
+            | Resource::AddAsset
+            | Resource::EditAsset
+            | Resource::MutateAssetCatalogueItem
+            | Resource::MutateAssetStatus
+            | Resource::MutateDemographic
+            | Resource::MutateVaccineCourse
+            | Resource::MutateImmunisationProgram
+            | Resource::MutateContactForm
+            | Resource::MutatePluginData
+            | Resource::ConfigurePlugin
+            | Resource::MutatePreferences
+            | Resource::MutateCampaigns
+            | Resource::MutateCustomFieldConfig
+            | Resource::MutateHelpDocuments
+            | Resource::MutateSites => false,
+        }
+    }
 }
 
 fn all_permissions() -> HashMap<Resource, PermissionDSL> {
@@ -451,6 +593,13 @@ fn all_permissions() -> HashMap<Resource, PermissionDSL> {
         ]),
     );
     map.insert(
+        Resource::QueryPrescriptionRequest,
+        PermissionDSL::And(vec![
+            PermissionDSL::HasStoreAccess,
+            PermissionDSL::HasPermission(PermissionType::PrescriptionRequestQuery),
+        ]),
+    );
+    map.insert(
         Resource::QuerySupplierReturn,
         PermissionDSL::And(vec![
             PermissionDSL::HasStoreAccess,
@@ -550,6 +699,13 @@ fn all_permissions() -> HashMap<Resource, PermissionDSL> {
             PermissionDSL::HasPermission(PermissionType::PrescriptionMutate),
         ]),
     );
+    map.insert(
+        Resource::MutatePrescriptionRequest,
+        PermissionDSL::And(vec![
+            PermissionDSL::HasStoreAccess,
+            PermissionDSL::HasPermission(PermissionType::PrescriptionRequestMutate),
+        ]),
+    );
 
     // report
     map.insert(
@@ -634,6 +790,18 @@ fn all_permissions() -> HashMap<Resource, PermissionDSL> {
             PermissionDSL::HasDynamicPermission(PermissionType::DocumentQuery),
         ]),
     );
+    // The patient-code counter. A patient-side action despite the counter being
+    // a NumberRowType::Program one: the user is creating a patient, not a
+    // program enrolment, so it must not drag in the program/document
+    // permissions (#268). Deliberately NOT Resource::MutatePatient — that also
+    // requires DocumentQuery, and allocating a number reads no document.
+    map.insert(
+        Resource::AllocatePatientNumber,
+        PermissionDSL::And(vec![
+            PermissionDSL::HasStoreAccess,
+            PermissionDSL::HasPermission(PermissionType::PatientMutate),
+        ]),
+    );
     map.insert(
         Resource::QueryProgram,
         PermissionDSL::Any(vec![
@@ -660,6 +828,14 @@ fn all_permissions() -> HashMap<Resource, PermissionDSL> {
     );
     map.insert(
         Resource::MutateProgram,
+        PermissionDSL::And(vec![
+            PermissionDSL::HasStoreAccess,
+            PermissionDSL::HasDynamicPermission(PermissionType::DocumentMutate),
+        ]),
+    );
+    // Same permissions as MutateProgram, split out so it can be blocked for stores on other sites
+    map.insert(
+        Resource::AllocateProgramNumber,
         PermissionDSL::And(vec![
             PermissionDSL::HasStoreAccess,
             PermissionDSL::HasDynamicPermission(PermissionType::DocumentMutate),
@@ -841,6 +1017,17 @@ fn all_permissions() -> HashMap<Resource, PermissionDSL> {
         PermissionDSL::HasPermission(PermissionType::ServerAdmin),
     );
 
+    // Custom field config is a central-server admin screen — restricted to
+    // server admins (the client nav is gated the same way, see ManageNav).
+    map.insert(
+        Resource::QueryCustomFieldConfig,
+        PermissionDSL::HasPermission(PermissionType::ServerAdmin),
+    );
+    map.insert(
+        Resource::MutateCustomFieldConfig,
+        PermissionDSL::HasPermission(PermissionType::ServerAdmin),
+    );
+
     map.insert(
         Resource::QueryPurchaseOrder,
         PermissionDSL::HasPermission(PermissionType::PurchaseOrderQuery),
@@ -867,6 +1054,11 @@ fn all_permissions() -> HashMap<Resource, PermissionDSL> {
         ]),
     );
 
+    map.insert(
+        Resource::MutateSites,
+        PermissionDSL::HasPermission(PermissionType::EditCentralData),
+    );
+
     map
 }
 
@@ -876,6 +1068,10 @@ pub enum AuthDeniedKind {
     InsufficientPermission {
         msg: String,
         required_permissions: PermissionDSL,
+    },
+    /// Write to a store hosted on another site, see [`Resource::requires_store_active_on_site`]
+    StoreNotActiveOnSite {
+        store_id: String,
     },
 }
 
@@ -888,24 +1084,13 @@ pub enum AuthError {
 #[derive(Debug)]
 pub struct ValidatedUserAuth {
     pub user_id: String,
-    pub claims: OmSupplyClaim,
 }
 
-fn dummy_user_auth() -> ValidatedUserAuth {
-    let user_id = "dummy_user";
-    ValidatedUserAuth {
-        user_id: user_id.to_string(),
-        claims: OmSupplyClaim {
-            exp: 0,
-            aud: crate::token::Audience::Api,
-            iat: 0,
-            iss: "omSupply-debug".to_string(),
-            sub: user_id.to_string(),
-        },
-    }
-}
-
-/// Validates user is auth (no permissions checked)
+/// Validates user is auth (no permissions checked).
+///
+/// Looks up the opaque session token in [`SessionStore`] and slides its expiry forward on every
+/// successful call. There is no JWT to decode and no separate refresh token — the token is just
+/// a key into the in-memory session table.
 pub fn validate_auth(
     auth_data: &AuthData,
     auth_token: &Option<String>,
@@ -914,45 +1099,27 @@ pub fn validate_auth(
         Some(token) => token,
         None => {
             if auth_data.debug_no_access_control {
-                return Ok(dummy_user_auth());
+                return Ok(ValidatedUserAuth {
+                    user_id: "dummy_user".to_string(),
+                });
             }
             return Err(AuthError::Denied(AuthDeniedKind::NotAuthenticated(
                 "Missing auth token".to_string(),
             )));
         }
     };
-    let service = TokenService::new(
-        &auth_data.token_bucket,
-        auth_data.auth_token_secret.as_bytes(),
-        !is_develop(),
-    );
-    let claims = match service.verify_token(auth_token, None) {
-        Ok(claims) => claims,
-        Err(err) => {
-            let e = match err {
-                JWTValidationError::ExpiredSignature => AuthError::Denied(
-                    AuthDeniedKind::NotAuthenticated("Expired signature".to_string()),
-                ),
-                JWTValidationError::NotAnApiToken => AuthError::Denied(
-                    AuthDeniedKind::NotAuthenticated("Not an api token".to_string()),
-                ),
-                JWTValidationError::InvalidToken(_) => AuthError::Denied(
-                    AuthDeniedKind::NotAuthenticated("Invalid token".to_string()),
-                ),
-                JWTValidationError::TokenInvalidated => {
-                    AuthError::Denied(AuthDeniedKind::NotAuthenticated(
-                        "Token has been invalided on the server".to_string(),
-                    ))
-                }
-                JWTValidationError::ConcurrencyLockError(_) => {
-                    AuthError::InternalError("Lock error".to_string())
-                }
-            };
-            return Err(e);
-        }
-    };
-    let user_id = claims.sub.to_owned();
-    Ok(ValidatedUserAuth { user_id, claims })
+    let mut session_store = auth_data
+        .session_store
+        .write()
+        .map_err(|e| AuthError::InternalError(format!("Session store lock poisoned: {e}")))?;
+    match session_store.validate_and_slide(auth_token) {
+        Some(session) => Ok(ValidatedUserAuth {
+            user_id: session.user_id,
+        }),
+        None => Err(AuthError::Denied(AuthDeniedKind::NotAuthenticated(
+            "Invalid or expired session".to_string(),
+        ))),
+    }
 }
 
 pub struct ValidatedUser {
@@ -973,6 +1140,8 @@ pub struct ResourceAccessRequest {
     pub resource: Resource,
     /// The store id if specified
     pub store_id: Option<String>,
+    /// For endpoints that configure central data in mixed configurations.
+    pub require_central_standalone: bool,
 }
 
 fn validate_resource_permissions(
@@ -1074,6 +1243,28 @@ fn validate_resource_permissions(
     Ok(())
 }
 
+/// Rejects a request for a store that is not active on this site, e.g. a central server writing
+/// to a remote site's invoices. The remote site owns those records, so an edit made here would be
+/// overwritten, never reach the site, or reuse its number counters.
+fn validate_store_active_on_site(
+    connection: &StorageConnection,
+    store_id: &str,
+) -> Result<(), AuthError> {
+    // Site id is set on first sync, before any data from other sites arrives. Until then every
+    // store on this server is local (also the case for most tests).
+    let Some(site_id) =
+        KeyValueStoreRepository::new(connection).get_i32(KeyType::SettingsSyncSiteId)?
+    else {
+        return Ok(());
+    };
+    match StoreRowRepository::new(connection).find_one_by_id(store_id)? {
+        Some(store) if store.site_id == site_id => Ok(()),
+        _ => Err(AuthError::Denied(AuthDeniedKind::StoreNotActiveOnSite {
+            store_id: store_id.to_string(),
+        })),
+    }
+}
+
 pub trait AuthServiceTrait: Send + Sync {
     fn validate(
         &self,
@@ -1120,6 +1311,19 @@ impl AuthServiceTrait for AuthService {
         };
 
         let connection = &context.connection;
+
+        // Checked before permissions so it also applies to plugins and debug_no_access_control
+        if resource_request.resource.requires_store_active_on_site() {
+            // Don't rely on HasStoreAccess to catch a missing store id, plugins and
+            // debug_no_access_control skip the permission check
+            let Some(store_id) = &resource_request.store_id else {
+                return Err(AuthError::InternalError(format!(
+                    "Store id not specified in request for resource {:?}",
+                    resource_request.resource
+                )));
+            };
+            validate_store_active_on_site(connection, store_id)?;
+        }
 
         let mut permission_filter =
             UserPermissionFilter::new().user_id(EqualFilter::equal_to(user_id.to_string()));
@@ -1233,6 +1437,7 @@ mod validate_resource_permissions_test {
         let resource_request = ResourceAccessRequest {
             resource: Resource::MutateLocation,
             store_id: Some(store_id.to_string()),
+            require_central_standalone: false,
         };
         let required_permissions = PermissionDSL::HasPermission(PermissionType::ServerAdmin);
 
@@ -1471,11 +1676,76 @@ mod validate_resource_permissions_test {
 }
 
 #[cfg(test)]
+mod allocate_patient_number_test {
+    use repository::{PermissionType, UserPermissionRow};
+
+    use super::{all_permissions, validate_resource_permissions, Resource, ResourceAccessRequest};
+
+    fn permission(permission: PermissionType) -> UserPermissionRow {
+        UserPermissionRow {
+            id: format!("{permission:?}"),
+            user_id: "test_user_id".to_string(),
+            store_id: Some("test_store_id".to_string()),
+            permission,
+            context_id: None,
+        }
+    }
+
+    /// The patient-code counter must cost PatientMutate and nothing else
+    /// (#268). It used to be gated on Resource::MutateProgram, whose
+    /// DocumentMutate is granted only by a program context from central — so
+    /// on a datafile without programs configured, no combination of store
+    /// permissions could reach it and the Generate button never appeared.
+    #[actix_rt::test]
+    async fn allocate_patient_number_needs_only_patient_mutate() {
+        let user_id = "test_user_id";
+        let resource_request = ResourceAccessRequest {
+            resource: Resource::AllocatePatientNumber,
+            store_id: Some("test_store_id".to_string()),
+            require_central_standalone: false,
+        };
+        let required_permissions = all_permissions()
+            .get(&Resource::AllocatePatientNumber)
+            .expect("AllocatePatientNumber must be mapped")
+            .clone();
+
+        let validate = |user_permissions: &[UserPermissionRow]| {
+            validate_resource_permissions(
+                user_id,
+                user_permissions,
+                &resource_request,
+                &required_permissions,
+                &mut Vec::new(),
+            )
+        };
+
+        // Store access plus patient-mutate is enough — no document/program
+        // permission of any kind.
+        assert!(validate(&[
+            permission(PermissionType::StoreAccess),
+            permission(PermissionType::PatientMutate),
+        ])
+        .is_ok());
+
+        // ... and patient-mutate is genuinely required: the document-mutate
+        // that used to gate this does not stand in for it.
+        assert!(validate(&[
+            permission(PermissionType::StoreAccess),
+            permission(PermissionType::DocumentMutate),
+        ])
+        .is_err());
+
+        // Store access is still required, as for every other store resource.
+        assert!(validate(&[permission(PermissionType::PatientMutate)]).is_err());
+    }
+}
+
+#[cfg(test)]
 mod permission_validation_test {
     use std::sync::{Arc, RwLock};
 
     use super::*;
-    use crate::{service_provider::ServiceProvider, token_bucket::TokenBucket};
+    use crate::{service_provider::ServiceProvider, session_store::SessionStore};
     use repository::{
         mock::{mock_user_account_a, MockData, MockDataInserts},
         test_db::{setup_all, setup_all_with_data},
@@ -1485,19 +1755,13 @@ mod permission_validation_test {
     #[actix_rt::test]
     async fn test_basic_permission_validation() {
         let auth_data = AuthData {
-            auth_token_secret: "some secret".to_string(),
-            token_bucket: Arc::new(RwLock::new(TokenBucket::new())),
+            session_store: Arc::new(RwLock::new(SessionStore::new())),
+            cookie_suffix: "test".to_string(),
             no_ssl: true,
             debug_no_access_control: false,
         };
         let user_id = "test_user_id";
-        let password = "pass";
-        let mut service = TokenService::new(
-            &auth_data.token_bucket,
-            auth_data.auth_token_secret.as_bytes(),
-            true,
-        );
-        let token_pair = service.jwt_token(user_id, password, 60, 120).unwrap();
+        let token = auth_data.session_store.write().unwrap().create(user_id);
 
         let (_, _, connection_manager, _) = setup_all(
             "basic_permission_validation",
@@ -1519,11 +1783,12 @@ mod permission_validation_test {
             .validate(
                 &context,
                 &auth_data,
-                &Some(token_pair.token.to_owned()),
+                &Some(token.to_owned()),
                 &None,
                 &ResourceAccessRequest {
                     resource: Resource::QueryStocktake,
                     store_id: None,
+                    require_central_standalone: false,
                 }
             )
             .is_err());
@@ -1541,11 +1806,12 @@ mod permission_validation_test {
             .validate(
                 &context,
                 &auth_data,
-                &Some(token_pair.token.to_owned()),
+                &Some(token.to_owned()),
                 &None,
                 &ResourceAccessRequest {
                     resource: Resource::QueryStocktake,
                     store_id: None,
+                    require_central_standalone: false,
                 }
             )
             .is_err());
@@ -1564,11 +1830,12 @@ mod permission_validation_test {
             .validate(
                 &context,
                 &auth_data,
-                &Some(token_pair.token.to_owned()),
+                &Some(token.to_owned()),
                 &None,
                 &ResourceAccessRequest {
                     resource: Resource::QueryStocktake,
                     store_id: Some("store_a".to_string()),
+                    require_central_standalone: false,
                 }
             )
             .is_err());
@@ -1587,11 +1854,12 @@ mod permission_validation_test {
             .validate(
                 &context,
                 &auth_data,
-                &Some(token_pair.token.to_owned()),
+                &Some(token.to_owned()),
                 &None,
                 &ResourceAccessRequest {
                     resource: Resource::QueryStocktake,
                     store_id: Some("store_b".to_string()),
+                    require_central_standalone: false,
                 }
             )
             .is_err());
@@ -1601,11 +1869,12 @@ mod permission_validation_test {
             .validate(
                 &context,
                 &auth_data,
-                &Some(token_pair.token.to_owned()),
+                &Some(token.to_owned()),
                 &None,
                 &ResourceAccessRequest {
                     resource: Resource::QueryStocktake,
                     store_id: Some("store_a".to_string()),
+                    require_central_standalone: false,
                 }
             )
             .is_err());
@@ -1679,23 +1948,15 @@ mod permission_validation_test {
 
         let service_provider = ServiceProvider::new(connection_manager);
         let context = service_provider.basic_context().unwrap();
-        let password = "pass";
 
         let auth_data = AuthData {
-            auth_token_secret: "some secret".to_string(),
-            token_bucket: Arc::new(RwLock::new(TokenBucket::new())),
+            session_store: Arc::new(RwLock::new(SessionStore::new())),
+            cookie_suffix: "test".to_string(),
             no_ssl: true,
             debug_no_access_control: false,
         };
 
-        let token = TokenService::new(
-            &auth_data.token_bucket,
-            auth_data.auth_token_secret.as_bytes(),
-            true,
-        )
-        .jwt_token(&user().id, password, 60, 120)
-        .unwrap()
-        .token;
+        let token = auth_data.session_store.write().unwrap().create(&user().id);
 
         assert!(service_provider
             .validation_service
@@ -1706,19 +1967,17 @@ mod permission_validation_test {
                 &None,
                 &ResourceAccessRequest {
                     resource: Resource::MutateRequisition,
-                    store_id: Some(store().id)
+                    store_id: Some(store().id),
+                    require_central_standalone: false,
                 }
             )
             .is_ok());
 
-        let token = TokenService::new(
-            &auth_data.token_bucket,
-            auth_data.auth_token_secret.as_bytes(),
-            true,
-        )
-        .jwt_token(&user_without_permission().id, password, 60, 120)
-        .unwrap()
-        .token;
+        let token = auth_data
+            .session_store
+            .write()
+            .unwrap()
+            .create(&user_without_permission().id);
         assert!(service_provider
             .validation_service
             .validate(
@@ -1728,9 +1987,171 @@ mod permission_validation_test {
                 &None,
                 &ResourceAccessRequest {
                     resource: Resource::MutateRequisition,
-                    store_id: Some(store().id)
+                    store_id: Some(store().id),
+                    require_central_standalone: false,
                 }
             )
             .is_err());
+    }
+
+    #[actix_rt::test]
+    async fn test_store_active_on_site() {
+        const THIS_SITE_ID: i32 = 1;
+
+        fn name() -> NameRow {
+            NameRow {
+                id: "name".to_string(),
+                ..Default::default()
+            }
+        }
+
+        fn local_store() -> StoreRow {
+            StoreRow {
+                id: "local_store".to_string(),
+                name_id: name().id,
+                code: "local".to_string(),
+                site_id: THIS_SITE_ID,
+                ..Default::default()
+            }
+        }
+
+        fn remote_store() -> StoreRow {
+            StoreRow {
+                id: "remote_store".to_string(),
+                name_id: name().id,
+                code: "remote".to_string(),
+                site_id: THIS_SITE_ID + 1,
+                ..Default::default()
+            }
+        }
+
+        fn user() -> UserAccountRow {
+            UserAccountRow {
+                id: "user".to_string(),
+                username: "user".to_string(),
+                ..Default::default()
+            }
+        }
+
+        fn permissions() -> Vec<UserPermissionRow> {
+            let permission_types = [
+                PermissionType::StoreAccess,
+                PermissionType::RequisitionQuery,
+                PermissionType::RequisitionMutate,
+                PermissionType::LocationMutate,
+            ];
+            vec![local_store(), remote_store()]
+                .into_iter()
+                .flat_map(|store| {
+                    permission_types
+                        .iter()
+                        .map(move |permission| UserPermissionRow {
+                            id: format!("{}_{permission:?}", store.id),
+                            user_id: user().id,
+                            store_id: Some(store.id.clone()),
+                            permission: permission.clone(),
+                            context_id: None,
+                        })
+                })
+                .collect()
+        }
+
+        let (_, connection, connection_manager, _) = setup_all_with_data(
+            "test_store_active_on_site",
+            MockDataInserts::none(),
+            MockData {
+                stores: vec![local_store(), remote_store()],
+                names: vec![name()],
+                user_accounts: vec![user()],
+                user_permissions: permissions(),
+                ..Default::default()
+            },
+        )
+        .await;
+
+        let service_provider = ServiceProvider::new(connection_manager);
+        let context = service_provider.basic_context().unwrap();
+        let mut auth_data = AuthData {
+            session_store: Arc::new(RwLock::new(SessionStore::new())),
+            cookie_suffix: "test".to_string(),
+            no_ssl: true,
+            debug_no_access_control: false,
+        };
+        let token = auth_data.session_store.write().unwrap().create(&user().id);
+
+        let validate = |auth_data: &AuthData, resource: Resource, store: StoreRow| {
+            service_provider.validation_service.validate(
+                &context,
+                auth_data,
+                &Some(token.clone()),
+                &None,
+                &ResourceAccessRequest {
+                    resource,
+                    store_id: Some(store.id),
+                    require_central_standalone: false,
+                },
+            )
+        };
+
+        // Site id not set yet (not initialised): every store is local
+        assert!(validate(&auth_data, Resource::MutateRequisition, remote_store()).is_ok());
+
+        KeyValueStoreRepository::new(&connection)
+            .set_i32(KeyType::SettingsSyncSiteId, Some(THIS_SITE_ID))
+            .unwrap();
+
+        // Store owned data can only be written on the site hosting the store
+        assert!(validate(&auth_data, Resource::MutateRequisition, local_store()).is_ok());
+        assert!(matches!(
+            validate(&auth_data, Resource::MutateRequisition, remote_store()),
+            Err(AuthError::Denied(AuthDeniedKind::StoreNotActiveOnSite { store_id }))
+                if store_id == remote_store().id
+        ));
+
+        // Patient records and unsynced number counters are owned by the store's site too
+        for resource in [
+            Resource::MutateEncounter,
+            Resource::MutateContactTrace,
+            Resource::AllocatePatientNumber,
+            Resource::AllocateProgramNumber,
+        ] {
+            assert!(
+                matches!(
+                    validate(&auth_data, resource.clone(), remote_store()),
+                    Err(AuthError::Denied(
+                        AuthDeniedKind::StoreNotActiveOnSite { .. }
+                    ))
+                ),
+                "{:?}",
+                resource
+            );
+        }
+
+        // Reads and centrally editable data still work for remote stores
+        assert!(validate(&auth_data, Resource::QueryRequisition, remote_store()).is_ok());
+        assert!(validate(&auth_data, Resource::MutateLocation, remote_store()).is_ok());
+
+        // Not bypassed by debug_no_access_control
+        auth_data.debug_no_access_control = true;
+        assert!(matches!(
+            validate(&auth_data, Resource::MutateRequisition, remote_store()),
+            Err(AuthError::Denied(
+                AuthDeniedKind::StoreNotActiveOnSite { .. }
+            ))
+        ));
+
+        // A missing store id is rejected rather than skipping the check
+        let missing_store_id = service_provider.validation_service.validate(
+            &context,
+            &auth_data,
+            &Some(token.clone()),
+            &None,
+            &ResourceAccessRequest {
+                resource: Resource::MutateRequisition,
+                store_id: None,
+                require_central_standalone: false,
+            },
+        );
+        assert!(matches!(missing_store_id, Err(AuthError::InternalError(_))));
     }
 }

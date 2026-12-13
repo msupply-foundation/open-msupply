@@ -1,17 +1,19 @@
 pub mod campaign;
+pub mod custom_field;
 pub mod help_document;
 mod mutations;
 mod queries;
 mod subscriptions;
 mod sync_api_error;
+mod sync_v7;
 pub mod types;
 
 use std::collections::HashMap;
 
 pub use self::queries::item::{ItemSortFieldInput, ItemSortInput, ItemsResponse};
 pub use self::queries::sync_status::*;
-pub use self::subscriptions::{InitialisationSubscriptions, SyncStatusSubscriptions};
 use self::queries::*;
+pub use self::subscriptions::{InitialisationSubscriptions, SyncStatusSubscriptions};
 
 use abbreviation::abbreviations;
 use diagnosis::diagnoses_active;
@@ -20,14 +22,19 @@ use service::sync::CentralServerConfig;
 
 use crate::store_preference::store_preferences;
 use graphql_types::types::{
-    AbbreviationNode, CurrenciesResponse, CurrencyFilterInput, CurrencySortInput, DiagnosisNode,
-    MasterListFilterInput, StorePreferenceNode,
+    AbbreviationNode, CurrenciesResponse, CurrencyFilterInput, CurrencySortInput,
+    CustomFieldsResponse, DiagnosisNode, MasterListFilterInput, PeriodScheduleFilterInput,
+    PeriodScheduleRowResponse, StorePreferenceNode,
 };
 use mutations::{
     barcode::{insert_barcode, BarcodeInput},
     common::SyncSettingsInput,
     display_settings::{
         update_display_settings, DisplaySettingsInput, UpdateDisplaySettingsResponse,
+    },
+    initialise_as_central_server::{
+        initialise_as_central_server, InitialiseAsCentralServerInputNode,
+        InitialiseAsCentralServerResponse,
     },
     initialise_site::{initialise_site, InitialiseSiteResponse},
     insert_insurance::{insert_insurance, InsertInsuranceInput, InsertInsuranceResponse},
@@ -36,13 +43,19 @@ use mutations::{
         UpdateLabelPrinterSettingsResponse,
     },
     log::{update_log_level, LogLevelInput, UpsertLogLevelResponse},
+    maintenance_mode::{
+        is_maintenance_mode_query, maintenance_mode_query, processors_paused_query,
+        set_maintenance_mode_mutation, set_processors_paused_mutation, MaintenanceModeNode,
+        ProcessorsPausedNode, SetMaintenanceModeResponse,
+    },
     manual_sync::manual_sync,
+    set_sync_paused::{set_sync_paused, SyncPausedNode},
+    sync_api_pause::{set_sync_api_paused_mutation, sync_api_paused_query, SyncApiPausedNode},
     sync_settings::{update_sync_settings, UpdateSyncSettingsResponse},
     update_insurance::{update_insurance, UpdateInsuranceInput, UpdateInsuranceResponse},
     update_name_properties::{
         update_name_properties, UpdateNamePropertiesInput, UpdateNamePropertiesResponse,
     },
-    update_user,
 };
 use queries::{
     abbreviation::AbbreviationFilterInput,
@@ -65,13 +78,17 @@ pub struct GeneralQueries;
 
 #[Object]
 impl GeneralQueries {
-    #[allow(non_snake_case)]
-    pub async fn apiVersion(&self) -> String {
+    pub async fn api_version(&self) -> String {
         env!("CARGO_PKG_VERSION").to_string()
     }
 
-    /// Retrieves a new auth bearer and refresh token
-    /// The refresh token is returned as a cookie
+    /// The running server's version, from the repo-root package.json (e.g. "3.00.00-RC")
+    pub async fn server_version(&self) -> String {
+        repository::migrations::raw_app_version()
+    }
+
+    /// Authenticate with username + password. Issues an opaque session token, returned both in
+    /// the response body and as an HttpOnly session cookie. There is no separate refresh token.
     pub async fn auth_token(
         &self,
         ctx: &Context<'_>,
@@ -94,8 +111,9 @@ impl GeneralQueries {
         logout(ctx)
     }
 
-    /// Retrieves a new auth bearer and refresh token
-    /// The refresh token is returned as a cookie
+    /// Slides the existing session's expiry forward (no token rotation). Kept for backwards
+    /// compatibility — web clients no longer need to call this, since the session slides on every
+    /// authenticated request.
     pub async fn refresh_token(&self, ctx: &Context<'_>) -> RefreshTokenResponse {
         refresh_token(ctx)
     }
@@ -106,6 +124,16 @@ impl GeneralQueries {
 
     pub async fn is_central_server(&self) -> bool {
         CentralServerConfig::is_central_server()
+    }
+
+    /// Whether central is in maintenance mode, when only server admins can log in. Available
+    /// without authentication so the login screen can say so before anyone tries.
+    pub async fn is_maintenance_mode(&self, ctx: &Context<'_>) -> Result<bool> {
+        is_maintenance_mode_query(ctx)
+    }
+
+    pub async fn is_central_standalone(&self) -> bool {
+        CentralServerConfig::is_standalone_central()
     }
 
     pub async fn feature_flags(&self, ctx: &Context<'_>) -> HashMap<String, bool> {
@@ -164,6 +192,15 @@ impl GeneralQueries {
         sort: Option<Vec<MasterListLineSortInput>>,
     ) -> Result<MasterListLinesResponse> {
         master_list_lines(ctx, store_id, master_list_id, page, filter, sort)
+    }
+
+    pub async fn period_schedules(
+        &self,
+        ctx: &Context<'_>,
+        store_id: String,
+        filter: Option<PeriodScheduleFilterInput>,
+    ) -> Result<PeriodScheduleRowResponse> {
+        period_schedules(ctx, store_id, filter)
     }
 
     /// Query omSupply "item" entries
@@ -227,7 +264,9 @@ impl GeneralQueries {
         inbound_shipment_external_counts(ctx, store_id, timezone_offset)
     }
 
-    #[graphql(deprecation = "Use outboundShipmentCounts, inboundShipmentCounts, or inboundShipmentExternalCounts instead")]
+    #[graphql(
+        deprecation = "Use outboundShipmentCounts, inboundShipmentCounts, or inboundShipmentExternalCounts instead"
+    )]
     #[allow(deprecated)]
     pub async fn invoice_counts(
         &self,
@@ -301,8 +340,29 @@ impl GeneralQueries {
         number_of_records_in_push_queue(ctx)
     }
 
+    /// Admin pause flag (Admin > Sync settings); any signed-in user may read it.
+    pub async fn is_sync_paused(&self, ctx: &Context<'_>) -> Result<bool> {
+        is_sync_paused(ctx)
+    }
+
     pub async fn sync_settings(&self, ctx: &Context<'_>) -> Result<Option<SyncSettingsNode>> {
         sync_settings(ctx, true)
+    }
+
+    /// Central only: whether the sync API is paused, refusing sync from remote sites (always false on a remote)
+    pub async fn is_sync_api_paused(&self, ctx: &Context<'_>) -> Result<bool> {
+        sync_api_paused_query(ctx)
+    }
+
+    /// Central only: whether the transfer and general processors are paused (always false on a remote)
+    pub async fn are_processors_paused(&self, ctx: &Context<'_>) -> Result<bool> {
+        processors_paused_query(ctx)
+    }
+
+    /// Central only: maintenance mode, and how much of OMS central's own sync buffer is left to
+    /// integrate before it can be turned off (server admin only)
+    pub async fn maintenance_mode(&self, ctx: &Context<'_>) -> Result<MaintenanceModeNode> {
+        maintenance_mode_query(ctx)
     }
 
     pub async fn display_settings(
@@ -385,18 +445,18 @@ impl GeneralQueries {
         log_level(ctx)
     }
 
-    pub async fn last_successful_user_sync(
-        &self,
-        ctx: &Context<'_>,
-    ) -> Result<update_user::UpdateUserNode> {
-        last_successful_user_sync(ctx)
-    }
-
     pub async fn frontend_plugin_metadata(
         &self,
         ctx: &Context<'_>,
+        #[graphql(
+            desc = "Which front end this client is (`react`, `solid`, ...), so it \
+                    is served only the bundles it can load. Omit only from a \
+                    pre-existing old-UI build: absent means the React \
+                    module-federation UI."
+        )]
+        host_runtime: Option<String>,
     ) -> Result<Vec<FrontendPluginMetadataNode>> {
-        frontend_plugin_metadata(ctx)
+        frontend_plugin_metadata(ctx, host_runtime)
     }
 
     pub async fn currencies(
@@ -458,6 +518,17 @@ impl GeneralQueries {
 
     pub async fn name_properties(&self, ctx: &Context<'_>) -> Result<NamePropertyResponse> {
         name_properties(ctx)
+    }
+
+    /// Properties v2 definitions. Used by list views, detail views and modals
+    /// to learn what columns/fields to render. Filter by `scope` to restrict
+    /// to a record kind (`{ equalTo: "customer" }`).
+    pub async fn custom_fields(
+        &self,
+        ctx: &Context<'_>,
+        #[graphql(desc = "Filter option")] filter: Option<CustomFieldFilterInput>,
+    ) -> Result<CustomFieldsResponse> {
+        custom_fields(ctx, filter)
     }
 
     pub async fn reason_options(
@@ -555,12 +626,27 @@ impl GeneralMutations {
         initialise_site(ctx, input).await
     }
 
+    // Only available for graphql introspection, error will be thrown after PreInitialisation state
+    pub async fn initialise_as_central_server(
+        &self,
+        ctx: &Context<'_>,
+        input: InitialiseAsCentralServerInputNode,
+    ) -> Result<InitialiseAsCentralServerResponse> {
+        initialise_as_central_server(ctx, input).await
+    }
+
     pub async fn manual_sync(
         &self,
         ctx: &Context<'_>,
-        fetch_patient_id: Option<String>,
+        // TODO remove
+        _fetch_patient_id: Option<String>,
     ) -> Result<String> {
-        manual_sync(ctx, true, fetch_patient_id)
+        manual_sync(ctx, true)
+    }
+
+    /// Pause or resume sync (server admin only). See `SyncPausedNode`.
+    pub async fn set_sync_paused(&self, ctx: &Context<'_>, paused: bool) -> Result<SyncPausedNode> {
+        set_sync_paused(ctx, paused)
     }
 
     pub async fn update_display_settings(
@@ -587,10 +673,6 @@ impl GeneralMutations {
         input: LogLevelInput,
     ) -> Result<UpsertLogLevelResponse> {
         update_log_level(ctx, store_id, input)
-    }
-
-    pub async fn update_user(&self, ctx: &Context<'_>) -> Result<update_user::UpdateResponse> {
-        update_user::update_user(ctx).await
     }
 
     pub async fn update_label_printer_settings(
@@ -657,6 +739,16 @@ impl InitialisationQueries {
     pub async fn migration_status(&self, ctx: &Context<'_>) -> Result<MigrationStatusNode> {
         migration_status(ctx).await
     }
+
+    /// Available without authorisation/authentication
+    pub async fn is_central_server(&self) -> bool {
+        CentralServerConfig::is_central_server()
+    }
+
+    /// The running server's version, from the repo-root package.json (e.g. "3.00.00-RC")
+    pub async fn server_version(&self) -> String {
+        repository::migrations::raw_app_version()
+    }
 }
 /// Auth is not checked during initialisation stage
 #[derive(Default, Clone)]
@@ -672,12 +764,21 @@ impl InitialisationMutations {
         initialise_site(ctx, input).await
     }
 
+    pub async fn initialise_as_central_server(
+        &self,
+        ctx: &Context<'_>,
+        input: InitialiseAsCentralServerInputNode,
+    ) -> Result<InitialiseAsCentralServerResponse> {
+        initialise_as_central_server(ctx, input).await
+    }
+
     pub async fn manual_sync(
         &self,
         ctx: &Context<'_>,
+        // TODO remove
         _fetch_patient_id: Option<String>,
     ) -> Result<String> {
-        manual_sync(ctx, false, None)
+        manual_sync(ctx, false)
     }
 }
 
@@ -718,5 +819,36 @@ impl CentralGeneralMutations {
         input: Vec<ConfigureNamePropertyInput>,
     ) -> Result<ConfigureNamePropertiesResponse> {
         configure_name_properties(ctx, input)
+    }
+
+    /// Pause or resume the v6/v7 sync API remote sites sync through, e.g. during central maintenance.
+    /// Returns the new state.
+    pub async fn set_sync_api_paused(
+        &self,
+        ctx: &Context<'_>,
+        paused: bool,
+    ) -> Result<SyncApiPausedNode> {
+        set_sync_api_paused_mutation(ctx, paused)
+    }
+
+    /// Pause or resume the transfer and general processors. Resuming triggers each one so the
+    /// backlog is picked up. Returns the new state.
+    pub async fn set_processors_paused(
+        &self,
+        ctx: &Context<'_>,
+        paused: bool,
+    ) -> Result<ProcessorsPausedNode> {
+        set_processors_paused_mutation(ctx, paused)
+    }
+
+    /// Turn maintenance mode on or off. On pauses sync, the sync API and processors and signs out
+    /// every user who is not a server admin. Off is refused while OMS central's own sync buffer
+    /// has records left to integrate.
+    pub async fn set_maintenance_mode(
+        &self,
+        ctx: &Context<'_>,
+        on: bool,
+    ) -> Result<SetMaintenanceModeResponse> {
+        set_maintenance_mode_mutation(ctx, on)
     }
 }
