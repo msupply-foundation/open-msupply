@@ -129,3 +129,44 @@ describe('createStoreScopedResource noSuspense identity', () => {
     dispose();
   });
 });
+
+// What the post-sync refresh relies on (OMS-REG-SYNC-03.31): invalidating
+// refetches a cache a screen has read, so the new data reaches it, and costs
+// nothing for a cache nobody has read.
+describe('createStoreScopedResource invalidate', () => {
+  it('refetches a cache that has been read and publishes the new data', async () => {
+    const { calls, fetcher } = createFetcher();
+    const res = createStoreScopedResource<Row>(() => 'store-1', fetcher);
+
+    const dispose = createRoot(d => {
+      createComputed(() => res.noSuspense());
+      return d;
+    });
+    calls[0].resolve(rows());
+    await settle();
+
+    res.invalidate();
+    expect(calls).toHaveLength(2);
+    calls[1].resolve([...rows(), { id: 'stage-3', priority: 3 }]);
+    await settle();
+    expect(res.noSuspense().map(r => r.id)).toContain('stage-3');
+
+    dispose();
+  });
+
+  it('fetches nothing for a cache never read, which loads fresh on its first read', async () => {
+    const { calls, fetcher } = createFetcher();
+    const res = createStoreScopedResource<Row>(() => 'store-1', fetcher);
+
+    res.invalidate();
+    expect(calls).toHaveLength(0);
+
+    const dispose = createRoot(d => {
+      createComputed(() => res.noSuspense());
+      return d;
+    });
+    expect(calls).toHaveLength(1);
+
+    dispose();
+  });
+});

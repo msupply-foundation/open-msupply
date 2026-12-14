@@ -9,7 +9,6 @@ import {
 import { subscribe } from './subscription';
 import { checkAuth, reLoginRequired } from '../auth/authContext';
 import { refetchStoreContext, currentStoreId } from '../store/storeContext';
-import { masterListsResource } from '../domain/masterList/masterListResource';
 import { invalidateCustomTranslations } from '../intl';
 
 // The shared operational sync-status source (substrate: consumed by the app
@@ -76,8 +75,9 @@ let disposeReconnectTriggers: (() => void) | undefined;
 
 // Spec (sync-modal › After a run completes; SYNC-03.31): when a run observed
 // while the app is open completes, re-read the session user (store list), the
-// entered store's preferences + permissions, the shared caches, and custom
-// translations — by direct call (kdd/explicit-composition), no re-login.
+// entered store's preferences + permissions, every shared cache of synced data
+// (sharedCaches.ts), and custom translations — by direct call
+// (kdd/explicit-composition), no re-login.
 //
 // ⚠ These writes land every couple of seconds under whatever screen is open,
 // so an UNCHANGED response must publish nothing — no notification, no remount,
@@ -89,13 +89,16 @@ let disposeReconnectTriggers: (() => void) | undefined;
 // publish the fetched object directly, read a store-scoped cache via
 // noSuspense(), or derive through an owned memo (kdd/state-management
 // decision 5; kdd/solid-reactivity-pitfalls §16).
-// Locations are NOT a shared cache anymore — each view fetches them locally (a
+// Locations are NOT a shared cache — each view fetches them locally (a
 // fresh view mount re-reads, and the stocktake detail view refetches after
 // every line save), so there is no global locations cache to refresh here.
 const onRunCompleted = () => {
   void checkAuth();
   if (currentStoreId() != null) void refetchStoreContext(currentStoreId());
-  void masterListsResource.refetch();
+  // Loaded on demand, not imported: the cache modules belong to the screens
+  // that read them, and a static import would put them all in the up-front
+  // bundle. A cache whose module isn't loaded yet has no reader to refresh.
+  void import('./sharedCaches').then(m => m.invalidateSharedCaches());
   void invalidateCustomTranslations();
 };
 

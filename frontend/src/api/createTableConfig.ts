@@ -123,6 +123,11 @@ const globalConfigsResource = createStoreScopedResource<GlobalTableConfigsMap>(
 const globalConfigs = (): GlobalTableConfigsMap =>
   globalConfigsResource.noSuspense()[0] ?? {};
 
+/** Mark the global table layouts stale: a sync can deliver a new global
+ * default set on another site. Refetches only if a table has read them. */
+export const invalidateGlobalTableConfigs = (): void =>
+  globalConfigsResource.invalidate();
+
 // The gate for promoting a layout to the shared global default
 // (globalDefaultGate.ts): offered on the central server only, and there
 // disabled with the reason without EDIT_CENTRAL_DATA; the server enforces it
