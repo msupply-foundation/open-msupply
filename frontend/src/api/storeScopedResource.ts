@@ -28,9 +28,13 @@ import { gated } from './gated';
 // remember. The factory never exposes the raw resource, so those two named
 // accessors are the only reads.
 //
-// Failures are handled globally (graphqlFetch trips the unexpected-error
-// modal); the fetcher returns undefined on failure and the cache falls back to
-// an empty list, so consumers keep showing their loading/empty state.
+// Failures: the fetcher returns undefined, and what follows depends on the
+// load. A failed refetch of the current store's list keeps the list already
+// held; a failed first load, or one after a store switch, falls back to an
+// empty list, so consumers show their empty state. A load started by
+// `invalidate` (the post-sync refresh) is a background one, so graphqlFetch
+// opens no global modal for it; any other failure trips the global
+// unexpected-error (or permission-denied) modal.
 
 export type StoreScopedResource<T> = {
   /**
