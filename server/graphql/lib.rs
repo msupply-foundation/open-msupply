@@ -30,6 +30,31 @@ use graphql_asset_catalogue::AssetCatalogueMutations;
 use graphql_asset_catalogue::AssetCatalogueQueries;
 use graphql_batch_mutations::BatchMutations;
 use graphql_central_data::{CentralDataMutations, CentralDataQueries};
+use graphql_central_item::{
+    item::{CentralItemMutations, CentralItemQueries},
+    item_category::{CentralItemCategoryMutations, CentralItemCategoryQueries},
+    item_direction::{CentralItemDirectionMutations, CentralItemDirectionQueries},
+    item_store_join::{CentralItemStoreJoinMutations, CentralItemStoreJoinQueries},
+    item_warning::{CentralItemWarningMutations, CentralItemWarningQueries},
+    unit::{CentralUnitMutations, CentralUnitQueries},
+};
+use graphql_central_master_list::master_list::{
+    CentralMasterListMutations, CentralMasterListQueries,
+};
+use graphql_central_name::{
+    name::{CentralNameMutations, CentralNameQueries},
+    store::{CentralStoreMutations, CentralStoreQueries},
+    store_preference::{CentralStorePreferenceMutations, CentralStorePreferenceQueries},
+};
+use graphql_central_reference::{
+    abbreviation::{CentralAbbreviationMutations, CentralAbbreviationQueries},
+    currency::{CentralCurrencyMutations, CentralCurrencyQueries},
+    diagnosis::{CentralDiagnosisMutations, CentralDiagnosisQueries},
+    location_type::{CentralLocationTypeMutations, CentralLocationTypeQueries},
+    reason_option::{CentralReasonOptionMutations, CentralReasonOptionQueries},
+    vvm_status::{CentralVVMStatusMutations, CentralVVMStatusQueries},
+};
+use graphql_central_user::user::{CentralUserMutations, CentralUserQueries};
 use graphql_clinician::{ClinicianMutations, ClinicianQueries};
 use graphql_cold_chain::{ColdChainMutations, ColdChainQueries};
 use graphql_common_medicine::{CommonMedicineMutations, CommonMedicineQueries};
@@ -168,6 +193,74 @@ impl CentralServerMutationNode {
         CentralDataMutations
     }
 
+    async fn unit(&self) -> CentralUnitMutations {
+        CentralUnitMutations
+    }
+
+    async fn item(&self) -> CentralItemMutations {
+        CentralItemMutations
+    }
+
+    async fn item_category(&self) -> CentralItemCategoryMutations {
+        CentralItemCategoryMutations
+    }
+
+    async fn item_direction(&self) -> CentralItemDirectionMutations {
+        CentralItemDirectionMutations
+    }
+
+    async fn item_store_join(&self) -> CentralItemStoreJoinMutations {
+        CentralItemStoreJoinMutations
+    }
+
+    async fn item_warning(&self) -> CentralItemWarningMutations {
+        CentralItemWarningMutations
+    }
+
+    async fn master_list(&self) -> CentralMasterListMutations {
+        CentralMasterListMutations
+    }
+
+    async fn name(&self) -> CentralNameMutations {
+        CentralNameMutations
+    }
+
+    async fn store(&self) -> CentralStoreMutations {
+        CentralStoreMutations
+    }
+
+    async fn store_preference(&self) -> CentralStorePreferenceMutations {
+        CentralStorePreferenceMutations
+    }
+
+    async fn user(&self) -> CentralUserMutations {
+        CentralUserMutations
+    }
+
+    async fn abbreviation(&self) -> CentralAbbreviationMutations {
+        CentralAbbreviationMutations
+    }
+
+    async fn currency(&self) -> CentralCurrencyMutations {
+        CentralCurrencyMutations
+    }
+
+    async fn diagnosis(&self) -> CentralDiagnosisMutations {
+        CentralDiagnosisMutations
+    }
+
+    async fn location_type(&self) -> CentralLocationTypeMutations {
+        CentralLocationTypeMutations
+    }
+
+    async fn reason_option(&self) -> CentralReasonOptionMutations {
+        CentralReasonOptionMutations
+    }
+
+    async fn vvm_status(&self) -> CentralVVMStatusMutations {
+        CentralVVMStatusMutations
+    }
+
     async fn hsh(&self) -> HshCentralMutations {
         HshCentralMutations
     }
@@ -191,6 +284,74 @@ impl CentralServerQueryNode {
 
     async fn central_data(&self) -> CentralDataQueries {
         CentralDataQueries
+    }
+
+    async fn unit(&self) -> CentralUnitQueries {
+        CentralUnitQueries
+    }
+
+    async fn item(&self) -> CentralItemQueries {
+        CentralItemQueries
+    }
+
+    async fn item_category(&self) -> CentralItemCategoryQueries {
+        CentralItemCategoryQueries
+    }
+
+    async fn item_direction(&self) -> CentralItemDirectionQueries {
+        CentralItemDirectionQueries
+    }
+
+    async fn item_store_join(&self) -> CentralItemStoreJoinQueries {
+        CentralItemStoreJoinQueries
+    }
+
+    async fn item_warning(&self) -> CentralItemWarningQueries {
+        CentralItemWarningQueries
+    }
+
+    async fn master_list(&self) -> CentralMasterListQueries {
+        CentralMasterListQueries
+    }
+
+    async fn name(&self) -> CentralNameQueries {
+        CentralNameQueries
+    }
+
+    async fn store(&self) -> CentralStoreQueries {
+        CentralStoreQueries
+    }
+
+    async fn store_preference(&self) -> CentralStorePreferenceQueries {
+        CentralStorePreferenceQueries
+    }
+
+    async fn user(&self) -> CentralUserQueries {
+        CentralUserQueries
+    }
+
+    async fn abbreviation(&self) -> CentralAbbreviationQueries {
+        CentralAbbreviationQueries
+    }
+
+    async fn currency(&self) -> CentralCurrencyQueries {
+        CentralCurrencyQueries
+    }
+
+    async fn diagnosis(&self) -> CentralDiagnosisQueries {
+        CentralDiagnosisQueries
+    }
+
+    async fn location_type(&self) -> CentralLocationTypeQueries {
+        CentralLocationTypeQueries
+    }
+
+    async fn reason_option(&self) -> CentralReasonOptionQueries {
+        CentralReasonOptionQueries
+    }
+
+    async fn vvm_status(&self) -> CentralVVMStatusQueries {
+        CentralVVMStatusQueries
     }
 
     async fn custom_field(&self) -> CustomFieldConfigQueries {

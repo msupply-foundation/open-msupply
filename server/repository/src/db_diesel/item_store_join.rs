@@ -143,6 +143,14 @@ impl<'a> ItemStoreJoinRowRepository<'a> {
         Ok(by_item_and_store(item_id, store_id).load(self.connection.lock().connection())?)
     }
 
+    /// The item's joins in every store, in id order.
+    pub fn find_by_item(&self, item_id: &str) -> Result<Vec<ItemStoreJoinRow>, RepositoryError> {
+        Ok(item_store_join::table
+            .filter(item_store_join::item_id.eq(item_id))
+            .order(item_store_join::id.asc())
+            .load(self.connection.lock().connection())?)
+    }
+
     /// Each join with its item's and default location's code and name, in id order. Reads no
     /// other item column, so not the item's legacy record.
     pub fn query_with_names(

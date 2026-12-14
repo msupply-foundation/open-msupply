@@ -6,8 +6,10 @@ use super::{
 };
 use crate::{
     ChangelogRepository, DBType, Delete, EqualFilter, NameLinkRow, NameLinkRowRepository,
-    RowActionType, StringFilter,
-    diesel_macros::{apply_equal_filter, apply_string_filter, apply_string_or_filter},
+    Pagination, RowActionType, Sort, StringFilter,
+    diesel_macros::{
+        apply_equal_filter, apply_sort_no_case, apply_string_filter, apply_string_or_filter,
+    },
     item_link, name_link,
     repository_error::RepositoryError,
     trim, trim_spaces,
@@ -272,7 +274,21 @@ pub struct NameRowFilter {
     pub is_deleted: Option<bool>,
     /// As `NameRow::is_system_name`.
     pub is_system_name: Option<bool>,
+    pub is_customer: Option<bool>,
+    pub is_supplier: Option<bool>,
+    pub is_manufacturer: Option<bool>,
+    pub is_donor: Option<bool>,
+    /// Whether the name is a store's.
+    pub is_store: Option<bool>,
 }
+
+#[derive(PartialEq, Debug)]
+pub enum NameRowSortField {
+    Code,
+    Name,
+}
+
+pub type NameRowSort = Sort<NameRowSortField>;
 
 type BoxedNameRowQuery = name::BoxedQuery<'static, DBType>;
 
@@ -282,6 +298,11 @@ fn filtered(filter: NameRowFilter) -> BoxedNameRowQuery {
         r#type,
         is_deleted,
         is_system_name,
+        is_customer,
+        is_supplier,
+        is_manufacturer,
+        is_donor,
+        is_store,
     } = filter;
     let mut query = name::table.into_boxed();
     // The or filter goes before the and filters.
@@ -293,6 +314,26 @@ fn filtered(filter: NameRowFilter) -> BoxedNameRowQuery {
     query = match is_deleted {
         Some(true) => query.filter(name::deleted_datetime.is_not_null()),
         Some(false) => query.filter(name::deleted_datetime.is_null()),
+        None => query,
+    };
+    if let Some(is_customer) = is_customer {
+        query = query.filter(name::is_customer.eq(is_customer));
+    }
+    if let Some(is_supplier) = is_supplier {
+        query = query.filter(name::is_supplier.eq(is_supplier));
+    }
+    if let Some(is_manufacturer) = is_manufacturer {
+        query = query.filter(name::is_manufacturer.eq(is_manufacturer));
+    }
+    if let Some(is_donor) = is_donor {
+        query = query.filter(name::is_donor.eq(is_donor));
+    }
+    // A store's `name_id` is never null.
+    query = match is_store {
+        Some(true) => query.filter(name::id.eq_any(store::table.select(store::name_id))),
+        Some(false) => query.filter(diesel::dsl::not(
+            name::id.eq_any(store::table.select(store::name_id)),
+        )),
         None => query,
     };
     match is_system_name {
@@ -522,6 +563,30 @@ impl<'a> NameRowRepository<'a> {
     pub fn query_by_filter(&self, filter: NameRowFilter) -> Result<Vec<NameRow>, RepositoryError> {
         Ok(filtered(filter)
             .order((name::code.asc(), name::type_.asc(), name::id.asc()))
+            .load(self.connection.lock().connection())?)
+    }
+
+    /// A page of `query_by_filter`, sorted by `sort` (else code), then by id so pages don't
+    /// shuffle.
+    pub fn query(
+        &self,
+        pagination: Pagination,
+        filter: NameRowFilter,
+        sort: Option<NameRowSort>,
+    ) -> Result<Vec<NameRow>, RepositoryError> {
+        let mut query = filtered(filter);
+        let sort = sort.unwrap_or(Sort {
+            key: NameRowSortField::Code,
+            desc: None,
+        });
+        match sort.key {
+            NameRowSortField::Code => apply_sort_no_case!(query, sort, name::code),
+            NameRowSortField::Name => apply_sort_no_case!(query, sort, name::name_),
+        }
+        Ok(query
+            .then_order_by(name::id.asc())
+            .offset(pagination.offset as i64)
+            .limit(pagination.limit as i64)
             .load(self.connection.lock().connection())?)
     }
 

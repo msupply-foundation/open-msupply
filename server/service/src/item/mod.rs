@@ -1,5 +1,7 @@
 pub mod ancillary_item;
 pub mod bundled_item;
+pub mod category;
+pub mod direction;
 pub mod item;
 pub mod item_variant;
 pub mod packaging_variant;

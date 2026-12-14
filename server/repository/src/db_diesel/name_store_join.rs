@@ -172,6 +172,19 @@ impl<'a> NameStoreJoinRepository<'a> {
             .get_result(self.connection.lock().connection())?)
     }
 
+    /// How many stores see each of `name_ids`, as `(name_id, count)`. A name no store sees is
+    /// left out.
+    pub fn count_by_name_ids(
+        &self,
+        name_ids: &[String],
+    ) -> Result<Vec<(String, i64)>, RepositoryError> {
+        Ok(name_store_join::table
+            .filter(name_store_join::name_id.eq_any(name_ids))
+            .group_by(name_store_join::name_id)
+            .select((name_store_join::name_id, diesel::dsl::count_star()))
+            .load(self.connection.lock().connection())?)
+    }
+
     pub fn find_many_by_id(
         &self,
         ids: &[String],
