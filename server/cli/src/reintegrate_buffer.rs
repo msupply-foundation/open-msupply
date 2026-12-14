@@ -18,8 +18,8 @@ use service::{
 ///
 /// Optionally migrates the database first, resets the buffer's integration state, then translates
 /// and integrates every pending row. Scoping is done entirely through the reset: `tables` and/or
-/// `errors_only` narrow which rows are reset to pending, and integration only ever processes
-/// pending (`is_integrated = false`) rows — so the production integration path is untouched. The
+/// `errors_only` narrow which already-integrated rows are reset to pending, and integration
+/// processes those plus any rows still waiting — so the production integration path is untouched. The
 /// integrator logs per-batch progress at `info` level.
 ///
 /// Central-server mode is enabled by `as_central` (the `--as-central` flag) or by
@@ -97,7 +97,12 @@ pub fn reintegrate_buffer(
     }
 
     if !skip_buffer_reset {
-        reset_sync_buffer(&connection_manager, errors_only, tables.as_deref())?;
+        reset_sync_buffer(
+            &connection_manager,
+            source_site_id,
+            errors_only,
+            tables.as_deref(),
+        )?;
     } else {
         info!("Skipping sync buffer reset")
     }
@@ -156,17 +161,21 @@ fn check_no_transaction_allowed(connection: &StorageConnection) -> anyhow::Resul
     ))
 }
 
-/// Resets the sync buffer ahead of integration, optionally scoped by `tables` and/or `errors_only`.
+/// Resets `source_site_id`'s V5/V6 buffer rows, the only rows this run integrates, optionally
+/// narrowed by `tables` and/or `errors_only`. Other sites' rows are left as they are.
 ///
-/// Integration only processes pending rows, so scoping is just a matter of which rows get reset to
-/// pending — no change to the production integration path. Builds a target predicate from the
-/// requested filters and hands it to [`reset_buffer`].
+/// Rows that are still waiting are never touched, so integration picks them up along with the
+/// reopened ones.
 fn reset_sync_buffer(
     connection_manager: &StorageConnectionManager,
+    source_site_id: i32,
     errors_only: bool,
     tables: Option<&[String]>,
 ) -> anyhow::Result<()> {
-    let mut clauses: Vec<String> = Vec::new();
+    let mut clauses = vec![
+        format!("source_site_id = {source_site_id}"),
+        format!("sync_version = '{}'", SyncVersion::V5V6),
+    ];
     if let Some(tables) = tables {
         let list = tables
             .iter()
@@ -177,44 +186,138 @@ fn reset_sync_buffer(
     }
     if errors_only {
         // Ignored rows also carry an integration_error (the ignore message), so exclude IGNORED to
-        // retry genuine errors only.
-        clauses.push("integration_error IS NOT NULL AND integration_result != 'IGNORED'".into());
-    }
-
-    if clauses.is_empty() {
-        info!("Resetting sync buffer integration state");
-        // `1 = 1` resets the whole buffer.
-        return reset_buffer(connection_manager, "1 = 1", false);
+        // retry genuine errors only. Rows that failed before 3.0 have no integration_result.
+        clauses.push(
+            "integration_error IS NOT NULL \
+             AND (integration_result IS NULL OR integration_result != 'IGNORED')"
+                .into(),
+        );
     }
 
     let target = clauses.join(" AND ");
     info!("Resetting sync buffer integration state for rows where: {target}");
-    reset_buffer(connection_manager, &target, true)
+    reset_buffer(connection_manager, &target)
 }
 
-/// Resets the sync buffer so integration reprocesses the rows matching `target` (a SQL boolean
-/// predicate). Drops null-data upserts in the target set (they cannot translate). When `scoped`,
-/// first marks the pending rows integrated so that only the target rows are left pending; otherwise
-/// the whole buffer is reset to pending.
-fn reset_buffer(
-    connection_manager: &StorageConnectionManager,
-    target: &str,
-    scoped: bool,
-) -> anyhow::Result<()> {
-    let mut sql = format!(
-        "DELETE FROM sync_buffer WHERE action = 'UPSERT' AND data = 'null' AND ({target});"
+/// Resets the rows matching `target` (a SQL boolean predicate) to pending, so integration
+/// reprocesses them. Drops null-data upserts in the target set (they cannot translate).
+fn reset_buffer(connection_manager: &StorageConnectionManager, target: &str) -> anyhow::Result<()> {
+    let sql = format!(
+        "DELETE FROM sync_buffer WHERE action = 'UPSERT' AND data = 'null' AND ({target}); \
+         UPDATE sync_buffer SET integration_datetime = NULL, integration_error = NULL, \
+         integration_result = NULL, integration_started_datetime = NULL, \
+         is_integrated = false WHERE {target};"
     );
-    if scoped {
-        // Mark the currently-pending rows integrated, then re-open just the target rows below.
-        // Restricting to `is_integrated = false` avoids rewriting the whole (possibly huge)
-        // buffer when only a small target subset is being reopened.
-        sql.push_str(" UPDATE sync_buffer SET is_integrated = true WHERE is_integrated = false;");
-    }
-    sql.push_str(&format!(
-        " UPDATE sync_buffer SET integration_datetime = NULL, integration_error = NULL, \
-          integration_result = NULL, integration_started_datetime = NULL, \
-          is_integrated = false WHERE {target};"
-    ));
     connection_manager.execute(&sql)?;
     Ok(())
+}
+
+#[cfg(test)]
+mod test {
+    use super::reset_sync_buffer;
+    use repository::{
+        SyncAction, SyncBufferRepository, SyncBufferRow, SyncBufferRowInsert, SyncRecordData,
+        SyncVersion, mock::MockDataInserts, test_db::setup_all,
+    };
+
+    fn row(id: &str, table: &str, site: i32, version: SyncVersion) -> SyncBufferRowInsert {
+        SyncBufferRowInsert {
+            record_id: id.to_string(),
+            table_name: table.to_string(),
+            action: SyncAction::Upsert,
+            data: SyncRecordData(serde_json::json!({})),
+            source_site_id: site,
+            sync_version: version,
+            ..Default::default()
+        }
+    }
+
+    fn find<'a>(rows: &'a [SyncBufferRow], id: &str) -> &'a SyncBufferRow {
+        rows.iter().find(|r| r.record_id == id).unwrap()
+    }
+
+    fn is_failed(row: &SyncBufferRow) -> bool {
+        row.is_integrated && row.integration_error.is_some()
+    }
+
+    fn is_waiting(row: &SyncBufferRow) -> bool {
+        !row.is_integrated && row.integration_error.is_none()
+    }
+
+    #[actix_rt::test]
+    async fn reset_leaves_waiting_rows_and_other_sites_alone() {
+        let (_, connection, connection_manager, _) = setup_all(
+            "reset_leaves_waiting_rows_and_other_sites_alone",
+            MockDataInserts::none(),
+        )
+        .await;
+        let repo = SyncBufferRepository::new(&connection);
+        let v5 = SyncVersion::V5V6;
+        repo.insert_many(&[
+            row("waiting", "item", 1, v5),
+            row("waiting_other_table", "name", 1, v5),
+            row("failed", "item", 1, v5),
+            row("failed_other_table", "name", 1, v5),
+            row("integrated", "item", 1, v5),
+            row("waiting_other_site", "item", 2, v5),
+            row("failed_other_site", "item", 2, v5),
+            row("failed_v7", "item", 1, SyncVersion::V7),
+            row("failed_before_3_0", "item", 1, v5),
+            row("ignored", "item", 1, v5),
+        ])
+        .unwrap();
+        connection_manager
+            .execute(
+                "UPDATE sync_buffer SET is_integrated = true, integration_error = 'boom', \
+                 integration_result = 'ERROR' WHERE record_id LIKE 'failed%'; \
+                 UPDATE sync_buffer SET integration_result = NULL \
+                 WHERE record_id = 'failed_before_3_0'; \
+                 UPDATE sync_buffer SET is_integrated = true, integration_error = 'skipped', \
+                 integration_result = 'IGNORED' WHERE record_id = 'ignored'; \
+                 UPDATE sync_buffer SET is_integrated = true WHERE record_id = 'integrated';",
+            )
+            .unwrap();
+
+        // --errors-only
+        reset_sync_buffer(&connection_manager, 1, true, None).unwrap();
+        let rows = repo.get_all().unwrap();
+        assert!(is_waiting(find(&rows, "waiting")));
+        assert!(is_waiting(find(&rows, "waiting_other_table")));
+        assert!(is_waiting(find(&rows, "waiting_other_site")));
+        assert!(is_waiting(find(&rows, "failed")));
+        assert!(is_waiting(find(&rows, "failed_other_table")));
+        assert!(is_waiting(find(&rows, "failed_before_3_0")));
+        assert!(is_failed(find(&rows, "ignored")));
+        assert!(find(&rows, "integrated").is_integrated);
+        assert!(is_failed(find(&rows, "failed_other_site")));
+        assert!(is_failed(find(&rows, "failed_v7")));
+
+        // --tables item, after the retried rows fail again
+        connection_manager
+            .execute(
+                "UPDATE sync_buffer SET is_integrated = true, integration_error = 'boom', \
+                 integration_result = 'ERROR' WHERE record_id LIKE 'failed%';",
+            )
+            .unwrap();
+        reset_sync_buffer(&connection_manager, 1, false, Some(&["item".to_string()])).unwrap();
+        let rows = repo.get_all().unwrap();
+        assert!(is_waiting(find(&rows, "waiting")));
+        assert!(is_waiting(find(&rows, "waiting_other_table")));
+        assert!(is_waiting(find(&rows, "waiting_other_site")));
+        assert!(is_waiting(find(&rows, "failed")));
+        assert!(is_waiting(find(&rows, "integrated")));
+        assert!(is_failed(find(&rows, "failed_other_table")));
+        assert!(is_failed(find(&rows, "failed_other_site")));
+        assert!(is_failed(find(&rows, "failed_v7")));
+
+        // No filters: the whole of site 1's V5/V6 buffer, nothing else
+        reset_sync_buffer(&connection_manager, 1, false, None).unwrap();
+        let rows = repo.get_all().unwrap();
+        assert!(is_waiting(find(&rows, "integrated")));
+        assert!(is_waiting(find(&rows, "failed_other_table")));
+        assert!(is_waiting(find(&rows, "ignored")));
+        assert!(is_waiting(find(&rows, "waiting_other_site")));
+        assert!(is_failed(find(&rows, "failed_other_site")));
+        assert!(is_failed(find(&rows, "failed_v7")));
+    }
 }

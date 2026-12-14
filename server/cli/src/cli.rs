@@ -310,7 +310,8 @@ enum Action {
         errors_only: bool,
         /// Restrict integration to these sync buffer tables (comma-separated, matched against
         /// `sync_buffer.table_name`, e.g. `--tables item,name`). Defaults to all tables.
-        /// Diagnostic use only — scoping can skip rows the chosen tables depend on.
+        /// Diagnostic use only — failed rows in other tables aren't retried, and the chosen tables
+        /// may depend on them.
         #[clap(long, value_delimiter = ',')]
         tables: Vec<String>,
         /// Translate and integrate as the central server. Many translators branch on

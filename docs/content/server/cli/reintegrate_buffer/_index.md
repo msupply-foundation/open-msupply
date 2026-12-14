@@ -110,11 +110,12 @@ comma-separated list of `sync_buffer.table_name` values:
 cargo run --bin remote_server_cli --features postgres -- reintegrate-buffer --tables item,name
 ```
 
-Scoping is done purely through the reset: only the listed tables are reset to pending (everything
-else is marked integrated), and integration only processes pending rows.
+Scoping is done purely through the reset: only the listed tables of the `--source-site-id` site are
+reset to pending. Rows that are still waiting to be integrated, in any table, are left waiting, so
+this run integrates the ones from that site along with the reset rows.
 
-`NOTE` This is a diagnostic shortcut — it does **not** pull in records those tables depend on, so a
-scoped run can fail or produce incomplete data if a dependency wasn't already integrated.
+`NOTE` This is a diagnostic shortcut — it does **not** retry records in other tables that failed
+before, so a scoped run can fail or produce incomplete data if one of those is a dependency.
 
 ### Options
 
@@ -124,14 +125,15 @@ scoped run can fail or produce incomplete data if a dependency wasn't already in
 | `--use-transaction` | Wrap integration in a transaction (outer batch, plus a nested transaction per write on Postgres) so the whole batch is atomic. Off by default for speed. Without it, a database that has synced must be in maintenance mode, otherwise the command refuses: processors, push and remote pulls could read a half-integrated batch. A replay database that has never synced is exempt. |
 | `--migrate` | Run pending database migrations before reintegrating. |
 | `--skip-buffer-reset` | Skip resetting the buffer's integration state — only retry rows that are still pending. |
-| `-e`, `--errors-only` | Only reintegrate records that previously errored — the reset clears integration state for rows with an `integration_error` (excluding deliberately-ignored rows, which also carry an error message) and leaves successful rows untouched. Errored rows are already integrated (not pending), so this needs a reset and therefore **conflicts with `--skip-buffer-reset`**. |
+| `-e`, `--errors-only` | Only retry records of the `--source-site-id` site that previously errored — the reset clears integration state for rows with an `integration_error` (excluding deliberately-ignored rows, which also carry an error message) and leaves successful rows untouched. Rows still waiting to be integrated are integrated as well. Errored rows are already integrated (not pending), so this needs a reset and therefore **conflicts with `--skip-buffer-reset`**. |
 | `--tables` | Restrict integration to these comma-separated `sync_buffer.table_name` values (e.g. `item,name`). Defaults to all tables. |
 | `--as-central` | Translate and integrate as the central server. Many translators branch on `CentralServerConfig::is_central_server()` (custom fields, categories, merges, patient `name_store_join`s, `site`, ...), so a buffer dumped from a central server must be replayed as central to reproduce what central produced. Also enabled by `server.override_is_central_server: true` in the config file, matching the server. Defaults to remote-site behaviour. The effective mode is logged at the start of the run. |
 
 ### Extra
 
-- The reset (when not `--skip-buffer-reset`) drops null-data upsert rows and marks every
-  `sync_buffer` row pending again, so integration reprocesses the whole buffer. With `--tables`
-  and/or `--errors-only` it instead marks everything integrated and re-opens only the matching rows.
+- The reset (when not `--skip-buffer-reset`) drops null-data upsert rows and marks every row of
+  the `--source-site-id` site's V5/V6 buffer pending again, so integration reprocesses that site's
+  whole buffer. With `--tables` and/or `--errors-only` it re-opens only the matching rows of it.
+  Other sites' rows and V7 rows are never touched, and rows still waiting stay waiting.
 - The integrator logs per-batch progress at `info` level as it works through the buffer.
 - A typo'd `--tables` name simply matches no rows, so nothing is reset or integrated for it.
