@@ -100,6 +100,10 @@ export const SUBSCRIPTION_PONG_TIMEOUT_MS = 10_000;
 // a run whose frames never reach the client still releases the Sync-now busy
 // state instead of holding it until the next run.
 export const SYNC_TRIGGER_BACKSTOP_POLL_MS = 10_000;
+// Sync now pressed before the session's first status waits for it (to know
+// whether sync is paused, and which run is current) — but no longer than this,
+// so a status that can't be read doesn't hold "Syncing…" up with nothing sent.
+export const SYNC_NOW_STATUS_WAIT_MS = 10_000;
 // The initialisation screen's silent wait for the central server to prepare a
 // fresh site (spec/startup/rules.md § Initialisation, D99, issue #504): after
 // the user's own submit returns the one transient error, the submit is

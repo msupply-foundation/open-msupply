@@ -1,12 +1,22 @@
-import { createEffect, createRoot, createSignal, onCleanup } from 'solid-js';
+import {
+  createEffect,
+  createRoot,
+  createSignal,
+  onCleanup,
+  untrack,
+} from 'solid-js';
 import {
   pollSyncStatus,
+  readSyncStatusUnlessPending,
   syncBlocked,
   syncStatus,
   syncWatchActive,
   triggerSync,
 } from '../../api/syncStore';
-import { SYNC_TRIGGER_BACKSTOP_POLL_MS } from '../../config';
+import {
+  SYNC_NOW_STATUS_WAIT_MS,
+  SYNC_TRIGGER_BACKSTOP_POLL_MS,
+} from '../../config';
 import {
   advanceTriggerState,
   armTrigger,
@@ -42,6 +52,21 @@ import {
  */
 const [trigger, setTrigger] = createSignal<TriggerState>(IDLE_TRIGGER);
 
+const startSync = (): void => {
+  setTrigger(armTrigger(syncStatus()));
+  // Fire-and-forget; a request that itself fails releases the busy state (the
+  // failure surfaces through the global unexpected-error handling).
+  void triggerSync().then(ok => {
+    if (!ok) setTrigger(IDLE_TRIGGER);
+  });
+};
+// Sync now pressed before the first status, now that one has arrived (or the
+// wait is over): a run already going or a paused site needs no sync of ours.
+const startAwaitedSync = (): void => {
+  if (syncStatus()?.isSyncing || syncBlocked()) setTrigger(IDLE_TRIGGER);
+  else startSync();
+};
+
 createRoot(() => {
   createEffect(() => {
     const status = syncStatus();
@@ -52,8 +77,10 @@ createRoot(() => {
   // frames don't arrive — a channel that died unnoticed, a frame the server
   // dropped — the cell would sit on "Syncing…" with Sync now a no-op until the
   // app restarts. Reading the status ourselves while armed bounds that.
+  // Not while awaiting the first status: that wait reads for itself, and a
+  // backstop read would overtake a slow read already on its way.
   createEffect(() => {
-    if (!trigger().active) return;
+    if (!trigger().active || trigger().sig === null) return;
     const id = setInterval(
       () => void pollSyncStatus(),
       SYNC_TRIGGER_BACKSTOP_POLL_MS
@@ -66,6 +93,15 @@ createRoot(() => {
   // next session busy.
   createEffect(() => {
     if (!syncWatchActive()) setTrigger(IDLE_TRIGGER);
+  });
+  // Sync now pressed before the first status: start the run once ANY status
+  // arrives — the read the press asked for, or the session's own first read
+  // that overtook it — or once the wait is over without one.
+  createEffect(() => {
+    if (trigger() !== AWAITING_STATUS_TRIGGER) return;
+    if (syncStatus() != null) return untrack(startAwaitedSync);
+    const id = setTimeout(startAwaitedSync, SYNC_NOW_STATUS_WAIT_MS);
+    onCleanup(() => clearTimeout(id));
   });
 });
 
@@ -86,25 +122,8 @@ export const syncNow = (): void => {
   // session's first read waits for the live channel, up to ~1 s). Busy from the
   // click, as always, but the run can't start yet: armed with no status, the
   // first one to land, however old, would release the busy state at once, and
-  // whether sync is paused isn't known either. So read the status first.
+  // whether sync is paused isn't known either. So the status is read first,
+  // and the effect above starts the run when it arrives.
   setTrigger(AWAITING_STATUS_TRIGGER);
-  void (async () => {
-    // A read that a newer one overtakes (the session's own first read
-    // starting meanwhile) publishes nothing, so one more try. If the status
-    // still can't be read, the sync starts anyway.
-    for (let tries = 0; tries < 2 && syncStatus() == null; tries++)
-      await pollSyncStatus();
-    // Disarmed meanwhile: signed out, so the session it was pressed in is gone.
-    if (trigger() !== AWAITING_STATUS_TRIGGER) return;
-    if (syncStatus()?.isSyncing || syncBlocked()) setTrigger(IDLE_TRIGGER);
-    else startSync();
-  })();
-};
-const startSync = (): void => {
-  setTrigger(armTrigger(syncStatus()));
-  // Fire-and-forget; a request that itself fails releases the busy state (the
-  // failure surfaces through the global unexpected-error handling).
-  void triggerSync().then(ok => {
-    if (!ok) setTrigger(IDLE_TRIGGER);
-  });
+  readSyncStatusUnlessPending();
 };

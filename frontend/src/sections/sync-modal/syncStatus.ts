@@ -292,7 +292,7 @@ export const syncRunSignature = (
 
 // `sig: null` is armed with no run to compare against yet: Sync now pressed
 // before the first status arrived, while that status is read (syncTrigger.ts).
-// No status releases it; the trigger re-arms once the read is back.
+// No status releases it; the trigger re-arms once a status has arrived.
 export type TriggerState = { active: boolean; sig: string | null };
 
 export const IDLE_TRIGGER: TriggerState = { active: false, sig: '' };

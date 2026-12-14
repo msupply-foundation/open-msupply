@@ -202,3 +202,64 @@ describe('status reads at session start', () => {
     expect(fetch).toHaveBeenCalledTimes(1);
   });
 });
+
+// Logging out doesn't reload the page, so the status has to be cleared with
+// the session that read it (#3299, OMS-REG-FTR-03.29: the next session shows
+// "Waiting…" until its own first status arrives).
+describe('the status at logout', () => {
+  const readAnswers = async () => {
+    const { graphqlFetch } = await import('./graphql');
+    const fetch = vi.mocked(graphqlFetch);
+    const answers: ((paused: boolean) => void)[] = [];
+    fetch.mockImplementation(
+      () =>
+        new Promise(resolve =>
+          answers.push(paused =>
+            resolve({
+              kind: 'success',
+              data: {
+                latestSyncStatus: {
+                  __typename: 'FullSyncStatusV7Node',
+                  isSyncing: false,
+                  summary: { started: '2026-01-01T00:00:00Z' },
+                },
+                numberOfRecordsInPushQueue: 4,
+                isSyncPaused: paused,
+                isMaintenanceMode: false,
+                isSyncApiPaused: false,
+              },
+            } as never)
+          )
+        )
+    );
+    return answers;
+  };
+
+  it('leaves the next session nothing of the last one’s status', async () => {
+    const answers = await readAnswers();
+    const store = await load();
+    subs[0].onEstablished?.();
+    answers.shift()?.(true);
+    await vi.advanceTimersByTimeAsync(0);
+    expect(store.syncStatus()).toBeDefined();
+    expect(store.pushQueueCount()).toBe(4);
+    expect(store.syncBlocked()).toBe(true);
+
+    store.stopSyncWatch();
+    store.startSyncWatch();
+    expect(store.syncStatus()).toBeUndefined();
+    expect(store.pushQueueCount()).toBeUndefined();
+    expect(store.syncBlocked()).toBe(false);
+  });
+
+  it('drops a read the last session made that lands after it ended', async () => {
+    const answers = await readAnswers();
+    const store = await load();
+    subs[0].onEstablished?.();
+    store.stopSyncWatch();
+    store.startSyncWatch();
+    answers.shift()?.(false);
+    await vi.advanceTimersByTimeAsync(0);
+    expect(store.syncStatus()).toBeUndefined();
+  });
+});
