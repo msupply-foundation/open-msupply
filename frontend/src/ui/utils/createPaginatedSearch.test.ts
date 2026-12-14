@@ -365,6 +365,53 @@ describe('createPaginatedSearch round trips', () => {
     });
   });
 
+  it('Enter searches one letter at once, until the text changes', async () => {
+    const { calls, fetchPage } = createFetcher();
+    await createRoot(async dispose => {
+      const search = createPaginatedSearch<string>({ fetchPage, reuseKey });
+      await respond(calls[0], page('alpha', 'beta'));
+
+      search.setSearch('a');
+      search.submit('a');
+      expect(calls).toHaveLength(2);
+      expect(calls[1].search).toBe('a');
+      expect(search.tooShort()).toBe(false);
+      expect(search.pending()).toBe(true);
+      await respond(calls[1], page('alpha'));
+      expect(search.pending()).toBe(false);
+      expect(search.items()).toEqual(['alpha']);
+
+      // The text changes to another letter: a pause on one letter again,
+      // answered by the blank list (remembered from the start).
+      search.setSearch('ab');
+      search.setSearch('b');
+      expect(search.tooShort()).toBe(true);
+      vi.advanceTimersByTime(SEARCH_DEBOUNCE_MS);
+      expect(calls).toHaveLength(2);
+      expect(search.items()).toEqual(['alpha', 'beta']);
+      dispose();
+    });
+  });
+
+  it('asks again for text whose search failed', async () => {
+    const { calls, fetchPage } = createFetcher();
+    await createRoot(async dispose => {
+      const search = createPaginatedSearch<string>({ fetchPage, reuseKey });
+      await respond(calls[0], page('alpha'));
+      search.setSearch('para');
+      vi.advanceTimersByTime(SEARCH_DEBOUNCE_MS);
+      await respond(calls[1], undefined);
+
+      // A letter typed and deleted within the wait: 'para' again.
+      search.setSearch('parax');
+      search.setSearch('para');
+      vi.advanceTimersByTime(SEARCH_DEBOUNCE_MS);
+      expect(calls).toHaveLength(3);
+      expect(calls[2].search).toBe('para');
+      dispose();
+    });
+  });
+
   it('on one letter, the next page is the blank list’s, not a one-letter search', async () => {
     const { calls, fetchPage } = createFetcher();
     await createRoot(async dispose => {

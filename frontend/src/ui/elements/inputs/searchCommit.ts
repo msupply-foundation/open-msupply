@@ -75,8 +75,13 @@ export const createSearchCommit = (
   const debounceMs = options.debounceMs ?? SEARCH_DEBOUNCE_MS;
   // undefined: nothing pending, so the field shows the committed value.
   const [draft, setDraft] = createSignal<string>();
+  // While one letter is held after a pause: the value the query had then. A
+  // change to the query from outside (browser back, another control) shows
+  // instead of the held letter.
+  let heldFrom: string | undefined;
 
   const apply = (value: string) => {
+    heldFrom = undefined;
     if (value !== options.committed()) options.onSearch(value);
     // After onSearch, so a parent that commits synchronously moves the field
     // from the draft to the new committed value without showing the old one.
@@ -86,16 +91,27 @@ export const createSearchCommit = (
   // blur doesn't: the query goes back to everything (if it isn't already) and
   // the field keeps showing the letter as the pending text.
   const settle = (value: string, chosen: boolean) => {
+    // Already what the query runs on — one letter applied with Enter, or
+    // restored from the URL — so leaving the field changes nothing.
+    if (value === options.committed()) return apply(value);
     if (chosen || options.exactMatch || !tooShortToSearch(value))
       return apply(value);
-    if (options.committed() !== '') options.onSearch('');
+    heldFrom = options.committed();
+    if (heldFrom !== '') options.onSearch('');
   };
   const debounced = createDebounced(settle, debounceMs);
 
   return {
-    shown: () => draft() ?? options.committed(),
+    shown: () => {
+      const pending = draft();
+      const now = options.committed();
+      if (pending === undefined) return now;
+      if (heldFrom !== undefined && now !== '' && now !== heldFrom) return now;
+      return pending;
+    },
     input: value => {
       if (debounceMs <= 0) return apply(value);
+      heldFrom = undefined;
       setDraft(value);
       debounced(value, false);
     },

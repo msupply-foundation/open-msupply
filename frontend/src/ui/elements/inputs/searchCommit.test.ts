@@ -28,7 +28,7 @@ const setup = (debounceMs?: number, initial = '', exactMatch = false) => {
       exactMatch,
     });
   });
-  return { commit, committed, searches, dispose };
+  return { commit, committed, setCommitted, searches, dispose };
 };
 
 beforeEach(() => vi.useFakeTimers());
@@ -125,6 +125,33 @@ describe('free-text search: one letter is not searched for (#3359)', () => {
     longer.commit.flush('p');
     expect(longer.searches).toEqual(['']);
     expect(longer.commit.shown()).toBe('p');
+  });
+
+  it('leaving the box keeps one letter applied with Enter', () => {
+    const { commit, committed, searches } = setup();
+    commit.input('p');
+    commit.submit('p');
+    commit.flush('p');
+    expect(searches).toEqual(['p']);
+    expect(committed()).toBe('p');
+  });
+
+  it('a one-letter filter restored from the URL survives the box being tabbed through', () => {
+    const { commit, searches } = setup(undefined, 'p');
+    commit.flush('p');
+    vi.advanceTimersByTime(SEARCH_DEBOUNCE_MS);
+    expect(searches).toEqual([]);
+    expect(commit.shown()).toBe('p');
+  });
+
+  it('a letter held after a pause gives way when the filter is changed from outside', () => {
+    const { commit, setCommitted } = setup(undefined, 'para');
+    commit.input('p');
+    vi.advanceTimersByTime(SEARCH_DEBOUNCE_MS);
+    expect(commit.shown()).toBe('p');
+    // Browser back to an earlier search
+    setCommitted('stock');
+    expect(commit.shown()).toBe('stock');
   });
 
   it('a field matching a whole value (an invoice number) applies one digit on a pause', () => {

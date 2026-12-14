@@ -307,12 +307,13 @@ export const InputsShowcase = () => {
             One box whose text narrows a list: in a table's filter bar beside
             the <code>FilterBar</code>, or above a list in a dialog. Typing
             shows at once but reaches the query only after a 500 ms pause, and a
-            pause on one letter isn't searched for; Enter or leaving the box
-            searches at once; the clear button searches for nothing at once;
-            text still pending when the box goes away is dropped. A set already
-            loaded in memory passes <code>debounceMs=&#123;0&#125;</code> and
-            narrows on every key. The label is the accessible name only: the
-            placeholder and magnifier say what the box is.
+            pause on one letter isn't searched for; Enter searches at once, even
+            for one letter, and leaving the box searches at once from two; the
+            clear button searches for nothing at once; text still pending when
+            the box goes away is dropped. A set already loaded in memory passes{' '}
+            <code>debounceMs=&#123;0&#125;</code> and narrows on every key. The
+            label is the accessible name only: the placeholder and magnifier say
+            what the box is.
           </Lead>
           <div class={styles.grid}>
             <Field caption="Server-bound (default 500 ms)">

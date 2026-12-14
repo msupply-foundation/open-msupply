@@ -30,6 +30,13 @@ export interface AsyncComboboxProps<T> {
   reuseKey?: () => string;
   /** The plain-text label of an item — the input text + a11y name. */
   itemToString: (item: T) => string;
+  /**
+   * The text the loaded rows are narrowed by while the server's answer is
+   * pending or the text is one letter (defaults to itemToString). Give it
+   * everything the server searches (a code as well as the name), so the
+   * narrowed rows match what the search would find.
+   */
+  matchText?: (item: T) => string;
   /** Unique string key per item (selection identity + form value). */
   itemToValue: (item: T) => string;
   /** Rich per-option rendering; defaults to the plain itemToString label. */
@@ -174,13 +181,14 @@ export const AsyncCombobox = <T,>(
   // One letter is never searched for (search.tooShort): the held rows answer
   // the blank search, so they are narrowed the same way until a second letter
   // goes to the server.
+  const matchText = (item: T) => (props.matchText ?? props.itemToString)(item);
   const base = createMemo((): T[] => {
     if (!search.pending() && !search.tooShort()) return search.items();
     const needle = query().toLocaleLowerCase();
     if (!needle) return search.items();
     return search
       .items()
-      .filter(i => props.itemToString(i).toLocaleLowerCase().includes(needle));
+      .filter(i => matchText(i).toLocaleLowerCase().includes(needle));
   });
 
   // The caller's selected node leads the list (deduped) so a controlled value
@@ -227,7 +235,7 @@ export const AsyncCombobox = <T,>(
     if (real) return [real, ...rest];
     const needle = query().toLocaleLowerCase();
     const seedMatches =
-      !needle || props.itemToString(seed).toLocaleLowerCase().includes(needle);
+      !needle || matchText(seed).toLocaleLowerCase().includes(needle);
     const isControlledValue = props.value !== undefined && props.value === key;
     if (!seedMatches && !isControlledValue) return base();
     return [seed, ...rest];

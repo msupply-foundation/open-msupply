@@ -140,9 +140,10 @@ export const NameSearch = (props: NameSearchProps): JSX.Element => (
       ])
     }
     // The selected value's input text is just the name; the dropdown row still
-    // shows code + name. Server mode disables the client filter, so this isn't
-    // used for filtering — the `names` query searches codeOrName regardless.
+    // shows code + name. The `names` query searches codeOrName, so the rows
+    // held while it's pending (or for one letter) are narrowed by both too.
     itemToString={name => name.name}
+    matchText={name => `${name.code} ${name.name}`}
     itemToValue={name => name.id}
     itemDisabled={name => name.isOnHold}
     renderItem={renderRow}

@@ -57,6 +57,8 @@ export const StoreSearch = (props: StoreSearchProps): JSX.Element => (
     reuseKey={() => JSON.stringify(props.excludeIds?.() ?? [])}
     // The input shows the store's name; the dropdown row shows code + name.
     itemToString={store => store.storeName}
+    // The server searches code or name; rows held for one letter match both.
+    matchText={store => `${store.code} ${store.storeName}`}
     itemToValue={store => store.id}
     renderItem={renderRow}
     selected={props.selected}

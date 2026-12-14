@@ -109,6 +109,11 @@ export interface PaginatedSearch<T> {
    */
   setSearch: (value: string) => void;
   /**
+   * Enter in a box searching a list: search for the text now, without the
+   * wait, one letter included — a deliberate choice, not a pause.
+   */
+  submit: (value: string) => void;
+  /**
    * Abandon the current search: forget the typed text AND the pages fetched for
    * it, dropping anything in flight or waiting on the debounce, and re-arm the
    * deferred first fetch so the next `ensure()` fetches page 0 for the empty
@@ -202,10 +207,14 @@ export const createPaginatedSearch = <T>(
 
   // What the server is asked for: text too short to search for asks for
   // everything, which the selector narrows in the browser.
-  const serverText = (value: string) => (tooShortToSearch(value) ? '' : value);
+  // One letter asked for with Enter (`submit`) is searched for like longer
+  // text, until the text changes.
+  const [chosen, setChosen] = createSignal<string>();
+  const serverText = (value: string) =>
+    tooShortToSearch(value) && value !== chosen() ? '' : value;
 
   const hasMore = () => items().length < totalCount();
-  const tooShort = () => tooShortToSearch(search());
+  const tooShort = () => serverText(search()) !== search();
 
   // `items()` doesn't answer the CURRENT text yet: the debounce window between
   // a keystroke and its fetch counts too (search advances immediately in
@@ -255,6 +264,8 @@ export const createPaginatedSearch = <T>(
     // Kept only if no save was sent or settled while it was on its way.
     if (offset === 0 && page && options.reuseKey)
       remembered.keep(asked, page, writes);
+    // A failed search (no page) answers nothing: the same text asks again.
+    if (offset === 0 && !page) requested = undefined;
 
     batch(() => {
       if (offset === 0) {
@@ -280,6 +291,7 @@ export const createPaginatedSearch = <T>(
   }, options.debounceMs ?? SEARCH_DEBOUNCE_MS);
 
   const setSearch = (value: string) => {
+    if (value !== chosen()) setChosen(undefined);
     setSearchSignal(value);
     const ask = serverText(value);
     // Already answered or on its way (e.g. a second letter deleted, back to
@@ -289,6 +301,15 @@ export const createPaginatedSearch = <T>(
     // then it is asked for again, like a remembered answer would be.
     if (alreadyAsked(ask)) return runSearch.cancel();
     runSearch(ask);
+  };
+
+  const submit = (value: string) => {
+    batch(() => {
+      setChosen(value);
+      setSearchSignal(value);
+    });
+    runSearch.cancel();
+    if (!alreadyAsked(value)) void fetchAt(value, 0);
   };
 
   // Abandon the search (see `reset` in the interface). Everything the old text
@@ -302,6 +323,7 @@ export const createPaginatedSearch = <T>(
     // Nothing to abandon: the held rows — or the fetch on its way — already
     // answer the empty search.
     if (search() === '') return;
+    setChosen(undefined);
     requestId++;
     abortInFlight();
     runSearch.cancel();
@@ -353,6 +375,7 @@ export const createPaginatedSearch = <T>(
     loadingMore,
     hasMore,
     setSearch,
+    submit,
     reset,
     loadMore,
     ensure,

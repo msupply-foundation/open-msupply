@@ -9,6 +9,7 @@ import { Table } from '@/ui/elements/table/Table';
 import { Stack } from '@/ui/layout/Stack/Stack';
 import { storePageFetcher, type StoreOption } from '@/domain/store';
 import { createPaginatedSearch } from '@/ui/utils/createPaginatedSearch';
+import { SEARCH_MIN_CHARS } from '@/ui/utils/serverSearch';
 import {
   MAX_WASTAGE_RATE,
   setStoreRate,
@@ -47,12 +48,26 @@ export const StoreRatesPanel: Component<StoreRatesPanelProps> = props => {
     reuseKey: () => '',
   });
 
+  // One letter isn't searched for (#3359): the rows answer the blank search,
+  // so they are narrowed by the letter here, as a picker does, until a second
+  // letter or Enter searches.
+  const rows = () => {
+    if (!stores.tooShort()) return stores.items();
+    const needle = searchText().trim().toLocaleLowerCase();
+    return stores
+      .items()
+      .filter(store =>
+        `${store.code} ${store.storeName}`.toLocaleLowerCase().includes(needle)
+      );
+  };
+
   // Nothing to show yet: the first page is still coming. Later searches keep
   // the rows they have until the new page lands, so the list never blanks
   // under the user's own typing.
   const firstLoad = () => stores.loading() && stores.items().length === 0;
   // A settled empty answer — not the gap between a keystroke and its fetch.
-  const noMatches = () => !stores.pending() && stores.items().length === 0;
+  // With one letter the server wasn't asked, so it says to type more instead.
+  const noMatches = () => !stores.pending() && rows().length === 0;
 
   const setRate = (
     storeId: string,
@@ -78,6 +93,10 @@ export const StoreRatesPanel: Component<StoreRatesPanelProps> = props => {
           setSearchText(event.currentTarget.value);
           stores.setSearch(event.currentTarget.value);
         }}
+        // Enter searches at once, one letter included.
+        onKeyDown={event => {
+          if (event.key === 'Enter') stores.submit(event.currentTarget.value);
+        }}
       />
       <Show when={!firstLoad()} fallback={<Spinner />}>
         <Table
@@ -98,7 +117,7 @@ export const StoreRatesPanel: Component<StoreRatesPanelProps> = props => {
             </tr>
           </thead>
           <tbody>
-            <For each={stores.items()}>
+            <For each={rows()}>
               {store => (
                 <tr data-testid="store-rate-row">
                   <td>{store.storeName}</td>
@@ -143,7 +162,11 @@ export const StoreRatesPanel: Component<StoreRatesPanelProps> = props => {
             <Show when={noMatches()}>
               <tr>
                 <td colSpan={3} data-muted data-testid="store-rates-empty">
-                  {t('store.no-results')}
+                  {stores.tooShort()
+                    ? t('control.search.below-min-chars', {
+                        minChars: SEARCH_MIN_CHARS,
+                      })
+                    : t('store.no-results')}
                 </td>
               </tr>
             </Show>
