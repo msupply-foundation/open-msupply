@@ -53,10 +53,19 @@ export interface PaginatedSearchOptions<T> {
    * is reused only for the same text AND the same key, so an answer is never
    * reused after something it depends on has changed (e.g. a store added to a
    * draft that the picker then leaves out). '' when the fetch reads nothing
-   * else. Omitted, no answer is reused: a picker can't be trusted to depend
-   * on the text alone unless it says so (plugins written before this).
+   * else. Omitted, no answer is reused, and a request is skipped as a repeat
+   * only while the same one is still on its way: a picker can't be trusted to
+   * depend on the text alone unless it says so (plugins written before this).
    */
   reuseKey?: () => string;
+  /**
+   * Whether answers are remembered and shown again for about a minute (the
+   * default, with a `reuseKey`). False for rows carrying something that can
+   * change without a save (ItemSearch's "already on the document" badges):
+   * the key still stops a request repeating the one just made, but an older
+   * answer is never shown again. Read at each fetch.
+   */
+  remember?: () => boolean;
   /** Debounce for the search input, in ms. Defaults to SEARCH_DEBOUNCE_MS. */
   debounceMs?: number;
   /**
@@ -193,8 +202,15 @@ export const createPaginatedSearch = <T>(
   let requestedWrites = 0;
   const askFor = (value: string) =>
     `${options.reuseKey?.() ?? ''}\u0000${value}`;
+  // Without a key a changed exclusion can't be seen, so only a request still
+  // on its way counts: its answer is the one about to land anyway.
   const alreadyAsked = (value: string) =>
-    askFor(value) === requested && stillCurrent(requestedAt, requestedWrites);
+    askFor(value) === requested &&
+    (options.reuseKey
+      ? stillCurrent(requestedAt, requestedWrites)
+      : inFlight !== undefined);
+  const remembers = () =>
+    options.reuseKey !== undefined && (options.remember?.() ?? true);
   // The fetch on its way, aborted when a newer one replaces it.
   let inFlight: AbortController | undefined;
   const abortInFlight = () => {
@@ -232,7 +248,7 @@ export const createPaginatedSearch = <T>(
     if (offset === 0) {
       requested = asked;
       requestedWrites = writesSoFar();
-      const known = options.reuseKey ? remembered.recall(asked) : undefined;
+      const known = remembers() ? remembered.recall(asked) : undefined;
       requestedAt = known
         ? (remembered.answeredAt(asked) ?? Date.now())
         : Date.now();
@@ -262,7 +278,7 @@ export const createPaginatedSearch = <T>(
     if (id !== requestId) return;
 
     // Kept only if no save was sent or settled while it was on its way.
-    if (offset === 0 && page && options.reuseKey)
+    if (offset === 0 && page && remembers())
       remembered.keep(asked, page, writes);
     // A failed search (no page) answers nothing: the same text asks again.
     if (offset === 0 && !page) requested = undefined;

@@ -178,6 +178,17 @@ export const StoreRatesPanel: Component<StoreRatesPanelProps> = props => {
                 </td>
               </tr>
             </Show>
+            {/* Some loaded stores match one letter, but more are on the
+                server: say the rows aren't all of them. */}
+            <Show when={!noMatches() && stores.tooShort() && stores.hasMore()}>
+              <tr>
+                <td colSpan={3} data-muted data-testid="store-rates-type-more">
+                  {t('control.search.below-min-chars', {
+                    minChars: SEARCH_MIN_CHARS,
+                  })}
+                </td>
+              </tr>
+            </Show>
             <Show when={stores.loadingMore()}>
               <tr>
                 <td colSpan={3}>

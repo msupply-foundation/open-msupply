@@ -28,6 +28,12 @@ export interface AsyncComboboxProps<T> {
    * (createPaginatedSearch › reuseKey). Omitted, answers aren't reused.
    */
   reuseKey?: () => string;
+  /**
+   * False to never show a remembered answer again, while the key still stops
+   * a request repeating the one just made (createPaginatedSearch › remember).
+   * Default true.
+   */
+  remember?: boolean;
   /** The plain-text label of an item — the input text + a11y name. */
   itemToString: (item: T) => string;
   /**
@@ -154,9 +160,10 @@ export const AsyncCombobox = <T,>(
   const search = createPaginatedSearch<T>({
     fetchPage: (value, offset, signal) =>
       props.fetchPage(value, offset, signal),
-    // Read once: whether a picker reuses answers doesn't change while open.
+    // Read once: whether a picker has a key doesn't change while open.
     // eslint-disable-next-line solid/reactivity -- the accessor is read per fetch
     reuseKey: props.reuseKey && (() => props.reuseKey?.() ?? ''),
+    remember: () => props.remember ?? true,
     eager: false,
   });
 
@@ -285,6 +292,13 @@ export const AsyncCombobox = <T,>(
         search.tooShort()
           ? t('control.search.below-min-chars', { minChars: SEARCH_MIN_CHARS })
           : props.noResultsMessage
+      }
+      // Some loaded rows match one letter, but more rows are on the server:
+      // say the list isn't all of them, so it isn't taken as complete.
+      statusNote={
+        search.tooShort() && search.hasMore()
+          ? t('control.search.below-min-chars', { minChars: SEARCH_MIN_CHARS })
+          : undefined
       }
       emptyQueryMessage={props.emptyQueryMessage}
       listboxFooter={props.listboxFooter?.(query)}

@@ -179,6 +179,13 @@ export interface ComboboxProps<T> {
    */
   noResultsMessage?: string;
   /**
+   * A note under the options while some match, already translated — e.g. that
+   * the rows are only those loaded so far and another letter searches them
+   * all (AsyncCombobox, #3359). Not shown with no matches: the empty message
+   * says it then.
+   */
+  statusNote?: string;
+  /**
    * The status text shown when the list is empty and NOTHING has been typed —
    * the type-to-search prompt of a picker that doesn't list its whole set
    * unqueried (e.g. the patient picker's "Start typing to search"). Defaults to
@@ -915,6 +922,9 @@ export const Combobox = <T,>(props: ComboboxProps<T>) => {
             <div class={styles.status}>
               {tPlural('control.search.more-matches', hiddenMatchCount())}
             </div>
+          </Show>
+          <Show when={!props.loading && !noMatches() && props.statusNote}>
+            <div class={styles.status}>{props.statusNote}</div>
           </Show>
           {/* Server mode: a trailing "loading more" row shown under the list
               while the next page is in flight. */}

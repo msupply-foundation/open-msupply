@@ -265,14 +265,11 @@ export const ItemSearch = (props: ItemSearchProps): JSX.Element => {
       focusTarget={props.focusTarget}
       fetchPage={fetchPage}
       // A remembered answer is reused only while every option the fetch reads
-      // is the same (the items it leaves out change as lines are added). Not
-      // at all with "already on the document" badges: the probe rides the
+      // is the same (the items it leaves out change as lines are added). Never
+      // remembered with "already on the document" badges: the probe rides the
       // fetch, and what it reads (a draft's lines) can change without a save.
-      reuseKey={
-        props.presentInDocument
-          ? undefined
-          : () => JSON.stringify(pageOptions())
-      }
+      reuseKey={() => JSON.stringify(pageOptions())}
+      remember={!props.presentInDocument}
       value={props.value}
       selected={seed()}
       itemToString={item => `${item.code} - ${item.name}`}

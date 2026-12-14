@@ -584,6 +584,53 @@ describe('createPaginatedSearch round trips', () => {
     });
   });
 
+  // Without a key, what the fetch leaves out can change unseen (an item just
+  // added to a plugin's list), so a landed blank answer isn't trusted again.
+  it('without a reuse key, one letter asks for the blank list again once its answer has landed', async () => {
+    const { calls, fetchPage } = createFetcher();
+    await createRoot(async dispose => {
+      const search = createPaginatedSearch<string>({ fetchPage });
+      // Still on its way: the letter waits for that answer, asking nothing.
+      search.setSearch('a');
+      vi.advanceTimersByTime(SEARCH_DEBOUNCE_MS);
+      expect(calls).toHaveLength(1);
+      await respond(calls[0], page('alpha'));
+
+      search.setSearch('');
+      search.setSearch('b');
+      vi.advanceTimersByTime(SEARCH_DEBOUNCE_MS);
+      expect(calls).toHaveLength(2);
+      expect(calls[1].search).toBe('');
+      dispose();
+    });
+  });
+
+  it('with remember off, the key still stops a repeat of the request just made, but an older answer is asked for again', async () => {
+    const { calls, fetchPage } = createFetcher();
+    await createRoot(async dispose => {
+      const search = createPaginatedSearch<string>({
+        fetchPage,
+        reuseKey,
+        remember: () => false,
+      });
+      await respond(calls[0], page('alpha'));
+      search.setSearch('a');
+      vi.advanceTimersByTime(SEARCH_DEBOUNCE_MS);
+      expect(calls).toHaveLength(1);
+
+      search.setSearch('am');
+      vi.advanceTimersByTime(SEARCH_DEBOUNCE_MS);
+      await respond(calls[1], page('amikacin'));
+      search.setSearch('amo');
+      vi.advanceTimersByTime(SEARCH_DEBOUNCE_MS);
+      await respond(calls[2], page('amoxicillin'));
+      search.setSearch('am');
+      vi.advanceTimersByTime(SEARCH_DEBOUNCE_MS);
+      expect(calls).toHaveLength(4);
+      dispose();
+    });
+  });
+
   it('aborts a fetch once a newer search replaces it', async () => {
     const { calls, fetchPage } = createFetcher();
     await createRoot(async dispose => {
