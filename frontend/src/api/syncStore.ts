@@ -10,6 +10,7 @@ import { subscribe } from './subscription';
 import { checkAuth, reLoginRequired } from '../auth/authContext';
 import { refetchStoreContext, currentStoreId } from '../store/storeContext';
 import { invalidateCustomTranslations } from '../intl';
+import { loadInBackground } from '../staleBundle';
 
 // The shared operational sync-status source (substrate: consumed by the app
 // chrome's sync indicator and the sync-modal vertical — spec/sync-modal
@@ -98,7 +99,11 @@ const onRunCompleted = () => {
   // Loaded on demand, not imported: the cache modules belong to the screens
   // that read them, and a static import would put them all in the up-front
   // bundle. A cache whose module isn't loaded yet has no reader to refresh.
-  void import('./sharedCaches').then(m => m.invalidateSharedCaches());
+  // In the background: on a tab left open across a server upgrade the fetch
+  // fails, and that must not reload the page under whatever is being edited.
+  void loadInBackground(() => import('./sharedCaches')).then(m =>
+    m?.invalidateSharedCaches()
+  );
   void invalidateCustomTranslations();
 };
 
