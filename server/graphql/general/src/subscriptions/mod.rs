@@ -105,7 +105,7 @@ mod test {
     use async_graphql::{EmptyMutation, Object, Request, Schema, SubscriptionType};
     use futures::StreamExt;
     use repository::{
-        SyncLogV5V6Row,
+        StorageConnectionManager, SyncLogV5V6Row,
         mock::{MockData, MockDataInserts},
         test_db::setup_all_with_data,
     };
@@ -138,6 +138,7 @@ mod test {
     ) -> (
         Schema<Query, EmptyMutation, S>,
         broadcast::Sender<ResolvedSubscription>,
+        StorageConnectionManager,
     ) {
         let (_, _, connection_manager, _) = setup_all_with_data(
             db_name,
@@ -155,7 +156,7 @@ mod test {
         .await;
         let (sender, _) = broadcast::channel(16);
         let schema = Schema::build(Query, EmptyMutation, subscriptions)
-            .data(Data::new(ServiceProvider::new(connection_manager)))
+            .data(Data::new(ServiceProvider::new(connection_manager.clone())))
             .data(Data::new(AuthData {
                 session_store: Arc::new(RwLock::new(SessionStore::new())),
                 cookie_suffix: "test".to_string(),
@@ -164,7 +165,7 @@ mod test {
             }))
             .data(Data::new(sender.clone()))
             .finish();
-        (schema, sender)
+        (schema, sender, connection_manager)
     }
 
     fn frame(response: async_graphql::Response) -> Value {
@@ -189,7 +190,7 @@ mod test {
     // when the channel opens; changes after that follow as before.
     #[actix_rt::test]
     async fn sync_info_starts_with_the_current_status() {
-        let (schema, sender) = schema("sync_info_first_frame", SyncStatusSubscriptions).await;
+        let (schema, sender, _) = schema("sync_info_first_frame", SyncStatusSubscriptions).await;
         let mut stream = schema.execute_stream(Request::new(SUBSCRIPTION));
 
         let first = tokio::time::timeout(Duration::from_secs(5), stream.next())
@@ -215,11 +216,29 @@ mod test {
         assert_eq!(next["numberOfRecordsInPushQueue"], json!(7));
     }
 
+    // A failed read for the first frame skips it, and the subscription carries on: changes
+    // still arrive, and the client's fallback reads cover the start.
+    #[actix_rt::test]
+    async fn a_failed_first_read_skips_the_frame_and_changes_still_arrive() {
+        let (schema, sender, connection_manager) =
+            schema("sync_info_failed_first_read", SyncStatusSubscriptions).await;
+        connection_manager
+            .execute("DROP TABLE sync_log_v7")
+            .unwrap();
+        let mut stream = schema.execute_stream(Request::new(SUBSCRIPTION));
+        let nothing = tokio::time::timeout(Duration::from_millis(200), stream.next()).await;
+        assert!(nothing.is_err(), "no first frame when its read fails");
+
+        sender.send(later_run()).unwrap();
+        let next = frame(stream.next().await.unwrap());
+        assert_eq!(next["numberOfRecordsInPushQueue"], json!(7));
+    }
+
     // Before initialisation there is no session, and the startup screens read the status
     // themselves: that stream starts at the next change, as it always has.
     #[actix_rt::test]
     async fn initialisation_sync_info_has_no_first_frame() {
-        let (schema, sender) =
+        let (schema, sender, _) =
             schema("sync_info_no_first_frame_init", InitialisationSubscriptions).await;
         let mut stream = schema.execute_stream(Request::new(SUBSCRIPTION));
         let nothing = tokio::time::timeout(Duration::from_millis(200), stream.next()).await;

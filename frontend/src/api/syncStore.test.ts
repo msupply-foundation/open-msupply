@@ -187,6 +187,49 @@ describe('status reads at session start', () => {
     expect(fetch).not.toHaveBeenCalled();
   });
 
+  // The sync cell retries its read until the server has answered (#3299). A
+  // standalone central server never syncs, so its answer is "no status" — and
+  // that must count, or every tab would ask it every minute.
+  it('counts a first frame with no status as an answer, and a new watch starts unanswered', async () => {
+    const { syncStatusAnswered, syncStatus, startSyncWatch, stopSyncWatch } =
+      await load();
+    subs[0].onEstablished?.();
+    expect(syncStatusAnswered()).toBe(false);
+    subs[0].onData({
+      syncInfoUpdated: {
+        syncStatus: null,
+        numberOfRecordsInPushQueue: 0,
+        isSyncPaused: false,
+        isMaintenanceMode: false,
+        isSyncApiPaused: false,
+      },
+    });
+    expect(syncStatusAnswered()).toBe(true);
+    expect(syncStatus()).toBeUndefined();
+    stopSyncWatch();
+    startSyncWatch();
+    expect(syncStatusAnswered()).toBe(false);
+  });
+
+  it('counts a successful read with no status as an answer, but not a failed one', async () => {
+    const fetch = await statusReads();
+    const { syncStatusAnswered, pollSyncStatus } = await load();
+    await pollSyncStatus();
+    expect(syncStatusAnswered()).toBe(false);
+    fetch.mockResolvedValueOnce({
+      kind: 'success',
+      data: {
+        latestSyncStatus: null,
+        numberOfRecordsInPushQueue: 0,
+        isSyncPaused: false,
+        isMaintenanceMode: false,
+        isSyncApiPaused: false,
+      },
+    } as never);
+    await pollSyncStatus();
+    expect(syncStatusAnswered()).toBe(true);
+  });
+
   it('does not read after logout, and the next session reads first again', async () => {
     const fetch = await statusReads();
     const { startSyncWatch, stopSyncWatch } = await load();

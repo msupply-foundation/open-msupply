@@ -1,6 +1,7 @@
 import { createSignal, onCleanup } from 'solid-js';
 import {
   syncStatus,
+  syncStatusAnswered,
   pushQueueCount,
   liveConnected,
   pollSyncStatus,
@@ -26,13 +27,16 @@ import { syncNow, triggerActive } from './syncTrigger';
 //
 // Owns the indicator's SLOW cadence (spec/chrome § sync status): a minutely
 // re-evaluation that both re-ages the "Synced …" line and doubles as the slow
-// fallback poll while the live channel is down. The first read at session start
-// is the substrate store's (startSyncWatch): it waits for the live channel, so
-// a page load reads once, not once here and again when the channel comes up
-// (#3299). If that read fails with the channel up, nothing else reads until the
-// next live frame — minutes on a quiet site — so the minutely tick also reads
-// while there is no status yet. The modal owns the fast/live cadence; the
-// subscription + reconnection live in the substrate store.
+// fallback poll while the live channel is down. The session's first status is
+// the substrate store's (startSyncWatch): the live channel's first frame, or a
+// read if the channel is slow (#3299), so nothing reads here as the cell
+// appears. If neither answers — a failed read, or a first frame the server
+// skipped — nothing else would until the next live frame, minutes away on a
+// quiet site, so the minutely tick also reads until the server has answered.
+// An answer of "no status" counts: a standalone central server never has one,
+// and must not be asked every minute for the whole session. The modal owns the
+// fast/live cadence; the subscription + reconnection live in the substrate
+// store.
 export const createSyncIndicator = (): {
   status: () => {
     label: string;
@@ -49,7 +53,7 @@ export const createSyncIndicator = (): {
 
   const timer = setInterval(() => {
     setNow(new Date());
-    if (!liveConnected() || syncStatus() == null) void pollSyncStatus();
+    if (!liveConnected() || !syncStatusAnswered()) void pollSyncStatus();
   }, SYNC_INDICATOR_REFRESH_MS);
   onCleanup(() => clearInterval(timer));
 

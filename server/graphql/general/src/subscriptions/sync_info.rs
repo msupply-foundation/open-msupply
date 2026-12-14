@@ -32,10 +32,14 @@ pub struct SyncInfoUpdatedNode {
 /// it.
 pub fn current_sync_info(ctx: &Context<'_>) -> Option<SyncInfoUpdatedNode> {
     let read = || -> Result<SyncInfoUpdatedNode> {
+        // Before taking a connection for the rest: `latest_sync_status` takes its own, and
+        // holding two at once lets a burst of reconnects (a restart) drain the pool, each
+        // waiting for its second.
+        let sync_status = latest_sync_status(ctx, false)?;
         let service_provider = ctx.service_provider();
         let service_ctx = service_provider.basic_context()?;
         Ok(SyncInfoUpdatedNode {
-            sync_status: latest_sync_status(ctx, false)?,
+            sync_status,
             number_of_records_in_push_queue: service_provider
                 .sync_status_service
                 .number_of_records_in_push_queue(&service_ctx)?,

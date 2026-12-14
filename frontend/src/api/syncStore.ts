@@ -39,9 +39,15 @@ const [maintenanceMode, setMaintenanceMode] = createSignal(false);
 // Central's sync API pause (central only; always false on a remote), carried
 // and re-emitted the same way.
 const [syncApiPaused, setSyncApiPaused] = createSignal(false);
+// Whether the server has answered with a status this session — a live frame or
+// a successful read — even an answer of "none": a standalone central server
+// never syncs, so it has no status to give. The sync cell retries its read
+// until then, and must stop once the answer is in, status or not (#3299).
+const [syncStatusAnswered, setSyncStatusAnswered] = createSignal(false);
 
 export {
   syncStatus,
+  syncStatusAnswered,
   pushQueueCount,
   liveConnected,
   syncPaused,
@@ -117,6 +123,7 @@ const onRunCompleted = () => {
 };
 
 const handleStatus = (status: SyncStatusFragment | null | undefined) => {
+  setSyncStatusAnswered(true);
   if (status == null) return;
   setSyncStatus(status);
   if (wasSyncing && !status.isSyncing) onRunCompleted();
@@ -139,7 +146,8 @@ const connect = () => {
       // no read here: on a page load it is the session's first status, and
       // after a reconnect it catches up on whatever changed while the channel
       // was down. If the server can't read the status for it, the frame is
-      // skipped, and the sync cell's minutely read covers the session start.
+      // skipped: at session start the sync cell's minutely read covers it;
+      // after a reconnect the status shown stays until the next change.
       firstReadDone = true;
       if (firstReadTimer != null) clearTimeout(firstReadTimer);
       firstReadTimer = undefined;
@@ -198,6 +206,7 @@ export const startSyncWatch = (): void => {
   if (watching()) return;
   setWatching(true);
   firstReadDone = false;
+  setSyncStatusAnswered(false);
   firstReadTimer = window.setTimeout(firstRead, FIRST_READ_WAIT_MS);
   document.addEventListener('visibilitychange', onVisibilityChange);
   createRoot(dispose => {
