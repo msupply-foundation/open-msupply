@@ -150,6 +150,8 @@ export const checkAuth = async (): Promise<boolean> => {
   const result = await graphqlFetch(Me, {});
   if (result.kind === 'success') {
     setUser(result.data.me);
+    // A later sync gave the user a store back before they pressed OK.
+    setNoSiteAccess(false);
     // Spec (The re-login requirement outlives a reload, D69): a reload re-runs
     // this check and, on a still-valid session cookie, succeeds — which would
     // silently re-admit a user who owed a re-login. Re-arm the requirement from

@@ -520,6 +520,15 @@ describe('no store left on this site (OMS-REG-LGN-02.39)', () => {
     }
   });
 
+  it('clears the notice when a later check finds the user has a store again', async () => {
+    const auth = await freshModule();
+    auth.reportNoSiteAccess();
+    graphqlFetch.mockResolvedValueOnce(meSuccess());
+    expect(await auth.checkAuth()).toBe(true);
+    expect(auth.noSiteAccess()).toBe(false);
+    expect(auth.authUser()).toBeDefined();
+  });
+
   it('logging out from the notice clears it and the user', async () => {
     const auth = await freshModule();
     graphqlFetch.mockResolvedValueOnce(meSuccess());
