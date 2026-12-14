@@ -19,7 +19,8 @@ vi.mock('./subscription', () => ({
     return () => {};
   },
 }));
-// The catch-up read on each established channel; inert here.
+// The status read (the fallback while the channel is down); fails here unless a
+// test says otherwise.
 vi.mock('./graphql', () => ({
   graphqlFetch: vi.fn(async () => ({ kind: 'unexpectedError' })),
 }));
@@ -135,6 +136,16 @@ describe('live channel reconnect', () => {
 // channel that comes up needs no read at all; one is made only when the
 // channel is slow or fails.
 describe('status reads at session start', () => {
+  // The subscription's first frame: the status as it stands.
+  const firstFrame = {
+    syncInfoUpdated: {
+      syncStatus: null,
+      numberOfRecordsInPushQueue: 0,
+      isSyncPaused: false,
+      isMaintenanceMode: false,
+      isSyncApiPaused: false,
+    },
+  };
   const statusReads = async () => {
     const { graphqlFetch } = await import('./graphql');
     const fetch = vi.mocked(graphqlFetch);
@@ -178,6 +189,7 @@ describe('status reads at session start', () => {
     const fetch = await statusReads();
     await load();
     subs[0].onEstablished?.();
+    subs[0].onData(firstFrame);
     subs[0].onFailure();
     vi.advanceTimersByTime(1_000);
     subs[1].onEstablished?.();
@@ -185,6 +197,24 @@ describe('status reads at session start', () => {
     vi.advanceTimersByTime(2_000);
     subs[2].onEstablished?.();
     expect(fetch).not.toHaveBeenCalled();
+  });
+
+  // Accepted, then lost before the first frame (a flaky link, or a subscribe
+  // the server refuses): nothing has brought the status, so it is read at once
+  // rather than at the cell's next minutely tick.
+  it('reads at once when the channel fails after it is up but before its first frame', async () => {
+    const fetch = await statusReads();
+    await load();
+    subs[0].onEstablished?.();
+    vi.advanceTimersByTime(1_000);
+    expect(fetch).not.toHaveBeenCalled();
+    subs[0].onFailure();
+    expect(fetch).toHaveBeenCalledTimes(1);
+    // Once only: not again as it keeps failing.
+    vi.advanceTimersByTime(1_000);
+    subs[1].onEstablished?.();
+    subs[1].onFailure();
+    expect(fetch).toHaveBeenCalledTimes(1);
   });
 
   // The sync cell retries its read until the server has answered (#3299). A
@@ -195,15 +225,7 @@ describe('status reads at session start', () => {
       await load();
     subs[0].onEstablished?.();
     expect(syncStatusAnswered()).toBe(false);
-    subs[0].onData({
-      syncInfoUpdated: {
-        syncStatus: null,
-        numberOfRecordsInPushQueue: 0,
-        isSyncPaused: false,
-        isMaintenanceMode: false,
-        isSyncApiPaused: false,
-      },
-    });
+    subs[0].onData(firstFrame);
     expect(syncStatusAnswered()).toBe(true);
     expect(syncStatus()).toBeUndefined();
     stopSyncWatch();

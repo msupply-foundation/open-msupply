@@ -64,8 +64,8 @@ const RECONNECT_MAX_MS = 30_000;
 // A connection must stay up this long before its failure restarts the backoff.
 // The acknowledgement alone proves nothing: a subscription the server refuses
 // (an expired session) is acknowledged and then completed a few ms later, so
-// resetting at the acknowledgement would retry — and re-read the status — every
-// second until the user signs back in.
+// resetting at the acknowledgement would retry every second until the user
+// signs back in.
 const RECONNECT_STABLE_MS = 10_000;
 
 // Whether the watch is running — from the shell's mount (a session exists) to
@@ -135,10 +135,11 @@ const connect = () => {
   if (!watching()) return;
   disposeSubscription = subscribe(SyncInfoUpdated, undefined, {
     // The transport acknowledgement proves the channel — NOT the first
-    // delivery: the server only pushes on change, so a healthy subscription
-    // on a quiet site delivers nothing, and consumers must stop their
-    // fallback polling as soon as the channel is up (the sync modal would
-    // otherwise poll for its whole lifetime).
+    // delivery: the server skips the first frame if it can't read the status,
+    // and after it pushes only on change, so a healthy subscription on a
+    // quiet site can deliver nothing for a long time. Consumers must stop
+    // their fallback polling as soon as the channel is up (the sync modal
+    // would otherwise poll for its whole lifetime).
     onEstablished: () => {
       establishedAt = Date.now();
       setLiveConnected(true);
@@ -147,12 +148,14 @@ const connect = () => {
       // after a reconnect it catches up on whatever changed while the channel
       // was down. If the server can't read the status for it, the frame is
       // skipped: at session start the sync cell's minutely read covers it;
-      // after a reconnect the status shown stays until the next change.
-      firstReadDone = true;
+      // after a reconnect the status shown stays until the next change. The
+      // wait for a read stops here, but the first read is only done once a
+      // frame lands: a channel that fails before then still reads at once.
       if (firstReadTimer != null) clearTimeout(firstReadTimer);
       firstReadTimer = undefined;
     },
     onData: data => {
+      firstReadDone = true;
       // The delivery counter invalidates any in-flight fallback poll (see
       // below).
       liveDeliveries++;

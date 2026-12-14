@@ -16,9 +16,9 @@ type Handlers<TResult> = {
   onFailure: () => void;
   /**
    * The server acknowledged the connection and the subscribe frame was sent —
-   * the live channel is up. Fires before any data: the server only pushes on
-   * change, so a quiet subscription may deliver nothing for a long time and
-   * callers must not treat "no data yet" as "not connected".
+   * the live channel is up. Fires before any data: a quiet subscription may
+   * deliver nothing for a long time (the server pushes on change), so callers
+   * must not treat "no data yet" as "not connected".
    */
   onEstablished?: () => void;
 };

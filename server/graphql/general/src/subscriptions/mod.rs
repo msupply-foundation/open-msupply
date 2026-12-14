@@ -51,7 +51,8 @@ impl SyncStatusSubscriptions {
         // The first frame is the sync info as it stands, so a client needs no read of its own
         // when the channel opens, on connect or reconnect (#3299). Listening starts BEFORE that
         // read: a change made in between is then delivered after it, where reading first would
-        // lose it. At worst the client sees the same status twice.
+        // lose it. A frame the worker built just before the read can still arrive after it, so
+        // the status can briefly step back; the next change's frame settles it.
         let receiver = get_subscription_broadcast(ctx)?.subscribe();
         let current = current_sync_info(ctx);
         Ok(stream::iter(current).chain(sync_info_stream(receiver)))

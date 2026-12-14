@@ -57,9 +57,7 @@ pub fn current_sync_info(ctx: &Context<'_>) -> Option<SyncInfoUpdatedNode> {
 pub fn sync_info_stream(
     receiver: broadcast::Receiver<ResolvedSubscription>,
 ) -> impl Stream<Item = SyncInfoUpdatedNode> {
-    let rx = receiver;
-
-    stream::unfold(rx, |mut rx| async move {
+    stream::unfold(receiver, |mut rx| async move {
         loop {
             match rx.recv().await {
                 Ok(ResolvedSubscription::SyncInfo {
