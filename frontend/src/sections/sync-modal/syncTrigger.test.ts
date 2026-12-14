@@ -34,11 +34,14 @@ const RUN_DONE = v7({
   },
 });
 
-type Handlers = { onEstablished?: () => void };
+type Handlers = {
+  onEstablished?: () => void;
+  onData: (data: unknown) => void;
+};
 const server = vi.hoisted(() => ({
   status: undefined as unknown,
   statusReads: 0,
-  subs: [] as { onEstablished?: () => void }[],
+  subs: [] as Handlers[],
 }));
 
 vi.mock('../../api/subscription', () => ({
@@ -77,13 +80,22 @@ vi.mock('../../domain/masterList/masterListResource', () => ({
 }));
 vi.mock('../../intl', () => ({ invalidateCustomTranslations: vi.fn() }));
 
-// Signed in with the live channel up and the pre-run status read, then Sync
-// now pressed — and no frame from the run ever arrives.
+// Signed in with the live channel up and its first frame (the pre-run status)
+// in, then Sync now pressed — and no frame from the run ever arrives.
 const armWithLiveChannelSilent = async () => {
   const store = await import('../../api/syncStore');
   const trigger = await import('./syncTrigger');
   store.startSyncWatch();
   server.subs[0].onEstablished?.();
+  server.subs[0].onData({
+    syncInfoUpdated: {
+      syncStatus: server.status,
+      numberOfRecordsInPushQueue: 0,
+      isSyncPaused: false,
+      isMaintenanceMode: false,
+      isSyncApiPaused: false,
+    },
+  });
   await vi.advanceTimersByTimeAsync(0);
   expect(store.liveConnected()).toBe(true);
   trigger.syncNow();

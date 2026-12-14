@@ -74,14 +74,12 @@ let establishedAt: number | undefined;
 let wasSyncing = false;
 let disposeReconnectTriggers: (() => void) | undefined;
 
-// The session's first status read (#3299). The stream sends no initial frame,
-// so every established channel is followed by a read (onEstablished below), and
-// on a page load that read is the first one. Reading as well while the channel
-// connects would send the same request twice, and reading INSTEAD, before the
-// channel is up, would miss a change made between the read and the
-// subscription starting (on a slow connection that gap is long). So the first
-// read waits for the channel, but no longer than this: if the channel is slow
-// or refused, the status is read without it.
+// The session's first status (#3299). The subscription's first frame is the
+// status as it stands — the server starts listening for changes before reading
+// it, so nothing changed in between is missed — and needs no read of ours on
+// connect or reconnect. A read while the channel connects would only repeat it.
+// So the first status waits for the channel, but no longer than this: if the
+// channel is slow or refused, the status is read without it.
 const FIRST_READ_WAIT_MS = 1_000;
 let firstReadTimer: number | undefined;
 let firstReadDone = false;
@@ -137,15 +135,14 @@ const connect = () => {
     onEstablished: () => {
       establishedAt = Date.now();
       setLiveConnected(true);
-      // This connection's read below is the session's first, if none was made.
+      // The subscription's first frame carries the status as it stands, so
+      // no read here: on a page load it is the session's first status, and
+      // after a reconnect it catches up on whatever changed while the channel
+      // was down. If the server can't read the status for it, the frame is
+      // skipped, and the sync cell's minutely read covers the session start.
       firstReadDone = true;
       if (firstReadTimer != null) clearTimeout(firstReadTimer);
       firstReadTimer = undefined;
-      // The stream sends no initial frame, so whatever changed while the
-      // channel was down — a run that started or finished, records queued —
-      // would otherwise stay unseen until the next change. One read catches
-      // up (dropped if a live frame lands first).
-      void pollSyncStatus();
     },
     onData: data => {
       // The delivery counter invalidates any in-flight fallback poll (see

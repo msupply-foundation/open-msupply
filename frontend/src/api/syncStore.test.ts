@@ -131,8 +131,9 @@ describe('live channel reconnect', () => {
 // The status reads at session start and on each established channel
 // (spec/sync-modal/contract.md § Channel heartbeat; #3299). A page load used to
 // read twice: once for the sync cell as it appeared, and once for the channel
-// a few ms later. Now the first read waits for the channel, so that one read
-// is also made after the subscription is up and misses no change.
+// a few ms later. Now the subscription's first frame carries the status, so a
+// channel that comes up needs no read at all; one is made only when the
+// channel is slow or fails.
 describe('status reads at session start', () => {
   const statusReads = async () => {
     const { graphqlFetch } = await import('./graphql');
@@ -141,28 +142,25 @@ describe('status reads at session start', () => {
     return fetch;
   };
 
-  it('reads once on a page load, after the channel is up', async () => {
+  it('makes no read on a page load whose channel comes up in time', async () => {
     const fetch = await statusReads();
     await load();
     vi.advanceTimersByTime(50);
-    expect(fetch).not.toHaveBeenCalled();
     subs[0].onEstablished?.();
-    expect(fetch).toHaveBeenCalledTimes(1);
     vi.advanceTimersByTime(60_000);
-    expect(fetch).toHaveBeenCalledTimes(1);
+    expect(fetch).not.toHaveBeenCalled();
   });
 
-  it('reads without the channel when it is slow, and again once it is up', async () => {
+  it('reads without the channel when it is slow, and not again once it is up', async () => {
     const fetch = await statusReads();
     await load();
     vi.advanceTimersByTime(999);
     expect(fetch).not.toHaveBeenCalled();
     vi.advanceTimersByTime(1);
     expect(fetch).toHaveBeenCalledTimes(1);
-    // The read came before the subscription, so a change between the two is
-    // only caught by the channel's own read.
+    // The channel's first frame catches any change since.
     subs[0].onEstablished?.();
-    expect(fetch).toHaveBeenCalledTimes(2);
+    expect(fetch).toHaveBeenCalledTimes(1);
   });
 
   it('reads at once when the channel fails before it is up', async () => {
@@ -170,15 +168,13 @@ describe('status reads at session start', () => {
     await load();
     subs[0].onFailure();
     expect(fetch).toHaveBeenCalledTimes(1);
-    // Not a second time when the wait runs out.
-    vi.advanceTimersByTime(999);
-    expect(fetch).toHaveBeenCalledTimes(1);
-    vi.advanceTimersByTime(1);
+    // Not a second time when the wait runs out, nor when it reconnects.
+    vi.advanceTimersByTime(1_000);
     subs[1].onEstablished?.();
-    expect(fetch).toHaveBeenCalledTimes(2);
+    expect(fetch).toHaveBeenCalledTimes(1);
   });
 
-  it('reads again on every reconnect', async () => {
+  it('makes no read on a reconnect: the first frame catches up', async () => {
     const fetch = await statusReads();
     await load();
     subs[0].onEstablished?.();
@@ -188,7 +184,7 @@ describe('status reads at session start', () => {
     subs[1].onFailure();
     vi.advanceTimersByTime(2_000);
     subs[2].onEstablished?.();
-    expect(fetch).toHaveBeenCalledTimes(3);
+    expect(fetch).not.toHaveBeenCalled();
   });
 
   it('does not read after logout, and the next session reads first again', async () => {

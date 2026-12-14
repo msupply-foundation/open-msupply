@@ -4654,6 +4654,7 @@ dependencies = [
  "graphql_core",
  "graphql_types",
  "http 1.4.0",
+ "log",
  "repository",
  "reqwest",
  "serde",
