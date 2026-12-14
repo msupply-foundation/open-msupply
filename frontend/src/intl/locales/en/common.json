@@ -37,6 +37,8 @@
   "asset-type.vaccine-carrier-freeze-free": "Vaccine carrier - freeze-free",
   "assets": "Assets",
   "auth.alert-title": "Authentication error",
+  "auth.no-site-access-message": "You no longer have access to any store on this site. Contact your administrator if you need access.",
+  "auth.no-site-access-title": "Access removed",
   "auth.no-store-assigned": "You are not assigned to any stores. Please login as a different user, or contact your administrator.",
   "auth.not-a-central-server": "Operation is only permitted on central server",
   "auth.permission-denied": "Permission denied",
