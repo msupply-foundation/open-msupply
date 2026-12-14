@@ -141,8 +141,7 @@ export interface ItemSearchProps {
 export const ItemSearch = (props: ItemSearchProps): JSX.Element => {
   // The fetcher reads these per call, so a later prop change is picked up on
   // the next fetch.
-  // eslint-disable-next-line solid/reactivity -- an accessor, read on each fetch
-  const basePage = itemPageFetcher(PAGE_SIZE, () => ({
+  const pageOptions = () => ({
     storeId: props.storeId,
     excludeItemIds: props.excludeItemIds,
     hasStockOnHand: props.hasStockOnHand,
@@ -152,7 +151,9 @@ export const ItemSearch = (props: ItemSearchProps): JSX.Element => {
     categoryName: props.categoryName,
     includeHiddenWithStock: props.includeHiddenWithStock,
     includeInactiveWithStock: props.includeInactiveWithStock,
-  }));
+  });
+  // eslint-disable-next-line solid/reactivity -- an accessor, read on each fetch
+  const basePage = itemPageFetcher(PAGE_SIZE, pageOptions);
 
   // itemId → already-on-document, filled page-by-page by the caller's
   // presentInDocument probe. Accumulates across pages; each probe answer
@@ -165,8 +166,12 @@ export const ItemSearch = (props: ItemSearchProps): JSX.Element => {
   // pop-in a beat after the list renders). A rejected probe is treated as a
   // failed one (undefined → page unmarked): the badges are an annotation, so
   // a probe fault must never take the option list down with it.
-  const fetchPage = async (search: string, offset: number) => {
-    const page = await basePage(search, offset);
+  const fetchPage = async (
+    search: string,
+    offset: number,
+    signal: AbortSignal
+  ) => {
+    const page = await basePage(search, offset, signal);
     const presence = props.presentInDocument;
     if (page && presence && page.nodes.length > 0) {
       const ids = page.nodes.map(node => node.id);
@@ -259,6 +264,9 @@ export const ItemSearch = (props: ItemSearchProps): JSX.Element => {
       inputTestId="item-search-input"
       focusTarget={props.focusTarget}
       fetchPage={fetchPage}
+      // A remembered answer is reused only while every option the fetch reads
+      // is the same (the items it leaves out change as lines are added).
+      reuseKey={() => JSON.stringify(pageOptions())}
       value={props.value}
       selected={seed()}
       itemToString={item => `${item.code} - ${item.name}`}

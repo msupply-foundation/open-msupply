@@ -5,9 +5,9 @@ import { createSearchCommit, SEARCH_DEBOUNCE_MS } from './searchCommit';
 /*
  * The free-text search's request behaviour, from
  * spec/ui-standards/inputs.md › Server-bound input: typing reaches the query
- * once per pause (300 ms by default), Enter or blur applies at once, a value
- * pending at teardown is dropped, and re-applying the value the query already
- * has issues nothing.
+ * once per pause (500 ms by default), a pause on one letter isn't searched for,
+ * Enter or blur applies at once, a value pending at teardown is dropped, and
+ * re-applying the value the query already has issues nothing.
  */
 
 const setup = (debounceMs?: number, initial = '') => {
@@ -32,7 +32,7 @@ beforeEach(() => vi.useFakeTimers());
 afterEach(() => vi.useRealTimers());
 
 describe('free-text search: typing is debounced before it reaches the query', () => {
-  it('shows each keystroke at once but searches once, 300 ms after the last', () => {
+  it('shows each keystroke at once but searches once, 500 ms after the last', () => {
     const { commit, searches } = setup();
     commit.input('p');
     commit.input('pa');
@@ -49,22 +49,22 @@ describe('free-text search: typing is debounced before it reaches the query', ()
 
   it('restarts the wait on every keystroke', () => {
     const { commit, searches } = setup();
-    commit.input('a');
-    vi.advanceTimersByTime(200);
     commit.input('ab');
-    vi.advanceTimersByTime(200);
+    vi.advanceTimersByTime(400);
+    commit.input('abc');
+    vi.advanceTimersByTime(400);
     expect(searches).toEqual([]);
     vi.advanceTimersByTime(100);
-    expect(searches).toEqual(['ab']);
+    expect(searches).toEqual(['abc']);
   });
 
   it('honours a different wait', () => {
-    const { commit, searches } = setup(500);
-    commit.input('x');
-    vi.advanceTimersByTime(300);
+    const { commit, searches } = setup(800);
+    commit.input('xy');
+    vi.advanceTimersByTime(500);
     expect(searches).toEqual([]);
-    vi.advanceTimersByTime(200);
-    expect(searches).toEqual(['x']);
+    vi.advanceTimersByTime(300);
+    expect(searches).toEqual(['xy']);
   });
 
   it('applies every keystroke at once with no wait, for a set narrowed in memory', () => {
@@ -72,6 +72,41 @@ describe('free-text search: typing is debounced before it reaches the query', ()
     commit.input('a');
     commit.input('ab');
     expect(searches).toEqual(['a', 'ab']);
+  });
+});
+
+describe('free-text search: one letter is not searched for (#3359)', () => {
+  it('a pause on one letter searches nothing, and the field keeps the letter', () => {
+    const { commit, searches } = setup();
+    commit.input('p');
+    vi.advanceTimersByTime(SEARCH_DEBOUNCE_MS);
+    expect(searches).toEqual([]);
+    expect(commit.shown()).toBe('p');
+
+    // Spaces at either end don't count towards the two.
+    commit.input(' p ');
+    vi.advanceTimersByTime(SEARCH_DEBOUNCE_MS);
+    expect(searches).toEqual([]);
+
+    commit.input('pa');
+    vi.advanceTimersByTime(SEARCH_DEBOUNCE_MS);
+    expect(searches).toEqual(['pa']);
+  });
+
+  it('deleting back to one letter takes the query back to everything', () => {
+    const { commit, committed, searches } = setup(undefined, 'para');
+    commit.input('p');
+    vi.advanceTimersByTime(SEARCH_DEBOUNCE_MS);
+    expect(searches).toEqual(['']);
+    expect(committed()).toBe('');
+    expect(commit.shown()).toBe('p');
+  });
+
+  it('Enter or blur applies one letter: a deliberate choice, not a pause', () => {
+    const { commit, searches } = setup();
+    commit.input('p');
+    commit.flush('p');
+    expect(searches).toEqual(['p']);
   });
 });
 

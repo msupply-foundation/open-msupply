@@ -181,25 +181,30 @@ export const namePageFetcher =
   ) =>
   async (
     search: string,
-    offset: number
+    offset: number,
+    signal?: AbortSignal
   ): Promise<Page<NameOption> | undefined> => {
-    const result = await graphqlFetch(SearchNames, {
-      storeId,
-      filter: {
-        ...roleFilter(role),
-        isVisible: true,
-        ...(narrowing.parties === 'internal' ? { isStore: true } : {}),
-        ...(narrowing.parties === 'external' ? FACILITY_ONLY : {}),
-        ...(narrowing.excludeId
-          ? { id: { notEqualTo: narrowing.excludeId } }
-          : {}),
-        ...(search ? { codeOrName: { like: search } } : {}),
+    const result = await graphqlFetch(
+      SearchNames,
+      {
+        storeId,
+        filter: {
+          ...roleFilter(role),
+          isVisible: true,
+          ...(narrowing.parties === 'internal' ? { isStore: true } : {}),
+          ...(narrowing.parties === 'external' ? FACILITY_ONLY : {}),
+          ...(narrowing.excludeId
+            ? { id: { notEqualTo: narrowing.excludeId } }
+            : {}),
+          ...(search ? { codeOrName: { like: search } } : {}),
+        },
+        // Sort by name ascending — stable across pages so infinite scroll doesn't
+        // reshuffle rows as new pages append.
+        sort: [{ key: 'name', desc: false }],
+        page: { first: pageSize, offset },
       },
-      // Sort by name ascending — stable across pages so infinite scroll doesn't
-      // reshuffle rows as new pages append.
-      sort: [{ key: 'name', desc: false }],
-      page: { first: pageSize, offset },
-    });
+      { signal }
+    );
     if (result.kind !== 'success') return undefined;
 
     const { names } = result.data;

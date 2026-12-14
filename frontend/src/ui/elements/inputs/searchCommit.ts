@@ -1,8 +1,9 @@
 import { createSignal } from 'solid-js';
 import { createDebounced } from '../../utils/createDebounced';
+import { SEARCH_DEBOUNCE_MS, tooShortToSearch } from '../../utils/serverSearch';
 
 /** The default wait before typed text reaches the query (ui-standards). */
-export const SEARCH_DEBOUNCE_MS = 300;
+export { SEARCH_DEBOUNCE_MS };
 
 export interface SearchCommitOptions {
   /** The value the query currently runs on (the parent's, often URL-backed). */
@@ -40,7 +41,11 @@ export interface SearchCommit {
  *
  * - typing is continuous input, so it reaches the query once per pause, not
  *   once per key, while the field shows every key at once;
- * - Enter or blur applies the text at once, never waiting out the timer;
+ * - typing that pauses on one letter isn't searched for (#3359): the query
+ *   goes back to everything while the field keeps the letter, since one
+ *   letter narrows too little to be worth a round trip;
+ * - Enter or blur applies the text at once, never waiting out the timer, and
+ *   applies one letter too: it is a deliberate choice, not a pause;
  * - text still pending when the field goes away is dropped, not applied:
  *   createDebounced cancels on its owner's cleanup, so a search the user was
  *   leaving can't land after they have moved on;
@@ -61,14 +66,21 @@ export const createSearchCommit = (
     // from the draft to the new committed value without showing the old one.
     setDraft(undefined);
   };
-  const debounced = createDebounced(apply, debounceMs);
+  // `chosen`: Enter or blur, which applies even one letter. A pause in typing
+  // doesn't: the query goes back to everything (if it isn't already) and the
+  // field keeps showing the letter as the pending text.
+  const settle = (value: string, chosen: boolean) => {
+    if (chosen || !tooShortToSearch(value)) return apply(value);
+    if (options.committed() !== '') options.onSearch('');
+  };
+  const debounced = createDebounced(settle, debounceMs);
 
   return {
     shown: () => draft() ?? options.committed(),
     input: value => {
       if (debounceMs <= 0) return apply(value);
       setDraft(value);
-      debounced(value);
+      debounced(value, false);
     },
     // Through the debounce rather than straight to apply: a blur the browser
     // reports after the field has gone (Safari and Firefox can) then runs
@@ -76,7 +88,7 @@ export const createSearchCommit = (
     flush: value => {
       if (debounceMs <= 0) return;
       setDraft(value);
-      debounced(value);
+      debounced(value, true);
       debounced.flush();
     },
     clear: () => {

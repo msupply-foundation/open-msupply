@@ -109,17 +109,25 @@ export const CreateAssetModal: Component<CreateAssetModalProps> = props => {
   // The catalogue-item picker: server-filtered and paged, because the catalogue
   // runs to hundreds of models. Narrowed by the chosen category where there is
   // one.
-  const fetchCatalogueItems = async (search: string, offset: number) => {
-    const result = await graphqlFetch(AssetCatalogueItemsList, {
-      filter: {
-        classId: { equalTo: CCE_CLASS_ID },
-        ...(form().categoryId
-          ? { categoryId: { equalTo: form().categoryId } }
-          : {}),
-        ...(search ? { search: { like: search } } : {}),
+  const fetchCatalogueItems = async (
+    search: string,
+    offset: number,
+    signal: AbortSignal
+  ) => {
+    const result = await graphqlFetch(
+      AssetCatalogueItemsList,
+      {
+        filter: {
+          classId: { equalTo: CCE_CLASS_ID },
+          ...(form().categoryId
+            ? { categoryId: { equalTo: form().categoryId } }
+            : {}),
+          ...(search ? { search: { like: search } } : {}),
+        },
+        page: { first: PAGE_SIZE, offset },
       },
-      page: { first: PAGE_SIZE, offset },
-    });
+      { signal }
+    );
     if (result.kind !== 'success') return undefined;
     return {
       nodes: result.data.assetCatalogueItems.nodes,
@@ -277,6 +285,8 @@ export const CreateAssetModal: Component<CreateAssetModalProps> = props => {
             inputTestId="catalogue-item-input"
             disabled={saving()}
             fetchPage={fetchCatalogueItems}
+            // The list follows the chosen category.
+            reuseKey={() => form().categoryId ?? ''}
             itemToString={catalogueItemLabel}
             itemToValue={item => item.id}
             value={form().catalogueItemId || undefined}

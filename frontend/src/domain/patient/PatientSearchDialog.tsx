@@ -1,4 +1,11 @@
-import { createEffect, createSignal, on, Show, type JSX } from 'solid-js';
+import {
+  createEffect,
+  createSignal,
+  on,
+  onCleanup,
+  Show,
+  type JSX,
+} from 'solid-js';
 import { createStore } from 'solid-js/store';
 import { hasPermission } from '../../store/storeContext';
 import { t, localeDateFormat } from '../../intl';
@@ -16,6 +23,12 @@ import { HStack } from '../../ui/layout/Stack/HStack';
 import { Text } from '../../ui/elements/typography/Text';
 import { DataTable } from '../../ui/elements/table/DataTable';
 import { createDebounced } from '../../ui/utils/createDebounced';
+import {
+  createAnswerMemory,
+  SEARCH_DEBOUNCE_MS,
+  SEARCH_MIN_CHARS,
+} from '../../ui/utils/serverSearch';
+import { writesSoFar } from '../../writeCount';
 import { createFocusTarget } from '../../ui/utils/createFocusTarget';
 import { smoothScrollOptions } from '../../ui/utils/createMediaQuery';
 import { PlusCircleIcon, RefreshIcon, SearchIcon } from '../../ui/icons';
@@ -28,6 +41,7 @@ import {
   fold,
   hasTerms,
   recentPatients,
+  type FindResult,
   type FindTerms,
   type PatientFindRow,
 } from './patientFind';
@@ -124,10 +138,25 @@ export interface PatientSearchDialogProps {
 }
 
 /**
+ * Terms worth searching for once typing pauses (#3359): a name or ID of at
+ * least SEARCH_MIN_CHARS characters, or a date of birth. One letter narrows
+ * too little to be worth a round trip; Enter searches for it anyway.
+ */
+const searchableOnPause = (terms: FindTerms) =>
+  [terms.lastName, terms.firstName, terms.id].some(
+    text => text.trim().length >= SEARCH_MIN_CHARS
+  ) || terms.dob !== undefined;
+
+/**
  * Finding a patient (#631 spike; spec/patients S2 step ①). One field per
  * thing a dispenser knows about the patient, searched once typing pauses or
  * straight away on Enter. Other facilities are searched automatically when
  * nothing matches here, and on request otherwise.
+ *
+ * Round trips (spec/ui-standards/inputs.md › Server-bound input, #3359): the
+ * pause is SEARCH_DEBOUNCE_MS, one letter alone isn't searched for until
+ * Enter, this store's first page for terms already searched is reused, and a
+ * search of this store that newer terms replace is aborted.
  */
 export const PatientSearchDialog = (
   props: PatientSearchDialogProps
@@ -144,6 +173,16 @@ export const PatientSearchDialog = (
   const [searched, setSearched] = createSignal<FindTerms>();
   let searchToken = 0;
   let centralToken = 0;
+  // This store's search on its way, aborted when newer terms replace it.
+  let localInFlight: AbortController | undefined;
+  const startLocal = () => {
+    localInFlight?.abort();
+    localInFlight = new AbortController();
+    return localInFlight.signal;
+  };
+  onCleanup(() => localInFlight?.abort());
+  // This store's first pages, by the terms they answer.
+  const remembered = createAnswerMemory<FindResult>();
   // A link to this store is answered after the dialog may have been
   // cancelled or reopened; choosing goes ahead only if it's still the same.
   let chooseToken = 0;
@@ -237,16 +276,29 @@ export const PatientSearchDialog = (
     // still due for the old terms is dropped.
     centralToken++;
     setChooseError(undefined);
-    if (!hasTerms(forTerms)) {
+    // Nothing to search for yet — or, on a pause, only one letter: the
+    // dialog shows its prompt (or recent patients) as with nothing typed.
+    if (!hasTerms(forTerms) || (!fromEnter && !searchableOnPause(forTerms))) {
+      localInFlight?.abort();
       setSearched(undefined);
       setLocal({ kind: 'idle' });
       setCentral({ kind: 'idle' });
       return;
     }
     setSearched(forTerms);
-    setLocal({ kind: 'searching', previous: pageOf(local()) });
-    const result = await findPatients(props.storeId, forTerms);
-    if (token !== searchToken) return;
+    const asked = JSON.stringify([props.storeId, forTerms]);
+    const known = remembered.recall(asked);
+    let result: FindResult | undefined;
+    if (known) {
+      localInFlight?.abort();
+      result = known;
+    } else {
+      setLocal({ kind: 'searching', previous: pageOf(local()) });
+      const writes = writesSoFar();
+      result = await findPatients(props.storeId, forTerms, 0, startLocal());
+      if (token !== searchToken) return;
+      if (result) remembered.keep(asked, result, writes);
+    }
     const rows = result?.rows ?? [];
     setLocal({ kind: 'done', rows, offset: 0, more: result?.more ?? false });
     if (rows.length > 0) setCentral({ kind: 'idle' });
@@ -266,7 +318,12 @@ export const PatientSearchDialog = (
     if (!forTerms) return;
     const token = ++searchToken;
     setLocal({ kind: 'searching', previous: pageOf(local()) });
-    const result = await findPatients(props.storeId, forTerms, offset);
+    const result = await findPatients(
+      props.storeId,
+      forTerms,
+      offset,
+      startLocal()
+    );
     if (token !== searchToken) return;
     setLocal({
       kind: 'done',
@@ -276,7 +333,10 @@ export const PatientSearchDialog = (
     });
   };
 
-  const search = createDebounced(() => void runSearch(false), 400);
+  const search = createDebounced(
+    () => void runSearch(false),
+    SEARCH_DEBOUNCE_MS
+  );
   const setField = <K extends keyof SearchFields>(key: K, value: string) => {
     setFields(key, value);
     search();

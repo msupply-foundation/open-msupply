@@ -44,6 +44,7 @@ export const StoreRatesPanel: Component<StoreRatesPanelProps> = props => {
   // what tables › pagination & scale forbids over an open-ended set.
   const stores = createPaginatedSearch<StoreOption>({
     fetchPage: storePageFetcher(),
+    reuseKey: () => '',
   });
 
   // Nothing to show yet: the first page is still coming. Later searches keep
