@@ -176,6 +176,16 @@ describe('findRepeats', () => {
     ).toMatchObject([{ op: 'inboundShipment', burst: true }]);
   });
 
+  it('never counts a save that is not GraphQL as sent again', () => {
+    // Two documents uploaded to one order: the bodies differ, unrecorded.
+    expect(
+      findRepeats([
+        http(0, 'POST /sync_files/purchase_order/po1'),
+        http(100, 'POST /sync_files/purchase_order/po1'),
+      ])
+    ).toEqual([]);
+  });
+
   it('does not count the same address with another query string', () => {
     expect(
       findRepeats([

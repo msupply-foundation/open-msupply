@@ -17,7 +17,8 @@
  * - a save: any mutation, or a request that isn't GraphQL and isn't a read
  *   (uploading or deleting a document). A save still on its way counts as
  *   in between: a request sent while it was in flight, and sent again once
- *   it was answered, is a refresh.
+ *   it was answered, is a refresh. A save that isn't GraphQL is never
+ *   listed itself: its body isn't recorded, so two uploads look the same.
  * - the page loading again, since everything loads afresh after it: a reload
  *   or a typed address by the test, or the app reloading itself (a display
  *   setting, a new version). A link to a download isn't a load: the page
@@ -92,7 +93,12 @@ export const findRepeats = (requests, burstMs = DEFAULT_BURST_MS) => {
     // Nothing saved since the previous one, and the page hasn't loaded again.
     // For a save sent twice, the last save IS the previous one, so it still
     // counts.
+    // A save that isn't GraphQL is never counted as sent again: its body
+    // isn't recorded, so two different files uploaded to one record look
+    // identical. It still starts a fresh count for everything else.
+    const unseenBody = request.kind === 'http' && isSave(request);
     if (
+      !unseenBody &&
       previous !== undefined &&
       previous >= lastSave &&
       previous > (lastLoad.get(request.page) ?? -1) &&
