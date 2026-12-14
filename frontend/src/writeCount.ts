@@ -8,8 +8,8 @@
  * request and trusts the answer only while the count is unchanged: a save sent
  * or finished at any point since then might have changed what the answer says.
  *
- * Top-level rather than in src/api so the shared UI layer (createPaginatedSearch)
- * can read it without importing the data layer.
+ * Top-level rather than in src/api so the shared UI layer
+ * (createPaginatedSearch) can read it without importing the data layer.
  */
 let writes = 0;
 
