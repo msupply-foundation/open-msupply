@@ -115,6 +115,13 @@ export interface AppShellProps {
    *  From the isCentralServer global, queried unauthenticated at startup. */
   isCentralServer?: boolean;
   /**
+   * The current page takes the whole viewport: no menu bar and no bottom bar,
+   * and no hamburger in the page's header, as there is no menu for it to
+   * open. For an area that brings its own way around and its own way out
+   * (Configure, #3326). Unlike full-screen mode, the page's header stays.
+   */
+  bare?: boolean;
+  /**
    * The current page — typically a composed <Page> frame (which supplies the
    * pinned-header / scrolling-body / side-panel / content-footer geometry;
    * see ui/layout/Page). The shell provides the space between the
@@ -223,6 +230,9 @@ export const AppShell = (props: AppShellProps) => {
   // here, outside the Page.
   const [panelOverlay, setPanelOverlay] = createSignal(false);
   const isOverlay = useIsNavOverlay();
+  // The menu bar and the bottom bar render: not in full-screen mode, and not
+  // around a page that takes the whole viewport.
+  const chromeShown = () => !fullScreen() && !props.bare;
   // No sync cell renders without both (a standalone central server has none).
   const hasSyncCell = () => !!props.syncStatus && !!props.onSyncNow;
   // The sync cell draws its own red start edge in error, which stands in for
@@ -251,7 +261,12 @@ export const AppShell = (props: AppShellProps) => {
   // collapsed state. Same structural rule as createSidePanelOpen owning Alt+M
   // (KB-R2): an action is created where the thing it acts on lives, so it cannot
   // be registered for a screen that has no such thing.
-  createAction({ name: 'cmdk.drawer-toggle', run: nav.toggleRail });
+  // Not around a bare page: there is no rail there to show or hide.
+  createAction({
+    name: 'cmdk.drawer-toggle',
+    run: nav.toggleRail,
+    disabled: () => props.bare === true,
+  });
 
   // Leaving overlay mode (e.g. widening the window) shouldn't strand an open
   // off-canvas panel — close it so the docked rail shows cleanly.
@@ -276,8 +291,14 @@ export const AppShell = (props: AppShellProps) => {
   };
 
   return (
-    <ShellNavContext.Provider value={{ isOverlay, openNav: nav.openOverlay }}>
-      <ShellOverlayContext.Provider value={{ setPanelOverlay }}>
+    <ShellNavContext.Provider
+      value={{
+        // No hamburger without a menu bar behind it.
+        isOverlay: () => isOverlay() && !props.bare,
+        openNav: nav.openOverlay,
+      }}
+    >
+      <ShellOverlayContext.Provider value={{ setPanelOverlay, panelOverlay }}>
         <ShellFullScreenContext.Provider
           value={{ isFullScreen: fullScreen, setFullScreen }}
         >
@@ -288,7 +309,9 @@ export const AppShell = (props: AppShellProps) => {
             {/* Inert while a page's slide-over covers the viewport (KB-X2/
               OMS-REG-KBD-02.2/.3) — these regions sit OUTSIDE the Page, so the panel cannot
               reach them itself. */}
-            <Show when={!fullScreen()}>
+            {/* A bare page (props.bare) hides the same two regions and keeps
+              its own header. */}
+            <Show when={chromeShown()}>
               <MenuBar
                 inert={panelOverlay()}
                 nav={nav}
@@ -312,7 +335,7 @@ export const AppShell = (props: AppShellProps) => {
                 in Settings › Display. The store name is shown as text, so the
                 store colour is never the sole active-store indicator (colour
                 independence). Hidden in full-screen mode, like the menu bar. */}
-              <Show when={!fullScreen()}>
+              <Show when={chromeShown()}>
                 <footer
                   class={styles.footer}
                   inert={panelOverlay()}

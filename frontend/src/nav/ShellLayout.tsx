@@ -1,4 +1,5 @@
 import {
+  createEffect,
   createMemo,
   createSignal,
   lazy,
@@ -34,6 +35,7 @@ import { authUser, logout, userDisplayName } from '../auth/authContext';
 import { storeCustomColour } from '../store/storeContext';
 import { isCentralServer, isCentralStandalone } from '../api/serverInfo';
 import { gateNav, routeAccess } from './navGates';
+import { isConfigurePath, rememberAppPath } from './appReturnPath';
 import {
   mergeUpperNav,
   pluginLeafByPath,
@@ -139,6 +141,14 @@ export const ShellLayout: Component<RouteSectionProps> = props => {
   // nested mount disabled all four at once (issue #1141).
   const relativePath = () =>
     storeRelativePath(location.pathname, params.storeId);
+
+  // Configure takes the whole page (#3326): the menu bar and the bottom bar
+  // are not drawn around it, and its own index carries "Back to app". Every
+  // address outside it is noted as the one that link returns to.
+  const wholePage = () => isConfigurePath(relativePath());
+  createEffect(() =>
+    rememberAppPath(params.storeId, relativePath(), location.search)
+  );
 
   // Sentinel for "no menu item matches this route": only `id` is consumed (the
   // menu highlights by id, and '' matches nothing). labelKey is never rendered
@@ -331,6 +341,7 @@ export const ShellLayout: Component<RouteSectionProps> = props => {
            re-colours the bar without a reload. */
         footerColour={storeCustomColour()}
         isCentralServer={isCentralServer()}
+        bare={wholePage()}
       >
         <KeyboardHost
           onSyncNow={syncNow}

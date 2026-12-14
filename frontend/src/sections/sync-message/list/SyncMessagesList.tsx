@@ -197,7 +197,10 @@ const SyncMessagesList: Component = () => {
     },
   ];
 
-  const crumbs = () => [{ label: t('manage') }, { label: t('sync-message') }];
+  const crumbs = () => [
+    { label: t('configure') },
+    { label: t('sync-message') },
+  ];
 
   return (
     <Page

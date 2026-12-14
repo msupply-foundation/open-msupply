@@ -189,10 +189,10 @@ describe('OMS-REG-MNG-02.32 — save-and-move-on is unavailable on the last row'
 });
 
 describe('OMS-REG-MNG-02.6 — the register is reached under Manage', () => {
-  it('routes to the store-relative manage/stores destination', () => {
+  it('routes to Configure › Stores (#3326)', () => {
     // The nav registry gates this destination on a central server; the route
     // itself carries no gate, because the read carries no requirement past
     // store access (rules § access).
-    expect(facilityRegisterPath('store-1')).toBe('/store-1/manage/stores');
+    expect(facilityRegisterPath('store-1')).toBe('/store-1/configure/stores');
   });
 });

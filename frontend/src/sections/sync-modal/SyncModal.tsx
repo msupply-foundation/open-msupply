@@ -125,11 +125,11 @@ export const SyncModal: Component<{
     onCleanup(() => void allowSleep());
   });
 
-  // Server-admin only: closes the modal and opens Settings, home of the sync
-  // settings.
+  // Server-admin only: closes the modal and opens Configure › Sync, home of
+  // the sync settings.
   const onSettings = () => {
     props.onClose();
-    navigate(`/${params.storeId}/settings`);
+    navigate(`/${params.storeId}/configure/sync`);
   };
 
   const lastSuccessTime = (finished: string): string =>

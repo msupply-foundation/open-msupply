@@ -29,16 +29,30 @@ vi.mock('../../api/serverInfo', () => ({
 }));
 
 const { navConfig } = await import('../../nav/navConfig');
-const { gateNav, routeAccess } = await import('../../nav/navGates');
+const { gateNav, routeAccess: navRouteAccess } =
+  await import('../../nav/navGates');
+const { CONFIGURE_PAGES, offeredPages, pageAccess, pageForPath } =
+  await import('@/sections/configure/configurePages');
 
-const COLD_CHAIN = 'cold-chain/equipment';
-const MANAGE = 'manage/equipment';
-
-const offeredPaths = () =>
-  gateNav(navConfig).flatMap(item => [
+// The menu's destinations plus the Configure pages (#3326), where this screen
+// moved from Manage; a Configure page's URL is judged by the Configure
+// registry.
+const offeredPaths = () => [
+  ...gateNav(navConfig).flatMap(item => [
     item.path,
     ...(item.children ?? []).map(child => child.path),
-  ]);
+  ]),
+  ...offeredPages().map(page => `configure/${page.slug}`),
+];
+const routeAccess = (path: string) => {
+  const page = pageForPath(path);
+  return page ? pageAccess(page) : navRouteAccess(path);
+};
+const configureEntry = (path: string) =>
+  CONFIGURE_PAGES.find(page => `configure/${page.slug}` === path);
+
+const COLD_CHAIN = 'cold-chain/equipment';
+const MANAGE = 'configure/equipment';
 
 beforeEach(() => {
   state.vaccineModule = false;
@@ -55,14 +69,11 @@ describe('the destination declares both of its gates', () => {
     expect(entry?.permission).toBe('ASSET_QUERY');
   });
 
-  it('names the second destination under Manage, behind BOTH gates', () => {
+  it('names the second destination in Configure, behind BOTH gates', () => {
     // The two are the same screens; only the store scope differs (rules › the
-    // two destinations). So the read permission is the same too — a Manage
-    // entry gated on the capability alone offers the register to a user whose
-    // very first query the server refuses.
-    const section = navConfig.find(item => item.path === 'manage');
-    const entry = section?.children?.find(child => child.path === MANAGE);
-    expect(entry?.gate).toBe('vaccineModule');
+    // two destinations). So the read permission is the same too.
+    const entry = configureEntry(MANAGE);
+    expect(entry?.gates).toEqual(['central', 'vaccineModule']);
     expect(entry?.permission).toBe('ASSET_QUERY');
   });
 });

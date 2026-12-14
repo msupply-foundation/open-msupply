@@ -34,6 +34,7 @@ vi.mock('../api/serverInfo', () => ({
 
 import { navConfig } from '../nav/navConfig';
 import { gateNav } from '../nav/navGates';
+import { offeredPages } from '../sections/configure/configurePages';
 import { setDictionaries, setLocale } from '../intl/intl';
 import commonEn from '../intl/locales/en/common.json';
 import { actionName, type KeyAction } from '../ui/utils/keyActions';
@@ -74,16 +75,30 @@ const withActions = (
 // asking time, so these names track the state as it is NOW, not as it was
 // when the set was registered.
 const names = (actions: KeyAction[]) =>
-  actions
-    .filter(action => action.disabled?.() !== true)
-    .map(actionName);
+  actions.filter(action => action.disabled?.() !== true).map(actionName);
 
 // What the menu offers this store, leaves only — the same shape navActions
 // derives, computed here from the registry rather than transcribed.
-const offeredLeafPaths = () =>
-  gateNav(navConfig).flatMap(item =>
+// Plus each Configure page offered (#3326), which keeps its own row.
+const offeredLeafPaths = () => [
+  ...gateNav(navConfig).flatMap(item =>
     item.children ? item.children.map(child => child.path) : [item.path]
-  );
+  ),
+  ...offeredPages().map(page => `configure/${page.slug}`),
+];
+
+describe('Configure pages in the palette (#3326)', () => {
+  it('lists a Configure page while it is offered, by its own name', () => {
+    withActions(actions => {
+      expect(names(actions)).toContain('Go to: Devices');
+      expect(names(actions)).not.toContain('Go to: Store properties');
+    });
+    state.central = true;
+    withActions(actions => {
+      expect(names(actions)).toContain('Go to: Store properties');
+    });
+  });
+});
 
 describe('palette destinations', () => {
   it('lists exactly the leaf destinations the menu offers', () => {

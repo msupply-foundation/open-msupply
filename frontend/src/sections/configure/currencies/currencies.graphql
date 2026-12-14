@@ -1,0 +1,75 @@
+# Configure › Master data › Currencies — the currencies suppliers can be paid
+# in, each with its rate against the home currency. Every currency comes back,
+# inactive ones too: a currency is never deleted (invoices and orders are
+# valued in it), only made inactive.
+#
+# `storeId` is the entered store: it authorises the call (EDIT_CENTRAL_DATA in
+# that store) and scopes nothing.
+query centralCurrencies($storeId: String!) {
+  centralServer {
+    currency {
+      currencies(storeId: $storeId) {
+        totalCount
+        nodes {
+          id
+          code
+          rate
+          isHomeCurrency
+          dateUpdated
+          isActive
+        }
+      }
+    }
+  }
+}
+
+# Add a currency. The id is client-supplied (a fresh uuid); `today` is the
+# user's own date, which the currency's dateUpdated is set to. A rejection's
+# `__typename` names the rule it broke (currencyEditor.ts maps it to a field).
+mutation insertCentralCurrency(
+  $storeId: String!
+  $input: InsertCentralCurrencyInput!
+  $today: NaiveDate
+) {
+  centralServer {
+    currency {
+      insertCurrency(storeId: $storeId, input: $input, today: $today) {
+        __typename
+        ... on CentralCurrencyNode {
+          id
+        }
+        ... on InsertCentralCurrencyError {
+          error {
+            __typename
+            description
+          }
+        }
+      }
+    }
+  }
+}
+
+# Change a currency. A field left out keeps its saved value. Made the home
+# currency, it takes the flag from the one that had it.
+mutation updateCentralCurrency(
+  $storeId: String!
+  $input: UpdateCentralCurrencyInput!
+  $today: NaiveDate
+) {
+  centralServer {
+    currency {
+      updateCurrency(storeId: $storeId, input: $input, today: $today) {
+        __typename
+        ... on CentralCurrencyNode {
+          id
+        }
+        ... on UpdateCentralCurrencyError {
+          error {
+            __typename
+            description
+          }
+        }
+      }
+    }
+  }
+}
