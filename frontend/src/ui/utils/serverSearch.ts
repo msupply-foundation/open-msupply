@@ -32,6 +32,14 @@ export const tooShortToSearch = (text: string): boolean => {
 };
 
 /**
+ * Whether an answer asked for at `at` (Date.now()), when writesSoFar() was
+ * `writes`, can still be shown without asking again: under SEARCH_REUSE_MS old,
+ * and no save sent or settled since.
+ */
+export const stillCurrent = (at: number, writes: number): boolean =>
+  Date.now() - at <= SEARCH_REUSE_MS && writes === writesSoFar();
+
+/**
  * Answers a search box has had, by what was asked (the text and anything else
  * the request read), reused for SEARCH_REUSE_MS. An answer is forgotten once a
  * save has been sent or has settled since its request started
@@ -45,20 +53,20 @@ export const tooShortToSearch = (text: string): boolean => {
  */
 export const createAnswerMemory = <T>() => {
   const held = new Map<string, { answer: T; at: number; writes: number }>();
+  const current = (asked: string) => {
+    const entry = held.get(asked);
+    if (!entry) return undefined;
+    if (!stillCurrent(entry.at, entry.writes)) {
+      held.delete(asked);
+      return undefined;
+    }
+    return entry;
+  };
   return {
     /** The answer to `asked`, if one is held and still current. */
-    recall: (asked: string): T | undefined => {
-      const entry = held.get(asked);
-      if (!entry) return undefined;
-      if (
-        Date.now() - entry.at > SEARCH_REUSE_MS ||
-        entry.writes !== writesSoFar()
-      ) {
-        held.delete(asked);
-        return undefined;
-      }
-      return entry.answer;
-    },
+    recall: (asked: string): T | undefined => current(asked)?.answer,
+    /** When the answer `recall` would give was asked for (Date.now()). */
+    answeredAt: (asked: string): number | undefined => current(asked)?.at,
     /**
      * Keep `answer` for `asked`. `writesAtStart` is writesSoFar() as the
      * request was sent: an answer a save overlapped isn't kept.

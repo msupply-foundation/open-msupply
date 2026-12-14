@@ -336,6 +336,69 @@ describe('createPaginatedSearch round trips', () => {
     });
   });
 
+  it('asks for the blank list again on one letter once a save has been made, or a minute has passed', async () => {
+    const { calls, fetchPage } = createFetcher();
+    await createRoot(async dispose => {
+      const search = createPaginatedSearch<string>({ fetchPage, reuseKey });
+      await respond(calls[0], page('alpha'));
+
+      // A save sent and settled since the blank list was asked for.
+      countWrite();
+      countWrite();
+      search.setSearch('a');
+      vi.advanceTimersByTime(SEARCH_DEBOUNCE_MS);
+      expect(calls).toHaveLength(2);
+      expect(calls[1].search).toBe('');
+      await respond(calls[1], page('alpha', 'amikacin'));
+      expect(search.items()).toEqual(['alpha', 'amikacin']);
+
+      // A minute on, one letter asks again too.
+      search.setSearch('al');
+      vi.advanceTimersByTime(SEARCH_DEBOUNCE_MS);
+      await respond(calls[2], page('alpha'));
+      vi.advanceTimersByTime(SEARCH_REUSE_MS);
+      search.setSearch('a');
+      vi.advanceTimersByTime(SEARCH_DEBOUNCE_MS);
+      expect(calls).toHaveLength(4);
+      expect(calls[3].search).toBe('');
+      dispose();
+    });
+  });
+
+  it('on one letter, the next page is the blank list’s, not a one-letter search', async () => {
+    const { calls, fetchPage } = createFetcher();
+    await createRoot(async dispose => {
+      const search = createPaginatedSearch<string>({ fetchPage, reuseKey });
+      await respond(calls[0], { nodes: ['alpha', 'beta'], totalCount: 4 });
+
+      search.setSearch('a');
+      vi.advanceTimersByTime(SEARCH_DEBOUNCE_MS);
+      search.loadMore();
+      expect(calls).toHaveLength(2);
+      expect(calls[1]).toMatchObject({ search: '', offset: 2 });
+      await respond(calls[1], { nodes: ['gamma', 'delta'], totalCount: 4 });
+      expect(search.items()).toEqual(['alpha', 'beta', 'gamma', 'delta']);
+      dispose();
+    });
+  });
+
+  it('during the wait after a keystroke, the next page is of the text the rows answer', async () => {
+    const { calls, fetchPage } = createFetcher();
+    await createRoot(async dispose => {
+      const search = createPaginatedSearch<string>({ fetchPage, reuseKey });
+      await respond(calls[0], page('alpha'));
+      search.setSearch('am');
+      vi.advanceTimersByTime(SEARCH_DEBOUNCE_MS);
+      await respond(calls[1], { nodes: ['amikacin'], totalCount: 2 });
+
+      // 'amo' typed; its search waits on the pause. The rows answer 'am'.
+      search.setSearch('amo');
+      search.loadMore();
+      expect(calls[2]).toMatchObject({ search: 'am', offset: 1 });
+      dispose();
+    });
+  });
+
   it('going back to text already searched reuses its answer without asking again', async () => {
     const { calls, fetchPage } = createFetcher();
     await createRoot(async dispose => {

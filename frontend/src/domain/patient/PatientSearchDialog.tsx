@@ -155,8 +155,9 @@ const searchableOnPause = (terms: FindTerms) =>
  *
  * Round trips (spec/ui-standards/inputs.md › Server-bound input, #3359): the
  * pause is SEARCH_DEBOUNCE_MS, one letter alone isn't searched for until
- * Enter, this store's first page for terms already searched is reused, and a
- * search of this store that newer terms replace is aborted.
+ * Enter, the first page for terms already searched is reused (this store's
+ * and other facilities'), and a search of this store that newer terms replace
+ * is aborted.
  */
 export const PatientSearchDialog = (
   props: PatientSearchDialogProps
@@ -183,6 +184,11 @@ export const PatientSearchDialog = (
   onCleanup(() => localInFlight?.abort());
   // This store's first pages, by the terms they answer.
   const remembered = createAnswerMemory<FindResult>();
+  // Other facilities' first pages, likewise: on a remote site that search
+  // goes to central, the slowest round trip the dialog makes.
+  const rememberedElsewhere = createAnswerMemory<FindResult>();
+  const askFor = (forTerms: FindTerms) =>
+    JSON.stringify([props.storeId, forTerms]);
   // A link to this store is answered after the dialog may have been
   // cancelled or reopened; choosing goes ahead only if it's still the same.
   let chooseToken = 0;
@@ -217,7 +223,16 @@ export const PatientSearchDialog = (
     skipCentral = false
   ) => {
     const token = ++centralToken;
+    // A first page answered for these terms under a minute ago, with no save
+    // since, is shown again rather than asked for.
+    const asked = offset === 0 ? askFor(forTerms) : undefined;
+    const known = asked ? rememberedElsewhere.recall(asked) : undefined;
+    if (known) {
+      setCentral({ kind: 'done', ...known, offset });
+      return;
+    }
     setCentral({ kind: 'searching', previous: pageOf(central()) });
+    const writes = writesSoFar();
     const outcome = await findOtherFacilityPatients(props.storeId, forTerms, {
       offset,
       skipCentral,
@@ -235,6 +250,13 @@ export const PatientSearchDialog = (
       centralDownAt = down ? Date.now() : 0;
       centralSlow = outcome.kind === 'slow';
     }
+    // Only a full answer is kept: with central skipped, it's this site's alone.
+    if (asked && outcome.kind === 'ok' && !skipCentral)
+      rememberedElsewhere.keep(
+        asked,
+        { rows: outcome.rows, more: outcome.more },
+        writes
+      );
     if (outcome.kind === 'ok')
       setCentral({
         kind: 'done',
@@ -286,7 +308,7 @@ export const PatientSearchDialog = (
       return;
     }
     setSearched(forTerms);
-    const asked = JSON.stringify([props.storeId, forTerms]);
+    const asked = askFor(forTerms);
     const known = remembered.recall(asked);
     let result: FindResult | undefined;
     if (known) {

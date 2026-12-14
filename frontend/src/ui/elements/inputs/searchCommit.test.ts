@@ -6,11 +6,13 @@ import { createSearchCommit, SEARCH_DEBOUNCE_MS } from './searchCommit';
  * The free-text search's request behaviour, from
  * spec/ui-standards/inputs.md › Server-bound input: typing reaches the query
  * once per pause (500 ms by default), a pause on one letter isn't searched for,
- * Enter or blur applies at once, a value pending at teardown is dropped, and
+ * Enter or blur settles it at once (only Enter applies one letter), a field
+ * that matches a whole value applies one character on a pause, a value
+ * pending at teardown is dropped, and
  * re-applying the value the query already has issues nothing.
  */
 
-const setup = (debounceMs?: number, initial = '') => {
+const setup = (debounceMs?: number, initial = '', exactMatch = false) => {
   const [committed, setCommitted] = createSignal(initial);
   const searches: string[] = [];
   let dispose = () => {};
@@ -23,6 +25,7 @@ const setup = (debounceMs?: number, initial = '') => {
         setCommitted(value);
       },
       debounceMs,
+      exactMatch,
     });
   });
   return { commit, committed, searches, dispose };
@@ -102,11 +105,36 @@ describe('free-text search: one letter is not searched for (#3359)', () => {
     expect(commit.shown()).toBe('p');
   });
 
-  it('Enter or blur applies one letter: a deliberate choice, not a pause', () => {
+  it('Enter applies one letter: a deliberate choice, not a pause', () => {
+    const { commit, searches } = setup();
+    commit.input('p');
+    commit.submit('p');
+    expect(searches).toEqual(['p']);
+  });
+
+  it('leaving the box on one letter is a pause, not a search for it', () => {
     const { commit, searches } = setup();
     commit.input('p');
     commit.flush('p');
-    expect(searches).toEqual(['p']);
+    expect(searches).toEqual([]);
+    expect(commit.shown()).toBe('p');
+
+    // From a longer search: the query goes back to everything.
+    const longer = setup(undefined, 'para');
+    longer.commit.input('p');
+    longer.commit.flush('p');
+    expect(longer.searches).toEqual(['']);
+    expect(longer.commit.shown()).toBe('p');
+  });
+
+  it('a field matching a whole value (an invoice number) applies one digit on a pause', () => {
+    const { commit, searches } = setup(undefined, '', true);
+    commit.input('7');
+    vi.advanceTimersByTime(SEARCH_DEBOUNCE_MS);
+    expect(searches).toEqual(['7']);
+    commit.input('8');
+    commit.flush('8');
+    expect(searches).toEqual(['7', '8']);
   });
 });
 
@@ -118,6 +146,10 @@ describe('free-text search: Enter or blur applies the text at once', () => {
     expect(searches).toEqual(['para']);
     vi.advanceTimersByTime(SEARCH_DEBOUNCE_MS);
     expect(searches).toEqual(['para']);
+
+    commit.input('parac');
+    commit.submit('parac');
+    expect(searches).toEqual(['para', 'parac']);
   });
 });
 

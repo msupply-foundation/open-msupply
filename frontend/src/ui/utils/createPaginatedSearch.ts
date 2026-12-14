@@ -4,6 +4,7 @@ import { createDebounced } from './createDebounced';
 import {
   createAnswerMemory,
   SEARCH_DEBOUNCE_MS,
+  stillCurrent,
   tooShortToSearch,
 } from './serverSearch';
 
@@ -181,8 +182,14 @@ export const createPaginatedSearch = <T>(
   // or on its way. Undefined once a reset abandons it. Asking for it again
   // issues nothing.
   let requested: string | undefined;
+  // When that was asked for, and writesSoFar() then: a request for it again is
+  // skipped only while the answer is as current as a remembered one would be.
+  let requestedAt = 0;
+  let requestedWrites = 0;
   const askFor = (value: string) =>
     `${options.reuseKey?.() ?? ''}\u0000${value}`;
+  const alreadyAsked = (value: string) =>
+    askFor(value) === requested && stillCurrent(requestedAt, requestedWrites);
   // The fetch on its way, aborted when a newer one replaces it.
   let inFlight: AbortController | undefined;
   const abortInFlight = () => {
@@ -215,7 +222,11 @@ export const createPaginatedSearch = <T>(
     const asked = askFor(value);
     if (offset === 0) {
       requested = asked;
+      requestedWrites = writesSoFar();
       const known = options.reuseKey ? remembered.recall(asked) : undefined;
+      requestedAt = known
+        ? (remembered.answeredAt(asked) ?? Date.now())
+        : Date.now();
       if (known) {
         fetching = false;
         batch(() => {
@@ -264,7 +275,7 @@ export const createPaginatedSearch = <T>(
   // Search text settles → reset to page 0. Debounced so we fire one request per
   // burst of keystrokes with the latest text (createDebounced buffers args).
   const runSearch = createDebounced((value: string) => {
-    if (askFor(value) === requested) return;
+    if (alreadyAsked(value)) return;
     void fetchAt(value, 0);
   }, options.debounceMs ?? SEARCH_DEBOUNCE_MS);
 
@@ -273,8 +284,10 @@ export const createPaginatedSearch = <T>(
     const ask = serverText(value);
     // Already answered or on its way (e.g. a second letter deleted, back to
     // one, which searches for blank like the first letter did): drop any
-    // search still waiting on the debounce and ask for nothing.
-    if (askFor(ask) === requested) return runSearch.cancel();
+    // search still waiting on the debounce and ask for nothing. Not once the
+    // answer is a minute old or a save has been made since it was asked for:
+    // then it is asked for again, like a remembered answer would be.
+    if (alreadyAsked(ask)) return runSearch.cancel();
     runSearch(ask);
   };
 
@@ -305,9 +318,14 @@ export const createPaginatedSearch = <T>(
     });
   };
 
+  // The next page of what the rows answer (`settled`), not of the text in the
+  // box: one letter is answered by the blank search, and text typed during the
+  // wait hasn't been asked for yet. Paging the box's text would add another
+  // search's rows after these.
   const loadMore = () => {
-    if (fetching || !hasMore()) return;
-    void fetchAt(search(), items().length);
+    const answered = settled();
+    if (fetching || !hasMore() || answered === undefined) return;
+    void fetchAt(answered, items().length);
   };
 
   // Eager (default): kick off the initial (empty-search) page so the list has

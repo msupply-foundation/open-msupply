@@ -16,6 +16,12 @@ export interface SearchCommitOptions {
    * Read once, when the field is created.
    */
   debounceMs?: number;
+  /**
+   * The query matches the whole value (an invoice number), not text that
+   * contains it, so one character narrows as much as any: a pause applies it
+   * like longer text. Read once, when the field is created.
+   */
+  exactMatch?: boolean;
 }
 
 export interface SearchCommit {
@@ -27,10 +33,16 @@ export interface SearchCommit {
   /** A keystroke: shown at once, applied after the wait. */
   input: (value: string) => void;
   /**
-   * Enter or blur: applies the text in the field now, without waiting. Does
-   * nothing once the field has gone, or when nothing is debounced.
+   * Blur: settles the text in the field now, without waiting, as a pause
+   * would — one letter isn't applied. Does nothing once the field has gone, or
+   * when nothing is debounced.
    */
   flush: (value: string) => void;
+  /**
+   * Enter: applies the text in the field now, one letter included. Does
+   * nothing once the field has gone, or when nothing is debounced.
+   */
+  submit: (value: string) => void;
   /** The clear button: a discrete choice, applied at once. */
   clear: () => void;
 }
@@ -44,8 +56,12 @@ export interface SearchCommit {
  * - typing that pauses on one letter isn't searched for (#3359): the query
  *   goes back to everything while the field keeps the letter, since one
  *   letter narrows too little to be worth a round trip;
- * - Enter or blur applies the text at once, never waiting out the timer, and
- *   applies one letter too: it is a deliberate choice, not a pause;
+ * - Enter or blur settles the text at once, never waiting out the timer;
+ *   Enter applies one letter too, as a deliberate choice, while blur treats it
+ *   like a pause — leaving the box to scroll or open a menu isn't asking for
+ *   a one-letter search;
+ * - a field whose query matches the whole value (exactMatch: an invoice
+ *   number) applies one character on a pause, since it narrows as much as any;
  * - text still pending when the field goes away is dropped, not applied:
  *   createDebounced cancels on its owner's cleanup, so a search the user was
  *   leaving can't land after they have moved on;
@@ -66,11 +82,12 @@ export const createSearchCommit = (
     // from the draft to the new committed value without showing the old one.
     setDraft(undefined);
   };
-  // `chosen`: Enter or blur, which applies even one letter. A pause in typing
-  // doesn't: the query goes back to everything (if it isn't already) and the
-  // field keeps showing the letter as the pending text.
+  // `chosen`: Enter, which applies even one letter. A pause in typing or a
+  // blur doesn't: the query goes back to everything (if it isn't already) and
+  // the field keeps showing the letter as the pending text.
   const settle = (value: string, chosen: boolean) => {
-    if (chosen || !tooShortToSearch(value)) return apply(value);
+    if (chosen || options.exactMatch || !tooShortToSearch(value))
+      return apply(value);
     if (options.committed() !== '') options.onSearch('');
   };
   const debounced = createDebounced(settle, debounceMs);
@@ -86,6 +103,12 @@ export const createSearchCommit = (
     // reports after the field has gone (Safari and Firefox can) then runs
     // nothing, because createDebounced runs nothing once its owner is gone.
     flush: value => {
+      if (debounceMs <= 0) return;
+      setDraft(value);
+      debounced(value, false);
+      debounced.flush();
+    },
+    submit: value => {
       if (debounceMs <= 0) return;
       setDraft(value);
       debounced(value, true);

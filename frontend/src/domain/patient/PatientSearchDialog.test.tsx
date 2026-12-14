@@ -549,6 +549,36 @@ describe('OMS-REG-DIS-01.56 — fewer round trips (#3359)', () => {
     expect(findPatients).toHaveBeenCalledTimes(3);
   });
 
+  it('reuses other facilities’ answer when going back to terms with no match here', async () => {
+    findPatients.mockResolvedValue(here([]));
+    findOtherFacilityPatients
+      .mockResolvedValue(ok([row('c3')]))
+      .mockResolvedValueOnce(ok([row('c1')]))
+      .mockResolvedValueOnce(ok([row('c2')]));
+    mount();
+    type('lastName', 'Smith');
+    await pause();
+    type('lastName', 'Smithe');
+    await pause();
+    expect(centralRows()).toEqual(['c2']);
+
+    // A backspace: 'Smith' was answered here and elsewhere a moment ago.
+    type('lastName', 'Smith');
+    await pause();
+    expect(findPatients).toHaveBeenCalledTimes(2);
+    expect(findOtherFacilityPatients).toHaveBeenCalledTimes(2);
+    expect(centralRows()).toEqual(['c1']);
+
+    // After a save, both are asked again.
+    countWrite();
+    countWrite();
+    type('lastName', 'Smithe');
+    await pause();
+    expect(findPatients).toHaveBeenCalledTimes(3);
+    expect(findOtherFacilityPatients).toHaveBeenCalledTimes(3);
+    expect(centralRows()).toEqual(['c3']);
+  });
+
   it('aborts this store’s search when newer terms replace it', async () => {
     const older = deferred<FindResult>();
     findPatients

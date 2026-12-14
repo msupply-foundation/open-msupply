@@ -39,9 +39,9 @@ export interface SearchFieldProps {
  * A TextField with a magnifier at its start and a clear button at its end, so
  * its frame, focus ring and sizes are the inputs' own. What it adds is when
  * the search is applied (createSearchCommit, spec/ui-standards/inputs.md ›
- * Server-bound input): typing waits for a pause, Enter or blur applies at
- * once, the clear button applies at once, and text pending when the field
- * goes away is dropped.
+ * Server-bound input): typing waits for a pause, Enter or blur settles it at
+ * once (only Enter applies a single letter), the clear button applies at
+ * once, and text pending when the field goes away is dropped.
  */
 export const SearchField = (props: SearchFieldProps) => {
   const commit = createSearchCommit({
@@ -71,7 +71,7 @@ export const SearchField = (props: SearchFieldProps) => {
       value={commit.shown()}
       onInput={e => commit.input(e.currentTarget.value)}
       onKeyDown={e => {
-        if (e.key === 'Enter') commit.flush(e.currentTarget.value);
+        if (e.key === 'Enter') commit.submit(e.currentTarget.value);
       }}
       onBlur={e => commit.flush(e.currentTarget.value)}
       startAdornment={<SearchIcon />}

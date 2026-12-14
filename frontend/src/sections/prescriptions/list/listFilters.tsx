@@ -125,6 +125,8 @@ const FILTERS: Filter<PrescriptionFilter>[] =
           label={t('label.invoice-number')}
           testId={props.testId}
           value={`${props.filter().invoiceNumber?.equalTo ?? ''}`}
+          // One digit is a whole invoice number: applied on a pause too.
+          exactMatch
           onInput={value => {
             const parsed = Number(value);
             props.setPartialFilter({
