@@ -49,9 +49,17 @@ const build = (scope: string): CachedReader =>
     const noSuspense = createMemo(() => gated(resource) ?? [], undefined, {
       equals: sameFetchedValue,
     });
+    // The first fetch only. The scope never changes, so any later load is a
+    // refetch of definitions already on screen (after a sync), and reading it
+    // as loading would swap the custom-fields tabs for a spinner on every
+    // completed run (OMS-REG-SYNC-03.32). An owned memo, like noSuspense, so
+    // the state churn of a refetch wakes no reader.
+    const loading = createMemo(
+      () => resource.state === 'unresolved' || resource.state === 'pending'
+    );
     return {
       noSuspense,
-      loading: () => resource.loading,
+      loading,
       refetch: () => {
         void refetch();
       },

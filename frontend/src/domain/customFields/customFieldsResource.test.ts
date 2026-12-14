@@ -76,6 +76,26 @@ describe('invalidateCustomFieldDefinitions', () => {
     dispose();
   });
 
+  it('reads as loading only for the first fetch, not while a read scope refetches', async () => {
+    const { customFieldDefinitions, invalidateCustomFieldDefinitions } =
+      await import('./customFieldsResource');
+    const reader = customFieldDefinitions('NAME');
+    const seen: boolean[] = [];
+    const dispose = createRoot(d => {
+      createComputed(() => seen.push(reader.loading()));
+      return d;
+    });
+    await settle();
+    expect(seen).toEqual([true, false]);
+
+    invalidateCustomFieldDefinitions();
+    expect(reader.loading()).toBe(false);
+    await settle();
+    expect(seen).toEqual([true, false]);
+
+    dispose();
+  });
+
   it('fetches nothing for a scope never read', async () => {
     const { invalidateCustomFieldDefinitions } =
       await import('./customFieldsResource');

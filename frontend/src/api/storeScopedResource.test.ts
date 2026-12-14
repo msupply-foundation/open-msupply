@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { createComputed, createRoot } from 'solid-js';
+import { createComputed, createRoot, createSignal } from 'solid-js';
 import { createStoreScopedResource } from './storeScopedResource';
 
 /*
@@ -166,6 +166,67 @@ describe('createStoreScopedResource invalidate', () => {
       return d;
     });
     expect(calls).toHaveLength(1);
+
+    dispose();
+  });
+});
+
+// `loading` means "no list for the current store to show", not "a fetch is in
+// flight": the post-sync refresh refetches every read cache on each completed
+// run, and pickers and forms gated on `loading` would otherwise blank or
+// remount each time (OMS-REG-SYNC-03.32).
+describe('createStoreScopedResource loading', () => {
+  it('stays false while a read cache refetches its current store, whatever the refetch returns', async () => {
+    const { calls, fetcher } = createFetcher();
+    const res = createStoreScopedResource<Row>(() => 'store-1', fetcher);
+
+    const seen: boolean[] = [];
+    const dispose = createRoot(d => {
+      createComputed(() => seen.push(res.loading()));
+      return d;
+    });
+    expect(seen).toEqual([true]); // first load: nothing to show yet
+
+    calls[0].resolve(rows());
+    await settle();
+    expect(seen).toEqual([true, false]);
+
+    res.invalidate();
+    expect(res.loading()).toBe(false);
+    calls[1].resolve(rows());
+    await settle();
+
+    const saving = res.refetch();
+    expect(res.loading()).toBe(false);
+    calls[2].resolve([...rows(), { id: 'stage-3', priority: 3 }]);
+    await saving;
+    await settle();
+
+    // Never read as loading again, and no consumer was woken by the churn.
+    expect(seen).toEqual([true, false]);
+
+    dispose();
+  });
+
+  it('reads as loading after a store switch until the new store’s list arrives', async () => {
+    const { calls, fetcher } = createFetcher();
+    const [store, setStore] = createSignal('store-1');
+    const res = createStoreScopedResource<Row>(store, fetcher);
+
+    const dispose = createRoot(d => {
+      createComputed(() => res.loading());
+      return d;
+    });
+    calls[0].resolve(rows());
+    await settle();
+    expect(res.loading()).toBe(false);
+
+    setStore('store-2');
+    expect(res.loading()).toBe(true);
+    calls[1].resolve([{ id: 'other', priority: 1 }]);
+    await settle();
+    expect(res.loading()).toBe(false);
+    expect(res.noSuspense().map(r => r.id)).toEqual(['other']);
 
     dispose();
   });

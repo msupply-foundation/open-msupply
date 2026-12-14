@@ -56,7 +56,13 @@ export type StoreScopedResource<T> = {
    * every load.
    */
   noSuspense: () => T[];
-  /** True while a fetch for the current store is in flight. */
+  /**
+   * True while there is no list for the current store to show: the first load,
+   * and after a store switch until the new store's list arrives. A refetch of
+   * the current store's list (after a sync or a save) leaves it false: the held
+   * list stays on screen and updates in place, so a picker or form gated on
+   * `loading` never blanks or remounts for it (OMS-REG-SYNC-03.32).
+   */
   loading: () => boolean;
   /** Force a refetch now (e.g. after a mutation that changed the list).
    * Awaitable. NB: arms the lazy cache — refetching a never-read cache builds
@@ -84,42 +90,57 @@ export function createStoreScopedResource<T>(
 
   const build = (): StoreScopedResource<T> =>
     createRoot(() => {
-      const [resource, { refetch }] = createResource(
-        storeId,
-        async id => (await fetcher(id)) ?? []
+      // Each load records the store it was fetched for, so `loading` can tell
+      // a refetch of the current store's list from a store switch.
+      const [resource, { refetch }] = createResource(storeId, async id => ({
+        storeId: id,
+        rows: (await fetcher(id)) ?? [],
+      }));
+      // No-suspend read: the shared `gated` gate (NOT `.latest`, which still
+      // suspends on the first pending read — the exact remount bug, see the
+      // type doc / kdd/state-management). 'refreshing' keeps the prior value
+      // during a refetch; any other state falls back to []. Never trips the
+      // boundary, first read or later.
+      //
+      // An OWNED MEMO, not a plain accessor, and that is load-bearing
+      // (kdd/state-management decision 5; pitfalls §16): Solid flips
+      // `resource.state` on EVERY load (ready → refreshing → ready), value
+      // change or not, so a plain accessor would wake every consumer twice per
+      // refetch — under the post-sync refresh, on every completed run. The memo
+      // re-runs on that churn but its unchanged output stops the propagation
+      // here. `equals: sameFetchedValue` extends the boundary to fetchers that
+      // REBUILD their value every load (vvmStatus's sort, tableConfig's parse —
+      // and the fresh `[]` a failed fetch yields): structurally equal data
+      // keeps the ORIGINAL array, so consumers can never observe an unchanged
+      // refresh. The stringify only runs when the reference actually changed
+      // (`===` is its fast path).
+      //
+      // The read itself goes through `gated` — the one canonical spelling of
+      // the read-safety gate (api/gated.ts), so this stays in step with the
+      // 20-odd call sites that use it rather than restating the state check.
+      const noSuspense = createMemo(
+        () => gated(resource)?.rows ?? [],
+        undefined,
+        {
+          equals: sameFetchedValue,
+        }
       );
+      // "Nothing to show for the current store yet", not "a fetch is in
+      // flight": a refetch of the same store's list must not read as loading,
+      // or every picker and form gated on it blanks on each completed sync run
+      // (OMS-REG-SYNC-03.32). An owned memo for the same reason as noSuspense:
+      // the state churn of every load stops here.
+      const loading = createMemo(() => {
+        const id = storeId();
+        return id != null && gated(resource)?.storeId !== id;
+      });
       return {
         // Idiomatic resource read — suspends an ancestor <Suspense> on the
-        // first pending read. `?? []` only matters once resolved (the resource
-        // always fetches to `T[]`); while pending, reading `resource()`
-        // suspends before this runs.
-        suspends: () => resource() ?? [],
-        // No-suspend read: the shared `gated` gate (NOT `.latest`, which still
-        // suspends on the first pending read — the exact remount bug, see the
-        // type doc / kdd/state-management). 'refreshing' keeps the prior value
-        // during a refetch; any other state falls back to []. Never trips the
-        // boundary, first read or later.
-        //
-        // An OWNED MEMO, not a plain accessor, and that is load-bearing
-        // (kdd/state-management decision 5; pitfalls §16): Solid flips
-        // `resource.state` on EVERY load (ready → refreshing → ready), value
-        // change or not, so a plain accessor would wake every consumer twice
-        // per refetch — under the post-sync refresh, every couple of seconds.
-        // The memo re-runs on that churn but its unchanged output stops the
-        // propagation here. `equals: sameFetchedValue` extends the boundary to
-        // fetchers that REBUILD their value every load (vvmStatus's sort,
-        // tableConfig's parse — and the fresh `[]` a failed fetch yields):
-        // structurally equal data keeps the ORIGINAL array, so consumers can
-        // never observe an unchanged refresh. The stringify only runs when the
-        // reference actually changed (`===` is its fast path).
-        //
-        // The read itself goes through `gated` — the one canonical spelling of
-        // the read-safety gate (api/gated.ts), so this stays in step with the
-        // 20-odd call sites that use it rather than restating the state check.
-        noSuspense: createMemo(() => gated(resource) ?? [], undefined, {
-          equals: sameFetchedValue,
-        }),
-        loading: () => resource.loading,
+        // first pending read. `?? []` only matters once resolved; while
+        // pending, reading `resource()` suspends before this runs.
+        suspends: () => resource()?.rows ?? [],
+        noSuspense,
+        loading,
         refetch: async () => {
           await refetch();
         },
