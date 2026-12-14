@@ -26,8 +26,10 @@ import { createStackEntry } from './dialogStack';
 import {
   DialogConfirmContext,
   enterTarget,
+  firstRefusal,
   saveTarget,
   saveUnlisted,
+  withRefusal,
   type ConfirmClaim,
   type ConfirmRole,
   type DialogConfirmSlots,
@@ -566,6 +568,9 @@ export const Dialog = (props: DialogProps) => {
    * footer's role; that is the constraint this note records.
    */
   const claims = new Map<ConfirmRole, ConfirmClaim>();
+  const [refusals, setRefusals] = createSignal<ReadonlyMap<object, string>>(
+    new Map()
+  );
   const confirmSlots: DialogConfirmSlots = {
     claim: (role, claim) => {
       // Two buttons claiming one role means the footer has two confirms and only
@@ -583,6 +588,10 @@ export const Dialog = (props: DialogProps) => {
       if (claims.get(role) === claim) claims.delete(role);
     },
     get: role => claims.get(role),
+    // A signal, unlike the claims: the confirms render withheld from it.
+    refuse: (entry, reason) =>
+      setRefusals(prev => withRefusal(prev, entry, reason)),
+    refusal: () => firstRefusal(refusals()),
   };
 
   /*
@@ -744,7 +753,8 @@ export const Dialog = (props: DialogProps) => {
     createAction({
       name: 'button.save',
       shortcut: ALT_S,
-      run: () => saveTarget(lookup)?.activate(),
+      // A date typed but not yet committed must be read before Save runs.
+      run: () => saveTarget(lookup)?.activate({ focus: true }),
       disabled: () => saveUnlisted(lookup),
       // A Save withheld for a permission is listed unavailable with its
       // reason (KB-P6), not as an ordinary entry that does nothing.

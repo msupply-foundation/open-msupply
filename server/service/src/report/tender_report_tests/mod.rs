@@ -216,6 +216,7 @@ impl Fixture {
             .report_service
             .generate_html_report(
                 &self.base_dir,
+                "test_user",
                 &report,
                 data,
                 Some(arguments),
@@ -227,7 +228,10 @@ impl Fixture {
             .unwrap_or_else(|err| panic!("{code} generates: {err:?}"));
         StaticFileService::new(&self.base_dir)
             .unwrap()
-            .find_file(&file_id, StaticFileCategory::Temporary)
+            .find_file(
+                &file_id,
+                StaticFileCategory::Temporary("test_user".to_string()),
+            )
             .unwrap()
             .expect("the generated file is stored")
             .path

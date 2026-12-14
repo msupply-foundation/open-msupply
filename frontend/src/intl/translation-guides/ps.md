@@ -156,3 +156,4 @@ Settled by the drafts, not yet by a Pashto reviewer.
   Supply-chain users may read it as customs, so the drafts use the verbal nouns _واردول او
   صادرول_.
 - **«…» around a named button** (2026-12-09): `tender.sourcing.confirmed-success` and `confirmed-success_bid` say _«…» کېکاږئ_, against the house _په 'X' کلیک وکړئ_. The new `confirmed-locked-yourself` strings follow the house form; a reviewer should pick one for the tender screens.
+- **move** (relocate): _ولیږدول_ in the tender strings and `server-error.LocksOutSelf`, but _ولیږئ_ (send) in `messages.confirm-clear-hardware-id`.

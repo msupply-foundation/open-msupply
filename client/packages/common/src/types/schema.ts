@@ -10157,7 +10157,9 @@ export enum PreferenceKey {
   RequisitionAutoFinalise = 'requisitionAutoFinalise',
   SecondThresholdForExpiringItems = 'secondThresholdForExpiringItems',
   SelectDestinationStoreForAnInternalOrder = 'selectDestinationStoreForAnInternalOrder',
+  ShowActivityInInternalOrders = 'showActivityInInternalOrders',
   ShowContactTracing = 'showContactTracing',
+  ShowForecastingInInternalOrders = 'showForecastingInInternalOrders',
   ShowIndicativePriceInRequisitions = 'showIndicativePriceInRequisitions',
   SkipIntermediateStatusesInOutbound = 'skipIntermediateStatusesInOutbound',
   SortByVvmStatusThenExpiry = 'sortByVvmStatusThenExpiry',
@@ -10276,7 +10278,9 @@ export type PreferencesNode = {
   requisitionAutoFinalise: Scalars['Boolean']['output'];
   secondThresholdForExpiringItems: Scalars['Int']['output'];
   selectDestinationStoreForAnInternalOrder: Scalars['Boolean']['output'];
+  showActivityInInternalOrders: Scalars['Boolean']['output'];
   showContactTracing: Scalars['Boolean']['output'];
+  showForecastingInInternalOrders: Scalars['Boolean']['output'];
   showIndicativePriceInRequisitions: Scalars['Boolean']['output'];
   sortByVvmStatusThenExpiry: Scalars['Boolean']['output'];
   /**
@@ -11263,6 +11267,11 @@ export type Queries = {
    * `totalCount` counts groups.
    */
   stockLineGroups: StockLineGroupsResponse;
+  /**
+   * Ids of the stock lines on this site's active stores whose ledger doesn't match their
+   * stock on hand.
+   */
+  stockLineLedgerDiscrepancies: Array<Scalars['String']['output']>;
   /** Query for "stock_line" entries */
   stockLines: StockLinesResponse;
   stockRelocation: StockRelocationResponse;
@@ -17778,7 +17787,9 @@ export type UpsertPreferencesInput = {
   selectDestinationStoreForAnInternalOrder?: InputMaybe<
     Array<BoolStorePrefInput>
   >;
+  showActivityInInternalOrders?: InputMaybe<Array<BoolStorePrefInput>>;
   showContactTracing?: InputMaybe<Scalars['Boolean']['input']>;
+  showForecastingInInternalOrders?: InputMaybe<Array<BoolStorePrefInput>>;
   showIndicativePriceInRequisitions?: InputMaybe<Array<BoolStorePrefInput>>;
   sortByVvmStatusThenExpiry?: InputMaybe<Array<BoolStorePrefInput>>;
   startWithUnnamedPatient?: InputMaybe<Scalars['Boolean']['input']>;
