@@ -226,7 +226,7 @@ async fn prints_the_visit_fee_with_only_its_amount() {
         .unwrap()
         .find_file(
             printed["fileId"].as_str().unwrap(),
-            StaticFileCategory::Temporary,
+            StaticFileCategory::Temporary(DISPENSER.to_string()),
         )
         .unwrap()
         .expect("the printed receipt is stored")
