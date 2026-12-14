@@ -8,7 +8,9 @@ use graphql_core::{
     generic_inputs::{PrintReportSortInput, report_sort_to_typed_sort},
     map_filter,
     pagination::PaginationInput,
-    standard_graphql_error::{StandardGraphqlError, list_error_to_gql_err, validate_auth},
+    standard_graphql_error::{
+        StandardGraphqlError, has_access, list_error_to_gql_err, validate_auth,
+    },
 };
 use graphql_types::types::{
     DraftStockOutItemData, EqualFilterInvoiceStatusInput, EqualFilterInvoiceTypeInput,
@@ -21,7 +23,7 @@ use repository::{
 };
 use service::{
     auth::{
-        AuthError, Resource, ResourceAccessRequest, invoice_lines_resources, invoice_view_resource,
+        Resource, ResourceAccessRequest, invoice_lines_resources, invoice_view_resource,
         stock_out_edit_resource,
     },
     invoice_line::query::GetInvoiceLinesError,
@@ -271,7 +273,14 @@ pub fn draft_outbound_lines(
         .as_ref()
         .and_then(|invoice| stock_out_edit_resource(&invoice.r#type))
     {
-        Some(edit_resource) => has_access(ctx, edit_resource, store_id)?,
+        Some(edit_resource) => has_access(
+            ctx,
+            &ResourceAccessRequest {
+                resource: edit_resource,
+                store_id: Some(store_id.to_string()),
+                require_central_standalone: false,
+            },
+        )?,
         None => false,
     };
 
@@ -299,29 +308,5 @@ pub fn draft_outbound_lines(
         let formatted_error = format!("{err:#?}");
         log::error!("Draft outbound lines generation error: {formatted_error}");
         Err(list_error_to_gql_err(err))
-    }
-}
-
-/// Whether the user may use `resource` in the store, without refusing the request when they
-/// can't.
-fn has_access(ctx: &Context<'_>, resource: Resource, store_id: &str) -> Result<bool> {
-    let service_provider = ctx.service_provider();
-    let service_ctx = service_provider.basic_context()?;
-    match service_provider.validation_service.validate(
-        &service_ctx,
-        ctx.get_auth_data(),
-        &ctx.get_auth_token(),
-        &ctx.get_override_user_id(),
-        &ResourceAccessRequest {
-            resource,
-            store_id: Some(store_id.to_string()),
-            require_central_standalone: false,
-        },
-    ) {
-        Ok(_) => Ok(true),
-        Err(AuthError::Denied(_)) => Ok(false),
-        Err(AuthError::InternalError(err)) => {
-            Err(StandardGraphqlError::InternalError(err).extend())
-        }
     }
 }

@@ -1,5 +1,7 @@
 //! Which view permission reading an invoice, or its lines, needs (#2603). One place for the
 //! rule, so `invoice`, `invoices` and `invoiceLines` can't disagree about what a record needs.
+//! Also the edit permission for a stock-out invoice's lines, which decides whether reading a
+//! line's batches includes the store's other batches to pick from (#2454).
 
 use std::collections::HashMap;
 

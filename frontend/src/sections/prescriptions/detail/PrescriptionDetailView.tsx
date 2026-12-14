@@ -218,6 +218,15 @@ const PrescriptionDetailView: Component = () => {
 
   const status = () => asPrescriptionStatus(info()?.status ?? 'CANCELLED');
   const disabled = () => isReadOnly(status());
+  // Without the edit permission the server refuses every write, and reading a
+  // line's batches returns only those the record already issued (#2454). So
+  // the editor would offer nothing to pick: lines open read-only instead, and
+  // Add item and the scanner stay shown, disabled with this reason (outbound's
+  // `canEdit`). The rest of the screen's controls are #3224.
+  const editReason = () =>
+    hasPermission('PRESCRIPTION_MUTATE')
+      ? undefined
+      : t('messages.edit-dispense-not-allowed');
   // A placeholder on a record that can still change: a VERIFIED record keeps
   // its placeholders (rules › prescribed quantity), and they need no more work.
   const isOpenPlaceholder = (line: Line) =>
@@ -234,7 +243,7 @@ const PrescriptionDetailView: Component = () => {
   const issueScan = createIssueScanHost({
     owner: 'prescription',
     storeId: () => params.storeId,
-    disabled: () => !info() || disabled(),
+    disabled: () => !info() || disabled() || editReason() !== undefined,
     editorOpen: () => editState() != null,
     openEditor: scan => openEditor({ scan }),
     masterListId: () => info()?.programId ?? undefined,
@@ -361,6 +370,7 @@ const PrescriptionDetailView: Component = () => {
     name: 'button.add-item',
     run: () => openEditor({}),
     disabled: () => !info() || disabled(),
+    disabledReason: editReason,
   });
 
   // Alt+L — print prescription labels (KB-R1's binding table, ui-surface S2). A
@@ -398,11 +408,12 @@ const PrescriptionDetailView: Component = () => {
         : undefined;
 
   // Row selection opens S4 for the row's item — the editor while editable
-  // (.55), its read-only face once it isn't (.73). Never a navigation away:
+  // (.55), its read-only face once it isn't (.73) or the user can't edit
+  // dispensing records (#2454). Never a navigation away:
   // what the reader wants is the directions the item was dispensed with, and
   // they live on the line.
   const openRow = (line: Line) => {
-    if (disabled()) setViewItemId(line.itemId);
+    if (disabled() || editReason()) setViewItemId(line.itemId);
     else
       openEditor({
         itemId: line.itemId,
@@ -612,6 +623,8 @@ const PrescriptionDetailView: Component = () => {
                       icon={<PlusCircleIcon />}
                       shortcut={ALT_N}
                       data-testid="add-item-button"
+                      disabled={!!editReason()}
+                      disabledReason={editReason()}
                       onClick={() => openEditor({})}
                     >
                       {t('button.add-item')}
@@ -622,7 +635,12 @@ const PrescriptionDetailView: Component = () => {
                       on receiving. Nothing renders here for a hardware
                       scanner, whose status is the field cluster's trailing
                       note. */}
-                  <ScanButton control={issueScan.control} />
+                  <ScanButton
+                    control={issueScan.control}
+                    // The permission's reason only where the status would let
+                    // the record be edited; a status lock has none.
+                    disabledReason={disabled() ? undefined : editReason()}
+                  />
                   {/* Print: labels primary, the report selector as the
                       option — both at every status (OMS-REG-DIS-03.47/.48/.71). Labels report
                       their outcome here (.64): busy, then printed / failed. */}
@@ -816,6 +834,8 @@ const PrescriptionDetailView: Component = () => {
                       variant="ghost"
                       shortcut={ALT_N}
                       data-testid="nothing-here-create-button"
+                      disabled={!!editReason()}
+                      disabledReason={editReason()}
                       onClick={() => openEditor({})}
                     >
                       {t('button.add-item')}
