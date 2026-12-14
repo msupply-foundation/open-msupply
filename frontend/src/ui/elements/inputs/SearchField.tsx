@@ -70,8 +70,12 @@ export const SearchField = (props: SearchFieldProps) => {
       ref={el => (input = el)}
       value={commit.shown()}
       onInput={e => commit.input(e.currentTarget.value)}
+      // Enter is the search's own (KB-E6): inside a dialog it must not also
+      // run the dialog's confirming action.
       onKeyDown={e => {
-        if (e.key === 'Enter') commit.submit(e.currentTarget.value);
+        if (e.key !== 'Enter') return;
+        e.preventDefault();
+        commit.submit(e.currentTarget.value);
       }}
       onBlur={e => commit.flush(e.currentTarget.value)}
       startAdornment={<SearchIcon />}

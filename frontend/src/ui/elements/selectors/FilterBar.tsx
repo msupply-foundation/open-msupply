@@ -593,9 +593,13 @@ export const FilterTextInput = (props: FilterTextInputProps) => {
         placeholder={props.placeholder}
         aria-label={props.label}
         onInput={e => search.input(e.currentTarget.value)}
-        onKeyDown={e =>
-          e.key === 'Enter' && search.submit(e.currentTarget.value)
-        }
+        // Enter is the filter's own (KB-E6): inside a dialog it must not
+        // also run the dialog's confirming action.
+        onKeyDown={e => {
+          if (e.key !== 'Enter') return;
+          e.preventDefault();
+          search.submit(e.currentTarget.value);
+        }}
         onBlur={e => search.flush(e.currentTarget.value)}
       />
     </span>
