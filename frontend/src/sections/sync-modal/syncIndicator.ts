@@ -4,7 +4,6 @@ import {
   pushQueueCount,
   liveConnected,
   pollSyncStatus,
-  readSyncStatusUnlessPending,
   syncPaused,
   maintenanceMode,
 } from '../../api/syncStore';
@@ -50,8 +49,7 @@ export const createSyncIndicator = (): {
 
   const timer = setInterval(() => {
     setNow(new Date());
-    if (!liveConnected()) void pollSyncStatus();
-    else if (syncStatus() == null) readSyncStatusUnlessPending();
+    if (!liveConnected() || syncStatus() == null) void pollSyncStatus();
   }, SYNC_INDICATOR_REFRESH_MS);
   onCleanup(() => clearInterval(timer));
 

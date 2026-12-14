@@ -290,16 +290,9 @@ export const syncRunSignature = (
   ].join(' ');
 };
 
-// `sig: null` is armed with no run to compare against yet: Sync now pressed
-// before the first status arrived, while that status is read (syncTrigger.ts).
-// No status releases it; the trigger re-arms once a status has arrived.
-export type TriggerState = { active: boolean; sig: string | null };
+export type TriggerState = { active: boolean; sig: string };
 
 export const IDLE_TRIGGER: TriggerState = { active: false, sig: '' };
-export const AWAITING_STATUS_TRIGGER: TriggerState = {
-  active: true,
-  sig: null,
-};
 
 // Arm the busy state at the click, snapshotting the current run's signature.
 export const armTrigger = (
@@ -310,7 +303,7 @@ export const advanceTriggerState = (
   prev: TriggerState,
   status: SyncStatusFragment | null | undefined
 ): TriggerState => {
-  if (!prev.active || prev.sig === null) return prev;
+  if (!prev.active) return prev;
   if (status?.isSyncing) return prev; // run in progress → hold
   return syncRunSignature(status) !== prev.sig ? IDLE_TRIGGER : prev;
 };

@@ -10,7 +10,6 @@ import { SYNC_INDICATOR_REFRESH_MS } from '../../config';
 
 const store = vi.hoisted(() => ({
   poll: vi.fn(),
-  read: vi.fn(),
   live: { value: false },
   status: { value: undefined as object | undefined },
 }));
@@ -19,7 +18,6 @@ vi.mock('../../api/syncStore', () => ({
   pushQueueCount: () => undefined,
   liveConnected: () => store.live.value,
   pollSyncStatus: store.poll,
-  readSyncStatusUnlessPending: store.read,
   syncPaused: () => false,
   maintenanceMode: () => false,
 }));
@@ -38,7 +36,6 @@ vi.mock('./syncTrigger', () => {
 beforeEach(() => {
   vi.useFakeTimers();
   store.poll.mockClear();
-  store.read.mockClear();
   store.live.value = false;
   store.status.value = undefined;
 });
@@ -66,7 +63,6 @@ it('with a status, reads on its slow cadence only while the live channel is down
   store.live.value = true;
   vi.advanceTimersByTime(SYNC_INDICATOR_REFRESH_MS);
   expect(store.poll).toHaveBeenCalledTimes(1);
-  expect(store.read).not.toHaveBeenCalled();
   dispose();
 });
 
@@ -76,10 +72,9 @@ it('reads minutely while it has no status, even with the channel up', async () =
   store.live.value = true;
   const dispose = await mount();
   vi.advanceTimersByTime(SYNC_INDICATOR_REFRESH_MS);
-  expect(store.read).toHaveBeenCalledTimes(1);
+  expect(store.poll).toHaveBeenCalledTimes(1);
   store.status.value = {};
   vi.advanceTimersByTime(SYNC_INDICATOR_REFRESH_MS * 3);
-  expect(store.read).toHaveBeenCalledTimes(1);
-  expect(store.poll).not.toHaveBeenCalled();
+  expect(store.poll).toHaveBeenCalledTimes(1);
   dispose();
 });

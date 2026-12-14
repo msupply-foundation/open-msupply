@@ -73,30 +73,21 @@ let reconnectDelay = RECONNECT_BASE_MS;
 let establishedAt: number | undefined;
 let wasSyncing = false;
 let disposeReconnectTriggers: (() => void) | undefined;
-// Status reads: see pollSyncStatus.
-let pollGeneration = 0;
-let liveDeliveries = 0;
-let pendingGeneration: number | undefined;
 
 // The session's first status read (#3299). The stream sends no initial frame,
 // so every established channel is followed by a read (onEstablished below), and
 // on a page load that read is the first one. Reading as well while the channel
 // connects would send the same request twice, and reading INSTEAD, before the
 // channel is up, would miss a change made between the read and the
-// subscription starting: on a slow connection, most of a second. Read once the
-// channel is acknowledged, that gap shrinks to the moment between the
-// subscribe frame going out and the server starting the subscription. So the
-// first read waits for the channel, but no longer than this: if the channel is
-// slow or refused, the status is read without it.
+// subscription starting (on a slow connection that gap is long). So the first
+// read waits for the channel, but no longer than this: if the channel is slow
+// or refused, the status is read without it.
 const FIRST_READ_WAIT_MS = 1_000;
 let firstReadTimer: number | undefined;
 let firstReadDone = false;
-const cancelFirstReadTimer = () => {
+const firstRead = () => {
   if (firstReadTimer != null) clearTimeout(firstReadTimer);
   firstReadTimer = undefined;
-};
-const firstRead = () => {
-  cancelFirstReadTimer();
   if (firstReadDone || !watching()) return;
   firstReadDone = true;
   void pollSyncStatus();
@@ -148,7 +139,8 @@ const connect = () => {
       setLiveConnected(true);
       // This connection's read below is the session's first, if none was made.
       firstReadDone = true;
-      cancelFirstReadTimer();
+      if (firstReadTimer != null) clearTimeout(firstReadTimer);
+      firstReadTimer = undefined;
       // The stream sends no initial frame, so whatever changed while the
       // channel was down — a run that started or finished, records queued —
       // would otherwise stay unseen until the next change. One read catches
@@ -233,24 +225,14 @@ export const stopSyncWatch = (): void => {
   disposeReconnectTriggers = undefined;
   if (reconnectTimer != null) clearTimeout(reconnectTimer);
   reconnectTimer = undefined;
-  cancelFirstReadTimer();
+  if (firstReadTimer != null) clearTimeout(firstReadTimer);
+  firstReadTimer = undefined;
   // The next session's watch starts its backoff afresh.
   reconnectDelay = RECONNECT_BASE_MS;
   establishedAt = undefined;
   disposeSubscription?.();
   disposeSubscription = undefined;
   setLiveConnected(false);
-  // The status belongs to the session it was read in. Logging out doesn't
-  // reload the page, so kept, the next session would open on the last one's
-  // status rather than "Waiting…", and Sync now would arm against a run that
-  // finished meanwhile. A read still on its way is dropped too.
-  pollGeneration++;
-  wasSyncing = false;
-  setSyncStatus(undefined);
-  setPushQueueCount(undefined);
-  setSyncPaused(false);
-  setMaintenanceMode(false);
-  setSyncApiPaused(false);
 };
 
 // One poll of status + count — the fallback consumers run on an interval while
@@ -259,20 +241,18 @@ export const stopSyncWatch = (): void => {
 // reconnecting live channel — retries), and a response that lands after the
 // live channel has resumed is dropped: the subscription only pushes on change,
 // so a stale poll result would otherwise stick until the next run.
+let pollGeneration = 0;
+let liveDeliveries = 0;
 export const pollSyncStatus = async (): Promise<void> => {
   const generation = ++pollGeneration;
   const deliveriesAtStart = liveDeliveries;
-  pendingGeneration = generation;
   const result = await graphqlFetch(
     SyncStatusAndQueue,
     {},
     { background: true }
-  ).finally(() => {
-    if (pendingGeneration === generation) pendingGeneration = undefined;
-  });
+  );
   if (result.kind !== 'success') return;
-  // Superseded by a newer poll, by a live frame that arrived meanwhile, or by
-  // the session ending.
+  // Superseded by a newer poll, or by a live frame that arrived meanwhile.
   if (generation !== pollGeneration || liveDeliveries !== deliveriesAtStart)
     return;
   setPushQueueCount(result.data.numberOfRecordsInPushQueue);
@@ -280,18 +260,6 @@ export const pollSyncStatus = async (): Promise<void> => {
   setMaintenanceMode(result.data.isMaintenanceMode);
   setSyncApiPaused(result.data.isSyncApiPaused);
   handleStatus(result.data.latestSyncStatus);
-};
-
-// For a surface that has no status yet — Sync now pressed before the first
-// one (syncTrigger.ts), the chrome cell after a failed read: read the status,
-// unless a read that can still publish is already on its way. A new read would
-// overtake that one (see above), and on a slow connection the status would
-// then arrive later than if nothing had been done. A read already overtaken,
-// or left over from the last session, doesn't count: it will publish nothing.
-// Before the session's first read has gone out, this is that read.
-export const readSyncStatusUnlessPending = (): void => {
-  if (!firstReadDone) return firstRead();
-  if (pendingGeneration !== pollGeneration) void pollSyncStatus();
 };
 
 // Spec (sync-modal › Viewing and triggering): fire-and-forget — acknowledged
