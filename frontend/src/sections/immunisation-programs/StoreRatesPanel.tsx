@@ -93,16 +93,24 @@ export const StoreRatesPanel: Component<StoreRatesPanelProps> = props => {
           setSearchText(event.currentTarget.value);
           stores.setSearch(event.currentTarget.value);
         }}
-        // Enter searches at once, one letter included.
+        // Enter searches at once, one letter included. It is the search's
+        // Enter, not the editor's: unclaimed, the Dialog would take it as
+        // Save (KB-E2) and switch to Course details with the save refused.
         onKeyDown={event => {
-          if (event.key === 'Enter') stores.submit(event.currentTarget.value);
+          if (event.key !== 'Enter') return;
+          event.preventDefault();
+          stores.submit(event.currentTarget.value);
         }}
       />
       <Show when={!firstLoad()} fallback={<Spinner />}>
         <Table
           label={t('heading.configure-rates-per-store')}
           fill
-          onReachEnd={stores.loadMore}
+          // Not while one letter narrows the rows: they fit the box, so the
+          // Table's top-up would page every store in, blank search and all.
+          onReachEnd={() => {
+            if (!stores.tooShort()) stores.loadMore();
+          }}
           density="comfortable"
         >
           <thead>
