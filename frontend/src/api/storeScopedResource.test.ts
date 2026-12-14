@@ -34,12 +34,15 @@ type Row = { id: string; priority: number };
 // tableConfig shape: a fresh `[...nodes].sort()` per load).
 const createFetcher = () => {
   const calls: Deferred<Row[] | undefined>[] = [];
-  const fetcher = (_storeId: string) => {
+  // What each call was asked for, in call order.
+  const asked: { storeId: string; background: boolean }[] = [];
+  const fetcher = (storeId: string, options?: { background: boolean }) => {
     const d = deferred<Row[] | undefined>();
     calls.push(d);
+    asked.push({ storeId, background: options?.background ?? false });
     return d.promise;
   };
-  return { calls, fetcher };
+  return { calls, asked, fetcher };
 };
 
 // Let the fetcher wrapper's and createResource's continuations run (they are
@@ -227,6 +230,90 @@ describe('createStoreScopedResource loading', () => {
     await settle();
     expect(res.loading()).toBe(false);
     expect(res.noSuspense().map(r => r.id)).toEqual(['other']);
+
+    dispose();
+  });
+});
+
+// A post-sync refetch that fails must leave what's on screen alone: no global
+// modal over the open screen (the fetch is a background one), and the list
+// already held stays, not an empty one.
+describe('createStoreScopedResource failed refetch', () => {
+  it('only an invalidate fetches in the background; a first load, a store switch and a refetch report failures', async () => {
+    const { calls, asked, fetcher } = createFetcher();
+    const [store, setStore] = createSignal('store-1');
+    const res = createStoreScopedResource<Row>(store, fetcher);
+    const dispose = createRoot(d => {
+      createComputed(() => res.noSuspense());
+      return d;
+    });
+
+    calls[0].resolve(rows());
+    await settle();
+    res.invalidate();
+    calls[1].resolve(rows());
+    await settle();
+    const refetching = res.refetch();
+    calls[2].resolve(rows());
+    await refetching;
+    setStore('store-2');
+    calls[3].resolve(rows());
+    await settle();
+
+    expect(asked).toEqual([
+      { storeId: 'store-1', background: false },
+      { storeId: 'store-1', background: true },
+      { storeId: 'store-1', background: false },
+      { storeId: 'store-2', background: false },
+    ]);
+
+    dispose();
+  });
+
+  it('a failed refetch of the same store keeps the list already held', async () => {
+    const { calls, fetcher } = createFetcher();
+    const res = createStoreScopedResource<Row>(() => 'store-1', fetcher);
+    let runs = 0;
+    const dispose = createRoot(d => {
+      createComputed(() => {
+        res.noSuspense();
+        runs++;
+      });
+      return d;
+    });
+    calls[0].resolve(rows());
+    await settle();
+    const held = res.noSuspense();
+    const runsAfterLoad = runs;
+
+    res.invalidate();
+    calls[1].resolve(undefined);
+    await settle();
+
+    expect(res.noSuspense()).toBe(held);
+    expect(runs).toBe(runsAfterLoad);
+    expect(res.loading()).toBe(false);
+
+    dispose();
+  });
+
+  it('a failed load after a store switch shows an empty list, not the previous store’s', async () => {
+    const { calls, fetcher } = createFetcher();
+    const [store, setStore] = createSignal('store-1');
+    const res = createStoreScopedResource<Row>(store, fetcher);
+    const dispose = createRoot(d => {
+      createComputed(() => res.noSuspense());
+      return d;
+    });
+    calls[0].resolve(rows());
+    await settle();
+
+    setStore('store-2');
+    calls[1].resolve(undefined);
+    await settle();
+
+    expect(res.noSuspense()).toEqual([]);
+    expect(res.loading()).toBe(false);
 
     dispose();
   });

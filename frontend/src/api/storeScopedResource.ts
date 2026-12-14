@@ -72,18 +72,26 @@ export type StoreScopedResource<T> = {
   /** Mark the cache stale after a mutation changed the list: refetches an
    * ARMED cache, and leaves a never-read one unbuilt — it simply loads fresh
    * on its first real read, so invalidating never costs an unwanted fetch.
-   * Fire-and-forget. */
+   * Fire-and-forget, and a background load: the fetcher is told
+   * `background: true`, so a failure opens no global modal over whatever
+   * screen is open, and the list already held stays on screen. */
   invalidate: () => void;
 };
 
 export function createStoreScopedResource<T>(
   // The current store id (module-level reactive accessor, e.g. currentStoreId).
   storeId: () => string | undefined,
-  // Fetches the list for a store; returns undefined on failure (handled
-  // globally). May freely DERIVE from the response (sort, parse, wrap) — the
-  // noSuspense memo below restores the identity such a derivation loses, so a
-  // background refetch returning equal data still publishes nothing.
-  fetcher: (storeId: string) => Promise<T[] | undefined>
+  // Fetches the list for a store; returns undefined on failure. Pass
+  // `background` on to graphqlFetch: it is true for an `invalidate` (the
+  // post-sync refresh), whose failure must not open a global modal over
+  // whatever screen is open; any other load reports its failure globally.
+  // May freely DERIVE from the response (sort, parse, wrap) — the noSuspense
+  // memo below restores the identity such a derivation loses, so a background
+  // refetch returning equal data still publishes nothing.
+  fetcher: (
+    storeId: string,
+    options: { background: boolean }
+  ) => Promise<T[] | undefined>
 ): StoreScopedResource<T> {
   // Lazy singleton: one instance built on first use, shared by every consumer.
   let instance: StoreScopedResource<T> | undefined;
@@ -91,11 +99,22 @@ export function createStoreScopedResource<T>(
   const build = (): StoreScopedResource<T> =>
     createRoot(() => {
       // Each load records the store it was fetched for, so `loading` can tell
-      // a refetch of the current store's list from a store switch.
-      const [resource, { refetch }] = createResource(storeId, async id => ({
-        storeId: id,
-        rows: (await fetcher(id)) ?? [],
-      }));
+      // a refetch of the current store's list from a store switch. A failed
+      // refetch of the same store keeps the list already held: replacing it
+      // with [] would empty every picker on screen until the next successful
+      // load. A failed first load, or one after a store switch, has no list
+      // for this store to keep and falls back to [].
+      const [resource, { refetch }] = createResource<
+        { storeId: string; rows: T[] },
+        string,
+        'background'
+      >(storeId, async (id, info) => {
+        const rows = await fetcher(id, {
+          background: info.refetching === 'background',
+        });
+        if (rows === undefined && info.value?.storeId === id) return info.value;
+        return { storeId: id, rows: rows ?? [] };
+      });
       // No-suspend read: the shared `gated` gate (NOT `.latest`, which still
       // suspends on the first pending read — the exact remount bug, see the
       // type doc / kdd/state-management). 'refreshing' keeps the prior value
@@ -145,7 +164,7 @@ export function createStoreScopedResource<T>(
           await refetch();
         },
         invalidate: () => {
-          void refetch();
+          void refetch('background');
         },
       };
     });

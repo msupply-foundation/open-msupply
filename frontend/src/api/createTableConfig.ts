@@ -110,8 +110,12 @@ export type TableConfigController = {
 // shape.
 const globalConfigsResource = createStoreScopedResource<GlobalTableConfigsMap>(
   currentStoreId,
-  async storeId => {
-    const result = await graphqlFetch(GlobalTableDefaultConfigs, { storeId });
+  async (storeId, { background }) => {
+    const result = await graphqlFetch(
+      GlobalTableDefaultConfigs,
+      { storeId },
+      { background }
+    );
     if (result.kind !== 'success') return undefined;
     return [
       parseGlobalTableConfigs(

@@ -34,11 +34,25 @@ const cache = new Map<string, CachedReader>();
 
 const build = (scope: string): CachedReader =>
   createRoot(() => {
-    const [resource, { refetch }] = createResource(
+    // The only refetch is the post-sync one (`invalidate…` below), a
+    // background load: its failure opens no global modal over whatever screen
+    // is open, and keeps the definitions already held rather than emptying
+    // every tab, list and toolbar reading the scope. A failed first load has
+    // nothing to keep and falls back to [].
+    const [resource, { refetch }] = createResource<
+      CustomFieldDef[],
+      string,
+      'background'
+    >(
       () => scope,
-      async (s): Promise<CustomFieldDef[]> => {
-        const result = await graphqlFetch(CustomFieldDefinitions, { scope: s });
-        return result.kind === 'success' ? result.data.customFields.nodes : [];
+      async (s, info) => {
+        const result = await graphqlFetch(
+          CustomFieldDefinitions,
+          { scope: s },
+          { background: info.refetching === 'background' }
+        );
+        if (result.kind === 'success') return result.data.customFields.nodes;
+        return info.value ?? [];
       }
     );
     // An owned memo with the equal-data boundary, as in storeScopedResource's
@@ -61,7 +75,7 @@ const build = (scope: string): CachedReader =>
       noSuspense,
       loading,
       refetch: () => {
-        void refetch();
+        void refetch('background');
       },
     };
   });

@@ -10,17 +10,27 @@ import { createComputed, createRoot } from 'solid-js';
 const server = vi.hoisted(() => ({
   ids: [] as string[],
   reads: [] as string[],
+  background: [] as boolean[],
+  fail: false,
 }));
 
 vi.mock('../../api/graphql', () => ({
-  graphqlFetch: vi.fn(async (_doc: unknown, vars: { scope: string }) => {
-    server.reads.push(vars.scope);
-    return {
-      kind: 'success',
-      // A fresh object every response, as a real parse would give.
-      data: { customFields: { nodes: server.ids.map(id => ({ id })) } },
-    };
-  }),
+  graphqlFetch: vi.fn(
+    async (
+      _doc: unknown,
+      vars: { scope: string },
+      options?: { background?: boolean }
+    ) => {
+      server.reads.push(vars.scope);
+      server.background.push(options?.background ?? false);
+      if (server.fail) return { kind: 'unexpectedError' };
+      return {
+        kind: 'success',
+        // A fresh object every response, as a real parse would give.
+        data: { customFields: { nodes: server.ids.map(id => ({ id })) } },
+      };
+    }
+  ),
 }));
 
 const settle = () => new Promise<void>(r => setTimeout(r));
@@ -29,6 +39,8 @@ beforeEach(() => {
   vi.resetModules();
   server.ids = ['field-a'];
   server.reads = [];
+  server.background = [];
+  server.fail = false;
 });
 
 describe('invalidateCustomFieldDefinitions', () => {
@@ -94,6 +106,52 @@ describe('invalidateCustomFieldDefinitions', () => {
     expect(seen).toEqual([true, false]);
 
     dispose();
+  });
+
+  it('refetches in the background, so a failure opens no global modal; the first load does not', async () => {
+    const { customFieldDefinitions, invalidateCustomFieldDefinitions } =
+      await import('./customFieldsResource');
+    const reader = customFieldDefinitions('NAME');
+    const dispose = createRoot(d => {
+      createComputed(() => reader.noSuspense());
+      return d;
+    });
+    await settle();
+    invalidateCustomFieldDefinitions();
+    await settle();
+
+    expect(server.background).toEqual([false, true]);
+
+    dispose();
+  });
+
+  it('a failed refetch keeps the definitions already held; a failed first load is empty', async () => {
+    const { customFieldDefinitions, invalidateCustomFieldDefinitions } =
+      await import('./customFieldsResource');
+    const held = customFieldDefinitions('NAME');
+    const dispose = createRoot(d => {
+      createComputed(() => held.noSuspense());
+      return d;
+    });
+    await settle();
+    const before = held.noSuspense();
+
+    server.fail = true;
+    invalidateCustomFieldDefinitions();
+    await settle();
+    expect(held.noSuspense()).toBe(before);
+    expect(held.noSuspense().map(f => f.id)).toEqual(['field-a']);
+
+    const fresh = customFieldDefinitions('PATIENT');
+    const disposeFresh = createRoot(d => {
+      createComputed(() => fresh.noSuspense());
+      return d;
+    });
+    await settle();
+    expect(fresh.noSuspense()).toEqual([]);
+
+    dispose();
+    disposeFresh();
   });
 
   it('fetches nothing for a scope never read', async () => {
