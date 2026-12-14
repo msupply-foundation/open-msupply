@@ -1205,9 +1205,17 @@ mod test {
     #[actix_rt::test]
     async fn update_stock_out_line_foreign_price_follows_total() {
         // #2997: a line's foreign price follows its new total at the shipment's rate
-        let (_, connection, connection_manager, _) = setup_all(
+        let (_, connection, connection_manager, _) = setup_all_with_data(
             "update_stock_out_line_foreign_price_follows_total",
             MockDataInserts::all(),
+            MockData {
+                // The stock the line issues, moved into the shipment's store
+                stock_lines: vec![StockLineRow {
+                    store_id: mock_store_c().id,
+                    ..mock_stock_line_ci_c()[0].clone()
+                }],
+                ..Default::default()
+            },
         )
         .await;
 
