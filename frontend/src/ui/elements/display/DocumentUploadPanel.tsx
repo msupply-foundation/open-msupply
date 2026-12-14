@@ -60,9 +60,11 @@ export interface DocumentUploadPanelProps {
   /**
    * Why the user can't add or remove documents — for a permission, the one
    * they lack. Set, the upload zone and every row's remove action stay on
-   * screen, disabled, with this reason (ui-standards/validation § permission
-   * gating: a permission's control is disabled with its reason, not hidden,
-   * unlike `canUpload`/`canDelete`, which hide it for a record's status).
+   * screen, disabled (ui-standards/validation § permission gating: a
+   * permission's control is disabled, not hidden, unlike
+   * `canUpload`/`canDelete`, which hide it for a record's status). Each remove
+   * action shows the reason in its ⓘ; the zone only gives it to a screen
+   * reader, since the page's read-only notice already says it.
    */
   disabledReason?: string;
   /** Accept list + per-file size limit, forwarded to the upload zone and

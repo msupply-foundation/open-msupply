@@ -21,6 +21,7 @@ import { ContentFooter } from '@/ui/layout/ContentFooter/ContentFooter';
 import { ContentFooterActions } from '@/ui/layout/ContentFooter/ContentFooterActions';
 import { Tabs, TabList, TabPanel, type TabDef } from '@/ui/elements/tabs/Tabs';
 import { Button } from '@/ui/elements/buttons/Button';
+import { Alert } from '@/ui/elements/feedback/Alert';
 import { Dialog } from '@/ui/elements/feedback/Dialog';
 import { ConfirmDialog } from '@/ui/elements/feedback/ConfirmDialog';
 import { LabelledValue } from '@/ui/elements/typography/LabelledValue';
@@ -321,27 +322,49 @@ const EquipmentDetailView: Component = () => {
                           : t('button.print-asset-label')}
                     </Button>
                   </HeaderButtons>
-                  {/* The catalogue item's identity — absent entirely for a
-                    non-catalogue asset, which has none (ui-surface S2). */}
-                  <Show when={record().catalogueItem}>
-                    {item => (
-                      <HeaderToolbar>
-                        <LabelledValue
-                          size="small"
-                          layout="inline"
-                          label={t('label.manufacturer')}
-                        >
-                          {item().manufacturer ?? ''}
-                        </LabelledValue>
-                        <LabelledValue
-                          size="small"
-                          layout="inline"
-                          label={t('label.model')}
-                        >
-                          {item().model}
-                        </LabelledValue>
-                      </HeaderToolbar>
-                    )}
+                  {/* The catalogue item's identity — absent for a non-catalogue
+                    asset, which has none (ui-surface S2) — and, without the
+                    asset change permission, the read-only notice: the page's
+                    fields, Save, Delete and documents are all closed, so it
+                    says why once, at the top (ui-standards/validation §
+                    permission gating; OMS-REG-CCE-06.53). */}
+                  <Show when={record().catalogueItem || editReason()}>
+                    <HeaderToolbar
+                      alert={
+                        <Show when={editReason()}>
+                          {reason => (
+                            <Alert
+                              severity="info"
+                              compact
+                              testId="no-edit-permission-notice"
+                            >
+                              {reason()}
+                            </Alert>
+                          )}
+                        </Show>
+                      }
+                    >
+                      <Show when={record().catalogueItem}>
+                        {item => (
+                          <>
+                            <LabelledValue
+                              size="small"
+                              layout="inline"
+                              label={t('label.manufacturer')}
+                            >
+                              {item().manufacturer ?? ''}
+                            </LabelledValue>
+                            <LabelledValue
+                              size="small"
+                              layout="inline"
+                              label={t('label.model')}
+                            >
+                              {item().model}
+                            </LabelledValue>
+                          </>
+                        )}
+                      </Show>
+                    </HeaderToolbar>
                   </Show>
                   {/* The tab strip claims the header's BOTTOM EDGE — a TabList as
                     the Header's last child (src/ui/CLAUDE.md), which is why

@@ -20,8 +20,10 @@ export interface DocumentUploadSectionProps {
   /**
    * Why nothing can be uploaded — for a permission, the one the user lacks
    * (the panel's `disabledReason`). Set, the zone is disabled and the reason
-   * shows as a line under it, readable without hover (ui-standards/validation
-   * § permission gating), and describes the Browse button.
+   * describes its Browse button, from a hidden element, for a screen reader.
+   * Nothing extra shows on screen: a record the user can't change says why
+   * once, in the read-only notice at the top of its page
+   * (ui-standards/validation § permission gating).
    */
   disabledReason?: string;
 }
@@ -83,13 +85,9 @@ export const DocumentUploadSection = (
       />
       <Show when={props.disabledReason}>
         {reason => (
-          <Text
-            variant="bodySmall"
-            id={reasonId}
-            data-testid="document-upload-disabled-reason"
-          >
+          <span id={reasonId} hidden>
             {reason()}
-          </Text>
+          </span>
         )}
       </Show>
       <AcceptedFilesDescription

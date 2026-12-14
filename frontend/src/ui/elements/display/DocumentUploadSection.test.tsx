@@ -206,18 +206,22 @@ describe('DocumentUploadSection heading', () => {
   });
 });
 
-// A user without the record's change permission sees the zone, disabled with
-// the reason under it (ui-standards/validation § permission gating;
-// OMS-REG-CCE-06.55 for equipment documents).
+// A user without the record's change permission sees the zone, disabled; the
+// reason is the page's read-only notice on screen, and the Browse button's
+// description for a screen reader (ui-standards/validation § permission
+// gating; OMS-REG-CCE-06.55 for equipment documents).
 describe('DocumentUploadSection disabled with a reason', () => {
   const REASON = "You don't have permission to edit equipment";
 
-  it('.55 shows the reason under the zone and takes no file', () => {
+  it('.55 disables the zone, with the reason hidden for a screen reader, and takes no file', () => {
     const { root, onUpload, drop, browse } = mount(ACCEPT, MAX, false, REASON);
-    const reason = byTestId(root, 'document-upload-disabled-reason');
-    expect(reason.map(el => el.textContent)).toEqual([REASON]);
     // Solid sets `disabled` as a property.
     expect((browse as unknown as { disabled: unknown }).disabled).toBe(true);
+    const id = browse.getAttribute('aria-describedby')!.split(' ')[0];
+    const reason = root.all().find(el => el.getAttribute('id') === id);
+    expect(reason?.textContent).toBe(REASON);
+    // A static `hidden` is set as an attribute.
+    expect(reason!.getAttribute('hidden')).not.toBeNull();
     drop([file('report.pdf')]);
     expect(onUpload).not.toHaveBeenCalled();
   });
@@ -234,8 +238,8 @@ describe('DocumentUploadSection disabled with a reason', () => {
   });
 
   it('shows no reason and takes files when none is given', () => {
-    const { root, onUpload, drop } = mount();
-    expect(byTestId(root, 'document-upload-disabled-reason')).toHaveLength(0);
+    const { onUpload, drop, browse } = mount();
+    expect(browse.getAttribute('aria-describedby')!.split(' ')).toHaveLength(1);
     drop([file('report.pdf')]);
     expect(onUpload).toHaveBeenCalledTimes(1);
   });
