@@ -304,12 +304,14 @@ enum Action {
         skip_buffer_reset: bool,
         /// Only reintegrate records that previously errored: the buffer reset clears integration
         /// state for rows with an integration_error (excluding deliberately-ignored rows) and
-        /// leaves successfully-integrated rows alone. Errored rows are integrated (not pending),
-        /// so this requires a reset — it conflicts with --skip-buffer-reset.
+        /// leaves successfully-integrated rows alone. Rows still waiting to be integrated are
+        /// integrated as well. Errored rows are integrated (not pending), so this requires a
+        /// reset — it conflicts with --skip-buffer-reset.
         #[clap(short, long, conflicts_with = "skip_buffer_reset")]
         errors_only: bool,
-        /// Restrict integration to these sync buffer tables (comma-separated, matched against
-        /// `sync_buffer.table_name`, e.g. `--tables item,name`). Defaults to all tables.
+        /// Only reopen already-integrated rows in these sync buffer tables (comma-separated,
+        /// matched against `sync_buffer.table_name`, e.g. `--tables item,name`); rows still
+        /// waiting, in any table, are integrated as well. Defaults to all tables.
         /// Diagnostic use only — failed rows in other tables aren't retried, and the chosen tables
         /// may depend on them.
         #[clap(long, value_delimiter = ',')]

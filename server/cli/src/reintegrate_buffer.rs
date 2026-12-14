@@ -305,12 +305,21 @@ mod test {
         assert!(is_waiting(find(&rows, "waiting_other_table")));
         assert!(is_waiting(find(&rows, "waiting_other_site")));
         assert!(is_waiting(find(&rows, "failed")));
+        assert!(is_waiting(find(&rows, "failed_before_3_0")));
         assert!(is_waiting(find(&rows, "integrated")));
+        assert!(is_waiting(find(&rows, "ignored")));
         assert!(is_failed(find(&rows, "failed_other_table")));
         assert!(is_failed(find(&rows, "failed_other_site")));
         assert!(is_failed(find(&rows, "failed_v7")));
 
         // No filters: the whole of site 1's V5/V6 buffer, nothing else
+        connection_manager
+            .execute(
+                "UPDATE sync_buffer SET is_integrated = true, integration_error = 'skipped', \
+                 integration_result = 'IGNORED' WHERE record_id = 'ignored'; \
+                 UPDATE sync_buffer SET is_integrated = true WHERE record_id = 'integrated';",
+            )
+            .unwrap();
         reset_sync_buffer(&connection_manager, 1, false, None).unwrap();
         let rows = repo.get_all().unwrap();
         assert!(is_waiting(find(&rows, "integrated")));
