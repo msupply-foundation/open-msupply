@@ -4,7 +4,11 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import {
   analyse,
+  DEFAULT_BURST_MS,
   findRepeats,
+  isSave,
+  lastAttempts,
+  parseArgs,
   readLogs,
   render,
   selectLogs,
@@ -21,6 +25,13 @@ const q = (t, op, variables, page = 1) => ({
 const m = (t, op, variables, page = 1) => ({
   t,
   kind: 'mutation',
+  op,
+  variables,
+  page,
+});
+const http = (t, op, variables, page = 1) => ({
+  t,
+  kind: 'http',
   op,
   variables,
   page,
@@ -142,6 +153,169 @@ describe('findRepeats', () => {
   it('reads requests in time order, whatever order they were logged in', () => {
     const found = findRepeats([q(50, 'me', {}), q(0, 'me', {})]);
     expect(found).toMatchObject([{ t: 50, gapMs: 50 }]);
+  });
+
+  it('does not count a reload after a save that is not GraphQL', () => {
+    // Deleting a document, then the shipment reading itself again.
+    expect(
+      findRepeats([
+        q(0, 'inboundShipment', { id: 'a' }),
+        http(100, 'DELETE /sync_files/invoice/a/f1'),
+        q(300, 'inboundShipment', { id: 'a' }),
+      ])
+    ).toEqual([]);
+  });
+
+  it('still counts a request sent twice around a GET that is not GraphQL', () => {
+    expect(
+      findRepeats([
+        q(0, 'inboundShipment', { id: 'a' }),
+        http(100, 'GET /files', { id: 'f1' }),
+        q(300, 'inboundShipment', { id: 'a' }),
+      ])
+    ).toMatchObject([{ op: 'inboundShipment', burst: true }]);
+  });
+
+  it('does not count the same address with another query string', () => {
+    expect(
+      findRepeats([
+        http(0, 'GET /files', { id: 'A' }),
+        http(100, 'GET /files', { id: 'B' }),
+      ])
+    ).toEqual([]);
+  });
+
+  it('does not count a refresh sent again once a save in flight is answered', () => {
+    // The list was read while the save was on its way (answered at 150),
+    // then read again for the saved data.
+    expect(
+      findRepeats([
+        { ...m(0, 'updatePrescriptionLine', { id: 'l1' }), ms: 150 },
+        q(10, 'prescriptionLines', { id: 'p1' }),
+        q(200, 'prescriptionLines', { id: 'p1' }),
+      ])
+    ).toEqual([]);
+  });
+
+  it('still counts a request sent twice while a save is still in flight', () => {
+    expect(
+      findRepeats([
+        { ...m(0, 'updatePrescriptionLine', { id: 'l1' }), ms: 500 },
+        q(10, 'prescriptionLines', { id: 'p1' }),
+        q(200, 'prescriptionLines', { id: 'p1' }),
+      ])
+    ).toMatchObject([{ op: 'prescriptionLines', burst: true }]);
+  });
+
+  it('counts a save sent again after the first was answered', () => {
+    expect(
+      findRepeats([
+        { ...m(0, 'insertPrescriptionLine', { id: 'l1' }), ms: 50 },
+        { ...m(100, 'insertPrescriptionLine', { id: 'l1' }), ms: 50 },
+      ])
+    ).toMatchObject([{ op: 'insertPrescriptionLine', burst: true }]);
+  });
+
+  it("lets a save on one page reset another page's count", () => {
+    // Data saved in one tab is a reason for another tab to read it again.
+    expect(
+      findRepeats([
+        q(0, 'stockLines', {}, 1),
+        m(100, 'insertStocktake', { id: 's1' }, 2),
+        q(200, 'stockLines', {}, 1),
+      ])
+    ).toEqual([]);
+  });
+});
+
+describe('isSave', () => {
+  it('counts a mutation and a request that is not GraphQL and not a read', () => {
+    expect(isSave(m(0, 'insertStocktake', {}))).toBe(true);
+    expect(isSave(http(0, 'POST /files'))).toBe(true);
+    expect(isSave(http(0, 'DELETE /sync_files/invoice/a/f1'))).toBe(true);
+    expect(isSave(http(0, 'PUT /upload'))).toBe(true);
+  });
+
+  it('does not count a query, a read or a page load', () => {
+    expect(isSave(q(0, 'stocktakes', {}))).toBe(false);
+    expect(isSave(http(0, 'GET /files'))).toBe(false);
+    expect(isSave(http(0, 'HEAD /files'))).toBe(false);
+    expect(isSave(load(0))).toBe(false);
+  });
+});
+
+describe('lastAttempts', () => {
+  it("keeps only each test's last attempt", () => {
+    const first = { ...log('a', [q(0, 'me', {})]), retry: 0 };
+    const second = { ...log('a', []), retry: 1 };
+    const other = log('b', []);
+    expect(lastAttempts([second, first, other])).toEqual([second, other]);
+  });
+
+  it('keeps the same test run under two projects apart', () => {
+    const one = log('a', []);
+    const two = { ...log('a', []), project: 'chromium-2' };
+    expect(lastAttempts([one, two])).toEqual([one, two]);
+  });
+});
+
+describe('parseArgs', () => {
+  const DIR = '/results';
+
+  it('defaults every option', () => {
+    expect(parseArgs([], DIR)).toEqual({
+      dir: DIR,
+      burstMs: DEFAULT_BURST_MS,
+      top: 20,
+      only: [],
+      skip: [],
+    });
+  });
+
+  it('reads every option', () => {
+    expect(
+      parseArgs(
+        [
+          '/other',
+          '--burst-ms',
+          '500',
+          '--top',
+          '5',
+          '--only',
+          'a',
+          '--skip',
+          'b',
+          '--skip',
+          'c',
+          '--json',
+          'out.json',
+        ],
+        DIR
+      )
+    ).toEqual({
+      dir: '/other',
+      burstMs: 500,
+      top: 5,
+      only: ['a'],
+      skip: ['b', 'c'],
+      json: 'out.json',
+    });
+  });
+
+  it('refuses a number option that is not a whole number', () => {
+    expect(parseArgs(['--burst-ms', 'soon'], DIR).error).toMatch(/--burst-ms/);
+    expect(parseArgs(['--top', '-1'], DIR).error).toMatch(/--top/);
+  });
+
+  it('refuses an option with no value', () => {
+    expect(parseArgs(['--burst-ms'], DIR).error).toMatch(/needs a value/);
+    expect(parseArgs(['--only', '--top', '5'], DIR).error).toMatch(
+      /--only needs a value/
+    );
+  });
+
+  it('refuses an option it does not know', () => {
+    expect(parseArgs(['--bursts', '5'], DIR).error).toMatch(/Unknown/);
   });
 });
 

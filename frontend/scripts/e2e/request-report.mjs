@@ -12,10 +12,17 @@
  * markdown report of the requests the app sent more than once.
  *
  * A request counts as sent again when the same page sends the same operation
- * with the same variables, and nothing was saved in between. A save
- * (any mutation) is a reason to load data again, so it starts a fresh count,
- * and so does the page loading again (a reload, or the test typing an
- * address), which the test did, not the app.
+ * with the same variables (for a request that isn't GraphQL, the same method,
+ * path and query string), and nothing in between gave it a reason to:
+ * - a save: any mutation, or a request that isn't GraphQL and isn't a read
+ *   (uploading or deleting a document). A save still on its way counts as
+ *   in between: a request sent while it was in flight, and sent again once
+ *   it was answered, is a refresh.
+ * - the page loading again, since everything loads afresh after it: a reload
+ *   or a typed address by the test, or the app reloading itself (a display
+ *   setting, a new version). A link to a download isn't a load: the page
+ *   stays.
+ *
  * Sent again within --burst-ms (default 1000) of the last one is a "burst":
  * almost always two parts of the screen loading the same data, or one part
  * loading it twice. Sent again later is a "repeat": often a poll, or a
@@ -23,6 +30,8 @@
  *
  * Counts are what matter here. The e2e database is small, so timings say
  * little about production.
+ *
+ * A test retried writes a file per attempt; only its last attempt is read.
  */
 import { existsSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname, join, relative, resolve } from 'node:path';
@@ -42,6 +51,13 @@ export const stableKey = value =>
       : v
   );
 
+const READS = new Set(['GET', 'HEAD', 'OPTIONS']);
+
+/** A mutation, or a request that isn't GraphQL and isn't a read. */
+export const isSave = request =>
+  request.kind === 'mutation' ||
+  (request.kind === 'http' && !READS.has(request.op.split(' ')[0]));
+
 /**
  * The requests in one test's log that were sent again, each with the gap
  * since the last identical one and whether that was a burst.
@@ -52,6 +68,19 @@ export const findRepeats = (requests, burstMs = DEFAULT_BURST_MS) => {
   const lastSent = new Map();
   const lastLoad = new Map();
   let lastSave = -1;
+  // Every save so far, with when it was answered (undefined if it never was).
+  const saves = [];
+  // A save other than the previous request itself was answered after the
+  // previous one was sent: the data may have changed since, so it is a
+  // refresh, not a repeat.
+  const answeredBetween = (previous, t) =>
+    saves.some(
+      save =>
+        save.i !== previous &&
+        save.end !== undefined &&
+        save.end > sorted[previous].t &&
+        save.end <= t
+    );
   const found = [];
   sorted.forEach((request, i) => {
     if (request.kind === 'load') {
@@ -66,7 +95,8 @@ export const findRepeats = (requests, burstMs = DEFAULT_BURST_MS) => {
     if (
       previous !== undefined &&
       previous >= lastSave &&
-      previous > (lastLoad.get(request.page) ?? -1)
+      previous > (lastLoad.get(request.page) ?? -1) &&
+      !answeredBetween(previous, request.t)
     ) {
       const gapMs = request.t - sorted[previous].t;
       found.push({
@@ -78,7 +108,13 @@ export const findRepeats = (requests, burstMs = DEFAULT_BURST_MS) => {
       });
     }
     lastSent.set(key, i);
-    if (request.kind === 'mutation') lastSave = i;
+    if (isSave(request)) {
+      lastSave = i;
+      saves.push({
+        i,
+        end: request.ms === undefined ? undefined : request.t + request.ms,
+      });
+    }
   });
   return found;
 };
@@ -250,6 +286,17 @@ export const selectLogs = (logs, { only = [], skip = [] } = {}) =>
     );
   });
 
+/** Each test's last attempt only: a retry writes a file per attempt. */
+export const lastAttempts = logs => {
+  const latest = new Map();
+  for (const log of logs) {
+    const key = `${log.project}\u0000${testName(log)}`;
+    const seen = latest.get(key);
+    if (!seen || (log.retry ?? 0) > (seen.retry ?? 0)) latest.set(key, log);
+  }
+  return [...latest.values()];
+};
+
 /** Every requests.json under `dir`. */
 export const readLogs = dir => {
   const logs = [];
@@ -265,24 +312,53 @@ export const readLogs = dir => {
   return logs;
 };
 
-const main = argv => {
-  const here = dirname(fileURLToPath(import.meta.url));
-  const options = { burstMs: DEFAULT_BURST_MS, top: 20, only: [], skip: [] };
-  let dir = resolve(here, '../../e2e/test-results');
+/**
+ * The command line's options, or `{ error }` naming the first one that is
+ * missing its value or isn't a number where one is needed.
+ */
+export const parseArgs = (argv, defaultDir) => {
+  const options = {
+    dir: defaultDir,
+    burstMs: DEFAULT_BURST_MS,
+    top: 20,
+    only: [],
+    skip: [],
+  };
   for (let i = 0; i < argv.length; i++) {
     const arg = argv[i];
-    if (arg === '--json') options.json = argv[++i];
-    else if (arg === '--burst-ms') options.burstMs = Number(argv[++i]);
-    else if (arg === '--top') options.top = Number(argv[++i]);
-    else if (arg === '--only') options.only.push(argv[++i]);
-    else if (arg === '--skip') options.skip.push(argv[++i]);
-    else dir = resolve(arg);
+    if (!arg.startsWith('--')) {
+      options.dir = resolve(arg);
+      continue;
+    }
+    const value = argv[++i];
+    if (value === undefined || value.startsWith('--'))
+      return { error: `${arg} needs a value.` };
+    if (arg === '--json') options.json = value;
+    else if (arg === '--only') options.only.push(value);
+    else if (arg === '--skip') options.skip.push(value);
+    else if (arg === '--burst-ms' || arg === '--top') {
+      const n = Number(value);
+      if (!Number.isInteger(n) || n < 0)
+        return { error: `${arg} needs a whole number, not "${value}".` };
+      options[arg === '--top' ? 'top' : 'burstMs'] = n;
+    } else return { error: `Unknown option ${arg}.` };
   }
+  return options;
+};
+
+const main = argv => {
+  const here = dirname(fileURLToPath(import.meta.url));
+  const options = parseArgs(argv, resolve(here, '../../e2e/test-results'));
+  if (options.error) {
+    console.error(options.error);
+    return 1;
+  }
+  const { dir } = options;
   if (!existsSync(dir)) {
     console.error(`No such folder: ${dir}`);
     return 1;
   }
-  const logs = selectLogs(readLogs(dir), options);
+  const logs = selectLogs(lastAttempts(readLogs(dir)), options);
   if (logs.length === 0) {
     console.error(
       `No requests.json under ${relative(process.cwd(), dir) || '.'}` +
