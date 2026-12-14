@@ -42,6 +42,8 @@ const server = vi.hoisted(() => ({
   status: undefined as unknown,
   paused: false,
   statusReads: 0,
+  // Status reads still to fail, answered at once.
+  failNext: 0,
   manualSyncs: 0,
   // While set, status reads wait here until the test answers them, oldest
   // first.
@@ -63,6 +65,10 @@ vi.mock('../../api/graphql', () => ({
       return { kind: 'success', data: { manualSync: 'Sync triggered' } };
     }
     server.statusReads++;
+    if (server.failNext > 0) {
+      server.failNext--;
+      return { kind: 'unexpectedError' };
+    }
     const answer = () => ({
       kind: 'success',
       data: {
@@ -117,6 +123,7 @@ beforeEach(() => {
   server.status = PRE_RUN;
   server.paused = false;
   server.statusReads = 0;
+  server.failNext = 0;
   server.manualSyncs = 0;
   server.hold = false;
   server.held.length = 0;
@@ -225,6 +232,26 @@ describe('Sync now before the first status', () => {
     expect(server.manualSyncs).toBe(0);
     expect(triggerActive()).toBe(true);
     server.held.shift()?.();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(server.manualSyncs).toBe(1);
+    expect(triggerActive()).toBe(true);
+  });
+
+  // The read still on its way has been overtaken, so it will publish nothing:
+  // waiting on it would hold the press for the full wait.
+  it('reads afresh when the only read on its way has been overtaken', async () => {
+    server.hold = true;
+    const store = await import('../../api/syncStore');
+    const { syncNow, triggerActive } = await import('./syncTrigger');
+    store.startSyncWatch();
+    await vi.advanceTimersByTimeAsync(1_000); // the first read goes out
+    server.failNext = 1;
+    server.subs[0].onEstablished?.(); // overtakes it, and fails
+    await vi.advanceTimersByTimeAsync(0);
+    expect(server.statusReads).toBe(2);
+    syncNow();
+    expect(server.statusReads).toBe(3);
+    server.held.pop()?.();
     await vi.advanceTimersByTimeAsync(0);
     expect(server.manualSyncs).toBe(1);
     expect(triggerActive()).toBe(true);

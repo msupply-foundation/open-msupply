@@ -76,7 +76,7 @@ let disposeReconnectTriggers: (() => void) | undefined;
 // Status reads: see pollSyncStatus.
 let pollGeneration = 0;
 let liveDeliveries = 0;
-let readsInFlight = 0;
+let pendingGeneration: number | undefined;
 
 // The session's first status read (#3299). The stream sends no initial frame,
 // so every established channel is followed by a read (onEstablished below), and
@@ -262,12 +262,14 @@ export const stopSyncWatch = (): void => {
 export const pollSyncStatus = async (): Promise<void> => {
   const generation = ++pollGeneration;
   const deliveriesAtStart = liveDeliveries;
-  readsInFlight++;
+  pendingGeneration = generation;
   const result = await graphqlFetch(
     SyncStatusAndQueue,
     {},
     { background: true }
-  ).finally(() => readsInFlight--);
+  ).finally(() => {
+    if (pendingGeneration === generation) pendingGeneration = undefined;
+  });
   if (result.kind !== 'success') return;
   // Superseded by a newer poll, by a live frame that arrived meanwhile, or by
   // the session ending.
@@ -280,14 +282,16 @@ export const pollSyncStatus = async (): Promise<void> => {
   handleStatus(result.data.latestSyncStatus);
 };
 
-// For Sync now pressed before the first status (syncTrigger.ts): read the
-// status, unless a read is already on its way. A new read would overtake that
-// one (see above), and on a slow connection the status would then arrive later
-// than if nothing had been done. Before the session's first read has gone out,
-// this is that read.
+// For a surface that has no status yet — Sync now pressed before the first
+// one (syncTrigger.ts), the chrome cell after a failed read: read the status,
+// unless a read that can still publish is already on its way. A new read would
+// overtake that one (see above), and on a slow connection the status would
+// then arrive later than if nothing had been done. A read already overtaken,
+// or left over from the last session, doesn't count: it will publish nothing.
+// Before the session's first read has gone out, this is that read.
 export const readSyncStatusUnlessPending = (): void => {
   if (!firstReadDone) return firstRead();
-  if (readsInFlight === 0) void pollSyncStatus();
+  if (pendingGeneration !== pollGeneration) void pollSyncStatus();
 };
 
 // Spec (sync-modal › Viewing and triggering): fire-and-forget — acknowledged

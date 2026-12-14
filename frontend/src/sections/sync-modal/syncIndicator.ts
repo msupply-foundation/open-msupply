@@ -4,6 +4,7 @@ import {
   pushQueueCount,
   liveConnected,
   pollSyncStatus,
+  readSyncStatusUnlessPending,
   syncPaused,
   maintenanceMode,
 } from '../../api/syncStore';
@@ -29,8 +30,10 @@ import { syncNow, triggerActive } from './syncTrigger';
 // fallback poll while the live channel is down. The first read at session start
 // is the substrate store's (startSyncWatch): it waits for the live channel, so
 // a page load reads once, not once here and again when the channel comes up
-// (#3299). The modal owns the fast/live cadence; the subscription +
-// reconnection live in the substrate store.
+// (#3299). If that read fails with the channel up, nothing else reads until the
+// next live frame — minutes on a quiet site — so the minutely tick also reads
+// while there is no status yet. The modal owns the fast/live cadence; the
+// subscription + reconnection live in the substrate store.
 export const createSyncIndicator = (): {
   status: () => {
     label: string;
@@ -48,6 +51,7 @@ export const createSyncIndicator = (): {
   const timer = setInterval(() => {
     setNow(new Date());
     if (!liveConnected()) void pollSyncStatus();
+    else if (syncStatus() == null) readSyncStatusUnlessPending();
   }, SYNC_INDICATOR_REFRESH_MS);
   onCleanup(() => clearInterval(timer));
 
