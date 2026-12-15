@@ -137,6 +137,7 @@ All `-e NAME=value`.
 One tab, each journey its store can do, once, read-only:
 
 ```bash
+mkdir -p output   # k6 can't make it, and the summary is saved there
 OMS_PASS='…' k6 run -e BASE_URL=https://coms-v3.msupply.org -e MODE=smoke -e READ_ONLY=true \
   -e OMS_USER='<user>' -e STORE_IDS=F18EEE24627897419734DD9E9C3F1905 \
   -e STORES_FILE=data/stores.example.json civ.js
@@ -173,7 +174,7 @@ The workload stays; the recordings change.
 
 ## Status and open questions
 
-- **Not yet run under k6.** k6 wasn't installed where this was written. The scripts were checked by running the smoke mode and a two-step tab under a stand-in for k6's modules with canned responses from the HARs: they parse, every journey completes, and the per-step tags, thresholds and stages come out as intended. The first real smoke run may still find a request whose variables the server refuses.
+- **First real k6 run (15 Dec 2026, k6 2.4.0):** the read-only smoke test on coms-v3 as `k6_user_0001` at F18EEE24: every read-only journey ok. It found one bug, since fixed: k6 2.x resolves `open()` from the calling module, so `files.js` now resolves paths itself. The saving journeys haven't been run yet.
 - **Requests or actions.** The workload counts 3.4.0 requests. The conversions in `workload.json` (4.5 item searches per item picked, 6 patient searches per typed code, a re-read after each save in the React app, 3 edits per outbound shipment, 3 stocktake lines per sitting) decide how many people's actions that is. The weakest: the 16-character code for every patient search, inbound shipment edits counted as outbound, and the residual item list rate (6.6 an hour on a normal weekday) being the small difference of two large numbers.
 - **Month-start stocktakes**: 412 stocktake openings an hour at 1× comes from 573 `stocktakeLines` requests; if the React app sent several per opening (paging, sorting), it's fewer.
 - **Requisition sizes**: the mix (90% small, 8% medium, 1.5% large, 0.5% huge) is a guess from the plan's percentiles; it needs real requisitions of each size per supplying store.

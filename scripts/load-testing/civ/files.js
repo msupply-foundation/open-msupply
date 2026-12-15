@@ -1,6 +1,8 @@
-// The files the test reads. Kept beside civ.js on purpose: k6 versions differ on whether open()
-// resolves a relative path from the entry script or from the module calling it, and here both are
-// this folder. Paths given in env vars are relative to this folder, or absolute.
+// The files the test reads. k6 2.x resolves a relative open() path from the module that is running
+// (lib/ when config.js calls it), so relative paths are resolved here, against this file's folder,
+// with import.meta.resolve. Paths given in env vars are relative to this folder, or absolute.
+const here = rel => import.meta.resolve(`./${rel.replace(/^\.\//, '')}`);
+
 function readText(path, what) {
   try {
     return open(path);
@@ -10,7 +12,7 @@ function readText(path, what) {
 }
 
 export function readJson(path, what) {
-  return JSON.parse(readText(path.startsWith('/') ? path : `./${path.replace(/^\.\//, '')}`, what));
+  return JSON.parse(readText(path.startsWith('/') ? path : here(path), what));
 }
 
-export const workloadFile = JSON.parse(readText('./workload.json', 'workload.json'));
+export const workloadFile = JSON.parse(readText(here('workload.json'), 'workload.json'));
