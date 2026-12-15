@@ -115,7 +115,7 @@ All `-e NAME=value`.
 
 ### A run, step by step
 
-1. **Reset the server** to the 3.5.0 dump, then `VACUUM (ANALYZE)`, and leave 15 minutes after a restart (the daily ledger check). Every run changes data: prescriptions, shipments, requisition supply quantities, stocktake counts.
+1. **Reset the server** to the 3.5.0 dump, then `VACUUM (ANALYZE)`. Mind the daily ledger check (#3354), which holds up background work for several minutes: 15 minutes after the app starts it runs if the last run (`key_value_store` row `LAST_LEDGER_FIX_RUN`, UTC) is over a day old, then checks again every 24 hours. If it will run during the test, start after it finishes (about 30 minutes after the restart); if the last run was under a day ago, start straight away. A restored dump keeps the dump's last run, so it will usually run. Every run changes data: prescriptions, shipments, requisition supply quantities, stocktake counts.
 2. **Warm it up**: one smoke run (below). Coms-v3's slow statements ran 10–100 times faster the second time.
 3. **On the server**, start the capture (as root, variables after `sudo`):
    ```bash
