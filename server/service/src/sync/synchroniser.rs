@@ -821,6 +821,81 @@ mod tests {
         );
     }
 
+    /// A requisition deleted in legacy mSupply arrives with its line deletes in the same sync.
+    /// The lines have to be deleted before the requisition, or the requisition delete fails on
+    /// the lines' foreign key and the requisition stays.
+    #[actix_rt::test]
+    async fn legacy_delete_of_a_requisition_and_its_lines_in_one_sync() {
+        use repository::{
+            mock::{mock_item_a, mock_name_a, mock_store_a},
+            RequisitionLineRow, RequisitionLineRowRepository, RequisitionRow,
+            RequisitionRowRepository, SyncBufferRowInsert, SyncRecordData,
+        };
+
+        let ServiceTestContext { connection, .. } = setup_all_and_service_provider(
+            "legacy_delete_of_a_requisition_and_its_lines_in_one_sync",
+            MockDataInserts::all(),
+        )
+        .await;
+
+        let requisition = RequisitionRow {
+            id: "deleted_in_legacy".to_string(),
+            name_id: mock_name_a().id,
+            store_id: mock_store_a().id,
+            ..Default::default()
+        };
+        RequisitionRowRepository::new(&connection)
+            .upsert_one(&requisition)
+            .unwrap();
+        let line_ids = ["deleted_in_legacy_line_1", "deleted_in_legacy_line_2"];
+        for line_id in line_ids {
+            RequisitionLineRowRepository::new(&connection)
+                .upsert_one(&RequisitionLineRow {
+                    id: line_id.to_string(),
+                    requisition_id: requisition.id.clone(),
+                    item_id: mock_item_a().id,
+                    ..Default::default()
+                })
+                .unwrap();
+        }
+
+        // Legacy mSupply makes the user delete the lines first, so they come first in the sync
+        let delete = |table_name: &str, record_id: &str| SyncBufferRowInsert {
+            table_name: table_name.to_string(),
+            record_id: record_id.to_string(),
+            action: SyncAction::Delete,
+            data: SyncRecordData(serde_json::json!({})),
+            ..Default::default()
+        };
+        SyncBufferRepository::new(&connection)
+            .insert_many(&[
+                delete("requisition_line", line_ids[0]),
+                delete("requisition_line", line_ids[1]),
+                delete("requisition", &requisition.id),
+            ])
+            .unwrap();
+
+        integrate_and_translate_sync_buffer(&connection, None, 0, true).unwrap();
+
+        let errors: Vec<String> = SyncBufferRepository::new(&connection)
+            .get_all()
+            .unwrap()
+            .into_iter()
+            .filter_map(|row| row.integration_error)
+            .collect();
+        assert_eq!(errors, Vec::<String>::new());
+        for line_id in line_ids {
+            assert_eq!(
+                RequisitionLineRowRepository::new(&connection).find_one_by_id(line_id),
+                Ok(None)
+            );
+        }
+        assert_eq!(
+            RequisitionRowRepository::new(&connection).find_one_by_id(&requisition.id),
+            Ok(None)
+        );
+    }
+
     /// A crash part way through integration. With the outer transaction it loses everything.
     /// Without it (how an initialising site integrates, #845) the chunks before the crash stay
     /// committed, and the next run integrates only the rest instead of starting over.
