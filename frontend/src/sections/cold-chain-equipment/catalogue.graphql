@@ -3,9 +3,8 @@
 # property definitions and log reasons — is owned by Catalogue › Assets, which
 # has no section here yet; these are the reads Equipment needs from it.
 #
-# `assetProperties` takes NO storeId and validates no auth at all: alone among
-# this vertical's reads it builds a basic context (contract ⚠️ wire trap). It
-# also returns ONE ROW PER SCOPE, so the same `key` recurs — a caller MUST
+# `assetProperties` takes NO storeId: it is authorised like the other catalogue
+# reads (AssetQuery, no store). It also returns ONE ROW PER SCOPE, so the same `key` recurs — a caller MUST
 # de-duplicate by key (assetProperties.applicableProperties does).
 
 query assetCategoriesList($filter: AssetCategoryFilterInput) {

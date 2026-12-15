@@ -18,7 +18,10 @@ pub use self::subscriptions::{InitialisationSubscriptions, SyncStatusSubscriptio
 
 use abbreviation::abbreviations;
 use diagnosis::diagnoses_active;
-use graphql_core::{ContextExt, pagination::PaginationInput};
+use graphql_core::{
+    ContextExt, pagination::PaginationInput, standard_graphql_error::validate_auth,
+};
+use service::auth::{Resource, ResourceAccessRequest};
 use service::sync::CentralServerConfig;
 
 use crate::store_preference::store_preferences;
@@ -143,8 +146,16 @@ impl GeneralQueries {
         CentralServerConfig::is_standalone_central()
     }
 
-    pub async fn feature_flags(&self, ctx: &Context<'_>) -> HashMap<String, bool> {
-        ctx.get_settings().features.clone().unwrap_or_default()
+    pub async fn feature_flags(&self, ctx: &Context<'_>) -> Result<HashMap<String, bool>> {
+        validate_auth(
+            ctx,
+            &ResourceAccessRequest {
+                resource: Resource::NoPermissionRequired,
+                store_id: None,
+                require_central_standalone: false,
+            },
+        )?;
+        Ok(ctx.get_settings().features.clone().unwrap_or_default())
     }
 
     /// Query omSupply "name" entries

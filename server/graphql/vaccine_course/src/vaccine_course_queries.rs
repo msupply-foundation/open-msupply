@@ -71,6 +71,14 @@ pub fn vaccine_courses(
 }
 
 pub fn vaccine_course(ctx: &Context<'_>, id: String) -> Result<VaccineCourseResponse> {
+    validate_auth(
+        ctx,
+        &ResourceAccessRequest {
+            resource: Resource::QueryVaccineCourse,
+            store_id: None,
+            require_central_standalone: false,
+        },
+    )?;
     let connection = ctx.get_connection_manager().connection()?;
 
     match get_vaccine_course(&connection, id) {
@@ -82,6 +90,14 @@ pub fn vaccine_course(ctx: &Context<'_>, id: String) -> Result<VaccineCourseResp
 }
 
 pub fn vaccine_course_dose(ctx: &Context<'_>, id: String) -> Result<VaccineCourseDoseResponse> {
+    validate_auth(
+        ctx,
+        &ResourceAccessRequest {
+            resource: Resource::QueryVaccineCourse,
+            store_id: None,
+            require_central_standalone: false,
+        },
+    )?;
     let connection = ctx.get_connection_manager().connection()?;
 
     match get_vaccine_course_dose(&connection, id) {
