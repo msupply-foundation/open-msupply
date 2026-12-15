@@ -75,11 +75,9 @@ mod tests {
         migrations::{v3_03_01::V3_03_01, v3_03_04::V3_03_04, *},
         test_db::*,
     };
-    use diesel::{
-        connection::SimpleConnection,
-        prelude::*,
-        sql_types::{Bool, Text},
-    };
+    #[cfg(feature = "postgres")]
+    use diesel::sql_types::Bool;
+    use diesel::{connection::SimpleConnection, prelude::*, sql_types::Text};
 
     #[derive(QueryableByName)]
     struct PlanRow {
@@ -91,6 +89,7 @@ mod tests {
         line: String,
     }
 
+    #[cfg(feature = "postgres")]
     #[derive(QueryableByName)]
     struct BoolRow {
         #[diesel(sql_type = Bool)]
@@ -100,7 +99,10 @@ mod tests {
     #[actix_rt::test]
     async fn filtering_sync_buffer_by_table_name_uses_the_index() {
         let SetupResult { connection, .. } = setup_test(SetupOption {
-            db_name: "add_sync_buffer_table_name_index",
+            db_name: &format!(
+                "migration_{}_add_sync_buffer_table_name_index",
+                V3_03_04.version()
+            ),
             version: Some(V3_03_01.version()),
             ..Default::default()
         })
@@ -153,7 +155,9 @@ mod tests {
         for index in expected {
             assert!(
                 plan.iter().any(|line| line.contains(index)),
-                "{index} is not in the plan: {plan:#?}"
+                "{} is not in the plan: {:#?}",
+                index,
+                plan
             );
         }
     }
@@ -162,7 +166,10 @@ mod tests {
     #[actix_rt::test]
     async fn replaces_a_broken_hand_made_index_and_gathers_statistics() {
         let SetupResult { connection, .. } = setup_test(SetupOption {
-            db_name: "add_sync_buffer_table_name_index_broken",
+            db_name: &format!(
+                "migration_{}_add_sync_buffer_table_name_index_broken",
+                V3_03_04.version()
+            ),
             version: Some(V3_03_01.version()),
             ..Default::default()
         })
