@@ -216,14 +216,11 @@ describe('S1 header details: the stage detail beside the status', () => {
 });
 
 describe('S1 header tags: what kind of tender it is', () => {
-  it('tags the method and "Competitive" for a competitive tender', () => {
+  it('tags the method alone for a competitive tender, as RFQ and RFT already mean competitive', () => {
     expect(kindTags({ sourcingType: 'COMPETITIVE', method: 'RFT' })).toEqual([
       { kind: 'method', label: 'RFT' },
-      { kind: 'sourcing', label: 'label.competitive' },
     ]);
-    expect(kindTags({ sourcingType: 'COMPETITIVE', method: null })).toEqual([
-      { kind: 'sourcing', label: 'label.competitive' },
-    ]);
+    expect(kindTags({ sourcingType: 'COMPETITIVE', method: null })).toEqual([]);
   });
 
   it('tags "Direct contracting" alone for a direct-contracting tender', () => {
@@ -255,7 +252,10 @@ describe('S1 header: the term line under the title', () => {
     );
     expect(
       termTagText(tender({ term: 'CONTRACT_PERIOD', contractPeriodMonths: 36 }))
-    ).toBe('tender.details.contract-for');
+    ).toBe('tender.details.n-year-contract');
+    expect(
+      termTagText(tender({ term: 'CONTRACT_PERIOD', contractPeriodMonths: 18 }))
+    ).toBe('tender.details.n-month-contract');
     expect(
       termTagText(
         tender({ term: 'CONTRACT_END_DATE', contractEndDate: '2027-12-31' })
@@ -369,16 +369,26 @@ describe('OMS-REG-PRCM-01.1 a new tender belongs to the store it was created in'
   });
 });
 
-describe('OMS-REG-PRCM-01.2 a new tender gets the next number in its store', () => {
-  it('titles the page with the number the server gave it, then its description', () => {
+describe('OMS-REG-PRCM-10.28 the page title reads the number, a middle dot, then the description', () => {
+  beforeAll(() => {
+    setDictionaries({ en: commonEn });
+    setLocale('en');
+  });
+  afterAll(() => setDictionaries({}));
+
+  it('titles the page with the number the server gave it, a middle dot, then its description', () => {
     expect(tenderCrumbLabel({ number: 12, description: 'Antibiotics' })).toBe(
-      '12 Antibiotics'
+      '12 · Antibiotics'
     );
   });
 
-  it('titles a tender with no description by its number alone', () => {
-    expect(tenderCrumbLabel({ number: 13, description: null })).toBe('13');
-    expect(tenderCrumbLabel({ number: 13, description: '' })).toBe('13');
+  it('titles a tender with no description by its number and "Untitled tender"', () => {
+    expect(tenderCrumbLabel({ number: 13, description: null })).toBe(
+      '13 · Untitled tender'
+    );
+    expect(tenderCrumbLabel({ number: 13, description: '' })).toBe(
+      '13 · Untitled tender'
+    );
   });
 });
 

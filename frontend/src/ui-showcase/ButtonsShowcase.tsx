@@ -511,10 +511,12 @@ export const ButtonsShowcase = () => {
             (drives aria-label + hover title). <code>bordered</code> gives an
             outlined box (reads as a button in a row);{' '}
             <code>variant="danger"</code> tones a destructive action;{' '}
-            <code>size</code> is <code>small</code> for dense rows and{' '}
-            <code>large</code> for a control pressed over and over at arm's
-            length — the size that squares with a default field beside it, as a
-            stepper's buttons do. Tab for the focus ring.
+            <code>size</code> is <code>small</code> for dense rows,{' '}
+            <code>small-field</code> for a button that lines up with small
+            fields in a row (a small field's height, and its touch height on a
+            touch screen), and <code>large</code> for a control pressed over and
+            over at arm's length — the size that squares with a default field
+            beside it, as a stepper's buttons do. Tab for the focus ring.
           </Lead>
           <Row>
             {/* Bare (toolbar-style) */}
@@ -533,6 +535,13 @@ export const ButtonsShowcase = () => {
               variant="danger"
               icon={<TrashIcon />}
               label="Delete"
+            />
+            {/* Small field — squared with a small field beside it */}
+            <IconButton
+              bordered
+              size="small-field"
+              icon={<CopyIcon />}
+              label="Copy"
             />
             {/* Large — a stepper's button, squared with a default field */}
             <IconButton

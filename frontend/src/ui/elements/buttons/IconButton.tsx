@@ -26,12 +26,14 @@ export interface IconButtonProps extends Omit<
    */
   bordered?: boolean;
   /**
-   * Size: 'small' (dense, e.g. a table row action), 'medium' (default), or
-   * 'large' — a control pressed over and over at arm's length (the
-   * Afghanistan tally's counter steppers), and the size that squares with a
-   * default-size field beside it.
+   * Size: 'small' (dense, e.g. a table row action), 'medium' (default),
+   * 'small-field' — the height of a small field (`--input-height-sm`, and its
+   * touch height on a touch screen), for a button that sits in a row of small
+   * fields and must line up with them — or 'large' — a control pressed over
+   * and over at arm's length (the Afghanistan tally's counter steppers), and
+   * the size that squares with a default-size field beside it.
    */
-  size?: 'small' | 'medium' | 'large';
+  size?: 'small' | 'medium' | 'small-field' | 'large';
   /**
    * The key binding this button answers (spec/keyboard KB-H1, S2) — the same
    * ONE prop `Button` takes, driving both `aria-keyshortcuts` and the hint

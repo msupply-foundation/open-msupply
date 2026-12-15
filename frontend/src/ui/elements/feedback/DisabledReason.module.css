@@ -1,0 +1,25 @@
+/* Holds a button and its reason's info mark together as ONE item, so the
+   mark sits beside the button in any parent: a column (the side panel's
+   record actions) would otherwise give the mark its own row, and a page
+   header would measure it as a wrapped action. The mark's own wrapper
+   already carries the gap. */
+.control {
+  display: inline-flex;
+  align-items: center;
+  max-inline-size: 100%;
+}
+
+/* On a touch screen the mark is the only way to read the reason, so its tap
+   area grows to the touch target that icon-only buttons get
+   (ui-standards/accessibility § touch targets). The extra width runs away
+   from the control, so the glyph stays beside it and the area never covers
+   it; the negative block margins keep the row's height as it was. */
+@media (pointer: coarse) {
+  .mark {
+    justify-content: flex-start;
+    align-items: center;
+    min-inline-size: var(--touch-target);
+    min-block-size: var(--touch-target);
+    margin-block: calc((1rem - var(--touch-target)) / 2);
+  }
+}

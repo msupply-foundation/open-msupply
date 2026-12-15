@@ -171,6 +171,7 @@ pub enum ActivityLogType {
     TenderPublishedOnHsh,
     TenderQuotesDownloadedFromHsh,
     LabelPrinterSettingsUpdated,
+    TenderClosingDateChangedOnHsh,
 }
 
 impl ActivityLogType {
@@ -210,6 +211,7 @@ impl ActivityLogType {
                 | ActivityLogType::TenderUploadedToHsh
                 | ActivityLogType::TenderPublishedOnHsh
                 | ActivityLogType::TenderQuotesDownloadedFromHsh
+                | ActivityLogType::TenderClosingDateChangedOnHsh
         )
     }
 }

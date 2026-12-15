@@ -2,7 +2,10 @@ import { createSignal, Show, type Component } from 'solid-js';
 import { t } from '../../../../intl';
 import { Button } from '../../../../ui/elements/buttons/Button';
 import { PrinterIcon } from '../../../../ui/icons';
-import { SelectReportModal } from '../../../../domain/reports';
+import {
+  SelectReportModal,
+  viewReportsReason,
+} from '../../../../domain/reports';
 
 // The customer-return detail-view Export/Print action (spec/customer-returns S3
 // → spec/reports S4): the header trigger button, plus the shared "Select a
@@ -30,6 +33,8 @@ export const ExportPrintAction: Component<ExportPrintActionProps> = props => {
       <Button
         variant={props.leadingAction ? 'primary' : 'secondary'}
         icon={<PrinterIcon />}
+        disabled={!!viewReportsReason()}
+        disabledReason={viewReportsReason()}
         data-testid="export-or-print-button"
         onClick={() => setOpen(true)}
       >

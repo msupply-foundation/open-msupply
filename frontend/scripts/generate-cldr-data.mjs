@@ -7,7 +7,9 @@
  *
  * Read off Node's own Intl, which carries full ICU, for exactly the forms in
  * src/intl/cldrFormats.ts, so a form added there means running this again,
- * then `pnpm test:cldr` to check the renderer writes what Intl does:
+ * then `pnpm test:cldr` to check the renderer writes what Intl does. Where
+ * CLDR falls short for a language, src/intl/cldrOverrides.ts says what to
+ * write instead, and it's applied on top here:
  *
  *   node scripts/generate-cldr-data.mjs          (every bundled locale)
  *   node scripts/generate-cldr-data.mjs km       (add one)
@@ -21,6 +23,7 @@ import {
   NUMBER_UNITS,
   RELATIVE_UNITS,
 } from '../src/intl/cldrFormats.ts';
+import { applyCldrOverrides } from '../src/intl/cldrOverrides.ts';
 
 const frontend = join(dirname(fileURLToPath(import.meta.url)), '..');
 const outDir = join(frontend, 'src/intl/cldr-data');
@@ -331,7 +334,7 @@ const generate = tag => {
   };
 
   const file = join(outDir, `${tag}.json`);
-  writeFileSync(file, JSON.stringify(data));
+  writeFileSync(file, JSON.stringify(applyCldrOverrides(tag, data)));
   // In the repo's own style, so a regenerated file passes format:check.
   const prettier = spawnSync(
     join(frontend, 'node_modules/.bin/prettier'),

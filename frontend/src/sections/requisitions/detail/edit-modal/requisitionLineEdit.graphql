@@ -13,12 +13,14 @@
 #
 # ADD mode previews the item's figures from a live read BEFORE any line exists
 # (D75 — nothing persists until the first Save): code/name/unit/pack/doses and
-# our current stock. The customer-demand figures of a manually added line are
-# genuinely zero (the customer never asked), so no suggestion is previewed.
+# our current stock on hand — the same figure as the line table's Our stock on
+# hand column (itemStats.stockOnHand), not the available stock (#2795). The
+# customer-demand figures of a manually added line are genuinely zero (the
+# customer never asked), so no suggestion is previewed.
 
-# One item's current figures for the add-mode preview. `stats` triggers the
-# AMC calculation — acceptable for a single picked item (contrast
-# item.graphql's search, which sums availableBatches to avoid it).
+# One item's current figures for the add-mode preview. Only `stockOnHand` is
+# selected from `stats`, so the server reads stock on hand without working
+# out consumption.
 query requisitionItemStats($storeId: String!, $itemId: String!) {
   items(storeId: $storeId, filter: { id: { equalTo: $itemId } }) {
     ... on ItemConnector {
@@ -32,7 +34,7 @@ query requisitionItemStats($storeId: String!, $itemId: String!) {
         doses
         isVaccine
         stats(storeId: $storeId) {
-          availableStockOnHand
+          stockOnHand
         }
       }
     }

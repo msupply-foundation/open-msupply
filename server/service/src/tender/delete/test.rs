@@ -4,7 +4,7 @@ use repository::{
     TenderExchangeRateRowRepository, TenderLineRowRepository, TenderMethod,
     TenderQuoteRowRepository, TenderRow, TenderRowRepository, TenderSourcingType, TenderStatus,
     TenderSupplierRowRepository,
-    mock::{MockDataInserts, mock_store_a, mock_store_b, mock_user_account_a},
+    mock::{MockDataInserts, mock_item_a, mock_store_a, mock_store_b, mock_user_account_a},
     test_db::setup_all,
 };
 
@@ -13,7 +13,10 @@ use crate::{
     sync::test_util_set_is_central_server,
     tender::{
         DeleteTenderError, InsertTenderInput,
-        test_util::{log_confirmed, seed_tender_parts, tender_logs, tender_row},
+        test_util::{
+            LineQuantity, log_confirmed, seed_tender_parts, tender_line_row, tender_logs,
+            tender_row,
+        },
     },
 };
 
@@ -268,4 +271,51 @@ async fn delete_tenders_checks_each_on_its_own() {
             .unwrap()
             .is_none()
     );
+}
+
+#[actix_rt::test]
+async fn delete_a_tender_with_more_lines_than_one_statement_names() {
+    let (_, connection, connection_manager, _) = setup_all(
+        "delete_a_tender_with_more_lines_than_one_statement_names",
+        MockDataInserts::all(),
+    )
+    .await;
+    let service_provider = ServiceProvider::new(connection_manager);
+    let context = service_provider
+        .context(mock_store_a().id, mock_user_account_a().id)
+        .unwrap();
+    TenderRowRepository::new(&connection)
+        .upsert_one(&tender_row("long", 1, TenderStatus::Planning))
+        .unwrap();
+    let line_repository = TenderLineRowRepository::new(&connection);
+    // Its lines' ids are read and deleted a batch at a time.
+    let line_count = repository::TENDER_IDS_PER_STATEMENT as i64 * 2 + 1;
+    for number in 1..=line_count {
+        line_repository
+            .upsert_one(&tender_line_row(
+                &format!("long_{number}"),
+                "long",
+                number,
+                &mock_item_a().id,
+                LineQuantity::None,
+            ))
+            .unwrap();
+    }
+
+    // covers: OMS-REG-PRCM-OVW-04.1
+    // covers: OMS-REG-PRCM-OVW-04.5
+    let results = service_provider.tender_service.delete_tenders(
+        &context,
+        &mock_store_a().id,
+        vec!["long".to_string()],
+    );
+    assert_eq!(results[0].result, Ok("long".to_string()));
+    for number in [1, line_count / 2, line_count] {
+        assert_eq!(
+            line_repository
+                .find_one_by_id_any_store(&format!("long_{number}"))
+                .unwrap(),
+            None
+        );
+    }
 }

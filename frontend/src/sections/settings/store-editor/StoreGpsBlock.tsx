@@ -35,8 +35,10 @@ import {
 export const StoreGpsBlock = (props: {
   latitude: number;
   longitude: number;
-  /** No store-properties permission → the capture affordance is blocked. */
+  /** Nothing in the properties can be changed → the capture is blocked. */
   disabled: boolean;
+  /** Why, when it is the store-properties permission that is missing. */
+  disabledReason?: string | undefined;
   /** Stage a captured position into the draft (OMS-REG-SET-05.32). */
   onCapture: (latitude: number, longitude: number) => void;
   /** The record's identity — name and code — that the actions sit opposite. */
@@ -115,7 +117,8 @@ export const StoreGpsBlock = (props: {
           <Button
             variant="secondary"
             icon={<MapPinIcon />}
-            disabled={props.disabled}
+            disabled={props.disabled || !!props.disabledReason}
+            disabledReason={props.disabledReason}
             loading={fetching()}
             // Staged into the draft, not saved: Save persists it, Cancel
             // discards it (OMS-REG-SET-05.32).

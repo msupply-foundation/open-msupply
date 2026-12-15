@@ -14,8 +14,8 @@ export type Campaign = CampaignsResult['campaigns']['nodes'][number];
 // already sorts by name; an empty register is the common case.
 export const campaignsResource = createStoreScopedResource<Campaign>(
   currentStoreId,
-  async storeId => {
-    const result = await graphqlFetch(Campaigns, { storeId });
+  async (storeId, { background }) => {
+    const result = await graphqlFetch(Campaigns, { storeId }, { background });
     return result.kind === 'success' ? result.data.campaigns.nodes : undefined;
   }
 );

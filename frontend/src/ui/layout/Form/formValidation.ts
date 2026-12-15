@@ -53,6 +53,15 @@ export interface FormValidation {
   valid: Accessor<boolean>;
 }
 
+export interface FormValidationOptions {
+  /**
+   * Also armed while this is true — for a form whose Save button is someone
+   * else's: a plugin's settings editor passes its `form.saveAttempted`, so the
+   * host's Save reveals its errors as `arm()` would.
+   */
+  armed?: Accessor<boolean>;
+}
+
 /**
  * Coordinates a form's validation timing to the "quiet on open, full on Save"
  * behaviour: every rule is evaluated from the start, but required and
@@ -62,9 +71,11 @@ export interface FormValidation {
  * so both the per-field `error` props and the summary update on their own.
  */
 export const createFormValidation = (
-  errors: Accessor<FieldError[]>
+  errors: Accessor<FieldError[]>,
+  options: FormValidationOptions = {}
 ): FormValidation => {
-  const [armed, setArmed] = createSignal(false);
+  const [armedHere, setArmed] = createSignal(false);
+  const armed = () => armedHere() || (options.armed?.() ?? false);
   const visible = createMemo(() =>
     errors().filter(e => e.failed && (armed() || !deferred(e)))
   );

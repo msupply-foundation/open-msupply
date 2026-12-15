@@ -8,7 +8,7 @@ export type GlobalPreferencesVariables = {
 
 export type GlobalPreferencesResult = {
   preferenceDescriptions: Array<{
-  key: "allowTrackingOfStockByDonor" | "authorisePurchaseOrder" | "customTranslations" | "customTranslationsV2" | "genderOptions" | "preventTransfersMonthsBeforeInitialisation" | "showContactTracing" | "syncRecordsDisplayThreshold" | "adjustForNumberOfDaysOutOfStock" | "daysInMonth" | "expiredStockPreventIssue" | "expiredStockIssueThreshold" | "itemMarginOverridesSupplierMargin" | "transferStockToInternalCustomersAtCostPrice" | "isGaps" | "displayPopulationBasedForecasting" | "globalTableConfigs" | "globalTableDefaultConfigs" | "backdating" | "receivePaymentsFromPrescriptions" | "globalLogo" | "decimalPlacesForNumbers" | "tenderPriceBlindMethods" | "reportStoreTags" | "blindStocktake" | "manageVaccinesInDoses" | "manageVvmStatusForStock" | "orderInPacks" | "sortByVvmStatusThenExpiry" | "useSimplifiedMobileUi" | "disableManualReturns" | "requisitionAutoFinalise" | "inboundShipmentAutoVerify" | "warningForExcessRequest" | "canCreateInternalOrderFromARequisition" | "selectDestinationStoreForAnInternalOrder" | "canChangeTargetMonthsOfStock" | "externalInboundShipmentLinesMustBeAuthorised" | "numberOfMonthsToCheckForConsumptionWhenCalculatingOutOfStockProducts" | "numberOfMonthsThresholdToShowLowStockAlertsForProducts" | "numberOfMonthsThresholdToShowOverStockAlertsForProducts" | "firstThresholdForExpiringItems" | "secondThresholdForExpiringItems" | "skipIntermediateStatusesInOutbound" | "storeCustomColour" | "warnWhenMissingRecentStocktake" | "invoiceStatusOptions" | "showIndicativePriceInRequisitions" | "doNotPrintPlaceholderLineLabels" | "promptForBatchAndExpiryOnInboundShipments" | "canConfirmOwnTender" | "dispensingScreen" | "useUnnamedPatient" | "startWithUnnamedPatient" | "askForPatientType";
+  key: "allowTrackingOfStockByDonor" | "authorisePurchaseOrder" | "customTranslations" | "customTranslationsV2" | "genderOptions" | "preventTransfersMonthsBeforeInitialisation" | "showContactTracing" | "syncRecordsDisplayThreshold" | "adjustForNumberOfDaysOutOfStock" | "daysInMonth" | "expiredStockPreventIssue" | "expiredStockIssueThreshold" | "itemMarginOverridesSupplierMargin" | "transferStockToInternalCustomersAtCostPrice" | "isGaps" | "displayPopulationBasedForecasting" | "globalTableConfigs" | "globalTableDefaultConfigs" | "backdating" | "receivePaymentsFromPrescriptions" | "globalLogo" | "decimalPlacesForNumbers" | "tenderPriceBlindMethods" | "reportStoreTags" | "blindStocktake" | "manageVaccinesInDoses" | "manageVvmStatusForStock" | "orderInPacks" | "sortByVvmStatusThenExpiry" | "useSimplifiedMobileUi" | "disableManualReturns" | "requisitionAutoFinalise" | "inboundShipmentAutoVerify" | "warningForExcessRequest" | "canCreateInternalOrderFromARequisition" | "selectDestinationStoreForAnInternalOrder" | "canChangeTargetMonthsOfStock" | "showActivityInInternalOrders" | "showForecastingInInternalOrders" | "externalInboundShipmentLinesMustBeAuthorised" | "numberOfMonthsToCheckForConsumptionWhenCalculatingOutOfStockProducts" | "numberOfMonthsThresholdToShowLowStockAlertsForProducts" | "numberOfMonthsThresholdToShowOverStockAlertsForProducts" | "firstThresholdForExpiringItems" | "secondThresholdForExpiringItems" | "skipIntermediateStatusesInOutbound" | "storeCustomColour" | "warnWhenMissingRecentStocktake" | "invoiceStatusOptions" | "showIndicativePriceInRequisitions" | "doNotPrintPlaceholderLineLabels" | "promptForBatchAndExpiryOnInboundShipments" | "canConfirmOwnTender" | "dispensingScreen" | "useUnnamedPatient" | "startWithUnnamedPatient" | "askForPatientType";
   valueType: "BOOLEAN" | "INTEGER" | "FLOAT" | "MULTI_CHOICE" | "CUSTOM_TRANSLATIONS" | "CUSTOM_TRANSLATIONS_V2" | "WARN_WHEN_MISSING_RECENT_STOCKTAKE_DATA" | "BACKDATING_DATA" | "STRING" | "COLOUR" | "IMAGE" | "DISPENSING_SCREEN";
   value: unknown;
   overridingStores: Array<{
@@ -102,6 +102,14 @@ export type UpsertGlobalPreferencesVariables = {
     value: boolean;
   }> | null;
     canChangeTargetMonthsOfStock?: Array<{
+    storeId: string;
+    value: boolean;
+  }> | null;
+    showActivityInInternalOrders?: Array<{
+    storeId: string;
+    value: boolean;
+  }> | null;
+    showForecastingInInternalOrders?: Array<{
     storeId: string;
     value: boolean;
   }> | null;

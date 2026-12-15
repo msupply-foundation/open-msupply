@@ -119,6 +119,13 @@ Settled by the drafts, not yet by a Dari reviewer.
 | supplier (tenders)    | تمویل‌کننده           | `label.supplier` says _ذخیره گاه واکسین_; see open questions |
 | tender items          | اقلام                 |                                                              |
 
+### Terms settled in the v3.5.0-RC gap fill (2026-12-09)
+
+| English             | Dari          | Notes                                                                              |
+| ------------------- | ------------- | ---------------------------------------------------------------------------------- |
+| procurement officer | مسئول تدارکات | to confirm with a reviewer: _آفسیر تدارکات_, _کارمند تدارکات_ are the alternatives |
+| review (tenders)    | بازبینی       | as the tender screens already say, not _مرور_                                      |
+
 ## Open questions
 
 - **bid vs quote** (tenders, 2026-11): an RFT's responses are bids and an RFQ's quotes, on screen. Drafts use _آفر داوطلبی_ for bid and the catalog's _آفر_ for quote. Afghan procurement often calls a bid _آفر_ too, so a reviewer should confirm the two read apart.
@@ -138,7 +145,7 @@ Settled by the drafts, not yet by a Dari reviewer.
   `title.upload-reports`.
 - **record**: _رکورد_ (19) vs _ریکارد_ (7, `messages.forms-on-server`).
 - **sheet**: _ورق_ (`report.stocktake-sheet`) vs _برگه_ (`report.stock-take-sheet`).
-- **store**: _ذخیره گاه_ (76) vs _ذخیرگاه_ (26).
+- **store**: _ذخیره گاه_ (76) vs _ذخیرگاه_ (26). New strings use the majority _ذخیره گاه_ until this is settled.
 - **total**: _مجموع_ (33) vs _کل_ (14, `description.total`).
 - **dispensing record**: _نسخه_ (`button.view-prescription`, `label.cancel-prescription`,
   `label.create-prescription`, `error.prescription-not-found`,

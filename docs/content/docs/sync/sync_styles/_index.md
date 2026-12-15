@@ -176,6 +176,7 @@ One row per table, grouped by matrix cell (distribution-set and transport, with 
 | `Unit` | Central | Central | v5 | — |
 | `UserAccount` | Central | Central | v5 | Yes |
 | `VVMStatus` | Central | Central | v5 | — |
+| `Warning` | Central | Central | v5 | — |
 | `CustomField` | Central | Central | v7-only | Yes |
 | `CustomFieldOption` | Central | Central | v7-only | Yes |
 | `CustomFieldScope` | Central | Central | v7-only | Yes |

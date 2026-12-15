@@ -36,6 +36,14 @@
   block-size: 1.75rem;
 }
 
+/* Squares with a small field, so a button in a row of small fields (a
+   table's cell controls) lines up with them. On touch it grows with them, to
+   the small field's touch height (below). */
+.iconButton[data-size='small-field'] {
+  inline-size: var(--input-height-sm);
+  block-size: var(--input-height-sm);
+}
+
 /* Squares with a default-size field, so a stepper's buttons and its number
    read as one control. */
 .iconButton[data-size='large'] {
@@ -44,6 +52,11 @@
 }
 
 .iconButton[data-size='medium'] svg {
+  inline-size: 1.125rem;
+  block-size: 1.125rem;
+}
+
+.iconButton[data-size='small-field'] svg {
   inline-size: 1.125rem;
   block-size: 1.125rem;
 }
@@ -139,5 +152,12 @@
   .iconButton {
     min-inline-size: var(--touch-target);
     min-block-size: var(--touch-target);
+  }
+
+  /* The small field's touch height, as Select and TextField take, so the
+     button still squares with the fields beside it. */
+  .iconButton[data-size='small-field'] {
+    inline-size: var(--input-height-sm-touch);
+    block-size: var(--input-height-sm-touch);
   }
 }

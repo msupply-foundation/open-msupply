@@ -182,6 +182,29 @@ export const showsUploadAction = (
   canMutate &&
   upload !== 'uploaded';
 
+/**
+ * Whether the stage page says the deadline has passed before the upload: at
+ * Confirmed with nothing sent yet, the server refuses the upload, so Upload
+ * is greyed out and the line under the dates says how to go on (return the
+ * tender to Planning and move the deadline). An upload that has started isn't
+ * stopped by the deadline (§ uploading).
+ */
+export const uploadStoppedByDeadline = (
+  stage: HshStage,
+  deadlinePassed: boolean
+): boolean => stage === 'confirmed' && deadlinePassed;
+
+/**
+ * Whether the stage page shows the passed-deadline warning: to a user with
+ * the create and edit ability, who can return the tender to Planning and
+ * change the deadline. A user without it has neither button, and the dates
+ * card already says the deadline has passed.
+ */
+export const showsDeadlineWarning = (
+  uploadStopped: boolean,
+  canMutate: boolean
+): boolean => uploadStopped && canMutate;
+
 /** What stops an upload; the server checks each again. */
 export type UploadBlocker =
   { kind: 'route' } | { kind: 'not-connected' } | { kind: 'deadline' };
@@ -622,9 +645,13 @@ export const downloadNotice = (download: DownloadNode): PageNotice => {
   }
   if (download.addedSuppliers.length > 0) {
     sentences.push(
-      tPlural('tender.sourcing.hsh-added', download.addedSuppliers.length, {
-        names: download.addedSuppliers.join(', '),
-      })
+      tPlural(
+        'tender.sourcing.hsh-added-to-source',
+        download.addedSuppliers.length,
+        {
+          names: download.addedSuppliers.join(', '),
+        }
+      )
     );
   }
   if (download.documentCount > 0) {
@@ -642,6 +669,7 @@ export const downloadNotice = (download: DownloadNode): PageNotice => {
     headline,
     detail: rest.length > 0 ? rest.join(' ') : undefined,
     testId: 'tender-source-downloaded',
+    kind: 'hshDownload',
     atStatus: download.tender.status,
     severity: details.length > 0 ? 'warning' : 'success',
     lines: details,
@@ -799,13 +827,22 @@ export const hshClosesOn = (
 
 /**
  * Whether the tab refreshes the page's tender after a check: the check moved
- * it on (to Advertised, once it was published on HSH). A draft on HSH moves
- * nothing.
+ * it on (to Advertised, once it was published on HSH; a draft on HSH moves
+ * nothing), or saved HSH's closing date as its response deadline (hsh rules
+ * § checking HSH), which Evaluate and the header follow.
  */
-export const checkMovedTender = (
+export const checkChangedTender = (
   check: Pick<HshCheck, 'tender'> | undefined,
-  status: TenderStatus | undefined
-): boolean => !!check && !!status && check.tender.status !== status;
+  tender:
+    Pick<TenderFrameFragment, 'status' | 'responseDeadlineDatetime'> | undefined
+): boolean => {
+  if (!check || !tender) return false;
+  if (check.tender.status !== tender.status) return true;
+  const saved = check.tender.responseDeadlineDatetime;
+  const shown = tender.responseDeadlineDatetime;
+  if (!saved || !shown) return saved !== shown;
+  return new Date(saved).getTime() !== new Date(shown).getTime();
+};
 
 /**
  * What a check read of the tender on HSH, for the stage page: Closed counts
@@ -884,3 +921,26 @@ export const publishedNotice = (status: TenderStatus): PageNotice => ({
   testId: 'tender-source-published-on-hsh',
   atStatus: status,
 });
+
+// ── What the latest download couldn't load ──────────────────────────────────
+
+/**
+ * What the tender's latest download couldn't load, one line each, listed on
+ * the Source tab until a later download loads it (hsh rules § downloading
+ * quotes, ui-surface H4): on the HSH route, until the tender is finalised.
+ * None while the download's own notice is on the tab, as it lists the same.
+ */
+export const notLoadedLines = (
+  tender:
+    | Pick<
+        TenderFrameFragment,
+        'status' | 'advertisingRoute' | 'hshDownloadNotLoaded'
+      >
+    | undefined,
+  notice: Pick<PageNotice, 'kind'> | undefined
+): string[] =>
+  tender?.advertisingRoute === 'HSH' &&
+  tender.status !== 'FINALISED' &&
+  notice?.kind !== 'hshDownload'
+    ? tender.hshDownloadNotLoaded.map(notLoadedText)
+    : [];

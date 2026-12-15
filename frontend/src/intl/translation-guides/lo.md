@@ -149,6 +149,14 @@ Applied across the catalog, pending a Lao reviewer's confirmation. Change them h
 | supplier identifier    | ເລກອ້າງອີງຂອງຜູ້ສະໜອງ |                                                            |
 | hide                   | ຊ່ອນ                  | catalog 8 to 2 over _ເຊື່ອງ_                               |
 
+### Terms settled in the v3.5.0-RC gap fill (2026-12-09)
+
+| English                      | Lao                 | Notes                                                                   |
+| ---------------------------- | ------------------- | ----------------------------------------------------------------------- |
+| procurement officer          | ພະນັກງານຈັດຊື້      | pairs with _ຜູ້ອະນຸມັດການຈັດຊື້_ (approver); to confirm with a reviewer |
+| cold storage (variant card)  | ການເກັບຮັກສາແບບເຢັນ | builds on `title.storage`; to confirm with a reviewer                   |
+| "N things / N to fix" counts | {{count}} ຂໍ້       | Lao has only `_other`, so the count noun must read right for 1 too      |
+
 ## Open questions
 
 - **bid vs quote** (tenders, 2026-11): an RFT's responses are bids and an RFQ's quotes, on screen. Drafts use _ຂໍ້ສະເໜີປະມູນ_ for bid (to bid: _ຍື່ນປະມູນ_) and _ໃບສະເໜີລາຄາ_ for quote. The catalog had no noun for bid; `tender.sourcing.lines-bid` uses the quote verb.

@@ -446,6 +446,47 @@ describe('ExportCard', () => {
     });
   });
 
+  it.each([
+    ['name_tag', 'NAME_TAG', 'label.name-contains', '.228'],
+    [
+      'name_tag_join',
+      'NAME_TAG_JOIN',
+      'label.tag-name-or-name-code-contains',
+      '.231',
+    ],
+    ['period_schedule', 'PERIOD_SCHEDULE', 'label.name-contains', '.236'],
+    ['period', 'PERIOD', 'label.schedule-name-or-name-contains', '.237'],
+    [
+      'program_requisition_settings',
+      'PROGRAM_REQUISITION_SETTINGS',
+      'label.program-name-or-tag-name-contains',
+      '.240',
+    ],
+    [
+      'program_requisition_order_type',
+      'PROGRAM_REQUISITION_ORDER_TYPE',
+      'label.program-name-or-name-contains',
+      '.244',
+    ],
+  ] as const)(
+    'gives the %s sheet (%s) a %s search and no Status filter (OMS-REG-CDIO-01.46, %s)',
+    async (sheet, table, placeholder, _id) => {
+      open();
+      expect(
+        shown.fields[`central-data-export-${sheet}-search`]!.placeholder
+      ).toBe(placeholder);
+      expect(
+        shown.selects[`central-data-export-${sheet}-status`]
+      ).toBeUndefined();
+
+      shown.checkboxes[`central-data-export-${sheet}`]!.onChange(true);
+      await settle();
+      expect(countRequests().at(-1)).toEqual({
+        tables: [{ table, contains: null, isActive: null }],
+      });
+    }
+  );
+
   it('counts again after typing in Search pauses, and at once for Status (OMS-REG-CDIO-01.47)', async () => {
     open();
     await tickUnits();
