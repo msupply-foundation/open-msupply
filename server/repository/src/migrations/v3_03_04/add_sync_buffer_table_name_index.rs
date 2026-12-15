@@ -11,39 +11,6 @@ impl MigrationFragment for Migrate {
     }
 
     fn migrate(&self, connection: &StorageConnection) -> anyhow::Result<()> {
-        if cfg!(feature = "postgres") {
-            // A `CREATE INDEX CONCURRENTLY` run by hand on a partition that didn't finish
-            // leaves an invalid index. `CREATE INDEX` on the parent would attach it rather
-            // than build a working one, so drop it first.
-            sql!(
-                connection,
-                r#"
-                DO $$
-                DECLARE
-                    broken_index regclass;
-                BEGIN
-                    FOR broken_index IN
-                        SELECT i.indexrelid::regclass
-                        FROM pg_index i
-                        JOIN pg_attribute a
-                            ON a.attrelid = i.indrelid AND a.attnum = i.indkey[0]
-                        WHERE i.indrelid IN (
-                                'sync_buffer_pending'::regclass,
-                                'sync_buffer_archive'::regclass
-                            )
-                            AND NOT i.indisvalid
-                            AND i.indnatts = 1
-                            AND i.indpred IS NULL
-                            AND a.attname = 'table_name'
-                    LOOP
-                        EXECUTE format('DROP INDEX %s', broken_index);
-                    END LOOP;
-                END
-                $$;
-                "#
-            )?;
-        }
-
         // IF NOT EXISTS because later versions carry a copy of this migration, which runs
         // on databases that already have the index.
         sql!(
@@ -164,10 +131,10 @@ mod tests {
 
     #[cfg(feature = "postgres")]
     #[actix_rt::test]
-    async fn replaces_a_broken_hand_made_index_and_gathers_statistics() {
+    async fn gathers_statistics() {
         let SetupResult { connection, .. } = setup_test(SetupOption {
             db_name: &format!(
-                "migration_{}_add_sync_buffer_table_name_index_broken",
+                "migration_{}_add_sync_buffer_table_name_index_statistics",
                 V3_03_04.version()
             ),
             version: Some(V3_03_01.version()),
@@ -175,13 +142,6 @@ mod tests {
         })
         .await;
 
-        let run = |statement: &str| {
-            connection
-                .lock()
-                .connection()
-                .batch_execute(statement)
-                .unwrap()
-        };
         let check = |query: &str| -> bool {
             diesel::sql_query(query)
                 .get_result::<BoolRow>(connection.lock().connection())
@@ -189,17 +149,15 @@ mod tests {
                 .value
         };
 
-        run(
-            "INSERT INTO sync_buffer (record_id, received_datetime, table_name, action, data, source_site_id, is_integrated) VALUES \
-             ('a', '2026-01-01 00:00:00', 'item', 'UPSERT', '{}', 1, TRUE), \
-             ('b', '2026-01-01 00:00:00', 'item', 'UPSERT', '{}', 1, FALSE);",
-        );
-        // The state a hand-run `CREATE INDEX CONCURRENTLY` leaves when it doesn't finish
-        run(
-            "CREATE INDEX hand_made_table_name_idx ON sync_buffer_archive (table_name); \
-             UPDATE pg_index SET indisvalid = FALSE, indisready = FALSE \
-                WHERE indexrelid = 'hand_made_table_name_idx'::regclass;",
-        );
+        connection
+            .lock()
+            .connection()
+            .batch_execute(
+                "INSERT INTO sync_buffer (record_id, received_datetime, table_name, action, data, source_site_id, is_integrated) VALUES \
+                 ('a', '2026-01-01 00:00:00', 'item', 'UPSERT', '{}', 1, TRUE), \
+                 ('b', '2026-01-01 00:00:00', 'item', 'UPSERT', '{}', 1, FALSE);",
+            )
+            .unwrap();
 
         migrate(
             &connection,
@@ -208,20 +166,6 @@ mod tests {
         )
         .unwrap();
 
-        assert!(
-            check(
-                "SELECT NOT EXISTS (SELECT 1 FROM pg_index \
-                    WHERE indrelid = 'sync_buffer_archive'::regclass AND NOT indisvalid) AS value"
-            ),
-            "an invalid index is left on sync_buffer_archive"
-        );
-        assert!(
-            check(
-                "SELECT indisvalid AS value FROM pg_index \
-                    WHERE indexrelid = 'index_sync_buffer_table_name'::regclass"
-            ),
-            "index_sync_buffer_table_name is not valid"
-        );
         assert!(
             check(
                 "SELECT EXISTS (SELECT 1 FROM pg_stats \
