@@ -4,8 +4,9 @@
 # has no section here yet; these are the reads Equipment needs from it.
 #
 # `assetProperties` takes NO storeId: it is authorised like the other catalogue
-# reads (AssetQuery, no store). It also returns ONE ROW PER SCOPE, so the same `key` recurs — a caller MUST
-# de-duplicate by key (assetProperties.applicableProperties does).
+# reads (AssetQuery, no store). It also returns ONE ROW PER SCOPE, so the same
+# `key` recurs — a caller MUST de-duplicate by key
+# (assetProperties.applicableProperties does).
 
 query assetCategoriesList($filter: AssetCategoryFilterInput) {
   assetCategories(filter: $filter) {

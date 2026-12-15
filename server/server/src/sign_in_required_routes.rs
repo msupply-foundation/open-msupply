@@ -191,7 +191,30 @@ const DEFINITIONS: &[&str] = &[
 /// Test modules, which define routes of their own for their test apps
 const TEST_FILES: &[&str] = &["sign_in_required_routes.rs", "cross_store_routes.rs"];
 
-/// The route definitions in each file under `dir`, before any `#[cfg(test)]` module
+/// The source before the file's inline test module: the first `#[cfg(test)]` followed by
+/// `mod <name> {`. A test module declared in another file (`#[cfg(test)] mod <name>;`, as in
+/// `lib.rs`) doesn't end the scan, so routes after it are still counted.
+fn before_test_module(source: &str) -> &str {
+    let mut searched = 0;
+    while let Some(found) = source[searched..].find("#[cfg(test)]") {
+        let start = searched + found;
+        let rest = source[start + "#[cfg(test)]".len()..].trim_start();
+        let is_inline_module = rest
+            .strip_prefix("mod ")
+            .and_then(|rest| {
+                rest.find(['{', ';'])
+                    .map(|end| rest[end..].starts_with('{'))
+            })
+            .unwrap_or(false);
+        if is_inline_module {
+            return &source[..start];
+        }
+        searched = start + "#[cfg(test)]".len();
+    }
+    source
+}
+
+/// The route definitions in each file under `dir`, before its inline test module
 fn count_definitions(dir: &Path, root: &Path, counts: &mut BTreeMap<String, usize>) {
     for entry in std::fs::read_dir(dir).unwrap() {
         let path = entry.unwrap().path();
@@ -210,7 +233,7 @@ fn count_definitions(dir: &Path, root: &Path, counts: &mut BTreeMap<String, usiz
             continue;
         }
         let source = std::fs::read_to_string(&path).unwrap();
-        let source = source.split("#[cfg(test)]").next().unwrap();
+        let source = before_test_module(&source);
         let count: usize = DEFINITIONS
             .iter()
             .map(|definition| source.matches(definition).count())
