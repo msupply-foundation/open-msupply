@@ -38,7 +38,8 @@ export function journeyRates() {
   const itemList = pos(r('itemSearch') / perItem - prescriptionLines - outboundLines);
   const stocktakeLinesPer = conv.stocktakeLinesCountedPerSession.value;
   const stocktakeCount = r('saveStocktakeLines') / stocktakeLinesPer;
-  const stocktakeOpen = pos(r('loadStocktakeLines') - reRead * r('saveStocktakeLines') - stocktakeCount);
+  // Every counting session opens its stocktake too, so the open-only journey is the rest.
+  const stocktakeOpen = pos(r('openStocktake') - stocktakeCount);
   const requisition = pos(r('openRequisition') - reRead * r('saveRequisitionLine'));
 
   return {
@@ -48,7 +49,7 @@ export function journeyRates() {
     openOutbound: { perHour: openInvoices * (1 - prescriptionShare), rule: 'the rest of that' },
     outbound: { perHour: outbound, linesPer: outbound ? outboundLines / outbound : 0, rule: '(Edit a shipment - outbound lines) / edits per shipment; outbound lines = Pick stock - Save a prescription line' },
     itemList: { perHour: itemList, rule: 'Item search / searches per item picked, less items picked in the line journeys' },
-    stocktakeOpen: { perHour: stocktakeOpen, rule: 'Load stocktake lines - Save stocktake lines (re-reads) - counting sessions' },
+    stocktakeOpen: { perHour: stocktakeOpen, rule: 'Open a stocktake - counting sessions' },
     stocktakeCount: { perHour: stocktakeCount, linesPer: stocktakeLinesPer, rule: 'Save stocktake lines / lines per session' },
     requisition: { perHour: requisition, linesPer: requisition ? r('saveRequisitionLine') / requisition : 0, rule: 'Open a requisition - Save a requisition line (re-reads); lines = saves / opens' },
     internalOrder: { perHour: r('civPluginQueries'), rule: 'CIV plugin queries (one per internal order line opened)' },
@@ -60,8 +61,14 @@ export const notSent = () => [{ id: 'runReport', perHour: row('runReport'), why:
 
 // --- tabs and stores
 
-const storesById = {};
-for (const s of config.stores) storesById[s.storeId] = s;
+// Store id -> its place in config.stores (a SharedArray: each read parses the element again).
+const storeIndex = {};
+for (let i = 0; i < config.stores.length; i++) storeIndex[config.stores[i].storeId] = i;
+const storeCache = {};
+const storeById = id => {
+  if (!(id in storeCache)) storeCache[id] = id in storeIndex ? config.stores[storeIndex[id]] : { storeId: id };
+  return storeCache[id];
+};
 
 const has = (s, key) => Array.isArray(s[key]) && s[key].length > 0;
 export const NEEDS = {
@@ -82,7 +89,7 @@ export function tabAccount(i) {
   const accounts = config.accounts;
   const account = accounts[i % accounts.length];
   const storeId = account.storeIds[Math.floor(i / accounts.length) % account.storeIds.length];
-  return { account, storeId, store: storesById[storeId] || { storeId } };
+  return { account, storeId, store: storeById(storeId) };
 }
 
 const enabled = name => config.journeys.length === 0 || config.journeys.includes(name);

@@ -1,5 +1,6 @@
 // Settings, all from env vars (k6 run -e NAME=value). Read in the init context, where open() works.
 // Every option is listed in the README's "Settings" table.
+import { SharedArray } from 'k6/data';
 import { readJson, workloadFile } from '../files.js';
 
 function env(name, def) {
@@ -26,15 +27,17 @@ function loadAccounts() {
   return readJson(env('ACCOUNTS_FILE', 'data/accounts.json'), 'Accounts file');
 }
 
-const accounts = loadAccounts();
-const stores = readJson(env('STORES_FILE', 'data/stores.json'), 'Stores file').stores;
+// The accounts and stores files are read once and shared by every tab (SharedArray), not copied into
+// each: at 640 tabs a copy each would take memory from Postgres when k6 runs on the server. A
+// SharedArray element is read-only and parsed again on each access, so read it once and keep it.
+const stores = new SharedArray('stores', () => readJson(env('STORES_FILE', 'data/stores.json'), 'Stores file').stores);
+const accounts = new SharedArray('accounts', () => {
+  const firstStore = stores.length ? [stores[0].storeId] : [];
+  // A store an account names but the stores file doesn't describe can still open tabs: they only
+  // browse (item list) and carry the background traffic.
+  return loadAccounts().map(a => (a.storeIds && a.storeIds.length ? a : Object.assign({}, a, { storeIds: firstStore })));
+});
 const workload = workloadFile;
-
-// A store an account names but the stores file doesn't describe can still open tabs: they only
-// browse (item list) and carry the background traffic.
-for (const a of accounts) {
-  if (!a.storeIds || a.storeIds.length === 0) a.storeIds = stores.map(s => s.storeId).slice(0, 1);
-}
 
 export const config = {
   baseUrl: baseUrl.replace(/\/$/, ''),

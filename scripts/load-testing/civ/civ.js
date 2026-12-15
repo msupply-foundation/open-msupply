@@ -92,9 +92,15 @@ export function setup() {
   console.log(`[civ] ${config.baseUrl}, profile ${config.profile}, ${config.accounts.length} accounts, ${config.stores.length} stores described`);
   console.log(`[civ] journeys per hour at 1x (${config.profile} busiest hour), over ${tabs1x} tabs:\n${rateReport(tabs1x)}`);
 
+  // Log in only the accounts the largest step's tabs use (tab i uses account i mod A): each login is
+  // a cost-12 bcrypt check on the server, and all 1,000 would take minutes before the test starts.
+  const maxTabs = config.mode === 'smoke' ? 1 : Math.round(config.tabsAt1x * Math.max(...config.steps));
+  const used = Math.min(config.accounts.length, maxTabs);
+  console.log(`[civ] logging in ${used} of ${config.accounts.length} accounts`);
   const cookies = [];
   const bad = [];
-  for (const a of config.accounts) {
+  for (let i = 0; i < used; i++) {
+    const a = config.accounts[i];
     if (!passwordFor(a)) {
       bad.push(`${a.username} (no password: set it in the accounts file or OMS_PASS)`);
       continue;
