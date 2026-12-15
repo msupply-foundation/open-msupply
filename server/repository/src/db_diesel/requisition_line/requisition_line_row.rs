@@ -256,8 +256,10 @@ impl Delete for RequisitionLineRowDelete {
             ChangelogSyncType::SyncTypeV7 { changelog_row } => changelog_row,
         };
 
-        diesel::delete(requisition_line::table.filter(requisition_line::id.eq(&self.0)))
-            .execute(con.lock().connection())?;
+        diesel::delete(
+            requisition_line_with_links::table.filter(requisition_line_with_links::id.eq(&self.0)),
+        )
+        .execute(con.lock().connection())?;
         ChangelogRepository::new(con).insert(&changelog)?;
         Ok(())
     }
@@ -329,5 +331,79 @@ mod tests {
         // And it round-trips back from the `item_link_id` key.
         let parsed: RequisitionLineRow = serde_json::from_value(json).unwrap();
         assert_eq!(parsed.item_id, "item");
+    }
+
+    // A requisition line deleted on another site is deleted here when the delete arrives by
+    // sync (legacy or v7), and a changelog row is written so the delete carries on to the
+    // other sites that hold the line.
+    #[actix_rt::test]
+    async fn sync_delete_removes_the_line_and_writes_a_changelog_row() {
+        use super::{RequisitionLineRowDelete, RequisitionLineRowRepository};
+        use crate::{
+            mock::{
+                mock_draft_request_requisition_line, mock_draft_request_requisition_line2,
+                mock_request_draft_requisition, MockDataInserts,
+            },
+            test_db::setup_all,
+            ChangeLogInsertRow, ChangelogCondition, ChangelogRepository, ChangelogSyncType,
+            ChangelogTableName, CursorAndLimit, Delete, RowActionType,
+        };
+
+        let (_, connection, _, _) =
+            setup_all("requisition_line_sync_delete", MockDataInserts::all()).await;
+
+        let legacy_line = mock_draft_request_requisition_line();
+        let v7_line = mock_draft_request_requisition_line2();
+        let deletes = [
+            (
+                legacy_line.id,
+                ChangelogSyncType::SyncTypeV5V6 {
+                    source_site_id: Some(1),
+                },
+            ),
+            (
+                v7_line.id.clone(),
+                ChangelogSyncType::SyncTypeV7 {
+                    changelog_row: ChangeLogInsertRow {
+                        table_name: ChangelogTableName::RequisitionLine,
+                        record_id: v7_line.id,
+                        row_action: RowActionType::Delete,
+                        store_id: Some(mock_request_draft_requisition().store_id),
+                        source_site_id: Some(1),
+                        ..Default::default()
+                    },
+                },
+            ),
+        ];
+
+        for (line_id, sync_type) in deletes {
+            let cursor_before = ChangelogRepository::new(&connection).max_cursor().unwrap() as i64;
+
+            RequisitionLineRowDelete(line_id.clone())
+                .delete_sync(&connection, sync_type)
+                .unwrap();
+
+            assert_eq!(
+                RequisitionLineRowRepository::new(&connection).find_one_by_id(&line_id),
+                Ok(None)
+            );
+            let changelogs = ChangelogRepository::new(&connection)
+                .query(
+                    ChangelogCondition::True(),
+                    CursorAndLimit {
+                        cursor: cursor_before,
+                        limit: 10,
+                    },
+                )
+                .unwrap()
+                .rows;
+            assert_eq!(changelogs.len(), 1, "one changelog row for {line_id}");
+            assert_eq!(
+                changelogs[0].table_name,
+                ChangelogTableName::RequisitionLine
+            );
+            assert_eq!(changelogs[0].record_id, line_id);
+            assert_eq!(changelogs[0].row_action, RowActionType::Delete);
+        }
     }
 }
