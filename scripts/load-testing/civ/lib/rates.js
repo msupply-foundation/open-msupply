@@ -30,10 +30,9 @@ export function journeyRates() {
   const outboundLines = pos(r('pickStock') - prescriptionLines);
   const outbound = pos((r('editShipment') - outboundLines) / conv.editsPerOutboundShipment.value);
   const patientLookup = pos((r('patientSearch') - dispense * perCode) / perCode);
-  // Every created record is opened once, and (React) re-read after each line save.
-  const openInvoices = pos(
-    r('openShipmentOrPrescription') - dispense - reRead * prescriptionLines - outbound - reRead * outboundLines
-  );
+  // Visits, not requests: the tab re-reads a record many times while someone works in it. Each
+  // created prescription or shipment is one visit, so the open-only journeys are the rest.
+  const openInvoices = pos(r('shipmentOrPrescriptionVisits') - dispense - outbound);
   const prescriptionShare = r('pickStock') > 0 ? prescriptionLines / r('pickStock') : 0.5;
   const itemList = pos(r('itemSearch') / perItem - prescriptionLines - outboundLines);
   const stocktakeLinesPer = conv.stocktakeLinesCountedPerSession.value;
@@ -45,7 +44,7 @@ export function journeyRates() {
   return {
     dispense: { perHour: dispense, linesPer: dispense ? prescriptionLines / dispense : 0, rule: 'Create a prescription; lines = Save a prescription line / Create a prescription' },
     patientLookup: { perHour: patientLookup, rule: '(Patient search - Create a prescription x searches per code) / searches per code' },
-    openPrescription: { perHour: openInvoices * prescriptionShare, rule: 'Open a shipment or prescription, less opens and re-reads the saving journeys send, x prescription share of Pick stock' },
+    openPrescription: { perHour: openInvoices * prescriptionShare, rule: 'Visits to a shipment or prescription, less the ones the saving journeys make, x prescription share of Pick stock' },
     openOutbound: { perHour: openInvoices * (1 - prescriptionShare), rule: 'the rest of that' },
     outbound: { perHour: outbound, linesPer: outbound ? outboundLines / outbound : 0, rule: '(Edit a shipment - outbound lines) / edits per shipment; outbound lines = Pick stock - Save a prescription line' },
     itemList: { perHour: itemList, rule: 'Item search / searches per item picked, less items picked in the line journeys' },
