@@ -102,7 +102,7 @@
   text-decoration: none;
 }
 
-/* The page's picture: quieter than its name, and the name's colour on the
+/* The page's picture: quieter than its name, and the brand colour on the
    current page. */
 .linkIcon {
   flex: none;
@@ -111,7 +111,7 @@
 }
 
 .link[aria-current='page'] .linkIcon {
-  color: inherit;
+  color: var(--primary-main);
 }
 
 .link:hover {
@@ -123,10 +123,12 @@
   box-shadow: var(--focus-ring);
 }
 
+/* The current page: the tint, the weight and the picture's colour mark it.
+   The name keeps the body colour, because the brand orange on the tint is
+   under the 4.5:1 contrast small text needs (WCAG 1.4.3). */
 .link[aria-current='page'] {
   background: var(--surface-sunken);
   font-weight: var(--weight-semibold);
-  color: var(--primary-main);
 }
 
 .noMatch {
