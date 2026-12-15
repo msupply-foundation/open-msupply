@@ -286,7 +286,9 @@ enum Action {
     /// Useful for re-processing already-pulled records after fixing a translator, or for
     /// replaying a `sync_buffer` dump loaded into a database.
     ReintegrateBuffer {
-        /// Source site id whose records to integrate (V5/V6 buffer rows for this site).
+        /// Source site id whose records to integrate (V5/V6 buffer rows for this site). On a remote
+        /// site, and for central's own pull, this is the legacy central's site id
+        /// (SETTINGS_SYNC_CENTRAL_SERVER_SITE_ID in key_value_store). A wrong id resets nothing.
         #[clap(short, long, default_value = "1")]
         source_site_id: i32,
         /// Wrap integration in a transaction (outer batch, plus a nested transaction per write on
@@ -303,8 +305,9 @@ enum Action {
         #[clap(long)]
         skip_buffer_reset: bool,
         /// Only reintegrate records that previously errored: the buffer reset clears integration
-        /// state for rows with an integration_error (excluding deliberately-ignored rows) and
-        /// leaves successfully-integrated rows alone. Rows still waiting to be integrated are
+        /// state for rows with an integration_error (excluding deliberately-ignored rows, including 2.x's, and rows
+        /// whose record has a newer version already integrated) and leaves successfully-integrated
+        /// rows alone. Rows still waiting to be integrated are
         /// integrated as well. Errored rows are integrated (not pending), so this requires a
         /// reset — it conflicts with --skip-buffer-reset.
         #[clap(short, long, conflicts_with = "skip_buffer_reset")]

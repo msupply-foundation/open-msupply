@@ -164,8 +164,8 @@ fn check_no_transaction_allowed(connection: &StorageConnection) -> anyhow::Resul
 /// Resets `source_site_id`'s V5/V6 buffer rows, the only rows this run integrates, optionally
 /// narrowed by `tables` and/or `errors_only`. Other sites' rows are left as they are.
 ///
-/// Rows that are still waiting are never touched, so integration picks them up along with the
-/// reopened ones.
+/// Rows that are still waiting are never marked integrated, so integration picks them up along
+/// with the reopened ones.
 fn reset_sync_buffer(
     connection_manager: &StorageConnectionManager,
     source_site_id: i32,
@@ -186,10 +186,21 @@ fn reset_sync_buffer(
     }
     if errors_only {
         // Ignored rows also carry an integration_error (the ignore message), so exclude IGNORED to
-        // retry genuine errors only. Rows that failed before 3.0 have no integration_result.
+        // retry genuine errors only. Rows from before 3.0 have no integration_result, and 2.x
+        // marked its ignored rows with an "Ignored: " error prefix instead.
+        // A failed row with a newer version of the same record already integrated is skipped, so
+        // the retry can't write old data over it (or bring back a deleted record).
         clauses.push(
             "integration_error IS NOT NULL \
-             AND (integration_result IS NULL OR integration_result != 'IGNORED')"
+             AND (integration_result != 'IGNORED' \
+                 OR (integration_result IS NULL AND integration_error NOT LIKE 'Ignored:%')) \
+             AND NOT EXISTS (SELECT 1 FROM sync_buffer newer \
+                 WHERE newer.cursor > sync_buffer.cursor \
+                 AND newer.table_name = sync_buffer.table_name \
+                 AND newer.record_id = sync_buffer.record_id \
+                 AND newer.source_site_id = sync_buffer.source_site_id \
+                 AND newer.sync_version = sync_buffer.sync_version \
+                 AND newer.is_integrated AND newer.integration_error IS NULL)"
                 .into(),
         );
     }
@@ -264,6 +275,7 @@ mod test {
             row("failed_v7", "item", 1, SyncVersion::V7),
             row("failed_before_3_0", "item", 1, v5),
             row("ignored", "item", 1, v5),
+            row("ignored_before_3_0", "item", 1, v5),
         ])
         .unwrap();
         connection_manager
@@ -274,6 +286,9 @@ mod test {
                  WHERE record_id = 'failed_before_3_0'; \
                  UPDATE sync_buffer SET is_integrated = true, integration_error = 'skipped', \
                  integration_result = 'IGNORED' WHERE record_id = 'ignored'; \
+                 UPDATE sync_buffer SET is_integrated = true, \
+                 integration_error = 'Ignored: not for this site' \
+                 WHERE record_id = 'ignored_before_3_0'; \
                  UPDATE sync_buffer SET is_integrated = true WHERE record_id = 'integrated';",
             )
             .unwrap();
@@ -288,6 +303,7 @@ mod test {
         assert!(is_waiting(find(&rows, "failed_other_table")));
         assert!(is_waiting(find(&rows, "failed_before_3_0")));
         assert!(is_failed(find(&rows, "ignored")));
+        assert!(is_failed(find(&rows, "ignored_before_3_0")));
         assert!(find(&rows, "integrated").is_integrated);
         assert!(is_failed(find(&rows, "failed_other_site")));
         assert!(is_failed(find(&rows, "failed_v7")));
@@ -328,5 +344,60 @@ mod test {
         assert!(is_waiting(find(&rows, "waiting_other_site")));
         assert!(is_failed(find(&rows, "failed_other_site")));
         assert!(is_failed(find(&rows, "failed_v7")));
+    }
+
+    #[actix_rt::test]
+    async fn errors_only_skips_failed_rows_with_a_newer_integrated_version() {
+        let (_, connection, connection_manager, _) = setup_all(
+            "errors_only_skips_failed_rows_with_a_newer_integrated_version",
+            MockDataInserts::none(),
+        )
+        .await;
+        let repo = SyncBufferRepository::new(&connection);
+        let v5 = SyncVersion::V5V6;
+        repo.insert_many(&[
+            row("superseded", "item", 1, v5),
+            SyncBufferRowInsert {
+                action: SyncAction::Delete,
+                ..row("superseded", "item", 1, v5)
+            },
+            // A newer version that failed too doesn't stop the retry
+            row("newer_also_failed", "item", 1, v5),
+            row("newer_also_failed", "item", 1, v5),
+            // Newer versions from another site or table are a different record
+            row("newer_elsewhere", "item", 1, v5),
+            row("newer_elsewhere", "item", 2, v5),
+            row("newer_elsewhere", "name", 1, v5),
+        ])
+        .unwrap();
+        let rows = repo.get_all().unwrap();
+        let cursor = |id: &str, n: usize| {
+            rows.iter()
+                .filter(|r| r.record_id == id)
+                .nth(n)
+                .unwrap()
+                .cursor
+        };
+        let (superseded, newer_failed_old, newer_failed_new, elsewhere) = (
+            cursor("superseded", 0),
+            cursor("newer_also_failed", 0),
+            cursor("newer_also_failed", 1),
+            cursor("newer_elsewhere", 0),
+        );
+        connection_manager
+            .execute(&format!(
+                "UPDATE sync_buffer SET is_integrated = true; \
+                 UPDATE sync_buffer SET integration_error = 'boom', integration_result = 'ERROR' \
+                 WHERE cursor IN ({superseded}, {newer_failed_old}, {newer_failed_new}, {elsewhere});"
+            ))
+            .unwrap();
+
+        reset_sync_buffer(&connection_manager, 1, true, None).unwrap();
+        let rows = repo.get_all().unwrap();
+        let by_cursor = |c: i32| rows.iter().find(|r| r.cursor == c).unwrap();
+        assert!(is_failed(by_cursor(superseded)));
+        assert!(is_waiting(by_cursor(newer_failed_old)));
+        assert!(is_waiting(by_cursor(newer_failed_new)));
+        assert!(is_waiting(by_cursor(elsewhere)));
     }
 }
