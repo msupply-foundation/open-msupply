@@ -40,7 +40,8 @@ A fix goes into the oldest branch that needs it, and works its way down the chai
    - a check failed: Claude gets one go at fixing it, as a commit starting `Fix CI after merge (Claude)`.
    - a check failed again after Claude's fix, a check never ran, or a run didn't finish: the PR is held.
    - the PR conflicts with its base (the base moved on while CI ran): it runs the link again, which merges the base in. GitHub runs no CI at all on a PR that conflicts, so this only catches a base that moves during CI; a conflict left after Claude's merge is handled in step 2.
-   - every check passed: tmf-ci-bot merges it with a merge commit.
+   - every check passed, and the PR changes anything in `server/repository/src/migrations/` and goes into `main` or an older RC: the PR is held for a person to merge by hand. Those versions are released, so a person checks the migrations, and any copies Claude added, before they reach sites.
+   - every check passed otherwise: tmf-ci-bot merges it with a merge commit.
 4. **That merge is a push to the next branch**, so step 1 runs again for the next link, until the fix reaches `develop`.
 
 There's one open merge PR per link, and one run per link at a time. Each run merges the branch's latest commit, so fixes merged close together travel down the chain together. The PR body lists the source PRs it carries, and any commits pushed straight to the RC without a PR, such as a version bump. Nobody reviewed those, and the gate doesn't hold the link for them: they're listed so they're on record, and Slack is told when a link carrying them merges.
@@ -65,14 +66,14 @@ The PR is labelled `rc-merge: held` and Slack is told when:
 - Claude flags something blocking while resolving or fixing: behaviour neither side wrote, a fix from one side lost, sync intent it can't work out, a migration it can't carry across versions safely, or a pick it couldn't verify.
 - Claude stops without a resolution.
 - CI is still red after Claude's fix, or Claude found the failure isn't the merge's and changed nothing. Its reasons are in the comment.
-- A merge PR already holds a migration fragment that needs a copy, and there's nothing new to merge, so Claude has no merge to add the copy in. This only happens to merge PRs from before the chain checked for fragments.
+- The PR changes migrations and goes into `main` or an older RC. A person merges it by hand: removing the label doesn't release it, because the gate holds it again.
 - A required check never ran on the PR. A merge PR gets the workflows of the branch it merges into, and older RCs don't have every workflow `develop` requires: `v3.4.3-RC` has no `server-ci.yaml`, so a `v3.3.4-RC → v3.4.3-RC` link never gets `Server CI result`. Merge those links by hand.
 - A required check's run didn't finish (cancelled or timed out). Re-run it.
 - GitHub refused the gate's merge, and nothing had changed on the PR.
 
 To release a hold:
 
-- **If the PR is right as it is**, remove the label. That releases everything on the branch, including any later Claude resolution that landed while it was held, so read the latest comments first. That re-runs the public mirror dry run, and the gate looks again when it finishes. To look again straight away: `gh workflow run rc-merge-gate.yaml --ref develop -f branch=merge-v3.4.3-RC-to-v3.5.0-RC`.
+- **If the PR is right as it is**, remove the label (unless it changes migrations: merge that one yourself). That releases everything on the branch, including any later Claude resolution that landed while it was held, so read the latest comments first. That re-runs the public mirror dry run, and the gate looks again when it finishes. To look again straight away: `gh workflow run rc-merge-gate.yaml --ref develop -f branch=merge-v3.4.3-RC-to-v3.5.0-RC`.
 - **If it needs changes**, push them and merge it yourself. The gate never merges a branch a person pushed to.
 
 Either way the merge carries the chain on to the next link.
