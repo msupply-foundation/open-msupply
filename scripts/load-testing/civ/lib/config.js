@@ -63,6 +63,7 @@ export const config = {
   failRate: num('FAIL_RATE', 0.01),
   reqOpenSlowMs: num('REQ_OPEN_SLOW_MS', 3000),
   reqOpenSlowShare: num('REQ_OPEN_SLOW_SHARE', 0.05),
+  reqOpenMin: num('REQ_OPEN_MIN', 40), // fewer small-requisition openings in a step: not judged on them
   abortOnFail: bool('ABORT_ON_FAIL', false),
   reqSizeMix: Object.fromEntries(
     env('REQ_SIZE_MIX', 'small:0.90,medium:0.08,large:0.015,huge:0.005')

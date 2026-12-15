@@ -14,8 +14,14 @@
   \echo 'Give an output file: -v outfile=pgss-<label>.csv'
   \quit
 \endif
+-- outfile=- writes to psql's own output (server-capture.sh: psql may run as another user, who can't
+-- reopen the caller's pipe as /dev/stdout).
+SELECT :'outfile' = '-' AS to_stdout \gset
 BEGIN READ ONLY;
-\o :outfile
+\if :to_stdout
+\else
+  \o :outfile
+\endif
 COPY (
   SELECT
     extract(epoch FROM clock_timestamp())::bigint AS epoch,
@@ -33,6 +39,9 @@ COPY (
   WHERE d.datname = current_database()
   GROUP BY s.queryid
 ) TO STDOUT WITH (FORMAT csv, HEADER);
-\o
+\if :to_stdout
+\else
+  \o
+  \echo 'wrote' :outfile
+\endif
 COMMIT;
-\echo 'wrote' :outfile

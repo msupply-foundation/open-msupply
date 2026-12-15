@@ -105,6 +105,7 @@ All `-e NAME=value`.
 | `SYNC_NOW_MUTATION` | `false` | also send `manualSync` |
 | `LIVE_SYNC_WS` | `true` | hold a websocket per tab |
 | `FAIL_RATE`, `REQ_OPEN_SLOW_MS`, `REQ_OPEN_SLOW_SHARE` | `0.01`, `3000`, `0.05` | the failure point's thresholds |
+| `REQ_OPEN_MIN` | `40` | a step with fewer small-requisition openings isn't judged on them (the table says "too few"): at 1x there are about 2 in 10 minutes |
 | `ABORT_ON_FAIL` | `false` | stop once a step fails |
 | `REQ_SIZE_MIX` | `small:0.90,medium:0.08,large:0.015,huge:0.005` | which size of requisition opens |
 | `TAG` | `k6-loadtest` | put on everything the test creates (comment, reference) |

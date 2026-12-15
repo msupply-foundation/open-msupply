@@ -51,8 +51,11 @@ psql_q() { # psql_q <sql>: one unaligned row, fields separated by commas
 pgss_snapshot() { # pgss_snapshot <label>
   [ -n "$PG_URL" ] || return 0
   # Through stdin, so the postgres user needn't read this folder; the file is written by psql here.
-  $PSQL_CMD "$PG_URL" -X -q -v outfile=/dev/stdout < "$HERE/pgss-snapshot.sql" 2>/dev/null \
-    | grep -v '^wrote ' > "$OUT/pgss-$1.csv" || echo "pgss snapshot $1 failed (is pg_stat_statements installed?)" >&2
+  # outfile=- : psql writes the CSV to its own output, which it can always do as another user.
+  $PSQL_CMD "$PG_URL" -X -q -v outfile=- < "$HERE/pgss-snapshot.sql" > "$OUT/pgss-$1.csv" 2>> "$OUT/errors.log"
+  if [ "$(wc -l < "$OUT/pgss-$1.csv")" -lt 2 ]; then
+    echo "pgss snapshot $1 is empty: see $OUT/errors.log (is pg_stat_statements installed?)" >&2
+  fi
 }
 
 echo "epoch,cpu_us,cpu_sy,cpu_id,cpu_wa,cpu_st,load1,mem_used_mb,mem_available_mb" > "$OUT/host.csv"

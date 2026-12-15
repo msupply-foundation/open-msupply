@@ -32,8 +32,10 @@ function thresholds() {
     // The proposed failure point (plan comment 7715421525), as far as k6 can see it:
     // requests failing ...
     t[`gql_failed{step:${step}}`] = [Object.assign({ threshold: `rate<${config.failRate}` }, abort)];
-    // ... and more than 1 in 20 openings of a ~50-line requisition over 3 s.
-    t[`req_open_slow{step:${step},size:small}`] = [Object.assign({ threshold: `rate<${config.reqOpenSlowShare}` }, abort)];
+    // ... and more than 1 in 20 openings of a ~50-line requisition over 3 s. Judged in the summary,
+    // not as a k6 threshold, because it needs enough openings to mean anything (REQ_OPEN_MIN): the
+    // 16 Dec trial had 10 at 3x, so one slow opening failed the step.
+    t[`req_open_slow{step:${step},size:small}`] = ['rate>=0'];
     // For the per-step table only.
     t[`req_open_ms{step:${step},size:small}`] = EMIT;
     t[`gql_duration{step:${step}}`] = EMIT;
@@ -191,7 +193,7 @@ export function handleSummary(data) {
   const lines = [];
   lines.push('');
   lines.push(`CIV central step-up: ${config.baseUrl}, profile ${config.profile}, ${config.tabsAt1x} tabs at 1x`);
-  lines.push('step   requests  failed%  req50 p95 ms  req50 >3s%  reread p95 ms  start late p95 s  verdict');
+  lines.push('step   requests  failed%  req50 p95 ms  req50 >3s% (of n)  reread p95 ms  start late p95 s  verdict');
   let failsAt = null;
   if (config.mode !== 'smoke') {
     for (const x of config.steps) {
@@ -199,7 +201,10 @@ export function handleSummary(data) {
       const reqs = val(m[`gql_duration{step:${s}}`], 'count');
       const failed = m[`gql_failed{step:${s}}`];
       const slow = m[`req_open_slow{step:${s},size:small}`];
-      const bad = failedThresholds(failed) || failedThresholds(slow);
+      const opens = (val(slow, 'passes') || 0) + (val(slow, 'fails') || 0);
+      const slowShare = val(slow, 'rate');
+      const tooFewOpens = opens < config.reqOpenMin;
+      const bad = failedThresholds(failed) || (!tooFewOpens && slowShare !== null && slowShare >= config.reqOpenSlowShare);
       if (bad && failsAt === null) failsAt = x;
       lines.push(
         [
@@ -207,7 +212,7 @@ export function handleSummary(data) {
           fmt(reqs).padStart(8),
           fmt(val(failed, 'rate') === null ? null : val(failed, 'rate') * 100, 2).padStart(8),
           fmt(val(m[`req_open_ms{step:${s},size:small}`], 'p(95)')).padStart(13),
-          fmt(val(slow, 'rate') === null ? null : val(slow, 'rate') * 100, 1).padStart(11),
+          `${fmt(slowShare === null ? null : slowShare * 100, 1)} (${opens}${tooFewOpens ? ', too few' : ''})`.padStart(18),
           fmt(val(m[`sync_reread_ms{step:${s}}`], 'p(95)')).padStart(14),
           fmt(val(m[`journey_start_late_s{step:${s}}`], 'p(95)'), 1).padStart(17),
           reqs ? (bad ? '  FAILED' : '  ok') : '  not reached',
