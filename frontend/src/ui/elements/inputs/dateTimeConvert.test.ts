@@ -248,3 +248,21 @@ describe('OMS-REG-I18N-01.42 — dates typed in the locale’s own digits', () =
     }
   });
 });
+
+describe('OMS-REG-INV-03.112 — digits typed with no separators', () => {
+  it('reads them by the format’s widths, with a four- or two-digit year', () => {
+    expect(parseDateInput('01012020')).toBe('2020-01-01');
+    expect(parseDateInput('010120')).toBe('2020-01-01');
+    expect(parseDateInput('31122030')).toBe('2030-12-31');
+    expect(parseDateInput('20200102', 'yyyy/MM/dd')).toBe('2020-01-02');
+    expect(parseDateInput('01022020', 'MM/dd/yyyy')).toBe('2020-01-02');
+    expect(parseDateInput('102026', 'MMM yyyy')).toBe('2026-10-01');
+  });
+
+  it('refuses any other length and an impossible day', () => {
+    expect(parseDateInput('0101202')).toBeUndefined();
+    expect(parseDateInput('1012020')).toBeUndefined();
+    expect(parseDateInput('2020')).toBeUndefined();
+    expect(parseDateInput('31022020')).toBeUndefined();
+  });
+});

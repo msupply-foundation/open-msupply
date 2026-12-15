@@ -14,10 +14,18 @@ export type ShippingMethod = Extract<
 // App-wide shipping-methods cache — store-scoped, lazy, deduped (see
 // storeScopedResource).
 export const shippingMethodsResource =
-  createStoreScopedResource<ShippingMethod>(currentStoreId, async storeId => {
-    const result = await graphqlFetch(ShippingMethods, { storeId });
-    if (result.kind !== 'success') return undefined;
-    return result.data.shippingMethods.__typename === 'ShippingMethodConnector'
-      ? result.data.shippingMethods.nodes
-      : undefined;
-  });
+  createStoreScopedResource<ShippingMethod>(
+    currentStoreId,
+    async (storeId, { background }) => {
+      const result = await graphqlFetch(
+        ShippingMethods,
+        { storeId },
+        { background }
+      );
+      if (result.kind !== 'success') return undefined;
+      return result.data.shippingMethods.__typename ===
+        'ShippingMethodConnector'
+        ? result.data.shippingMethods.nodes
+        : undefined;
+    }
+  );

@@ -13,6 +13,7 @@ use util::sanitize_filename;
 
 pub fn csv_to_excel(
     base_dir: &str,
+    user_id: &str,
     csv_data: &str,
     filename: &str,
     sheet_name: Option<&str>,
@@ -28,7 +29,7 @@ pub fn csv_to_excel(
         .collect::<Result<_, _>>()
         .map_err(|e| ReportError::DocGenerationError(e.to_string()))?;
     let sanitized_filename = sanitize_filename(filename.to_string());
-    let reserved_file = reserve_file(base_dir, &sanitized_filename)?;
+    let reserved_file = reserve_file(base_dir, user_id, &sanitized_filename)?;
 
     // Create Excel workbook
     let mut book = umya_spreadsheet::new_file();
@@ -69,12 +70,13 @@ pub fn csv_to_excel(
 /// Converts the report to an Excel file and returns the file id
 pub fn export_html_report_to_excel(
     base_dir: &str,
+    user_id: &str,
     report: GeneratedReport,
     report_name: String,
     template_as_buffer: &Option<Vec<u8>>,
     sheet_name: Option<&str>,
 ) -> Result<String, ReportError> {
-    let reserved_file = reserve_file(base_dir, &report_name)?;
+    let reserved_file = reserve_file(base_dir, user_id, &report_name)?;
     let mut book = get_workbook(template_as_buffer, &reserved_file.path, sheet_name)?;
 
     // We work with the first sheet in the book
@@ -110,7 +112,11 @@ fn sanitize_sheet_name(name: &str) -> String {
 }
 
 /// Hold a file in the temporary directory
-fn reserve_file(base_dir: &str, report_name: &str) -> Result<StaticFile, ReportError> {
+fn reserve_file(
+    base_dir: &str,
+    user_id: &str,
+    report_name: &str,
+) -> Result<StaticFile, ReportError> {
     let now: DateTime<Utc> = SystemTime::now().into();
     let file_service = StaticFileService::new(base_dir)
         .map_err(|err| ReportError::DocGenerationError(format!("{err}")))?;
@@ -118,7 +124,7 @@ fn reserve_file(base_dir: &str, report_name: &str) -> Result<StaticFile, ReportE
     let reserved_file = file_service
         .reserve_file(
             &format!("{}_{}.xlsx", now.format("%Y%m%d_%H%M%S"), report_name),
-            &StaticFileCategory::Temporary,
+            &StaticFileCategory::Temporary(user_id.to_string()),
             None,
         )
         .map_err(|err| ReportError::DocGenerationError(format!("{err}")))?;
@@ -578,6 +584,8 @@ mod report_to_excel_test {
     use super::*;
     use scraper::Html;
 
+    const TEST_USER: &str = "test_user";
+
     fn get_value(sheet: &Worksheet, coordinate: &str) -> String {
         sheet
             .get_cell(coordinate)
@@ -758,11 +766,20 @@ mod report_to_excel_test {
     #[test]
     fn test_csv_to_excel_keeps_leading_zeros() {
         let base_dir = test_base_dir("csv_leading_zeros");
-        let file_id =
-            csv_to_excel(&base_dir, "Code,Quantity\n030063,100\n", "codes", None).unwrap();
+        let file_id = csv_to_excel(
+            &base_dir,
+            TEST_USER,
+            "Code,Quantity\n030063,100\n",
+            "codes",
+            None,
+        )
+        .unwrap();
         let generated_file = StaticFileService::new(&base_dir)
             .unwrap()
-            .find_file(&file_id, StaticFileCategory::Temporary)
+            .find_file(
+                &file_id,
+                StaticFileCategory::Temporary(TEST_USER.to_string()),
+            )
             .unwrap()
             .unwrap();
         let book = umya_spreadsheet::reader::xlsx::read(&generated_file.path).unwrap();
@@ -1254,7 +1271,7 @@ mod report_to_excel_test {
         let csv_data = "Name,Status,Invoice Number\nHarry Potter,Picked,2\nHermione Granger,New,3\nRon Weasley,New,4\n";
 
         let base_dir = test_base_dir("csv_export");
-        let result = csv_to_excel(&base_dir, csv_data, "test_csv_export", None);
+        let result = csv_to_excel(&base_dir, TEST_USER, csv_data, "test_csv_export", None);
         assert!(result.is_ok(), "CSV to Excel conversion should succeed");
 
         let file_id = result.unwrap();
@@ -1262,7 +1279,10 @@ mod report_to_excel_test {
 
         let file_service = StaticFileService::new(&base_dir).unwrap();
         let generated_file = file_service
-            .find_file(&file_id, StaticFileCategory::Temporary)
+            .find_file(
+                &file_id,
+                StaticFileCategory::Temporary(TEST_USER.to_string()),
+            )
             .unwrap()
             .unwrap();
         let generated_book = umya_spreadsheet::reader::xlsx::read(&generated_file.path).unwrap();
@@ -1298,7 +1318,10 @@ mod report_to_excel_test {
         let read_sheet_name = |file_id: &str| {
             let file_service = StaticFileService::new(&base_dir).unwrap();
             let generated_file = file_service
-                .find_file(file_id, StaticFileCategory::Temporary)
+                .find_file(
+                    file_id,
+                    StaticFileCategory::Temporary(TEST_USER.to_string()),
+                )
                 .unwrap()
                 .unwrap();
             let book = umya_spreadsheet::reader::xlsx::read(&generated_file.path).unwrap();
@@ -1307,8 +1330,14 @@ mod report_to_excel_test {
 
         // sheet after the store code
         let csv_data = "Name,Status\nHarry Potter,Picked\n";
-        let file_id =
-            csv_to_excel(&base_dir, csv_data, "test_sheet_name", Some("fsmclinic")).unwrap();
+        let file_id = csv_to_excel(
+            &base_dir,
+            TEST_USER,
+            csv_data,
+            "test_sheet_name",
+            Some("fsmclinic"),
+        )
+        .unwrap();
         assert_eq!(read_sheet_name(&file_id), "fsmclinic");
 
         let export = |file_name: &str, store_code: Option<&str>| {
@@ -1323,8 +1352,15 @@ mod report_to_excel_test {
                 header: None,
                 footer: None,
             };
-            export_html_report_to_excel(&base_dir, report, file_name.to_string(), &None, store_code)
-                .unwrap()
+            export_html_report_to_excel(
+                &base_dir,
+                TEST_USER,
+                report,
+                file_name.to_string(),
+                &None,
+                store_code,
+            )
+            .unwrap()
         };
 
         assert_eq!(
@@ -1355,12 +1391,21 @@ mod report_to_excel_test {
         // can't escape the temp dir or break the path on disk.
         let csv_data = "Name\nHarry\n";
         let base_dir = test_base_dir("sanitizes_filename");
-        let file_id =
-            csv_to_excel(&base_dir, csv_data, "../etc/passwd_stock", Some("any")).unwrap();
+        let file_id = csv_to_excel(
+            &base_dir,
+            TEST_USER,
+            csv_data,
+            "../etc/passwd_stock",
+            Some("any"),
+        )
+        .unwrap();
 
         let file_service = StaticFileService::new(&base_dir).unwrap();
         let generated_file = file_service
-            .find_file(&file_id, StaticFileCategory::Temporary)
+            .find_file(
+                &file_id,
+                StaticFileCategory::Temporary(TEST_USER.to_string()),
+            )
             .unwrap()
             .unwrap();
         // No path separators survive — the stored name is a plain filename.
@@ -1450,6 +1495,7 @@ mod report_to_excel_test {
         let base_dir = test_base_dir("with_template");
         let result = export_html_report_to_excel(
             &base_dir,
+            TEST_USER,
             report,
             "test_with_template".to_string(),
             &Some(template_bytes),
@@ -1462,7 +1508,10 @@ mod report_to_excel_test {
         // Read back the generated file to verify content
         let file_service = StaticFileService::new(&base_dir).unwrap();
         let generated_file = file_service
-            .find_file(&file_id, StaticFileCategory::Temporary)
+            .find_file(
+                &file_id,
+                StaticFileCategory::Temporary(TEST_USER.to_string()),
+            )
             .unwrap()
             .unwrap();
         let generated_book = umya_spreadsheet::reader::xlsx::read(&generated_file.path).unwrap();

@@ -6,5 +6,9 @@
 // runs the ProgramIndicatorValues query itself (its reporting identity —
 // customerNameId — differs per side) and hands the nodes in.
 export { ProgramIndicatorsTab } from './ProgramIndicatorsTab';
-export { applySavedIndicatorValue, type IndicatorNode } from './indicators';
+export {
+  applySavedIndicatorValue,
+  indicatorsEntered,
+  type IndicatorNode,
+} from './indicators';
 export { ProgramIndicatorValues } from './indicators.generated';

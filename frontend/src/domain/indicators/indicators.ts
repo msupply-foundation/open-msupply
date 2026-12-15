@@ -147,6 +147,21 @@ export const mergeIndicatorLines = (
   return entries.sort((a, b) => a.lineNumber - b.lineNumber);
 };
 
+// The send-time check (OMS-REG-REPL-12.12): has anyone entered an indicator?
+// True once any stored cell holds text or a non-zero number; blank cells and
+// zeros (the seeded `0`, and the `-0` an empty customer sum seeds) don't count.
+export const indicatorsEntered = (nodes: readonly IndicatorNode[]): boolean =>
+  nodes.some(node =>
+    node.lineAndColumns.some(lc =>
+      lc.columns.some(column => {
+        const value = column.value?.value.trim();
+        if (!value) return false;
+        const numeric = Number(value);
+        return Number.isNaN(numeric) || numeric !== 0;
+      })
+    )
+  );
+
 // Write a saved cell back into the fetched nodes — the tab's source of truth.
 // Without it the next mount of that cell's input (stepping to another line and
 // back, leaving and re-entering the tab) re-reads the figure the screen loaded

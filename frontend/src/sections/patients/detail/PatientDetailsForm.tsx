@@ -121,6 +121,7 @@ export const PatientDetailsForm: Component<PatientDetailsFormProps> = props => {
               patientId={props.patientId}
               value={props.draft.dateOfBirth}
               onChange={dob => props.setField('dateOfBirth', dob)}
+              error={errorFor('dateOfBirth')}
               disabled={props.disabled}
             />
             <GenderControl
@@ -175,6 +176,7 @@ export const PatientDetailsForm: Component<PatientDetailsFormProps> = props => {
                 props.setField('isDeceased', checked)
               }
               onDateOfDeathChange={date => props.setField('dateOfDeath', date)}
+              error={errorFor('dateOfDeath')}
               disabled={props.disabled}
             />
           </FormSection>
