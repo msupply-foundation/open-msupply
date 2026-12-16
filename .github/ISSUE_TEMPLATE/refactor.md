@@ -2,7 +2,7 @@
 name: Refactor Suggestion
 about: Suggest a refactor
 title: ""
-labels: needs triage, refactor
+labels: needs triage
 type: refactor
 assignees: ""
 ---

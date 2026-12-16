@@ -17,8 +17,12 @@ export type VvmStatus =
 // every picker lists them in a stable, meaningful order.
 export const vvmStatusesResource = createStoreScopedResource<VvmStatus>(
   currentStoreId,
-  async storeId => {
-    const result = await graphqlFetch(ActiveVvmStatuses, { storeId });
+  async (storeId, { background }) => {
+    const result = await graphqlFetch(
+      ActiveVvmStatuses,
+      { storeId },
+      { background }
+    );
     if (result.kind !== 'success') return undefined;
     return [...result.data.activeVvmStatuses.nodes].sort(
       (a, b) => a.priority - b.priority

@@ -8511,6 +8511,8 @@ enum PreferenceKey {
 	canCreateInternalOrderFromARequisition
 	selectDestinationStoreForAnInternalOrder
 	canChangeTargetMonthsOfStock
+	showActivityInInternalOrders
+	showForecastingInInternalOrders
 	externalInboundShipmentLinesMustBeAuthorised
 	numberOfMonthsToCheckForConsumptionWhenCalculatingOutOfStockProducts
 	numberOfMonthsThresholdToShowLowStockAlertsForProducts
@@ -8611,6 +8613,8 @@ type PreferencesNode {
 	canCreateInternalOrderFromARequisition: Boolean!
 	selectDestinationStoreForAnInternalOrder: Boolean!
 	canChangeTargetMonthsOfStock: Boolean!
+	showActivityInInternalOrders: Boolean!
+	showForecastingInInternalOrders: Boolean!
 	externalInboundShipmentLinesMustBeAuthorised: Boolean!
 	numberOfMonthsToCheckForConsumptionWhenCalculatingOutOfStockProducts: Int!
 	numberOfMonthsThresholdToShowLowStockAlertsForProducts: Float!
@@ -9746,6 +9750,11 @@ type Queries {
 		sort: [CurrencySortInput!]
 	): CurrenciesResponse!
 	databaseSettings: DatabaseSettingsNode!
+	"""
+	Ids of the stock lines on this site's active stores whose ledger doesn't match their
+	stock on hand.
+	"""
+	stockLineLedgerDiscrepancies: [String!]!
 	"""
 	Generates new supplier return lines in memory, based on either stock line ids, or an item id.
 	Optionally includes existing supplier return lines for a specific item in a return.
@@ -15683,6 +15692,8 @@ input UpsertPreferencesInput {
 	canCreateInternalOrderFromARequisition: [BoolStorePrefInput!]
 	selectDestinationStoreForAnInternalOrder: [BoolStorePrefInput!]
 	canChangeTargetMonthsOfStock: [BoolStorePrefInput!]
+	showActivityInInternalOrders: [BoolStorePrefInput!]
+	showForecastingInInternalOrders: [BoolStorePrefInput!]
 	externalInboundShipmentLinesMustBeAuthorised: [BoolStorePrefInput!]
 	numberOfMonthsToCheckForConsumptionWhenCalculatingOutOfStockProducts: [IntegerStorePrefInput!]
 	numberOfMonthsThresholdToShowLowStockAlertsForProducts: [FloatStorePrefInput!]

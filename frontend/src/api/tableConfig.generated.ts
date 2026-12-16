@@ -99,6 +99,14 @@ export type SaveGlobalTableDefaultConfigsVariables = {
     storeId: string;
     value: boolean;
   }> | null;
+    showActivityInInternalOrders?: Array<{
+    storeId: string;
+    value: boolean;
+  }> | null;
+    showForecastingInInternalOrders?: Array<{
+    storeId: string;
+    value: boolean;
+  }> | null;
     externalInboundShipmentLinesMustBeAuthorised?: Array<{
     storeId: string;
     value: boolean;

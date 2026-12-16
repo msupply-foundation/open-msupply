@@ -68,6 +68,8 @@ pub struct UpsertPreferences {
     pub can_create_internal_order_from_a_requisition: Option<Vec<StorePrefUpdate<bool>>>,
     pub select_destination_store_for_an_internal_order: Option<Vec<StorePrefUpdate<bool>>>,
     pub can_change_target_months_of_stock: Option<Vec<StorePrefUpdate<bool>>>,
+    pub show_activity_in_internal_orders: Option<Vec<StorePrefUpdate<bool>>>,
+    pub show_forecasting_in_internal_orders: Option<Vec<StorePrefUpdate<bool>>>,
     pub external_inbound_shipment_lines_must_be_authorised: Option<Vec<StorePrefUpdate<bool>>>,
     pub number_of_months_to_check_for_consumption_when_calculating_out_of_stock_products:
         Option<Vec<StorePrefUpdate<i32>>>,
@@ -145,6 +147,8 @@ pub fn upsert_preferences(
         select_destination_store_for_an_internal_order:
             select_destination_store_for_an_internal_order_input,
         can_change_target_months_of_stock: can_change_target_months_of_stock_input,
+        show_activity_in_internal_orders: show_activity_in_internal_orders_input,
+        show_forecasting_in_internal_orders: show_forecasting_in_internal_orders_input,
         external_inbound_shipment_lines_must_be_authorised:
             external_inbound_shipment_lines_must_be_authorised_input,
         number_of_months_to_check_for_consumption_when_calculating_out_of_stock_products:
@@ -213,6 +217,8 @@ pub fn upsert_preferences(
         can_create_internal_order_from_a_requisition,
         select_destination_store_for_an_internal_order,
         can_change_target_months_of_stock,
+        show_activity_in_internal_orders,
+        show_forecasting_in_internal_orders,
         number_of_months_to_check_for_consumption_when_calculating_out_of_stock_products,
         number_of_months_threshold_to_show_low_stock_alerts_for_products,
         number_of_months_threshold_to_show_over_stock_alerts_for_products,
@@ -392,6 +398,14 @@ pub fn upsert_preferences(
 
             if let Some(inputs) = can_change_target_months_of_stock_input {
                 upsert_store_input(connection, can_change_target_months_of_stock, inputs)?;
+            }
+
+            if let Some(inputs) = show_activity_in_internal_orders_input {
+                upsert_store_input(connection, show_activity_in_internal_orders, inputs)?;
+            }
+
+            if let Some(inputs) = show_forecasting_in_internal_orders_input {
+                upsert_store_input(connection, show_forecasting_in_internal_orders, inputs)?;
             }
 
             if let Some(input) = external_inbound_shipment_lines_must_be_authorised_input {
@@ -608,6 +622,56 @@ mod tests {
                 .unwrap()
                 .is_empty()
         );
+    }
+
+    // spec internal-orders rules › store-context gates: show activity and show
+    // forecasting are on unless set, and a store turns its own off
+    // (OMS-REG-REPL-04.116, OMS-REG-REPL-17.33).
+    #[actix_rt::test]
+    async fn internal_order_display_preferences_are_on_until_a_store_turns_them_off() {
+        use crate::preference::{ShowActivityInInternalOrders, ShowForecastingInInternalOrders};
+        use repository::mock::{mock_store_a, mock_store_b};
+
+        let (_, _, connection_manager, _) = setup_all(
+            "internal_order_display_preferences_are_on_until_a_store_turns_them_off",
+            MockDataInserts::none().names().stores(),
+        )
+        .await;
+        let service_provider = ServiceProvider::new(connection_manager);
+        let ctx = service_provider.basic_context().unwrap();
+        test_util_set_is_central_server(true);
+        let (a, b) = (mock_store_a().id, mock_store_b().id);
+
+        let shown = |store: &str| {
+            (
+                ShowActivityInInternalOrders
+                    .load(&ctx.connection, Some(store.to_string()))
+                    .unwrap(),
+                ShowForecastingInInternalOrders
+                    .load(&ctx.connection, Some(store.to_string()))
+                    .unwrap(),
+            )
+        };
+        assert_eq!(shown(&a), (true, true));
+
+        upsert_preferences(
+            &ctx,
+            UpsertPreferences {
+                show_activity_in_internal_orders: Some(vec![StorePrefUpdate {
+                    store_id: a.clone(),
+                    value: false,
+                }]),
+                show_forecasting_in_internal_orders: Some(vec![StorePrefUpdate {
+                    store_id: a.clone(),
+                    value: false,
+                }]),
+                ..Default::default()
+            },
+        )
+        .unwrap();
+
+        assert_eq!(shown(&a), (false, false));
+        assert_eq!(shown(&b), (true, true));
     }
 
     #[actix_rt::test]

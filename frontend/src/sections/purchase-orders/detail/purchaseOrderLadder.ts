@@ -266,7 +266,7 @@ export const moveConfirmation = (
   if (target === 'FINALISED')
     return {
       message: stockStillOwed
-        ? t('messages.purchase-order-outstanding-lines')
+        ? t('messages.purchase-order-outstanding-lines-finalise-anyway')
         : t('messages.purchase-order-finalise-warning'),
       confirmLabel: t('button.finalise-anyway'),
     };

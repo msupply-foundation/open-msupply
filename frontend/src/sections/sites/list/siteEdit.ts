@@ -169,6 +169,8 @@ export const siteDeletable = (assignedStoreCount: number): boolean =>
  */
 export type SaveRejection =
   | { kind: 'fieldRequired'; field: 'code' | 'name' | 'password' }
+  // An untyped refusal, worded by `rejectionFrom` (api/rejection).
+  | { kind: 'refused'; message: string; detail?: string }
   | { kind: 'other'; description: string };
 
 type UpsertError = Extract<

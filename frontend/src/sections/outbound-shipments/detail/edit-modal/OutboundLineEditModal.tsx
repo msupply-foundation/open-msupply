@@ -1264,7 +1264,7 @@ const LineEditContent = (props: OutboundLineEditModalProps): JSX.Element => {
 
   // Save guards (spec S4 § save), in the old app's precedence: a zero-packs
   // line whose VVM status changed warns FIRST — the set-save deletes
-  // zero-pack lines, so that status change is silently dropped (a second OK
+  // zero-pack lines, so that status change is silently dropped (a second Save
   // proceeds without it). The zero-allocation confirmation applies only when
   // no such VVM change is pending.
   const vvmChangeOnZeroPacksLine = () =>
@@ -1971,12 +1971,14 @@ const LineEditContent = (props: OutboundLineEditModalProps): JSX.Element => {
               one (spec S4 § save). */}
           <Match when={vvmConfirm()}>
             <Alert severity="warning">
-              {t('messages.unsaved-outbound-vvm-status')}
+              {t('messages.unsaved-outbound-vvm-status-press-save')}
             </Alert>
           </Match>
           {/* Zero-allocation second confirmation (spec S4 § save). */}
           <Match when={zeroConfirm()}>
-            <Alert severity="info">{t('messages.confirm-zero-quantity')}</Alert>
+            <Alert severity="info">
+              {t('messages.confirm-zero-quantity-press-save')}
+            </Alert>
           </Match>
         </Switch>
       }

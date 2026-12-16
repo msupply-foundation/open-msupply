@@ -46,7 +46,7 @@ impl CentralPluginQueries {
         ctx: &Context<'_>,
         file_id: String,
     ) -> Result<queries::uploaded_info::UploadedPluginInfoResponse> {
-        queries::uploaded_info::uploaded_plugin_info(ctx, file_id)
+        queries::uploaded_info::uploaded_plugin_info(ctx, file_id).await
     }
 
     async fn installed_plugins(
@@ -76,6 +76,7 @@ impl CentralPluginMutations {
         blank_old_ui: Option<Vec<String>>,
     ) -> Result<PluginInfoNode> {
         mutations::install::install_uploaded_plugin(ctx, file_id, programs, take_over, blank_old_ui)
+            .await
     }
 
     async fn uninstall_plugin(
