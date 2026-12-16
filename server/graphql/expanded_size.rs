@@ -4,10 +4,12 @@
 //! A fragment can spread another fragment twice, which spreads the next twice, and so on: a
 //! small document can stand for billions of fields. async-graphql's recursion-depth and
 //! complexity checks write every spread out as they walk, so their work doubles with each level,
-//! and they run before any sign-in check. This walk measures each fragment once, so it costs no
-//! more than the document's length, and it stops as soon as the limit is passed. Both of
-//! async-graphql's walks do work in proportion to the written-out size, so capping that size
-//! caps them too.
+//! and they run before any sign-in check. Its validation also visits fragments no operation
+//! uses, and one of its rules writes spreads out again for every selection set it visits. This
+//! walk measures each fragment once, so it costs no more than the document's length, and stops as
+//! soon as the limit is passed. It counts the fragments no operation reaches too, so capping the
+//! size caps how many selections those walks visit. (It doesn't bound each selection's arguments,
+//! which are walked again for every copy; the complexity limit bounds that.)
 //!
 //! It runs while the request is prepared: it parses the query itself with
 //! `Request::parsed_query`, which keeps the parsed document for async-graphql to use, so the query
@@ -63,40 +65,35 @@ impl Extension for ExpandedSizeExtension {
     }
 }
 
-/// How many selections the document holds with every fragment written out in place, summed over
-/// all its operations. `None` once that passes `limit`, or the document nests deeper than
-/// [`MAX_DEPTH`].
+/// How many selections the document holds with every fragment written out in place: all its
+/// operations, plus each fragment no operation reaches (validation still visits those). `None`
+/// once that passes `limit`, or the document nests deeper than [`MAX_DEPTH`].
 ///
 /// Every field (`__typename` included), inline fragment and fragment spread counts as one.
 pub(crate) fn expanded_size(document: &ExecutableDocument, limit: usize) -> Option<usize> {
-    expanded_size_with_fragments(
-        document
-            .operations
-            .iter()
-            .map(|(_, operation)| &operation.node.selection_set.node),
-        &document.fragments,
-        limit,
-    )
-}
-
-/// [`expanded_size`] for the given selection sets, with fragments looked up in `fragments`
-pub(crate) fn expanded_size_with_fragments<'a>(
-    selection_sets: impl IntoIterator<Item = &'a SelectionSet>,
-    fragments: &'a HashMap<Name, Positioned<FragmentDefinition>>,
-    limit: usize,
-) -> Option<usize> {
-    let mut measure = Measure {
-        fragments,
-        limit,
-        sizes: HashMap::new(),
-        measuring: HashSet::new(),
-    };
-    let mut total = 0usize;
-    for selection_set in selection_sets {
-        let size = measure.selection_set(selection_set, 0)?;
+    let mut measure = Measure::new(&document.fragments, limit);
+    let mut total = 0;
+    for (_, operation) in document.operations.iter() {
+        let size = measure.selection_set(&operation.node.selection_set.node, 0)?;
         total = measure.add(total, size)?;
     }
+    for name in document.fragments.keys() {
+        if !measure.sizes.contains_key(name.as_str()) {
+            let size = measure.fragment(name.as_str(), 0)?;
+            total = measure.add(total, size)?;
+        }
+    }
     Some(total)
+}
+
+/// The size of one operation's selections, with fragments looked up in `fragments`
+#[cfg(test)]
+pub(crate) fn operation_size(
+    selection_set: &SelectionSet,
+    fragments: &HashMap<Name, Positioned<FragmentDefinition>>,
+    limit: usize,
+) -> Option<usize> {
+    Measure::new(fragments, limit).selection_set(selection_set, 0)
 }
 
 struct Measure<'a> {
@@ -109,6 +106,15 @@ struct Measure<'a> {
 }
 
 impl<'a> Measure<'a> {
+    fn new(fragments: &'a HashMap<Name, Positioned<FragmentDefinition>>, limit: usize) -> Self {
+        Measure {
+            fragments,
+            limit,
+            sizes: HashMap::new(),
+            measuring: HashSet::new(),
+        }
+    }
+
     /// `total + size`, or `None` once that passes the limit
     fn add(&self, total: usize, size: usize) -> Option<usize> {
         let total = total.saturating_add(size);
@@ -302,18 +308,56 @@ mod tests {
         );
     }
 
-    #[actix_rt::test]
-    async fn a_large_request_is_refused_quickly() {
-        let start = Instant::now();
-        let response = schema().execute(doubling_fragments(30)).await;
-        assert!(
-            start.elapsed() < Duration::from_secs(1),
-            "{:?}",
-            start.elapsed()
+    /// A fragment no operation uses, made of `width` inline fragments that each spread a fragment
+    /// of `width` fields
+    fn unused_wide_fragment(width: usize) -> String {
+        let fields: String = (0..width)
+            .map(|index| format!("v{index}: value "))
+            .collect();
+        let spreads = "... { ...F } ".repeat(width);
+        format!(
+            "{{ value }} fragment F on Query {{ {fields} }} fragment G on Query {{ {spreads} }}"
+        )
+    }
+
+    #[test]
+    fn fragments_no_operation_uses_count() {
+        assert_eq!(size("{ value } fragment F on Query { value }"), Some(2));
+        // The operation is 1, F is 20, and G is 20 × (inline fragment + spread + F's 20)
+        assert_eq!(
+            measure_quickly(unused_wide_fragment(20), usize::MAX),
+            Some(1 + 20 + 20 * 22)
         );
-        assert!(response.data == async_graphql::Value::Null, "{response:?}");
-        assert_eq!(response.errors.len(), 1, "{response:?}");
-        assert_eq!(response.errors[0].message, QUERY_TOO_LARGE);
+        assert_eq!(measure_quickly(unused_wide_fragment(20), LIMIT), None);
+    }
+
+    /// Executes on a thread with a time limit, so a request the limit lets through fails the test
+    /// instead of keeping async-graphql busy until CI gives up
+    fn execute_quickly(query: String) -> async_graphql::Response {
+        let (sender, receiver) = mpsc::channel();
+        thread::spawn(move || {
+            let response = futures::executor::block_on(schema().execute(query));
+            sender.send(response).unwrap();
+        });
+        receiver
+            .recv_timeout(Duration::from_secs(5))
+            .expect("the request wasn't refused before async-graphql's own checks")
+    }
+
+    #[test]
+    fn a_large_request_is_refused_quickly() {
+        for query in [doubling_fragments(30), unused_wide_fragment(2_000)] {
+            let start = Instant::now();
+            let response = execute_quickly(query);
+            assert!(
+                start.elapsed() < Duration::from_secs(1),
+                "{:?}",
+                start.elapsed()
+            );
+            assert!(response.data == async_graphql::Value::Null, "{response:?}");
+            assert_eq!(response.errors.len(), 1, "{response:?}");
+            assert_eq!(response.errors[0].message, QUERY_TOO_LARGE);
+        }
     }
 
     #[actix_rt::test]

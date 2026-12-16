@@ -1167,8 +1167,7 @@ mod tests {
 
     // Every query this repo ships, measured against `MAX_EXPANDED_SIZE`: both front ends, the
     // report and form queries, the country plugins and reports, and the built-in default report
-    // queries. Fragments are pooled across all of them, because a front end's operations spread
-    // fragments defined in other files. Files that aren't queries (a schema, say) are skipped.
+    // queries.
     #[test]
     fn shipped_queries_are_within_the_expanded_size_limit() {
         let root = repo_root();
@@ -1213,31 +1212,50 @@ mod tests {
             ));
         }
 
+        // A file holding only fragments doesn't parse on its own (a document needs an operation),
+        // so it's parsed with a placeholder operation that isn't measured. Any other file that
+        // doesn't parse fails the test rather than dropping out of it.
+        const PLACEHOLDER: &str = "OnlyFragmentsPlaceholder";
         let documents: Vec<_> = sources
             .iter()
-            .filter_map(|(label, source)| Some((label, parse_query(source).ok()?)))
+            .map(|(label, source)| {
+                let document = parse_query(source).or_else(|error| {
+                    parse_query(format!("{source}\nquery {PLACEHOLDER} {{ __typename }}"))
+                        .map_err(|_| error)
+                });
+                (
+                    label,
+                    document.unwrap_or_else(|error| panic!("{label} doesn't parse: {error}")),
+                )
+            })
             .collect();
         assert!(
             documents.len() > 200,
-            "expected the shipped queries, parsed {} — has the layout moved?",
+            "expected the shipped queries, found {} — has the layout moved?",
             documents.len()
         );
-        let mut fragments: HashMap<Name, Positioned<FragmentDefinition>> = HashMap::new();
+        // A front end's operations spread fragments from its other files, so fragments are pooled.
+        // Some names are defined differently in different front ends, so a document's own
+        // fragments come first.
+        let mut pool: HashMap<Name, Positioned<FragmentDefinition>> = HashMap::new();
         for (_, document) in &documents {
             for (name, fragment) in &document.fragments {
-                fragments
-                    .entry(name.clone())
-                    .or_insert_with(|| fragment.clone());
+                pool.entry(name.clone()).or_insert_with(|| fragment.clone());
             }
         }
 
         let mut worst = (0, String::new());
         let mut operations = 0;
         for (label, document) in &documents {
-            for (_, operation) in document.operations.iter() {
+            let mut fragments = pool.clone();
+            fragments.extend(document.fragments.clone());
+            for (name, operation) in document.operations.iter() {
+                if name.is_some_and(|name| name.as_str() == PLACEHOLDER) {
+                    continue;
+                }
                 operations += 1;
-                let size = expanded_size::expanded_size_with_fragments(
-                    [&operation.node.selection_set.node],
+                let size = expanded_size::operation_size(
+                    &operation.node.selection_set.node,
                     &fragments,
                     MAX_EXPANDED_SIZE,
                 )
