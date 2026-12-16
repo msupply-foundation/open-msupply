@@ -3,10 +3,11 @@ use async_graphql::{
     extensions::{
         Extension, ExtensionContext, ExtensionFactory, NextExecute, NextParseQuery, NextValidation,
     },
-    parser::types::{ExecutableDocument, Selection},
+    parser::types::{ExecutableDocument, Selection, SelectionSet},
 };
+use async_graphql_value::{Name, Value};
 use rand::RngExt;
-use std::{sync::Arc, time::Instant};
+use std::{collections::HashSet, sync::Arc, time::Instant};
 use tokio::sync::Mutex;
 
 fn mask_password_entry(key: &str, value: &mut async_graphql::Value) {
@@ -23,6 +24,76 @@ fn mask_passwords(value: &mut async_graphql::Value) {
             mask_password_entry(key.as_str(), value);
         }
     }
+}
+
+/// The variables a password is passed in: any variable given to an argument or input field called
+/// `password`, whatever the variable itself is called (#2839). A request can name its variables
+/// anything, as in `authToken(username: $u, password: $first)`.
+fn password_variables(document: &ExecutableDocument) -> HashSet<Name> {
+    fn collect(key: &str, value: &Value, found: &mut HashSet<Name>) {
+        match value {
+            Value::Variable(name) if key == "password" => {
+                found.insert(name.clone());
+            }
+            Value::Object(fields) => {
+                for (key, value) in fields {
+                    collect(key.as_str(), value, found);
+                }
+            }
+            Value::List(items) => {
+                for item in items {
+                    collect(key, item, found);
+                }
+            }
+            _ => {}
+        }
+    }
+
+    let mut found = HashSet::new();
+    // Every operation and every fragment, each once, without recursion
+    let mut selection_sets: Vec<&SelectionSet> = document
+        .operations
+        .iter()
+        .map(|(_, operation)| &operation.node.selection_set.node)
+        .chain(
+            document
+                .fragments
+                .values()
+                .map(|fragment| &fragment.node.selection_set.node),
+        )
+        .collect();
+    while let Some(selection_set) = selection_sets.pop() {
+        for selection in &selection_set.items {
+            match &selection.node {
+                Selection::Field(field) => {
+                    for (name, value) in &field.node.arguments {
+                        collect(name.node.as_str(), &value.node, &mut found);
+                    }
+                    selection_sets.push(&field.node.selection_set.node);
+                }
+                Selection::InlineFragment(fragment) => {
+                    selection_sets.push(&fragment.node.selection_set.node)
+                }
+                Selection::FragmentSpread(_) => {}
+            }
+        }
+    }
+    found
+}
+
+/// The request's variables with every password masked: those named `password` at any depth, and
+/// those passed as a `password` argument under another name
+fn masked_variables(document: &ExecutableDocument, variables: &Variables) -> Variables {
+    let password_variables = password_variables(document);
+    let mut variables = variables.clone();
+    for (key, value) in variables.iter_mut() {
+        if password_variables.contains(key) {
+            *value = "****".into();
+        } else {
+            mask_password_entry(key.as_str(), value);
+        }
+    }
+    variables
 }
 
 pub struct GraphQLRequestLogger;
@@ -119,10 +190,7 @@ impl Extension for LoggerExtension {
                 });
             }
 
-            let mut variables = variables.clone();
-            for (key, value) in variables.iter_mut() {
-                mask_password_entry(key.as_str(), value);
-            }
+            let variables = masked_variables(&document, variables);
 
             for (operation_name, operation) in document.operations.iter() {
                 let roots_queried = operation
@@ -210,5 +278,83 @@ impl Extension for LoggerExtension {
         }
 
         resp
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use async_graphql::{Variables, parser::parse_query};
+    use serde_json::json;
+
+    use super::masked_variables;
+
+    fn masked(query: &str, variables: serde_json::Value) -> serde_json::Value {
+        let document = parse_query(query).unwrap();
+        let variables = Variables::from_json(variables);
+        serde_json::to_value(masked_variables(&document, &variables)).unwrap()
+    }
+
+    #[test]
+    fn a_variable_named_password_is_masked() {
+        assert_eq!(
+            masked(
+                "query ($username: String!, $password: String!) { authToken(username: $username, password: $password) { __typename } }",
+                json!({ "username": "admin", "password": "secret" }),
+            ),
+            json!({ "username": "admin", "password": "****" })
+        );
+    }
+
+    #[test]
+    fn a_password_argument_is_masked_whatever_its_variable_is_called() {
+        // The request from #2839
+        assert_eq!(
+            masked(
+                "query AliasLoginExample($username: String!, $first: String!, $second: String!) {
+                    firstAttempt: authToken(username: $username, password: $first) { __typename }
+                    secondAttempt: authToken(username: $username, password: $second) { __typename }
+                }",
+                json!({ "username": "admin", "first": "wrong1", "second": "pass" }),
+            ),
+            json!({ "username": "admin", "first": "****", "second": "****" })
+        );
+    }
+
+    #[test]
+    fn passwords_in_fragments_and_input_objects_are_masked() {
+        assert_eq!(
+            masked(
+                "query ($a: String!, $b: String!, $c: String!) {
+                    ...SignIn
+                    ... on Queries { other(input: { nested: { password: $b } }) }
+                    list(items: [{ password: $c }])
+                }
+                fragment SignIn on Queries { authToken(username: \"u\", password: $a) { __typename } }",
+                json!({ "a": "one", "b": "two", "c": "three" }),
+            ),
+            json!({ "a": "****", "b": "****", "c": "****" })
+        );
+    }
+
+    #[test]
+    fn a_password_field_inside_a_variable_is_masked() {
+        assert_eq!(
+            masked(
+                "mutation ($settings: SyncSettingsInput!) { initialiseSite(syncSettings: $settings) { __typename } }",
+                json!({ "settings": { "url": "https://central", "password": "secret" } }),
+            ),
+            json!({ "settings": { "url": "https://central", "password": "****" } })
+        );
+    }
+
+    #[test]
+    fn other_variables_are_left_alone() {
+        assert_eq!(
+            masked(
+                "query ($id: String!, $passwordHint: String!) { item(id: $id, hint: $passwordHint) { __typename } }",
+                json!({ "id": "abc", "passwordHint": "kept" }),
+            ),
+            json!({ "id": "abc", "passwordHint": "kept" })
+        );
     }
 }

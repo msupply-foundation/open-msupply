@@ -6,6 +6,7 @@ strip = true
 # Warning don't add anything above this lines as auto patch is applied during docker build
 async-graphql = { version = "7.2.1", features = ["dataloader", "chrono"] }
 async-graphql-actix-web = "7.2.1"
+async-graphql-value = "7.2.1"
 actix-web = { version = "4.13.0", default-features = false, features = ["macros", "rustls"] }
 actix-multipart = "0.7.2"
 anymap = "0.12.1"

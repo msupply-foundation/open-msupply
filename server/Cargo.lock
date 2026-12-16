@@ -4325,6 +4325,7 @@ dependencies = [
  "assert-json-diff",
  "async-graphql",
  "async-graphql-actix-web",
+ "async-graphql-value",
  "async-trait",
  "bcrypt",
  "chrono",
