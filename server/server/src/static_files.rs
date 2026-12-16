@@ -372,8 +372,8 @@ enum RecordLookup {
 /// to add files to the record: `EditAsset` for the equipment's own, and for a status log's,
 /// `MutateAssetStatus`, the permission that records the log, since its files are added with
 /// it (#2522). Removing a file always needs `EditAsset`: a status log's files can't be
-/// removed in either front end (OMS-REG-CCE-06.54), so recording a status doesn't let a
-/// user remove the files on another user's entry.
+/// removed in either front end (spec/cold-chain-equipment/rules.md § Documents), so
+/// recording a status doesn't let a user remove the files on another user's entry.
 fn asset_file_access(
     asset_store_id: Option<String>,
     access: FileAccess,
