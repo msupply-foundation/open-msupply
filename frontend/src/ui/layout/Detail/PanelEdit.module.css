@@ -11,8 +11,9 @@
 .keptTag {
   padding: var(--space-1) var(--space-2);
   border-radius: var(--radius-sm);
-  background: color-mix(in srgb, var(--secondary-main) 12%, transparent);
-  color: var(--secondary-dark);
+  /* Light enough that --secondary-text keeps 4.5:1 on it (WCAG 1.4.3). */
+  background: color-mix(in srgb, var(--secondary-main) 6%, transparent);
+  color: var(--secondary-text);
   font-size: var(--text-xs);
   font-weight: var(--weight-medium);
   white-space: nowrap;

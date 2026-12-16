@@ -320,8 +320,14 @@ mod tests {
         assert_eq!(deleted.name, "Drugs");
         assert_eq!(deleted.description, None);
         assert!(deleted.deleted_datetime.is_some());
-        // Still listed, as it's kept.
-        assert_eq!(categories(&ctx).unwrap(), [deleted.clone()]);
+        // Still listed, as it's kept. Compared without the time, which Postgres stores to the
+        // microsecond and the saved row holds to the nanosecond.
+        let listed: Vec<(String, bool)> = categories(&ctx)
+            .unwrap()
+            .into_iter()
+            .map(|category| (category.id, category.deleted_datetime.is_some()))
+            .collect();
+        assert_eq!(listed, [("drugs".to_string(), true)]);
 
         let restored = update_category(
             &ctx,
