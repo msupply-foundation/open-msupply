@@ -30,11 +30,7 @@ store-local state is created through the GraphQL API by
 Don't add stock here for a suite; extend the arrange step. What the file does
 hold:
 
-- **Stock at two stores.** SLY holds one bandage batch,
-  `e2e-sly-bandage-stock` (500 units), which `internal-orders-regression`
-  orders from. Bandage (`201116`) is that suite's general item: data.setup
-  gives it ample stock and consumption at GRY, so its suggestion is 0. `DEMO` holds the demo stock, and no suite opens DEMO — see
-  [A store to demo from](#a-store-to-demo-from).
+- **Stock at two stores.** SLY holds one bandage batch, `e2e-sly-bandage-stock` (500 units), which `internal-orders-regression` orders from. A verified inventory addition (`e2e_sly_inv_bandage_stock`) brings the 500 in, so the batch's ledger matches its stock: every test fails if it leaves a ledger that doesn't, and data.setup fails if this file starts with one. Stock added here needs a document like it. Bandage (`201116`) is that suite's general item: data.setup gives it ample stock and consumption at GRY, so its suggestion is 0. `DEMO` holds the demo stock, and no suite opens DEMO — see [A store to demo from](#a-store-to-demo-from).
 - **Documents from the capture.** GRY has 4 shipped inbound shipments and 3
   requisitions; GEN, GRYDSP, RAV and HUF have more.
 - **The fixtures below that the API cannot make**, such as the stocktake at

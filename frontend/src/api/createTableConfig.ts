@@ -110,8 +110,12 @@ export type TableConfigController = {
 // shape.
 const globalConfigsResource = createStoreScopedResource<GlobalTableConfigsMap>(
   currentStoreId,
-  async storeId => {
-    const result = await graphqlFetch(GlobalTableDefaultConfigs, { storeId });
+  async (storeId, { background }) => {
+    const result = await graphqlFetch(
+      GlobalTableDefaultConfigs,
+      { storeId },
+      { background }
+    );
     if (result.kind !== 'success') return undefined;
     return [
       parseGlobalTableConfigs(
@@ -122,6 +126,11 @@ const globalConfigsResource = createStoreScopedResource<GlobalTableConfigsMap>(
 );
 const globalConfigs = (): GlobalTableConfigsMap =>
   globalConfigsResource.noSuspense()[0] ?? {};
+
+/** Mark the global table layouts stale: a sync can deliver a new global
+ * default set on another site. Refetches only if a table has read them. */
+export const invalidateGlobalTableConfigs = (): void =>
+  globalConfigsResource.invalidate();
 
 // The gate for promoting a layout to the shared global default
 // (globalDefaultGate.ts): offered on the central server only, and there

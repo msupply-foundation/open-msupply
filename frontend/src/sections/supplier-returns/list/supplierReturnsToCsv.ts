@@ -1,4 +1,4 @@
-import { t } from '../../../intl';
+import { exportDate, t } from '../../../intl';
 import { toCsv } from '../../../domain/reportFiles';
 import { statusLabel } from '../detail/returnStatus';
 import type { SupplierReturnsResult } from './supplierReturns.generated';
@@ -9,9 +9,11 @@ type ReturnRow = Extract<
 >['nodes'][number];
 
 // The supplier-returns list → CSV (spec/supplier-returns S1 Export). Columns
-// match the list's visible fields; status uses the same catalog labels as the
-// list's chip. Feeds either a direct .csv download or the server's csvToExcel
-// conversion (domain/reportFiles) — mirroring the reference shipmentsToCsv.
+// match the list's visible fields; Created is the local date the list shows
+// (exportDate), never the wire's UTC timestamp; status uses the same catalog
+// labels as the list's chip. Feeds either a direct .csv download or the
+// server's csvToExcel conversion (domain/reportFiles) — mirroring the reference
+// shipmentsToCsv.
 // (The list nodes carry no pricing, so there is no total column.)
 export const supplierReturnsToCsv = (rows: ReturnRow[]): string => {
   const fields = [
@@ -26,7 +28,7 @@ export const supplierReturnsToCsv = (rows: ReturnRow[]): string => {
     row.otherPartyName,
     statusLabel(row.status),
     row.invoiceNumber,
-    row.createdDatetime,
+    exportDate(row.createdDatetime),
     row.theirReference,
     row.comment,
   ]);

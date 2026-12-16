@@ -355,6 +355,17 @@ fn resource_mapping_query_test_data() -> Vec<TestData> {
             },
         },
         TestData {
+            name: "stockLineLedgerDiscrepancies",
+            query: r#"query Query {
+                  stockLineLedgerDiscrepancies
+              }"#,
+            expected: ResourceAccessRequest {
+                resource: Resource::ServerAdmin,
+                store_id: None,
+                require_central_standalone: false,
+            },
+        },
+        TestData {
             name: "requisition",
             query: r#"query Query {
                 requisition(id: "", storeId: "") {
