@@ -1702,7 +1702,7 @@ const CLASSIFICATION: &[(&str, &[(&str, Class)])] = &[
         ("id", Shared),
     ]),
     ("CentralItemStoreJoinMutations.deleteItemStoreJoin", &[
-        ("id", Shared),
+        ("id", Exempt(CENTRAL_RECORDS)),
     ]),
     ("CentralItemStoreJoinMutations.insertItemStoreJoin", &[
         ("input.defaultLocationId", Exempt(ITEM_STORE_LOCATION)),
@@ -1712,7 +1712,7 @@ const CLASSIFICATION: &[(&str, &[(&str, Class)])] = &[
     ]),
     ("CentralItemStoreJoinMutations.updateItemStoreJoin", &[
         ("input.defaultLocationId", Exempt(ITEM_STORE_LOCATION)),
-        ("input.id", Shared),
+        ("input.id", Exempt(CENTRAL_RECORDS)),
     ]),
     ("CentralItemStoreJoinQueries.itemStoreJoins", &[
         ("itemId", Shared),
@@ -1778,7 +1778,7 @@ const CLASSIFICATION: &[(&str, &[(&str, Class)])] = &[
         ("id", Shared),
     ]),
     ("CentralNameMutations.deleteNameStoreJoin", &[
-        ("id", Shared),
+        ("id", Exempt(CENTRAL_RECORDS)),
     ]),
     ("CentralNameMutations.insertName", &[
         ("input.currencyId", Shared),
@@ -1800,7 +1800,7 @@ const CLASSIFICATION: &[(&str, &[(&str, Class)])] = &[
         ("input.supplyingStoreId", Exempt(CENTRAL_RECORDS)),
     ]),
     ("CentralNameMutations.updateNameStoreJoin", &[
-        ("input.id", Shared),
+        ("input.id", Exempt(CENTRAL_RECORDS)),
     ]),
     ("CentralNameQueries.name", &[
         ("id", Shared),
