@@ -6,7 +6,10 @@ import {
   syncWatchActive,
   triggerSync,
 } from '../../api/syncStore';
+import { isCentralServer } from '../../api/serverInfo';
+import { hasPermissionInAnyStore } from '../../store/storeContext';
 import { SYNC_TRIGGER_BACKSTOP_POLL_MS } from '../../config';
+import { t } from '../../intl';
 import {
   advanceTriggerState,
   armTrigger,
@@ -72,14 +75,36 @@ createRoot(() => {
  * moves on — even when it fails before any in-progress frame arrives. */
 export const triggerActive = (): boolean => trigger().active;
 
+/** Whether this user can start a sync. On a central server only a server
+ * admin can (OMS-REG-SYNC-03.37/.38, issue #3352): every run ends with each
+ * open session re-reading its data, and the scheduled sync brings the same
+ * data in. Checked across all the user's stores, as the server does. On a
+ * remote site anyone signed in can (OMS-REG-SYNC-03.39). */
+export const canTriggerSync = (): boolean =>
+  !isCentralServer() || hasPermissionInAnyStore('SERVER_ADMIN');
+
+/** Why Sync now is unavailable to this user, or undefined while they can use
+ * it — shown beside the modal's button and on the palette's Sync row, so both
+ * give one reason (ui-standards › permission gating; KB-R3). */
+export const syncWithheldReason = (): string | undefined =>
+  canTriggerSync() ? undefined : t('messages.sync-now-server-admins-only');
+
 /** Start a manual sync. A no-op while a run is already in flight (the status
  * line is aria-disabled, not disabled, so activation still reaches here; the
  * keyboard binding has no gate of its own at all), and while an administrator
  * has paused sync — the server would refuse, and arming the busy state with no
  * run to release it would wedge the cell on "Syncing…". Maintenance mode
- * (#840) is the exception: the server forces a manual sync past the pause. */
+ * (#840) is the exception: the server forces a manual sync past the pause.
+ * Also a no-op for a user who can't trigger one (canTriggerSync), for the same
+ * reason: the server would refuse. */
 export const syncNow = (): void => {
-  if (triggerActive() || syncStatus()?.isSyncing || syncBlocked()) return;
+  if (
+    triggerActive() ||
+    syncStatus()?.isSyncing ||
+    syncBlocked() ||
+    !canTriggerSync()
+  )
+    return;
   setTrigger(armTrigger(syncStatus()));
   // Fire-and-forget; a request that itself fails releases the busy state (the
   // failure surfaces through the global unexpected-error handling).

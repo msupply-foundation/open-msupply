@@ -9,7 +9,11 @@ import { ALT_SHIFT_S, ESCAPE } from '../ui/utils/shortcuts';
 const escapeRung = () =>
   registeredActions().find(action => action.shortcut === ESCAPE)!;
 
-const setUp = (openModal: boolean, syncAvailable = true) => {
+const setUp = (
+  openModal: boolean,
+  syncAvailable = true,
+  syncWithheldReason: string | undefined = undefined
+) => {
   vi.stubGlobal('document', {
     querySelectorAll: () => [],
     querySelector: (selector: string) =>
@@ -19,6 +23,7 @@ const setUp = (openModal: boolean, syncAvailable = true) => {
     syncNow: vi.fn(),
     openSync: vi.fn(),
     syncAvailable: () => syncAvailable,
+    syncWithheldReason: () => syncWithheldReason,
     requestLogout: vi.fn(),
     exitFullScreen: vi.fn(() => false),
     navigateUp: vi.fn(),
@@ -69,5 +74,24 @@ describe('OMS-REG-FTR-03.28 — no sync actions on a standalone central server',
       true
     );
     expect(bindingRegistered(ALT_SHIFT_S)).toBe(false);
+  });
+});
+
+// On a central server only a server admin can start a sync (issue #3352). For
+// anyone else the Sync row stays listed as unavailable with the reason, its key
+// does nothing (KB-R3), and Sync details still opens the window.
+describe('OMS-REG-KBD-01.37 — Sync withheld from a non-admin on central', () => {
+  const action = (name: string) =>
+    registeredActions().find(a => a.name === name)!;
+
+  it('lists Sync as unavailable with the reason, and keeps Sync details', () => {
+    const handlers = setUp(false, true, 'Only server administrators');
+    expect(action('sync').disabledReason?.()).toBe(
+      'Only server administrators'
+    );
+    expect(action('button.sync-details').disabled?.()).not.toBe(true);
+    expect(action('button.sync-details').disabledReason?.()).toBeUndefined();
+    action('button.sync-details').run();
+    expect(handlers.openSync).toHaveBeenCalledOnce();
   });
 });

@@ -38,7 +38,10 @@ type Handlers = { onEstablished?: () => void };
 const server = vi.hoisted(() => ({
   status: undefined as unknown,
   statusReads: 0,
+  triggers: 0,
   subs: [] as { onEstablished?: () => void }[],
+  central: false,
+  serverAdmin: false,
 }));
 
 vi.mock('../../api/subscription', () => ({
@@ -49,8 +52,10 @@ vi.mock('../../api/subscription', () => ({
 }));
 vi.mock('../../api/graphql', () => ({
   graphqlFetch: vi.fn(async (doc: { query: string }) => {
-    if (doc.query.startsWith('mutation manualSync'))
+    if (doc.query.startsWith('mutation manualSync')) {
+      server.triggers++;
       return { kind: 'success', data: { manualSync: 'Sync triggered' } };
+    }
     server.statusReads++;
     return {
       kind: 'success',
@@ -71,9 +76,17 @@ vi.mock('../../auth/authContext', () => ({
 vi.mock('../../store/storeContext', () => ({
   refetchStoreContext: vi.fn(),
   currentStoreId: () => undefined,
+  hasPermissionInAnyStore: (permission: string) =>
+    permission === 'SERVER_ADMIN' && server.serverAdmin,
+}));
+vi.mock('../../api/serverInfo', () => ({
+  isCentralServer: () => server.central,
 }));
 vi.mock('../../api/sharedCaches', () => ({ invalidateSharedCaches: vi.fn() }));
-vi.mock('../../intl', () => ({ invalidateCustomTranslations: vi.fn() }));
+vi.mock('../../intl', () => ({
+  invalidateCustomTranslations: vi.fn(),
+  t: (key: string) => key,
+}));
 
 // Signed in with the live channel up and the pre-run status read, then Sync
 // now pressed — and no frame from the run ever arrives.
@@ -101,7 +114,10 @@ beforeEach(() => {
   );
   server.status = PRE_RUN;
   server.statusReads = 0;
+  server.triggers = 0;
   server.subs.length = 0;
+  server.central = false;
+  server.serverAdmin = false;
 });
 afterEach(async () => {
   (await import('../../api/syncStore')).stopSyncWatch();
@@ -134,5 +150,46 @@ describe('Sync-now backstop read', () => {
     expect(triggerActive()).toBe(false);
     await vi.advanceTimersByTimeAsync(SYNC_TRIGGER_BACKSTOP_POLL_MS * 3);
     expect(server.statusReads).toBe(0);
+  });
+});
+
+// On a central server only a server admin can start a sync (issue #3352): for
+// anyone else Sync now sends nothing, since the server would refuse it and the
+// busy state would have no run to release it.
+describe('Who can start a sync', () => {
+  const press = async () => {
+    const store = await import('../../api/syncStore');
+    const trigger = await import('./syncTrigger');
+    store.startSyncWatch();
+    server.subs[0].onEstablished?.();
+    await vi.advanceTimersByTimeAsync(0);
+    trigger.syncNow();
+    await vi.advanceTimersByTimeAsync(0);
+    return trigger;
+  };
+
+  it('OMS-REG-SYNC-03.37 — on central, a user who is not a server admin starts nothing', async () => {
+    server.central = true;
+    const { canTriggerSync, syncWithheldReason, triggerActive } = await press();
+    expect(canTriggerSync()).toBe(false);
+    expect(syncWithheldReason()).toBe('messages.sync-now-server-admins-only');
+    expect(server.triggers).toBe(0);
+    expect(triggerActive()).toBe(false);
+  });
+
+  it('OMS-REG-SYNC-03.38 — on central, a server admin starts a sync', async () => {
+    server.central = true;
+    server.serverAdmin = true;
+    const { canTriggerSync, syncWithheldReason, triggerActive } = await press();
+    expect(canTriggerSync()).toBe(true);
+    expect(syncWithheldReason()).toBeUndefined();
+    expect(server.triggers).toBe(1);
+    expect(triggerActive()).toBe(true);
+  });
+
+  it('OMS-REG-SYNC-03.39 — on a remote site, any signed-in user starts a sync', async () => {
+    const { canTriggerSync } = await press();
+    expect(canTriggerSync()).toBe(true);
+    expect(server.triggers).toBe(1);
   });
 });
