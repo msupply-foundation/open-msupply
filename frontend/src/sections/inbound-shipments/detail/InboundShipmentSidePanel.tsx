@@ -25,6 +25,8 @@ import type { UpdateInboundShipmentVariables } from './inboundShipmentDetail.gen
 import type { InboundFieldEdit } from './inboundShipmentEdit';
 import { updateInboundShipment } from './inboundShipmentUpdate';
 import {
+  changeCurrencyReason,
+  currencyChangeOffered,
   deleteRemovesStock,
   sourceLinkOf,
   supplierIsStore,
@@ -47,7 +49,10 @@ export interface InboundShipmentSidePanelProps {
    * server still deletes (rules § deletion).
    */
   deleteDisabled: boolean;
-  /** Why the user may not delete — the edit permission they lack. */
+  /**
+   * The edit permission the user lacks: the reason beside Delete and the
+   * change-currency action.
+   */
   editReason?: string | undefined;
   /**
    * Why the user may not copy — a copy is a new plain inbound shipment, so it
@@ -94,9 +99,19 @@ export const InboundShipmentSidePanel: Component<
   // Change-currency is offered only when the store allows foreign currency and
   // the supplier isn't itself a store (spec S3 charges → foreign currency).
   const canChangeCurrency = () =>
-    props.foreignCurrencyAllowed &&
-    !supplierIsStore(props.node) &&
-    !props.disabled;
+    currencyChangeOffered({
+      foreignCurrencyAllowed: props.foreignCurrencyAllowed,
+      supplierIsStore: supplierIsStore(props.node),
+    }) && !props.disabled;
+
+  // Without the edit permission, where the action is offered, the reason
+  // that disables it (validation § permission gating).
+  const currencyReason = () =>
+    changeCurrencyReason({
+      foreignCurrencyAllowed: props.foreignCurrencyAllowed,
+      supplierIsStore: supplierIsStore(props.node),
+      editReason: props.editReason,
+    });
 
   // The WHOLE shipment — header + every line, stock-in and service alike,
   // unpaginated — for the copy action (rules § copy to clipboard, case .34).
@@ -315,7 +330,8 @@ export const InboundShipmentSidePanel: Component<
               size="small"
               icon={<EditIcon />}
               label={t('label.currency')}
-              disabled={!canChangeCurrency()}
+              disabled={!canChangeCurrency() || currencyReason() !== undefined}
+              disabledReason={currencyReason()}
               data-testid="change-currency-button"
               onClick={() => setCurrencyOpen(true)}
             />
