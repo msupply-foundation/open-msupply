@@ -32,7 +32,7 @@ Sites that upgrade straight from the older line still run it, so whether a datab
 When a merge brings a fragment into a line where databases may already be past its folder:
 
 1. Leave the original where it is. It's shipped on the older line, so it's never edited or moved.
-2. Add a copy in the target branch's current version folder, the one matching its `package.json` version.
+2. Add a copy in the target branch's current version folder, the one matching its `package.json` version. Give it the original's file or folder name: the RC merge chain finds the copy by that name.
 3. Make the copy idempotent, because databases that already ran the original run the copy too. Check before changing: `IF NOT EXISTS` where the database supports it, or look for the column, index or row first. A data fix must give the same result when run twice.
 4. If the copy can't be made idempotent, stop and get a person to decide. Don't merge.
 
