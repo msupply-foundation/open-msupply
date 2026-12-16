@@ -134,7 +134,7 @@ const ROUTES: &[Route] = &[
     route("cold_chain/mod.rs", Method::PUT, "/coldchain/v1/temperature-breach", Body::Json("[]"), SignInRequired),
     route("upload_fridge_tag.rs", Method::POST, "/fridge-tag?store-id=placeholder", Body::File("files"), SignInRequired),
     route("serve_frontend_plugins.rs", Method::GET, "/frontend_plugins/placeholder/placeholder.js", Body::None,
-        Public("a plugin bundle, named by its row id, which only frontendPluginMetadata gives out, and that needs a session")),
+        Public("a plugin bundle: front-end code, the same on every site that installs the plugin, with no site data. Its row id is built from the plugin's code, runtime and version, so it can be guessed")),
     route("central/sync.rs", Method::POST, "/central/sync/pull", Body::Json(v6!(r#""cursor":0,"batchSize":1,"isInitialised":true"#)), SiteCredentials(LEGACY_REFUSAL)),
     route("central/sync.rs", Method::POST, "/central/sync/patient-pull", Body::Json(v6!(r#""cursor":0,"batchSize":1,"fetchPatientId":"placeholder""#)), SiteCredentials(LEGACY_REFUSAL)),
     route("central/sync.rs", Method::POST, "/central/sync/push", Body::Json(v6!(r#""batch":{"end_cursor":0,"total_records":0,"records":[],"is_last_batch":true}"#)), SiteCredentials(LEGACY_REFUSAL)),
