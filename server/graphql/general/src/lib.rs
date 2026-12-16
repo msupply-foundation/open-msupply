@@ -103,7 +103,8 @@ impl GeneralQueries {
         &self,
         ctx: &Context<'_>,
         #[graphql(desc = "UserName")] username: String,
-        #[graphql(desc = "Password")] password: String,
+        // `secret`: logged as "<secret>" when the full request is traced (#2839)
+        #[graphql(desc = "Password", secret)] password: String,
     ) -> Result<AuthTokenResponse> {
         login(ctx, &username, &password).await
     }

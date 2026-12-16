@@ -7,6 +7,7 @@ pub struct SyncSettingsInput {
     pub url: String,
     pub username: String,
     /// Plain text password
+    #[graphql(secret)]
     pub password: String,
     /// Sync interval
     pub interval_seconds: u64,

@@ -15,6 +15,7 @@ pub struct UpsertSiteInput {
     pub id: i32,
     pub code: Option<String>,
     pub name: String,
+    #[graphql(secret)]
     pub password: Option<String>,
 }
 

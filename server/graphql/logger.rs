@@ -10,8 +10,13 @@ use rand::RngExt;
 use std::{collections::HashSet, sync::Arc, time::Instant};
 use tokio::sync::Mutex;
 
+/// `password`, `adminPassword` and the like
+fn is_password_key(key: &str) -> bool {
+    key.to_ascii_lowercase().contains("password")
+}
+
 fn mask_password_entry(key: &str, value: &mut async_graphql::Value) {
-    if key == "password" {
+    if is_password_key(key) {
         *value = "****".into();
     } else {
         mask_passwords(value);
@@ -27,12 +32,12 @@ fn mask_passwords(value: &mut async_graphql::Value) {
 }
 
 /// The variables a password is passed in: any variable given to an argument or input field called
-/// `password`, whatever the variable itself is called (#2839). A request can name its variables
+/// `password` (or `adminPassword` and the like), whatever the variable itself is called (#2839). A request can name its variables
 /// anything, as in `authToken(username: $u, password: $first)`.
 fn password_variables(document: &ExecutableDocument) -> HashSet<Name> {
     fn collect(key: &str, value: &Value, found: &mut HashSet<Name>) {
         match value {
-            Value::Variable(name) if key == "password" => {
+            Value::Variable(name) if is_password_key(key) => {
                 found.insert(name.clone());
             }
             Value::Object(fields) => {
@@ -81,8 +86,9 @@ fn password_variables(document: &ExecutableDocument) -> HashSet<Name> {
     found
 }
 
-/// The request's variables with every password masked: those named `password` at any depth, and
-/// those passed as a `password` argument under another name
+/// The request's variables with every password masked: those named like a password at any depth,
+/// and those passed as a password argument under another name. Only this info line needs it: the
+/// trace line prints arguments from the schema, where every password is marked `secret`.
 fn masked_variables(document: &ExecutableDocument, variables: &Variables) -> Variables {
     let password_variables = password_variables(document);
     let mut variables = variables.clone();
@@ -283,7 +289,13 @@ impl Extension for LoggerExtension {
 
 #[cfg(test)]
 mod tests {
-    use async_graphql::{Variables, parser::parse_query};
+    use std::sync::{Arc, Mutex};
+
+    use async_graphql::{
+        Request, ServerError, ServerResult, Variables,
+        extensions::{Extension, ExtensionContext, ExtensionFactory, NextParseQuery},
+        parser::{parse_query, types::ExecutableDocument},
+    };
     use serde_json::json;
 
     use super::masked_variables;
@@ -348,13 +360,100 @@ mod tests {
     }
 
     #[test]
+    fn an_admin_password_is_masked() {
+        assert_eq!(
+            masked(
+                "mutation ($input: InitialiseAsCentralServerInputNode!, $secret: String!) {
+                    initialiseAsCentralServer(input: $input) { __typename }
+                    other(adminPassword: $secret)
+                }",
+                json!({ "input": { "adminUsername": "admin", "adminPassword": "one" }, "secret": "two" }),
+            ),
+            json!({ "input": { "adminUsername": "admin", "adminPassword": "****" }, "secret": "****" })
+        );
+    }
+
+    #[test]
     fn other_variables_are_left_alone() {
         assert_eq!(
             masked(
-                "query ($id: String!, $passwordHint: String!) { item(id: $id, hint: $passwordHint) { __typename } }",
-                json!({ "id": "abc", "passwordHint": "kept" }),
+                "query ($id: String!, $note: String!) { item(id: $id, hint: $note) { __typename } }",
+                json!({ "id": "abc", "note": "kept" }),
             ),
-            json!({ "id": "abc", "passwordHint": "kept" })
+            json!({ "id": "abc", "note": "kept" })
         );
+    }
+
+    /// Records how the full request would be traced, then stops it before anything runs
+    struct TraceCapture(Arc<Mutex<Vec<String>>>);
+
+    impl ExtensionFactory for TraceCapture {
+        fn create(&self) -> Arc<dyn Extension> {
+            Arc::new(TraceCapture(self.0.clone()))
+        }
+    }
+
+    #[async_trait::async_trait]
+    impl Extension for TraceCapture {
+        async fn parse_query(
+            &self,
+            ctx: &ExtensionContext<'_>,
+            query: &str,
+            variables: &Variables,
+            next: NextParseQuery<'_>,
+        ) -> ServerResult<ExecutableDocument> {
+            let document = next.run(ctx, query, variables).await?;
+            // The variables as sent, unmasked: the schema's `secret` marks alone must hide them
+            self.0
+                .lock()
+                .unwrap()
+                .push(ctx.stringify_execute_doc(&document, variables));
+            Err(ServerError::new("stopped", None))
+        }
+    }
+
+    #[actix_rt::test]
+    async fn the_trace_line_hides_every_password_in_the_schema() {
+        let traced = Arc::new(Mutex::new(Vec::new()));
+        let schema = crate::OperationalSchema::build(
+            crate::Queries::new(),
+            crate::Mutations::new(),
+            crate::Subscriptions::default(),
+        )
+        .extension(TraceCapture(traced.clone()))
+        .finish();
+
+        let requests = [
+            Request::new(r#"{ authToken(username: "u", password: "secret-1") { __typename } }"#),
+            Request::new(
+                "query ($p: String!) { authToken(username: \"u\", password: $p) { __typename } }",
+            )
+            .variables(Variables::from_json(json!({ "p": "secret-2" }))),
+            Request::new(
+                "mutation ($s: SyncSettingsInput!) { initialiseSite(input: $s) { __typename } }",
+            )
+            .variables(Variables::from_json(json!({
+                "s": { "url": "https://central", "username": "site", "password": "secret-3", "intervalSeconds": 60 }
+            }))),
+            Request::new(
+                r#"mutation { initialiseAsCentralServer(input: { storeName: "s", adminUsername: "a", adminPassword: "secret-4" }) { __typename } }"#,
+            ),
+            Request::new(
+                r#"mutation { centralServer {
+                    site { upsertSite(input: { id: 1, name: "n", password: "secret-5" }) { __typename } }
+                    hsh { updateSettings(input: { isEnabled: true, url: "", username: "u", password: "secret-6" }) { __typename } }
+                } }"#,
+            ),
+        ];
+        for request in requests {
+            schema.execute(request).await;
+        }
+
+        let traced = traced.lock().unwrap();
+        assert_eq!(traced.len(), 5);
+        for line in traced.iter() {
+            assert!(!line.contains("secret-"), "a password was traced: {line}");
+            assert!(line.contains("<secret>"), "{line}");
+        }
     }
 }

@@ -51,6 +51,7 @@ pub async fn initialise_as_central_server(
 pub struct InitialiseAsCentralServerInputNode {
     pub store_name: String,
     pub admin_username: String,
+    #[graphql(secret)]
     pub admin_password: String,
     /// Three letters, or blank for USD.
     pub home_currency_code: Option<String>,
