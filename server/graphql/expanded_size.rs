@@ -77,8 +77,11 @@ pub(crate) fn expanded_size(document: &ExecutableDocument, limit: usize) -> Opti
         let size = measure.selection_set(&operation.node.selection_set.node, 0)?;
         total = measure.add(total, size)?;
     }
+    // Taken before the loop: measuring one unused fragment memoises the fragments it spreads,
+    // and those still need counting for their own definitions.
+    let reached: HashSet<&str> = measure.sizes.keys().copied().collect();
     for name in document.fragments.keys() {
-        if !measure.sizes.contains_key(name.as_str()) {
+        if !reached.contains(name.as_str()) {
             let size = measure.fragment(name.as_str(), 0)?;
             total = measure.add(total, size)?;
         }
