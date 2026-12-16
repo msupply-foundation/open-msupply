@@ -36,6 +36,11 @@ const TABLE_NAME = 'asset';
 
 export const DocumentsTab: Component<{
   asset: AssetDetailFragment;
+  /** Why the user can't add or remove the equipment's documents: the
+   * detail view's `editReason()`, the missing asset change permission. The
+   * upload zone and Delete stay on screen, disabled with it
+   * (OMS-REG-CCE-06.55). */
+  editReason?: string;
   /** Re-read the asset so the new documents list shows. */
   onChanged: () => void;
 }> = props => {
@@ -92,6 +97,7 @@ export const DocumentsTab: Component<{
                 }))}
                 accept={ACCEPT}
                 maxSize={MAX_FILE_BYTES}
+                disabledReason={props.editReason}
                 onUpload={files => void onUpload(files)}
                 onDelete={document => void onDelete(document)}
               />
