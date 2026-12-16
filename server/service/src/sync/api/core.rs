@@ -428,6 +428,7 @@ pub async fn validate_site_auth(
         .get_site_info()
         .await
         .map_err(|e| CentralApiError::LegacyServerError(format_error(&e)))?;
+    crate::request_log::record_site(response.site_id);
 
     Ok(response)
 }
@@ -439,6 +440,55 @@ mod tests {
     use util::assert_matches;
 
     use super::*;
+
+    /// #3385: central's request log names the site a v5/v6 sync request authenticated as, as
+    /// the legacy server identified it
+    #[actix_rt::test]
+    async fn validate_site_auth_names_the_site_in_the_request_log() {
+        use crate::{
+            request_log::{self, RequestLogFields},
+            service_provider::ServiceProvider,
+        };
+        use httpmock::Method::GET;
+        use repository::{mock::MockDataInserts, test_db::setup_all};
+
+        let mock_server = MockServer::start();
+        mock_server.mock(|when, then| {
+            when.method(GET).path("/sync/v5/site");
+            then.status(200).body(
+                r#"{
+                    "id": "abc123",
+                    "siteId": 123,
+                    "code": "s123",
+                    "name": "Site 123",
+                    "initialisationStatus": "new",
+                    "isOmSupplyCentralServer": false,
+                    "omSupplyCentralServerUrl": "http://localhost:2000",
+                    "mSupplyCentralSiteId": 1
+                }"#,
+            );
+        });
+        let (_, connection, connection_manager, _) = setup_all(
+            "validate_site_auth_names_the_site_in_the_request_log",
+            MockDataInserts::none(),
+        )
+        .await;
+        KeyValueStoreRepository::new(&connection)
+            .set_string(KeyType::SettingsSyncUrl, Some(mock_server.base_url()))
+            .unwrap();
+        let ctx = ServiceProvider::new(connection_manager)
+            .basic_context()
+            .unwrap();
+        let sync_v5_settings =
+            SyncApiV5::new_test("http://ignored", "site", "password", "hw").settings;
+
+        let fields = RequestLogFields::default();
+        request_log::scope(fields.clone(), validate_site_auth(&ctx, &sync_v5_settings))
+            .await
+            .unwrap();
+
+        assert_eq!(fields.caller().site_id, Some(123));
+    }
 
     /// A dropped response body while polling must not abort the wait: the poll loop
     /// tolerates it via `is_transient()` and keeps going, so a truncated first reply

@@ -9,9 +9,10 @@ use tokio::sync::RwLock;
 
 pub use graphql_core::OperationalStatus;
 
-use actix_web::HttpResponse;
+use actix_web::body::{BodySize, MessageBody};
 use actix_web::web::{self, Data};
 use actix_web::{HttpRequest, guard};
+use actix_web::{HttpResponse, Responder};
 
 use async_graphql::{
     EmptyMutation, EmptySubscription, MergedSubscription, Object, ObjectType, Schema,
@@ -562,14 +563,19 @@ impl GraphqlSchema {
         self.operational_status.read().await.clone()
     }
 
-    async fn execute(&self, http_req: HttpRequest, req: GraphQLRequest) -> Response {
+    async fn execute(
+        &self,
+        http_req: &HttpRequest,
+        req: GraphQLRequest,
+        log_info: QueryLogInfo,
+    ) -> Response {
         let mut req = req.into_inner();
-        req = req.data(QueryLogInfo::new());
+        req = req.data(log_info);
 
         match &*self.operational_status.read().await {
             OperationalStatus::Operational => {
                 // auth_data is only available in schema in operational mode
-                let user_data = auth_data_from_request(&http_req, &self.cookie_suffix);
+                let user_data = auth_data_from_request(http_req, &self.cookie_suffix);
                 self.operational.execute(req.data(user_data)).await
             }
             OperationalStatus::MigratingDatabase => self.migration.execute(req).await,
@@ -656,8 +662,16 @@ async fn graphql_index(
     schema: Data<GraphqlSchema>,
     http_req: HttpRequest,
     req: GraphQLRequest,
-) -> GraphQLResponse {
-    schema.execute(http_req, req).await.into()
+) -> HttpResponse {
+    let log_info = QueryLogInfo::new();
+    let response = schema.execute(&http_req, req, log_info.clone()).await;
+    let http_response = GraphQLResponse::from(response).respond_to(&http_req);
+    let size = match http_response.body().size() {
+        BodySize::Sized(size) => usize::try_from(size).ok(),
+        _ => None,
+    };
+    log_info.log_duration(size).await;
+    http_response
 }
 
 async fn graphql_playground() -> HttpResponse {

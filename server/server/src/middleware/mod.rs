@@ -1,10 +1,16 @@
+use std::fmt::Write;
+
 use actix_web::{
-    App, Error,
+    App, Error, HttpMessage, HttpRequest,
     body::MessageBody,
     dev::{ServiceFactory, ServiceRequest, ServiceResponse},
+    middleware::{Next, from_fn},
 };
 use log::Level;
-use service::settings::Settings;
+use service::{
+    request_log::{self, RequestCaller, RequestLogFields},
+    settings::Settings,
+};
 
 use crate::cors::{cors_policy_for, websocket_origin_check_for};
 
@@ -26,11 +32,46 @@ pub fn compress() -> actix_web::middleware::Compress {
 /// pull to a site on a slow link looks slow here even when the server was quick. Not comparable
 /// with the GraphQL duration, which is server work only. For `/graphql/ws` it is how long the
 /// WebSocket stayed open, not a response time.
+///
+/// `SIZE` is the response body in bytes before compression, so a slow line with a big size points
+/// at the download rather than the server. `SITE` (a sync site's id) and `USER` (a user id) say who
+/// made the request, when something in its handling identified them (see [`request_log`]). A v7
+/// sync request refused after its token was found still names its site.
 pub fn logger() -> actix_web::middleware::Logger {
-    actix_web::middleware::Logger::new(r#""%r" FROM: "%{Referer}i" STATUS: %s DURATION: %Dms"#)
-        .log_level(Level::Info)
-        .log_target("request_log")
-        .exclude("/graphql")
+    actix_web::middleware::Logger::new(
+        r#""%r" FROM: "%{Referer}i" STATUS: %s DURATION: %Dms SIZE: %bB%{CALLER}xo"#,
+    )
+    .custom_response_replace("CALLER", |res| caller(res.request()))
+    .log_level(Level::Info)
+    .log_target("request_log")
+    .exclude("/graphql")
+}
+
+/// ` SITE: 12 USER: abc`, or the part of it that is known, for the end of a request log line
+fn caller(req: &HttpRequest) -> String {
+    let Some(fields) = req.extensions().get::<RequestLogFields>().cloned() else {
+        return String::new();
+    };
+    let RequestCaller { site_id, user_id } = fields.caller();
+    let mut caller = String::new();
+    if let Some(site_id) = site_id {
+        let _ = write!(caller, " SITE: {site_id}");
+    }
+    if let Some(user_id) = user_id {
+        let _ = write!(caller, " USER: {user_id}");
+    }
+    caller
+}
+
+/// Runs the request inside its own [`request_log`] scope, so whatever identifies the caller while
+/// handling it can name them on its log line
+pub(crate) async fn request_log_scope(
+    req: ServiceRequest,
+    next: Next<impl MessageBody>,
+) -> Result<ServiceResponse<impl MessageBody>, Error> {
+    let fields = RequestLogFields::default();
+    req.extensions_mut().insert(fields.clone());
+    request_log::scope(fields, next.call(req)).await
 }
 
 /// The main server's middleware, innermost first. The CORS tests (`cors.rs`) build their app with
@@ -63,6 +104,7 @@ where
     app
         // Inside the logger, so a refused upgrade shows in the request log
         .wrap(websocket_origin_check_for(settings, is_develop))
+        .wrap(from_fn(request_log_scope))
         .wrap(logger())
         // Outside the WebSocket check, so a refused upgrade's 403 gets the headers too
         .wrap(security_headers(is_https))
@@ -85,4 +127,98 @@ pub fn security_headers(is_https: bool) -> security_headers::SecurityHeaders {
 
 pub fn limit_content_length() -> content_length_limit::ContentLengthLimit {
     content_length_limit::ContentLengthLimit::default()
+}
+
+#[cfg(test)]
+mod test {
+    use std::sync::Mutex;
+
+    use actix_web::{App, HttpResponse, test, web};
+    use repository::database_settings::DatabaseSettings;
+    use service::{request_log, settings::test_settings};
+
+    use super::wrap_main_server;
+
+    static REQUEST_LOG: Mutex<Vec<String>> = Mutex::new(Vec::new());
+
+    struct CaptureRequestLog;
+    impl log::Log for CaptureRequestLog {
+        fn enabled(&self, metadata: &log::Metadata) -> bool {
+            metadata.target() == "request_log"
+        }
+        fn log(&self, record: &log::Record) {
+            if self.enabled(record.metadata()) {
+                REQUEST_LOG.lock().unwrap().push(record.args().to_string());
+            }
+        }
+        fn flush(&self) {}
+    }
+
+    /// The request log's line for `path`
+    fn logged_line(path: &str) -> String {
+        let prefix = format!("\"POST {path} ");
+        let lines = REQUEST_LOG.lock().unwrap();
+        let matching: Vec<_> = lines.iter().filter(|l| l.starts_with(&prefix)).collect();
+        assert_eq!(matching.len(), 1, "one line for {path} in {lines:?}");
+        matching[0].clone()
+    }
+
+    /// #3385: each request log line ends with the response's size and, when known, the sync site
+    /// and user that made the request, so a slow request can be traced back to them
+    #[actix_rt::test]
+    async fn request_log_line_names_the_caller_and_response_size() {
+        // nextest runs each test in its own process, so this is the only logger
+        let _ = log::set_logger(&CaptureRequestLog);
+        log::set_max_level(log::LevelFilter::Info);
+
+        let settings = test_settings(
+            DatabaseSettings {
+                username: String::new(),
+                password: String::new(),
+                port: 0,
+                host: String::new(),
+                database_name: "test".to_string(),
+                database_path: None,
+                connection_pool_max_connections: None,
+                connection_pool_min_idle: None,
+                connection_pool_timeout_seconds: None,
+                init_sql: None,
+            },
+            None,
+        );
+        let app = test::init_service(
+            wrap_main_server(App::new(), &settings, false, false)
+                .route(
+                    "/site",
+                    web::post().to(|| async {
+                        request_log::record_site(7);
+                        HttpResponse::Ok().body("hello")
+                    }),
+                )
+                .route(
+                    "/user",
+                    web::post().to(|| async {
+                        // As the v7 sync endpoints check a site, on a blocking thread
+                        request_log::spawn_blocking(|| request_log::record_user("user_a"))
+                            .await
+                            .unwrap();
+                        HttpResponse::Ok().body("hi")
+                    }),
+                )
+                .route(
+                    "/anonymous",
+                    web::post().to(|| async { HttpResponse::Ok().body("hello!") }),
+                ),
+        )
+        .await;
+
+        for path in ["/site", "/user", "/anonymous"] {
+            // Reading the body to the end is what writes the line
+            test::call_and_read_body(&app, test::TestRequest::post().uri(path).to_request()).await;
+        }
+
+        assert!(logged_line("/site").ends_with(" SIZE: 5B SITE: 7"));
+        assert!(logged_line("/user").ends_with(" SIZE: 2B USER: user_a"));
+        assert!(logged_line("/anonymous").ends_with(" SIZE: 6B"));
+    }
 }

@@ -22,6 +22,7 @@ use crate::{
     auth_data::AuthData,
     service_provider::{ServiceContext, ServiceProvider},
     sync::{CentralServerConfig, maintenance_mode::is_locked_out},
+    sync_v7::api::Common,
     user_account::{StorePermissions, UserAccountService, VerifyPasswordError},
 };
 
@@ -341,7 +342,18 @@ impl LoginService {
         let mut central_verified = false;
         let mut connection_failure = false;
 
-        match central_user_login(&input.central_server_url, &input.username, &input.password).await
+        // Lets central name this site in its request log; a site without a v7 token yet
+        // asks without them
+        let site_headers = Common::load(service_provider)
+            .and_then(|common| common.to_auth_headers())
+            .ok();
+        match central_user_login(
+            &input.central_server_url,
+            &input.username,
+            &input.password,
+            site_headers,
+        )
+        .await
         {
             Ok(()) => central_verified = true,
             Err(CentralUserLoginError::InvalidCredentials) => {
