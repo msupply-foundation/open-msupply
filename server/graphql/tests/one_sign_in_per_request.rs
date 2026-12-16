@@ -1,0 +1,325 @@
+//! One `authToken` per request (#2839), through the server's own `/graphql` routes.
+//!
+//! The counting itself (aliases, fragments, `operationName`, the WebSocket's `execute_stream`)
+//! is tested in `graphql/one_sign_in.rs`. These check the HTTP routes: POST, batched POST and
+//! GET, and that a refused request starts no sign-in.
+use std::{
+    sync::{Arc, Mutex, RwLock},
+    time::{Duration, Instant},
+};
+
+use actix_web::{
+    App,
+    body::to_bytes,
+    dev::{Service, ServiceResponse},
+    http::{StatusCode, header::SET_COOKIE},
+    test::{TestRequest, init_service},
+    web::Data,
+};
+use graphql::{
+    GraphSchemaData, GraphqlSchema, ONE_SIGN_IN_PER_REQUEST, OperationalStatus,
+    attach_graphql_schema,
+};
+use graphql_core::loader::{LoaderRegistry, get_loaders};
+use repository::{
+    KeyType, KeyValueStoreRepository, UserAccountRowRepository,
+    mock::{MockDataInserts, mock_store_a, mock_user_account_a},
+    test_db::setup_all,
+};
+use serde_json::{Value, json};
+use service::{
+    auth_data::AuthData,
+    login::MIN_ERR_RESPONSE_TIME_SEC,
+    plugin::validation::ValidatedPluginBucket,
+    service_provider::ServiceProvider,
+    session_store::SessionStore,
+    sync::{CentralServerConfig, test_util_set_is_central_server, test_util_set_is_initialised},
+};
+
+const PASSWORD: &str = "the right password";
+
+/// A failed sign-in is padded to this, so a refusal well under it checked no password
+const PADDING: Duration = Duration::from_secs(MIN_ERR_RESPONSE_TIME_SEC);
+
+const SIGN_IN_FIELDS: &str = r#"
+    __typename
+    ... on AuthTokenError { error { description } }
+"#;
+
+/// A standalone central server, where sign-in is checked locally, with `username_a` able to
+/// sign in with [`PASSWORD`]. Returns the schema and the session store.
+async fn setup(name: &str) -> (Data<GraphqlSchema>, Arc<RwLock<SessionStore>>) {
+    let (_, connection, connection_manager, database_settings) =
+        setup_all(name, MockDataInserts::all()).await;
+    let key_value_store = KeyValueStoreRepository::new(&connection);
+    key_value_store
+        .set_bool(KeyType::IsStandaloneCentral, Some(true))
+        .unwrap();
+    key_value_store
+        .set_i32(KeyType::SettingsSyncSiteId, Some(mock_store_a().site_id))
+        .unwrap();
+    test_util_set_is_central_server(true);
+    CentralServerConfig::set_standalone_central();
+    test_util_set_is_initialised(true);
+
+    let mut user = mock_user_account_a();
+    // Lowest cost, so signing in is quick in a debug build
+    user.hashed_password = bcrypt::hash(PASSWORD, 4).unwrap();
+    UserAccountRowRepository::new(&connection)
+        .upsert_one(&user)
+        .unwrap();
+
+    let mut settings = service::settings::test_settings(database_settings, None);
+    settings.server.base_dir = std::env::temp_dir()
+        .join(format!("oms_{name}"))
+        .to_string_lossy()
+        .to_string();
+    let service_provider = Data::new(ServiceProvider::new(connection_manager.clone()));
+    let loaders = get_loaders(&connection_manager, service_provider.clone()).await;
+    let session_store = Arc::new(RwLock::new(SessionStore::new()));
+    let auth = Data::new(AuthData {
+        session_store: session_store.clone(),
+        cookie_suffix: "test".to_string(),
+        no_ssl: true,
+        debug_no_access_control: false,
+    });
+    let schema = Data::new(GraphqlSchema::new(
+        GraphSchemaData {
+            connection_manager: Data::new(connection_manager.clone()),
+            loader_registry: Data::new(LoaderRegistry { loaders }),
+            service_provider,
+            auth,
+            settings: Data::new(settings.clone()),
+            validated_plugins: Data::new(Mutex::new(
+                ValidatedPluginBucket::new(&settings.server.base_dir).unwrap(),
+            )),
+            subscription_broadcast: tokio::sync::broadcast::channel(1).0,
+        },
+        OperationalStatus::Operational,
+    ));
+    (schema, session_store)
+}
+
+struct Answer {
+    status: StatusCode,
+    sets_cookie: bool,
+    body: Vec<u8>,
+    took: Duration,
+}
+
+impl Answer {
+    fn json(&self) -> Value {
+        serde_json::from_slice(&self.body).unwrap_or_else(|_| {
+            panic!("not JSON: {}", String::from_utf8_lossy(&self.body));
+        })
+    }
+
+    fn assert_refused(&self) {
+        let response = self.json();
+        assert_eq!(self.status, StatusCode::OK, "{response}");
+        assert_eq!(response["data"], Value::Null, "{response}");
+        assert_eq!(
+            response["errors"],
+            json!([{ "message": ONE_SIGN_IN_PER_REQUEST }]),
+            "{response}"
+        );
+        self.assert_no_sign_in();
+    }
+
+    fn assert_no_sign_in(&self) {
+        assert!(!self.sets_cookie, "a session cookie was set");
+        assert!(
+            self.took < PADDING,
+            "took {:?}, as long as a failed sign-in",
+            self.took
+        );
+    }
+}
+
+async fn send<S, R>(app: &S, request: R) -> Answer
+where
+    S: Service<R, Response = ServiceResponse, Error = actix_web::Error>,
+{
+    let start = Instant::now();
+    let response = actix_web::test::call_service(app, request).await;
+    let took = start.elapsed();
+    let status = response.status();
+    let sets_cookie = response.headers().contains_key(SET_COOKIE);
+    let body = to_bytes(response.into_body()).await.unwrap().to_vec();
+    Answer {
+        status,
+        sets_cookie,
+        body,
+        took,
+    }
+}
+
+fn post(body: Value) -> TestRequest {
+    TestRequest::post().uri("/graphql").set_json(body)
+}
+
+/// Every session the store holds, removed
+fn sessions(session_store: &RwLock<SessionStore>) -> usize {
+    session_store.write().unwrap().revoke_all_except(|_| false)
+}
+
+#[actix_rt::test]
+async fn two_sign_ins_in_one_request_are_refused() {
+    let (schema, session_store) = setup("one_sign_in_refused").await;
+    let app = init_service(App::new().configure(attach_graphql_schema(schema))).await;
+
+    // The report's request, with the right password, so either sign-in would succeed
+    let aliases = send(
+        &app,
+        post(json!({
+            "operationName": "AliasLoginExample",
+            "query": format!(
+                "query AliasLoginExample($username: String!, $first: String!, $second: String!) {{
+                    firstAttempt: authToken(username: $username, password: $first) {{ {SIGN_IN_FIELDS} }}
+                    secondAttempt: authToken(username: $username, password: $second) {{ {SIGN_IN_FIELDS} }}
+                }}"
+            ),
+            "variables": { "username": "username_a", "first": PASSWORD, "second": PASSWORD },
+        })).to_request(),
+    )
+    .await;
+    aliases.assert_refused();
+
+    let fragment_twice = send(
+        &app,
+        post(json!({
+            "query": format!(
+                "query {{ ...SignIn ...SignIn }}
+                fragment SignIn on Queries {{
+                    authToken(username: \"username_a\", password: \"{PASSWORD}\") {{ {SIGN_IN_FIELDS} }}
+                }}"
+            ),
+        })).to_request(),
+    )
+    .await;
+    fragment_twice.assert_refused();
+
+    let inline_fragment = send(
+        &app,
+        post(json!({
+            "query": format!(
+                "query {{
+                    a: authToken(username: \"username_a\", password: \"wrong\") {{ {SIGN_IN_FIELDS} }}
+                    ... on Queries {{
+                        b: authToken(username: \"username_a\", password: \"{PASSWORD}\") {{ {SIGN_IN_FIELDS} }}
+                    }}
+                }}"
+            ),
+        })).to_request(),
+    )
+    .await;
+    inline_fragment.assert_refused();
+
+    assert_eq!(sessions(&session_store), 0, "a refused request signed in");
+}
+
+#[actix_rt::test]
+async fn batched_requests_are_refused() {
+    let (schema, session_store) = setup("one_sign_in_batched").await;
+    let app = init_service(App::new().configure(attach_graphql_schema(schema))).await;
+
+    // Two requests of one sign-in each, as a JSON array. The actix extractor refuses batches.
+    let sign_in = json!({
+        "query": format!(
+            "query {{ authToken(username: \"username_a\", password: \"{PASSWORD}\") {{ {SIGN_IN_FIELDS} }} }}"
+        ),
+    });
+    let batch = send(&app, post(json!([sign_in.clone(), sign_in])).to_request()).await;
+    assert_eq!(
+        batch.status,
+        StatusCode::BAD_REQUEST,
+        "{}",
+        String::from_utf8_lossy(&batch.body)
+    );
+    batch.assert_no_sign_in();
+
+    assert_eq!(sessions(&session_store), 0, "a batched request signed in");
+}
+
+#[actix_rt::test]
+async fn get_requests_run_no_queries() {
+    let (schema, session_store) = setup("one_sign_in_get").await;
+    let app = init_service(App::new().configure(attach_graphql_schema(schema))).await;
+
+    // GET /graphql serves the playground page; it doesn't run the query
+    let query = format!(
+        "{{ authToken(username: \"username_a\", password: \"{PASSWORD}\") {{ __typename }} }}"
+    );
+    let get = send(
+        &app,
+        TestRequest::get()
+            .uri(&format!(
+                "/graphql?query={}",
+                query
+                    .bytes()
+                    .map(|byte| format!("%{byte:02X}"))
+                    .collect::<String>()
+            ))
+            .to_request(),
+    )
+    .await;
+    assert_eq!(get.status, StatusCode::OK);
+    assert!(
+        String::from_utf8_lossy(&get.body).contains("<html"),
+        "expected the playground page"
+    );
+    get.assert_no_sign_in();
+
+    assert_eq!(sessions(&session_store), 0, "a GET request signed in");
+}
+
+#[actix_rt::test]
+async fn one_sign_in_still_works() {
+    let (schema, session_store) = setup("one_sign_in_works").await;
+    let app = init_service(App::new().configure(attach_graphql_schema(schema))).await;
+
+    // Beside the login screen's other public queries
+    let signed_in = send(
+        &app,
+        post(json!({
+            "query": format!(
+                "query {{
+                    serverVersion
+                    isCentralServer
+                    authToken(username: \"username_a\", password: \"{PASSWORD}\") {{ {SIGN_IN_FIELDS} }}
+                }}"
+            ),
+        })).to_request(),
+    )
+    .await;
+    let response = signed_in.json();
+    assert_eq!(response["errors"], Value::Null, "{response}");
+    assert_eq!(
+        response["data"]["authToken"]["__typename"], "AuthToken",
+        "{response}"
+    );
+    assert_eq!(response["data"]["isCentralServer"], true, "{response}");
+    assert!(signed_in.sets_cookie, "no session cookie was set");
+    assert_eq!(sessions(&session_store), 1);
+
+    // A wrong password is checked, and padded, as before
+    let wrong_password = send(
+        &app,
+        post(json!({
+            "query": format!(
+                "query {{ authToken(username: \"username_a\", password: \"wrong\") {{ {SIGN_IN_FIELDS} }} }}"
+            ),
+        })).to_request(),
+    )
+    .await;
+    let response = wrong_password.json();
+    assert_eq!(
+        response["data"]["authToken"]["error"]["description"], "Invalid credentials",
+        "{response}"
+    );
+    assert!(
+        wrong_password.took >= PADDING,
+        "took {:?}",
+        wrong_password.took
+    );
+}

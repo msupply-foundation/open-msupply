@@ -4326,6 +4326,7 @@ dependencies = [
  "async-graphql",
  "async-graphql-actix-web",
  "async-trait",
+ "bcrypt",
  "chrono",
  "futures",
  "graphql_ancillary_item",

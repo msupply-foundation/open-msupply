@@ -1,8 +1,11 @@
 #![recursion_limit = "256"]
 
 mod logger;
+mod one_sign_in;
 
 use logger::{GraphQLRequestLogger, QueryLogInfo};
+pub use one_sign_in::ONE_SIGN_IN_PER_REQUEST;
+use one_sign_in::OneSignInPerRequest;
 
 use std::sync::Mutex;
 use tokio::sync::RwLock;
@@ -439,13 +442,17 @@ pub fn operational_schema_sdl() -> String {
 /// the limit.
 const MAX_QUERY_COMPLEXITY: usize = 800;
 
+/// The limits every schema gets: the complexity limit above, and one `authToken` per request
+/// (#2839, see `one_sign_in.rs`).
 fn with_cost_limits<Q, M, S>(builder: SchemaBuilder<Q, M, S>) -> SchemaBuilder<Q, M, S>
 where
     Q: ObjectType + 'static,
     M: ObjectType + 'static,
     S: SubscriptionType + 'static,
 {
-    builder.limit_complexity(MAX_QUERY_COMPLEXITY)
+    builder
+        .limit_complexity(MAX_QUERY_COMPLEXITY)
+        .extension(OneSignInPerRequest)
 }
 
 /// We need to swap schema between initialisation and operational modes
