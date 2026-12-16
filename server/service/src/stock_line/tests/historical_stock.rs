@@ -68,7 +68,7 @@ mod query {
         };
 
         let old_stock_line = StockLineRowRepository::new(&ctx.connection)
-            .find_one_by_id(&stock_line_id)
+            .find_one_by_id_any_store(&stock_line_id)
             .unwrap()
             .unwrap_or_default();
         let new_number_of_packs = old_stock_line.total_number_of_packs + number_of_packs;

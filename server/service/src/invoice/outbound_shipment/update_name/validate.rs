@@ -1,5 +1,5 @@
 use crate::invoice::{
-    check_invoice_exists, check_invoice_is_editable, check_invoice_type, check_store,
+    check_invoice_exists, check_invoice_is_editable, check_invoice_store, check_invoice_type,
 };
 use crate::validate::{CheckOtherPartyType, OtherPartyErrors, check_other_party};
 use repository::{InvoiceRow, InvoiceType, Name, StorageConnection};
@@ -14,7 +14,7 @@ pub fn validate(
     use UpdateOutboundShipmentNameError::*;
 
     let invoice = check_invoice_exists(&patch.id, connection)?.ok_or(InvoiceDoesNotExist)?;
-    if !check_store(&invoice, store_id) {
+    if !check_invoice_store(&invoice, store_id) {
         return Err(NotThisStoreInvoice);
     }
     if !check_invoice_type(&invoice, InvoiceType::OutboundShipment) {

@@ -1,0 +1,17 @@
+/*
+ * The Consumption estimates tab's table of the store's estimates. It carries a
+ * column per month, so it runs wider than the store editor. Grown to its
+ * content height, its own horizontal scroll bar would sit under its last row,
+ * thousands of rows down the dialog's scroll (#2768).
+ *
+ * Capped at about the dialog body's visible height instead, so the table
+ * scrolls in its own box, both ways, with the bar in view. The cap is the
+ * dialog's (Dialog.module.css) less its footer and padding;
+ * DataTable's minBodyRem still holds a floor on a short screen, where the
+ * dialog body scrolls instead.
+ */
+.table {
+  display: flex;
+  flex-direction: column;
+  max-block-size: calc(100dvh - 14rem);
+}

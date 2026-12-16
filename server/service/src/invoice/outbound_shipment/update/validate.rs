@@ -5,7 +5,7 @@ use crate::common::check_shipping_method_exists;
 use crate::invoice::common::check_can_issue_in_foreign_currency;
 use crate::invoice::{
     InvoiceRowStatusError, check_invoice_exists, check_invoice_is_editable, check_invoice_status,
-    check_invoice_type, check_status_change, check_store,
+    check_invoice_store, check_invoice_type, check_status_change,
     custom_fields::check_invoice_custom_fields_patch,
 };
 use crate::preference::{Preference, preferences::Backdating};
@@ -25,7 +25,7 @@ pub fn validate(
 
     let invoice = check_invoice_exists(&patch.id, connection)?.ok_or(InvoiceDoesNotExist)?;
 
-    if !check_store(&invoice, store_id) {
+    if !check_invoice_store(&invoice, store_id) {
         return Err(NotThisStoreInvoice);
     }
     if !check_invoice_is_editable(&invoice) {
@@ -93,7 +93,17 @@ pub fn validate(
             return Err(CantBackDate("Cannot set date in the future".to_string()));
         }
 
-        // Lines are deleted atomically in generate if backdating with existing lines
+        // Existing lines were allocated at the old date, so they'd need re-allocation.
+        // Rather than deleting them as a side effect, leave that decision to the caller
+        // - same as prescriptions (see open-msupply#12615)
+        let line_count = InvoiceLineRepository::new(connection).count(Some(
+            InvoiceLineFilter::new().invoice_id(EqualFilter::equal_to(patch.id.to_string())),
+        ))?;
+        if line_count > 0 {
+            return Err(CantBackDate(
+                "Can't backdate as invoice has allocated lines".to_string(),
+            ));
+        }
 
         if backdating.max_days > 0 {
             let earliest_allowed = Utc::now() - Duration::days(backdating.max_days as i64);

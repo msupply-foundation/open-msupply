@@ -145,6 +145,7 @@ fn map_error(error: ServiceError) -> Result<InsertAssetErrorInterface> {
     let graphql_error = match error {
         // Standard Graphql Errors
         ServiceError::AssetAlreadyExists => BadUserInput(formatted_error),
+        ServiceError::AssetDoesNotBelongToCurrentStore => BadUserInput(formatted_error),
         ServiceError::CreatedRecordNotFound => InternalError(formatted_error),
         ServiceError::DatabaseError(_) => InternalError(formatted_error),
         ServiceError::SerialNumberAlreadyExists => BadUserInput(formatted_error),

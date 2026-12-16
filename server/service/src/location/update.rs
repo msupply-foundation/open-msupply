@@ -1,7 +1,4 @@
-use super::{
-    query::get_location,
-    validate::{check_location_code_is_unique, check_location_exists},
-};
+use super::{query::get_location, validate::check_location_code_is_unique};
 use crate::{SingleRecordError, service_provider::ServiceContext};
 use repository::{
     LocationRow, LocationRowRepository, RepositoryError, StorageConnection, location::Location,
@@ -11,7 +8,6 @@ use repository::{
 pub enum UpdateLocationError {
     LocationDoesNotExist,
     CodeAlreadyExists,
-    LocationDoesNotBelongToCurrentStore,
     UpdatedRecordNotFound,
     DatabaseError(RepositoryError),
 }
@@ -48,14 +44,9 @@ pub fn validate(
     store_id: &str,
     input: &UpdateLocation,
 ) -> Result<LocationRow, UpdateLocationError> {
-    let location_row = match check_location_exists(&input.id, connection)? {
-        Some(location_row) => location_row,
-        None => return Err(UpdateLocationError::LocationDoesNotExist),
-    };
-
-    if location_row.store_id != store_id {
-        return Err(UpdateLocationError::LocationDoesNotBelongToCurrentStore);
-    }
+    let location_row = LocationRowRepository::new(connection)
+        .find_one_by_id(store_id, &input.id)?
+        .ok_or(UpdateLocationError::LocationDoesNotExist)?;
 
     if !check_location_code_is_unique(&input.id, input.code.clone(), store_id, connection)? {
         return Err(UpdateLocationError::CodeAlreadyExists);

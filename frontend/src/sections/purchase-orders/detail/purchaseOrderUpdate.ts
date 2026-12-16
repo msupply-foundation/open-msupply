@@ -4,6 +4,7 @@ import {
   missingPermissions,
   type GraphqlErrorItem,
 } from '../../../api/graphql';
+import type { LinesOutcome } from '@/domain/selection';
 import { translateServerError } from '../../../intl/intlUtils';
 import { t } from '../../../intl';
 import { roundedText } from '../../../intl/numberDisplay';
@@ -175,16 +176,6 @@ export const insertPurchaseOrderLine = async (
   };
 };
 
-/** What a fold over several per-line calls comes to. */
-export type LinesOutcome = {
-  /** How many lines the server accepted — 0 means nothing changed. */
-  applied: number;
-  /** The first refusal, to report once rather than per line. */
-  message?: string;
-  /** Set when a Forbidden stopped the run, for the caller to report. */
-  forbidden?: string[];
-};
-
 /**
  * Remove a selection of lines. The mutation is PLURAL and answers one response
  * per id, so a single call can PARTLY succeed — the fold reports how many went
@@ -284,14 +275,15 @@ export const cascadedDateFields = (
 };
 
 /**
- * Write one day onto the given delivery dates of EVERY line. The server does
- * not cascade a bare date change (`update_lines` fills a line's requested date
- * only alongside a status), so the screen issues the per-line writes itself.
+ * Write a day (null clears) onto the given delivery dates of EVERY line. The
+ * server does not cascade a bare date change (`update_lines` fills a line's
+ * requested date only alongside a status), so the screen issues the per-line
+ * writes itself.
  */
 export const cascadeDeliveryDates = (
   storeId: string,
   lines: { id: string }[],
-  date: string,
+  date: string | null,
   fields: DeliveryDateField[]
 ): Promise<LinesOutcome> =>
   foldLineUpdates(

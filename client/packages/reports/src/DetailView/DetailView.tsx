@@ -132,8 +132,13 @@ const DetailViewInner = ({
                 errorMessage: t('error.failed-to-generate-report'),
               });
             }
+          } else if (err.__typename === 'NoPermissionForReportData') {
+            setState({
+              s: 'error',
+              errorMessage: t('error.no-permission-report'),
+            });
           } else {
-            noOtherVariants(err.__typename);
+            noOtherVariants(err);
           }
         }
       } catch (error) {
@@ -187,8 +192,13 @@ const DetailViewInner = ({
               errorMessage: t('error.failed-to-generate-report'),
             });
           }
+        } else if (err.__typename === 'NoPermissionForReportData') {
+          setState({
+            s: 'error',
+            errorMessage: t('error.no-permission-report'),
+          });
         } else {
-          noOtherVariants(err.__typename);
+          noOtherVariants(err);
         }
       }
     } catch (error) {

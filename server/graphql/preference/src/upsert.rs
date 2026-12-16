@@ -5,13 +5,16 @@ use graphql_core::{
     ContextExt,
     standard_graphql_error::{StandardGraphqlError, validate_auth},
 };
-use graphql_types::types::{InvoiceNodeStatus, patient::GenderTypeNode};
+use graphql_types::types::{
+    InvoiceNodeStatus, TenderMethod, dispensing_screen::DispensingScreenNode,
+    patient::GenderTypeNode,
+};
 use repository::{GenderType, InvoiceStatus};
 use service::{
     auth::{Resource, ResourceAccessRequest},
     preference::{
-        BackdatingData, StoreOverrideUpdate, StorePrefUpdate, UpsertPreferenceError,
-        UpsertPreferences, WarnWhenMissingRecentStocktakeData,
+        BackdatingData, DispensingScreenOption, StoreOverrideUpdate, StorePrefUpdate,
+        UpsertPreferenceError, UpsertPreferences, WarnWhenMissingRecentStocktakeData,
     },
 };
 
@@ -28,6 +31,14 @@ pub struct BoolStorePrefInput {
 pub struct BoolStoreOverrideInput {
     pub store_id: String,
     pub value: Option<bool>,
+}
+
+/// One store's edit of the dispensing screen. A null `value` CLEARS the
+/// store's own value, returning the store to the global value.
+#[derive(InputObject)]
+pub struct DispensingScreenStoreOverrideInput {
+    pub store_id: String,
+    pub value: Option<DispensingScreenNode>,
 }
 
 #[derive(InputObject)]
@@ -103,6 +114,7 @@ pub struct UpsertPreferencesInput {
     pub receive_payments_from_prescriptions: Option<bool>,
     pub global_logo: Option<String>,
     pub decimal_places_for_numbers: Option<i32>,
+    pub tender_price_blind_methods: Option<Vec<TenderMethod>>,
 
     // Store preferences
     pub blind_stocktake: Option<Vec<BoolStorePrefInput>>,
@@ -132,6 +144,16 @@ pub struct UpsertPreferencesInput {
     pub show_indicative_price_in_requisitions: Option<Vec<BoolStorePrefInput>>,
     pub do_not_print_placeholder_line_labels: Option<Vec<BoolStorePrefInput>>,
     pub prompt_for_batch_and_expiry_on_inbound_shipments: Option<Vec<BoolStorePrefInput>>,
+    pub can_confirm_own_tender: Option<Vec<BoolStorePrefInput>>,
+    // Dispensing (#2188): the global value, and a store's own value
+    pub dispensing_screen: Option<DispensingScreenNode>,
+    pub dispensing_screen_store_override: Option<Vec<DispensingScreenStoreOverrideInput>>,
+    pub use_unnamed_patient: Option<bool>,
+    pub use_unnamed_patient_store_override: Option<Vec<BoolStoreOverrideInput>>,
+    pub start_with_unnamed_patient: Option<bool>,
+    pub start_with_unnamed_patient_store_override: Option<Vec<BoolStoreOverrideInput>>,
+    pub ask_for_patient_type: Option<bool>,
+    pub ask_for_patient_type_store_override: Option<Vec<BoolStoreOverrideInput>>,
 }
 
 pub fn upsert_preferences(
@@ -192,6 +214,7 @@ impl UpsertPreferencesInput {
             receive_payments_from_prescriptions,
             global_logo,
             decimal_places_for_numbers,
+            tender_price_blind_methods,
             // Store preferences
             blind_stocktake,
             manage_vaccines_in_doses,
@@ -217,6 +240,15 @@ impl UpsertPreferencesInput {
             show_indicative_price_in_requisitions,
             do_not_print_placeholder_line_labels,
             prompt_for_batch_and_expiry_on_inbound_shipments,
+            can_confirm_own_tender,
+            dispensing_screen,
+            dispensing_screen_store_override,
+            use_unnamed_patient,
+            use_unnamed_patient_store_override,
+            start_with_unnamed_patient,
+            start_with_unnamed_patient_store_override,
+            ask_for_patient_type,
+            ask_for_patient_type_store_override,
         } = self;
 
         UpsertPreferences {
@@ -258,6 +290,9 @@ impl UpsertPreferencesInput {
             receive_payments_from_prescriptions: *receive_payments_from_prescriptions,
             global_logo: global_logo.clone(),
             decimal_places_for_numbers: *decimal_places_for_numbers,
+            tender_price_blind_methods: tender_price_blind_methods
+                .as_ref()
+                .map(|methods| methods.iter().map(|method| (*method).into()).collect()),
             // Store preferences
             blind_stocktake: blind_stocktake
                 .as_ref()
@@ -338,6 +373,34 @@ impl UpsertPreferencesInput {
                 prompt_for_batch_and_expiry_on_inbound_shipments
                     .as_ref()
                     .map(|i| i.iter().map(|i| i.to_domain()).collect()),
+            can_confirm_own_tender: can_confirm_own_tender
+                .as_ref()
+                .map(|i| i.iter().map(|i| i.to_domain()).collect()),
+            dispensing_screen: dispensing_screen.map(DispensingScreenOption::from),
+            dispensing_screen_store_override: dispensing_screen_store_override
+                .as_ref()
+                .map(|i| i.iter().map(|i| i.to_domain()).collect()),
+            use_unnamed_patient: *use_unnamed_patient,
+            use_unnamed_patient_store_override: use_unnamed_patient_store_override
+                .as_ref()
+                .map(|i| i.iter().map(|i| i.to_domain()).collect()),
+            start_with_unnamed_patient: *start_with_unnamed_patient,
+            start_with_unnamed_patient_store_override: start_with_unnamed_patient_store_override
+                .as_ref()
+                .map(|i| i.iter().map(|i| i.to_domain()).collect()),
+            ask_for_patient_type: *ask_for_patient_type,
+            ask_for_patient_type_store_override: ask_for_patient_type_store_override
+                .as_ref()
+                .map(|i| i.iter().map(|i| i.to_domain()).collect()),
+        }
+    }
+}
+
+impl DispensingScreenStoreOverrideInput {
+    pub fn to_domain(&self) -> StoreOverrideUpdate<DispensingScreenOption> {
+        StoreOverrideUpdate {
+            store_id: self.store_id.clone(),
+            value: self.value.map(DispensingScreenOption::from),
         }
     }
 }

@@ -6,7 +6,7 @@ import {
   type SupportedLocale,
 } from './locales';
 import { loadDictionary } from './loadDictionary';
-import { loadDateFnsLocale } from './formatDateTime';
+import { loadCldrData } from './cldr';
 import {
   getUserLocale,
   persistUserLocale,
@@ -17,10 +17,10 @@ import {
 // its base locale's if it's a regional variant (`fr-DJ` → `fr`), and the
 // English base (spec/i18n → translating text) — a partial catalog falls back
 // through both, so both must be loaded for that fallback to resolve — plus the
-// language's date-fns locale, which is lazily chunked for the same reason the
-// catalogs are. When the target IS English this is a single dictionary load.
-// loadDictionary and loadDateFnsLocale are cache-first and never throw, so the
-// extra loads are cheap and safe.
+// language's CLDR data for its dates and numbers (cldr.ts), lazily chunked for
+// the same reason the catalogs are. When the target IS English this is a
+// single dictionary load. loadDictionary and loadCldrData are cache-first and
+// never throw, so the extra loads are cheap and safe.
 const loadLocaleAssets = async (locale: SupportedLocale): Promise<void> => {
   const dictionaries = new Set<SupportedLocale>([DEFAULT_LOCALE, locale]);
   const base = LOCALE_META[locale].base;
@@ -28,7 +28,7 @@ const loadLocaleAssets = async (locale: SupportedLocale): Promise<void> => {
 
   await Promise.all([
     ...[...dictionaries].map(loadDictionary),
-    loadDateFnsLocale(locale),
+    loadCldrData(locale),
   ]);
 };
 

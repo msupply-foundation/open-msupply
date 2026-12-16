@@ -13,7 +13,6 @@ pub struct DeleteStockRelocation {
 #[derive(Debug, PartialEq)]
 pub enum DeleteStockRelocationError {
     RelocationDoesNotExist,
-    NotThisStoreRelocation,
     RelocationAlreadyFinalised,
     DatabaseError(RepositoryError),
 }
@@ -66,12 +65,8 @@ fn validate(
     use DeleteStockRelocationError::*;
 
     let row = StockRelocationRowRepository::new(connection)
-        .find_one_by_id(id)?
+        .find_one_by_id(store_id, id)?
         .ok_or(RelocationDoesNotExist)?;
-
-    if row.store_id != store_id {
-        return Err(NotThisStoreRelocation);
-    }
     if row.status == StockRelocationStatus::Finalised {
         return Err(RelocationAlreadyFinalised);
     }
@@ -175,7 +170,7 @@ mod test {
             .delete_stock_relocation(&ctx, "store_a", DeleteStockRelocation { id: id.clone() })
             .unwrap();
         assert_eq!(deleted, id);
-        assert!(repo.find_one_by_id(&id).unwrap().is_none());
+        assert!(repo.find_one_by_id_any_store(&id).unwrap().is_none());
 
         let delete_id = new_movement(&service_provider, &ctx);
         let line_id = add_line(&ctx, &delete_id, "delete_sl", 4.0);
@@ -189,7 +184,7 @@ mod test {
                 },
             )
             .unwrap();
-        assert!(repo.find_one_by_id(&delete_id).unwrap().is_none());
+        assert!(repo.find_one_by_id_any_store(&delete_id).unwrap().is_none());
         assert!(line_repo.find_one_by_id(&line_id).unwrap().is_none());
 
         // Batch delete is all-or-nothing.
@@ -199,8 +194,8 @@ mod test {
             .delete_stock_relocations(&ctx, "store_a", vec![id1.clone(), id2.clone()])
             .unwrap();
         assert_eq!(batch_deleted.len(), 2);
-        assert!(repo.find_one_by_id(&id1).unwrap().is_none());
-        assert!(repo.find_one_by_id(&id2).unwrap().is_none());
+        assert!(repo.find_one_by_id_any_store(&id1).unwrap().is_none());
+        assert!(repo.find_one_by_id_any_store(&id2).unwrap().is_none());
 
         // roll-back
         let id3 = new_movement(&service_provider, &ctx);
@@ -209,7 +204,7 @@ mod test {
                 .delete_stock_relocations(&ctx, "store_a", vec![id3.clone(), uuid()])
                 .is_err()
         );
-        assert!(repo.find_one_by_id(&id3).unwrap().is_some());
+        assert!(repo.find_one_by_id_any_store(&id3).unwrap().is_some());
     }
 
     #[actix_rt::test]
@@ -232,7 +227,7 @@ mod test {
                 "store_b",
                 DeleteStockRelocation { id: id.clone() }
             ),
-            Err(DeleteStockRelocationError::NotThisStoreRelocation)
+            Err(DeleteStockRelocationError::RelocationDoesNotExist)
         );
 
         let finalised_id = new_movement(&service_provider, &ctx);

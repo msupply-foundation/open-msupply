@@ -1,8 +1,12 @@
 #[cfg(test)]
 mod query {
     use repository::EqualFilter;
-    use repository::mock::mock_store_a;
-    use repository::{SensorFilter, SensorRepository, mock::MockDataInserts, test_db::setup_all};
+    use repository::mock::{mock_location_in_another_store, mock_sensor_1, mock_store_a};
+    use repository::{
+        SensorFilter, SensorRepository, SensorRowRepository, TemperatureBreachFilter,
+        TemperatureBreachRepository, TemperatureLogFilter, TemperatureLogRepository,
+        mock::MockDataInserts, test_db::setup_all,
+    };
 
     use crate::NullableUpdate;
     use crate::{
@@ -45,7 +49,7 @@ mod query {
             Err(UpdateSensorError::SensorDoesNotExist)
         );
 
-        // Sensor for another store
+        // Sensor for another store: not found
         assert_eq!(
             service.update_sensor(
                 &context,
@@ -58,8 +62,76 @@ mod query {
                     battery_level: None
                 },
             ),
-            Err(UpdateSensorError::SensorDoesNotBelongToCurrentStore)
+            Err(UpdateSensorError::SensorDoesNotExist)
         );
+    }
+
+    #[actix_rt::test]
+    async fn sensor_service_update_location_not_in_store() {
+        let (_, connection, connection_manager, _) = setup_all(
+            "sensor_service_update_location_not_in_store",
+            MockDataInserts::all(),
+        )
+        .await;
+
+        let service_provider = ServiceProvider::new(connection_manager);
+        let context = service_provider
+            .context(mock_store_a().id, "".to_string())
+            .unwrap();
+        let service = service_provider.sensor_service;
+        let sensor_id = mock_sensor_1().id;
+        let sensor_before = SensorRowRepository::new(&connection)
+            .find_one_by_id_any_store(&sensor_id)
+            .unwrap();
+        let logs = || {
+            TemperatureLogRepository::new(&connection)
+                .query_by_filter(
+                    TemperatureLogFilter::new()
+                        .sensor(SensorFilter::new().id(EqualFilter::equal_to(sensor_id.clone()))),
+                )
+                .unwrap()
+        };
+        let breaches = || {
+            TemperatureBreachRepository::new(&connection)
+                .query_by_filter(
+                    TemperatureBreachFilter::new()
+                        .sensor(SensorFilter::new().id(EqualFilter::equal_to(sensor_id.clone()))),
+                )
+                .unwrap()
+        };
+        let logs_before = logs();
+        let breaches_before = breaches();
+        assert!(!logs_before.is_empty() && !breaches_before.is_empty());
+
+        // Store B's location, and a location that doesn't exist
+        for location_id in [mock_location_in_another_store().id, "invalid".to_string()] {
+            assert_eq!(
+                service.update_sensor(
+                    &context,
+                    UpdateSensor {
+                        id: sensor_id.clone(),
+                        location_id: Some(NullableUpdate {
+                            value: Some(location_id)
+                        }),
+                        name: Some("new_name".to_string()),
+                        is_active: None,
+                        log_interval: None,
+                        battery_level: None
+                    },
+                ),
+                Err(UpdateSensorError::LocationDoesNotExist)
+            );
+        }
+
+        // Nothing moved
+        assert_eq!(
+            SensorRowRepository::new(&connection)
+                .find_one_by_id_any_store(&sensor_id)
+                .unwrap(),
+            sensor_before
+        );
+        assert_eq!(logs(), logs_before);
+        assert_eq!(breaches(), breaches_before);
     }
 
     #[actix_rt::test]

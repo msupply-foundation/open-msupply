@@ -1,0 +1,12 @@
+/* LiveRegion — see LiveRegion.tsx. No look of its own. */
+.region {
+  min-inline-size: 0;
+}
+
+/* Empty (nothing to say yet): out of the flow, so it takes no room and adds
+   no gap to the stack around it, but still rendered, so assistive technology
+   keeps following it. `display: none` or `hidden` would drop it from the
+   accessibility tree, and its next content would go unannounced. */
+.region:empty {
+  position: absolute;
+}

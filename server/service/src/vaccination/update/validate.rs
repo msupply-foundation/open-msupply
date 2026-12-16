@@ -1,6 +1,6 @@
 use crate::{
     common::{CommonStockLineError, check_stock_line_exists},
-    invoice_line::validate::check_item_exists,
+    invoice_line::validate::check_item_exists_including_inactive,
     name::validate::check_name_exists,
     vaccination::validate::{
         check_clinician_exists, check_encounter_exists, check_item_belongs_to_vaccine_course,
@@ -79,7 +79,7 @@ pub fn validate(
 
     // If selected item is changing - validate it
     if let Some(item_id) = input.item_id.clone().and_then(|u| u.value) {
-        let item = check_item_exists(connection, &item_id)?
+        let item = check_item_exists_including_inactive(connection, &item_id)?
             .ok_or(UpdateVaccinationError::ItemDoesNotExist)?;
 
         let vaccine_course_id = &vaccination.vaccine_course_dose_row.vaccine_course_id;

@@ -49,7 +49,7 @@ mod query {
             Err(DeleteLocationError::LocationDoesNotExist)
         );
 
-        // Location for another store
+        // Location for another store: not found
         assert_eq!(
             service.delete_location(
                 &context,
@@ -57,7 +57,7 @@ mod query {
                     id: locations_not_in_store[0].location_row.id.clone(),
                 },
             ),
-            Err(DeleteLocationError::LocationDoesNotBelongToCurrentStore)
+            Err(DeleteLocationError::LocationDoesNotExist)
         );
 
         // Location is not empty (invoice lines in use)

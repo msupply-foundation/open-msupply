@@ -1,4 +1,4 @@
-import { For, Show, createContext, createSignal, useContext } from 'solid-js';
+import { For, Show, createContext, useContext } from 'solid-js';
 import type { JSX } from 'solid-js';
 import * as DropdownMenu from '@kobalte/core/dropdown-menu';
 import {
@@ -11,6 +11,7 @@ import {
 } from '../../icons';
 import { t } from '../../../intl';
 import { createDebounced } from '../../utils/createDebounced';
+import { createSearchCommit } from '../inputs/searchCommit';
 import { usePortalMount } from '../../utils/portalMount';
 import {
   createFocusTargets,
@@ -489,6 +490,7 @@ const FiltersMenu = (props: {
       <DropdownMenu.Portal mount={portalMount?.()}>
         <DropdownMenu.Content
           class={styles.content}
+          data-scroll-rail=""
           onCloseAutoFocus={event => {
             if (!pickedKey) return;
             const key = pickedKey;
@@ -558,32 +560,14 @@ export interface FilterTextInputProps {
 
 export const FilterTextInput = (props: FilterTextInputProps) => {
   const chipFocus = useChipFocus();
-  // undefined = no pending edit → the input shows the committed props.value.
-  const [draft, setDraft] = createSignal<string>();
-  const shown = () => draft() ?? props.value;
-
-  // Trailing debounce (createDebounced buffers the latest value; flush() on
-  // Enter/blur replays it now, cancel-on-cleanup drops a pending draft at
-  // unmount so a removed chip is never resurrected).
-  const commit = createDebounced((value: string) => {
-    if (value !== props.value) props.onInput(value);
-    // After onInput, so shown() moves draft → updated prop without flashing
-    // the old value.
-    setDraft(undefined);
-  }, props.debounceMs ?? 300);
-
-  const onInput = (value: string) => {
-    if ((props.debounceMs ?? 300) <= 0) return props.onInput(value);
-    setDraft(value);
-    commit(value);
-  };
-
-  const flush = (value: string) => {
-    if ((props.debounceMs ?? 300) <= 0) return;
-    setDraft(value);
-    commit(value);
-    commit.flush();
-  };
+  // The same commit rules as SearchField: the input shows the pending draft at
+  // once, onInput waits out the debounce, Enter or blur applies it now, and a
+  // draft still pending at unmount is dropped so a removed chip never returns.
+  const search = createSearchCommit({
+    committed: () => props.value,
+    onSearch: value => props.onInput(value),
+    debounceMs: props.debounceMs,
+  });
 
   return (
     <span class={styles.textFilter}>
@@ -595,12 +579,14 @@ export const FilterTextInput = (props: FilterTextInputProps) => {
         type="text"
         data-testid={props.testId}
         ref={(el: HTMLInputElement) => chipFocus?.ref(el)}
-        value={shown()}
+        value={search.shown()}
         placeholder={props.placeholder}
         aria-label={props.label}
-        onInput={e => onInput(e.currentTarget.value)}
-        onKeyDown={e => e.key === 'Enter' && flush(e.currentTarget.value)}
-        onBlur={e => flush(e.currentTarget.value)}
+        onInput={e => search.input(e.currentTarget.value)}
+        onKeyDown={e =>
+          e.key === 'Enter' && search.flush(e.currentTarget.value)
+        }
+        onBlur={e => search.flush(e.currentTarget.value)}
       />
     </span>
   );
@@ -620,6 +606,9 @@ export const FilterTextInput = (props: FilterTextInputProps) => {
  * DEBOUNCED like the text filter: NumberField eagerly commits every valid
  * keystroke, and an exact-match filter applied at "12" while typing "1200"
  * matches nothing — the pause lets the whole number land as one change.
+ * Enter or blur applies it at once, as the text filter does: a change landing
+ * 300ms after the user moved on reaches the screen as a second, unasked-for
+ * edit (the link-purchase-order modal dropped the row picked in that gap).
  * `decimalLimit` defaults to 0 (an integer filter — stocktake number, pack
  * count); pass a limit for decimal filters.
  */
@@ -646,7 +635,10 @@ export const FilterNumberInput = (props: {
     300
   );
   return (
-    <span class={styles.bareField}>
+    // NumberField turns Enter into a blur and commits in its blur handler,
+    // which runs before focusout reaches here — so this flush carries that
+    // commit. A flush after the chip is gone is a no-op (createDebounced).
+    <span class={styles.bareField} onFocusOut={() => commit.flush()}>
       <NumberField
         label={props.label}
         hideLabel
@@ -767,6 +759,16 @@ const NoOptions = () => (
 );
 
 /**
+ * A filter trigger's accessible name: the filter's label, then the text the
+ * trigger shows. The label alone would hide the shown value from a screen
+ * reader and from voice control ("click Not expired"), which WCAG 2.5.3
+ * Label in Name asks to be part of the name (axe
+ * `label-content-name-mismatch`).
+ */
+const triggerName = (label: string, shown: string | undefined) =>
+  shown ? `${label}, ${shown}` : label;
+
+/**
  * A single-select dropdown. Generic over its option-value union `V`, so
  * `onChange` hands back exactly one of the option values (recovered by
  * matching the emitted string against the typed options — no cast, and an
@@ -798,13 +800,13 @@ export const FilterSelect = <V extends string>(props: FilterSelectProps<V>) => {
         class={styles.enumTrigger}
         data-testid={props.testId}
         ref={(el: HTMLButtonElement) => chipFocus?.ref(el)}
-        aria-label={props.label}
+        aria-label={triggerName(props.label, current()?.label)}
       >
         <span>{current()?.label ?? ''}</span>
         <ChevronDownIcon class={styles.triggerChevron} />
       </DropdownMenu.Trigger>
       <DropdownMenu.Portal mount={portalMount?.()}>
-        <DropdownMenu.Content class={styles.content}>
+        <DropdownMenu.Content class={styles.content} data-scroll-rail="">
           <Show when={props.options.length > 0} fallback={<NoOptions />}>
             <DropdownMenu.RadioGroup
               value={props.value}
@@ -932,13 +934,13 @@ export const FilterMultiSelect = <V extends string>(props: {
         class={styles.enumTrigger}
         data-testid={props.testId}
         ref={(el: HTMLButtonElement) => chipFocus?.ref(el)}
-        aria-label={props.label}
+        aria-label={triggerName(props.label, summary())}
       >
         <span>{summary()}</span>
         <ChevronDownIcon class={styles.triggerChevron} />
       </DropdownMenu.Trigger>
       <DropdownMenu.Portal mount={portalMount?.()}>
-        <DropdownMenu.Content class={styles.content}>
+        <DropdownMenu.Content class={styles.content} data-scroll-rail="">
           <Show when={props.options.length > 0} fallback={<NoOptions />}>
             <For each={props.options}>
               {option => (
@@ -1073,7 +1075,8 @@ export interface InstantRange {
  * extending DateRangeField. Callers: the items Ledger tab
  * (spec/items/ui-surface.md § Ledger tab: "From date/time" / "To date/time")
  * and the cold-chain monitoring screen's breach-start window. Either side
- * clears on its own, so a one-sided range is one chip, not two. Value is a
+ * clears on its own, so a one-sided range is one chip, not two. A To with
+ * no time runs to the end of its day (`rangeEnd`). Value is a
  * `{ start, end }` pair of UTC ISO instants; the caller maps it onto its
  * filter's bounds (e.g. after/beforeOrEqualTo).
  */
@@ -1110,6 +1113,7 @@ export const FilterDateTimeRange = (props: {
         hideLabel
         size="small"
         testId={props.testId && `${props.testId}-to`}
+        rangeEnd
         value={props.value.end}
         max={props.disableFuture ? new Date().toISOString() : undefined}
         onChange={end => props.onChange({ ...props.value, end })}

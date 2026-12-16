@@ -7,6 +7,7 @@ import { Breadcrumb } from '../ui/layout/Header/Breadcrumb';
 import { HeaderButtons } from '../ui/layout/Header/HeaderButtons';
 import { Toolbar } from '../ui/layout/Header/Toolbar';
 import { HeaderToolbar } from '../ui/layout/Header/HeaderToolbar';
+import { HeaderField } from '../ui/layout/Header/HeaderField';
 import { StandingBanner } from '../ui/layout/Header/StandingBanner';
 import { FormRowItem } from '../ui/layout/Form/FormRowItem';
 import { Select } from '../ui/elements/selectors/Select';
@@ -17,6 +18,7 @@ import { ToggleSwitch } from '../ui/elements/inputs/ToggleSwitch';
 import { LabelledValue } from '../ui/elements/typography/LabelledValue';
 import { Alert } from '../ui/elements/feedback/Alert';
 import { StatusChip } from '../ui/elements/feedback/StatusChip';
+import { Tag } from '../ui/elements/feedback/Tag';
 import { Button } from '../ui/elements/buttons/Button';
 import { SplitButton } from '../ui/elements/buttons/SplitButton';
 import {
@@ -24,6 +26,7 @@ import {
   TruckIcon,
   PlusCircleIcon,
   DownloadIcon,
+  HelpIcon,
   PrinterIcon,
   UserIcon,
 } from '../ui/icons';
@@ -104,6 +107,11 @@ export const headerMetadata: PageMetadata = {
       searchTerms: ['title', 'actions', 'outbound'],
     },
     {
+      id: 'header-field',
+      title: 'Field on the title row',
+      searchTerms: ['field', 'picker', 'main row', 'step', 'who', 'patient'],
+    },
+    {
       id: 'header-toolbar',
       title: 'Toolbar fields',
       searchTerms: ['toolbar', 'fields', 'filters', 'alert', 'form row'],
@@ -163,10 +171,19 @@ export const headerMetadata: PageMetadata = {
       title: 'Trail links',
       searchTerms: ['breadcrumb', 'crumbs', 'navigation'],
     },
+    {
+      id: 'header-wrap-status',
+      title: 'Status, stage detail and tags',
+      searchTerms: ['wrapStatus', 'status', 'tag', 'stage', 'tender', 'wrap'],
+    },
   ],
 };
 
 export const HeaderShowcase = () => {
+  // The title-row field demo's picker.
+  const [fieldPatient, setFieldPatient] = createSignal<string | undefined>(
+    PATIENTS[1]
+  );
   // Interactive fields for the Toolbar field-cluster demo below.
   const [supplier, setSupplier] = createSignal('acme');
   const [reference, setReference] = createSignal('DEL-2231');
@@ -238,6 +255,56 @@ export const HeaderShowcase = () => {
               <Toolbar>
                 <ToolbarStub>Toolbar</ToolbarStub>
               </Toolbar>
+            </Header>
+            <PageBody />
+          </PageFrame>
+        </DashboardCard>
+
+        <DashboardCard
+          id="header-field"
+          title="Field on the title row — one choice before anything else"
+        >
+          <Lead>
+            <code>&lt;HeaderField&gt;</code> puts one labelled control on the
+            header's main row, between the breadcrumb and the page actions, for
+            a screen whose first job is that one choice (the Simple dispensing
+            screen's "Who is it for?"). It takes the room the breadcrumb and the
+            actions leave, the control capped at a short input's width. When the
+            row runs short the actions give way first — they shed their labels,
+            then wrap under the breadcrumb — and the field wraps onto a line of
+            its own only once the breadcrumb and its usable floor don't fit; in
+            the header's narrow tier it takes a row of its own under the title
+            row. <code>detail</code> is a quieter read-out of the chosen value
+            beside the control, wrapping under it when the row can't hold both.
+            Several fields are a <code>&lt;HeaderToolbar&gt;</code>'s job.
+          </Lead>
+          <PageFrame>
+            <Header>
+              <Breadcrumb
+                icon={<UserIcon />}
+                crumbs={[{ label: 'Dispensing' }]}
+              />
+              <HeaderField
+                label={<strong>Who is it for?</strong>}
+                detail={
+                  fieldPatient()
+                    ? 'P-0042 · 15/06/1988 (37 years) · Female'
+                    : undefined
+                }
+              >
+                <Combobox<string>
+                  label="Who is it for?"
+                  hideLabel
+                  width="full"
+                  items={PATIENTS}
+                  itemToString={name => name}
+                  value={fieldPatient()}
+                  onChange={name => setFieldPatient(name ?? undefined)}
+                />
+              </HeaderField>
+              <HeaderButtons>
+                <Button variant="secondary">Dispensing records</Button>
+              </HeaderButtons>
             </Header>
             <PageBody />
           </PageFrame>
@@ -685,6 +752,70 @@ export const HeaderShowcase = () => {
                   options={EXPORT_OPTIONS}
                   menuLabel="Export options"
                 />
+              </HeaderButtons>
+            </Header>
+            <PageBody />
+          </PageFrame>
+        </DashboardCard>
+
+        <DashboardCard
+          id="header-wrap-status"
+          title="Status, stage detail and tags — wrapStatus"
+        >
+          <Lead>
+            The tender page's title line: after the status, the one detail that
+            matters at the record's stage and the record's kind as{' '}
+            <code>&lt;Tag&gt;</code>s, all in the trail's <code>status</code>{' '}
+            slot. <code>wrapStatus</code> lets each part of the slot wrap on its
+            own, so a part that doesn't fit beside the record's name drops under
+            it whole, the last first, and the name truncates only once it has a
+            line to itself. Squeeze the window: the buttons drop their labels to
+            icons first, and only then do the parts wrap. Turn it on when the
+            slot carries more than the status; a lone chip or status menu leaves
+            it off.
+          </Lead>
+          <PageFrame>
+            <Header>
+              <Breadcrumb
+                crumbs={[
+                  { label: 'Tenders', to: '#/header' },
+                  { label: '42 Essential medicines for district hospitals' },
+                ]}
+                status={
+                  <>
+                    <StatusChip
+                      label="Advertised"
+                      colour="var(--status-allocated)"
+                    />
+                    <span
+                      style={{
+                        color: 'var(--text-secondary)',
+                        'font-size': 'var(--text-sm)',
+                      }}
+                    >
+                      Quotes due 12/12/2026 10:00 (in 3 days)
+                    </span>
+                    <span
+                      style={{ display: 'inline-flex', gap: 'var(--space-2)' }}
+                    >
+                      <Tag label="RFT" colour="var(--tag-violet)" />
+                      <Tag label="Competitive" colour="var(--tag-teal)" />
+                    </span>
+                  </>
+                }
+                wrapStatus
+              />
+              <HeaderButtons>
+                <Button variant="secondary" icon={<PrinterIcon />}>
+                  Export/Print
+                </Button>
+                <Button
+                  variant="secondary"
+                  icon={<HelpIcon />}
+                  collapsible="narrow"
+                >
+                  Help
+                </Button>
               </HeaderButtons>
             </Header>
             <PageBody />

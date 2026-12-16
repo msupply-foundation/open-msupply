@@ -1,0 +1,21 @@
+{% set costs = data.estimatedCosts %}
+{# Each excel-cell element holds a single run of text: the Excel export reads an element's first text only #}
+<div class="title" excel-cell="A1" excel-type="title">{{ t(k="report.estimated-costs", f="Estimated costs") }}:{% if costs.description %} {{ costs.description }}{% endif %}</div>
+<table class="heading">
+  <tr>
+    <td class="heading_label" excel-cell="A2" excel-type="bold">{{ t(k="label.tender", f="Tender") }}</td>
+    <td excel-cell="B2">{{ costs.number }}</td>
+  </tr>
+  <tr>
+    <td class="heading_label" excel-cell="A3" excel-type="bold">{{ t(k="report.predicted-cost-based-on", f="Predicted cost based on") }}</td>
+    <td class="basis" excel-cell="B3">
+      {%- if costs.basis == "AVERAGE_PRICE" -%}
+      {{ t(k="report.average-price-over-the-last", f="The average price over the last") }} {{ costs.months }} {{ t(k="label.months", f="months") }}
+      {%- elif costs.basis == "ESTIMATED_PRICE" -%}
+      {{ t(k="report.estimated-price", f="The estimated price") }}
+      {%- else -%}
+      {{ t(k="report.last-purchase", f="The last purchase") }}
+      {%- endif -%}
+    </td>
+  </tr>
+</table>

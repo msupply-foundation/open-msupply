@@ -16,18 +16,21 @@ use repository::{
 
 pub fn validate(
     input: &UpdatePurchaseOrderLineInput,
+    store_id: &str,
     connection: &StorageConnection,
 ) -> Result<(PurchaseOrderLineRow, ItemRow), UpdatePurchaseOrderLineInputError> {
     let purchase_order_line = PurchaseOrderLineRepository::new(connection)
         .query_by_filter(
-            PurchaseOrderLineFilter::new().id(EqualFilter::equal_to(input.id.to_string())),
+            PurchaseOrderLineFilter::new()
+                .id(EqualFilter::equal_to(input.id.to_string()))
+                .store_id(EqualFilter::equal_to(store_id.to_string())),
         )?
         .pop()
         .ok_or(UpdatePurchaseOrderLineInputError::PurchaseOrderLineNotFound)?;
     let line = purchase_order_line.purchase_order_line_row.clone();
 
     let purchase_order = PurchaseOrderRowRepository::new(connection)
-        .find_one_by_id(&line.purchase_order_id)?
+        .find_one_by_id(store_id, &line.purchase_order_id)?
         .ok_or(UpdatePurchaseOrderLineInputError::PurchaseOrderDoesNotExist)?;
 
     // A cancelled order is closed to every line change

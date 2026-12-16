@@ -12,7 +12,7 @@ export {
   MAX_FILE_BYTES,
   MAX_BATCH_BYTES,
   batchTooLarge,
-  describeRejections,
+  batchTooLargeMessage,
 } from './documentUploads';
 export {
   RecordDocumentsTab,

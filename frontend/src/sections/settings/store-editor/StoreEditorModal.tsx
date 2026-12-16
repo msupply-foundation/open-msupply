@@ -34,6 +34,7 @@ import {
 import { StoreGpsBlock } from './StoreGpsBlock';
 import { StorePropertyField } from './StorePropertyField';
 import { StorePreferencesPanel } from './StorePreferencesPanel';
+import { ConsumptionEstimatesPanel } from './ConsumptionEstimatesPanel';
 import {
   buildPreferencesVariables,
   canEditAnything,
@@ -202,6 +203,20 @@ export const StoreEditorModal = (props: {
     }
   });
 
+  // So does moving to another store with the editor still open (the
+  // register's save-and-move-on): staged preferences belong to the store they
+  // were made on, and a later Save would otherwise write them to this one.
+  createEffect(
+    on(
+      () => props.facilityStoreId,
+      () => {
+        setSaveFailed(false);
+        setPrefDraft({});
+      },
+      { defer: true }
+    )
+  );
+
   const session = () => ({
     canMutate: hasPermission('NAME_PROPERTIES_MUTATE'),
     canEditCentralData: hasPermission('EDIT_CENTRAL_DATA'),
@@ -349,18 +364,8 @@ export const StoreEditorModal = (props: {
             header's shape, composed here rather than taken from IdentityHeader,
             whose <header> element would sit a SECOND banner landmark inside the
             dialog's own header row. The code's test id stays on the VALUE, the
-            text the e2e contract reads from it. */}
-        <Stack gap="sm">
-          <Text variant="heading" level={2} data-testid="store-editor-name">
-            {facility()?.name ?? ''}
-          </Text>
-          <Text variant="subtitle">
-            {t('label.code')}:{' '}
-            <span data-testid="store-editor-code">
-              {facility()?.code ?? ''}
-            </span>
-          </Text>
-        </Stack>
+            text the e2e contract reads from it. The location actions sit
+            opposite it: the facility's whereabouts are part of its identity. */}
         <StoreGpsBlock
           latitude={coordinate(draft(), LATITUDE_KEY)}
           longitude={coordinate(draft(), LONGITUDE_KEY)}
@@ -378,13 +383,33 @@ export const StoreEditorModal = (props: {
             );
             setPropertiesDirty(true);
           }}
-        />
+        >
+          <Stack gap="sm">
+            <Text variant="heading" level={2} data-testid="store-editor-name">
+              {facility()?.name ?? ''}
+            </Text>
+            <Text variant="subtitle">
+              {t('label.code')}:{' '}
+              <span data-testid="store-editor-code">
+                {facility()?.code ?? ''}
+              </span>
+            </Text>
+          </Stack>
+        </StoreGpsBlock>
 
         <Tabs defaultValue="properties">
           <TabList
             tabs={[
               { value: 'properties', label: t('label.properties') },
               { value: 'preferences', label: t('label.preferences') },
+              ...(props.facilityStoreId
+                ? [
+                    {
+                      value: 'consumption-estimates',
+                      label: t('label.consumption-estimates'),
+                    },
+                  ]
+                : []),
             ]}
           />
           <TabPanel value="properties">
@@ -430,6 +455,26 @@ export const StoreEditorModal = (props: {
               }
             />
           </TabPanel>
+          {/* Saved by its own action after a review, not by the editor's
+              Save (rules § The store editor › Consumption estimates). */}
+          <Show when={props.facilityStoreId}>
+            {forStoreId => (
+              <TabPanel value="consumption-estimates">
+                {/* Keyed: a new panel for each store, so an upload under
+                    review for one store can't be saved to the next when the
+                    register moves on with the editor still open. */}
+                <Show when={forStoreId()} keyed>
+                  {id => (
+                    <ConsumptionEstimatesPanel
+                      storeId={props.storeId}
+                      forStoreId={id}
+                      editable={prefsEditable()}
+                    />
+                  )}
+                </Show>
+              </TabPanel>
+            )}
+          </Show>
         </Tabs>
 
         <Show when={saveFailed()}>

@@ -113,7 +113,28 @@ impl<'a> StockRelocationRowRepository<'a> {
         Ok(())
     }
 
-    pub fn find_one_by_id(&self, id: &str) -> Result<Option<StockRelocationRow>, RepositoryError> {
+    /// The store's row with this id. `None` when there's no such row or it's another store's:
+    /// a request can't tell those apart.
+    pub fn find_one_by_id(
+        &self,
+        store_id: &str,
+        id: &str,
+    ) -> Result<Option<StockRelocationRow>, RepositoryError> {
+        let result = stock_relocation::table
+            .filter(stock_relocation::id.eq(id))
+            .filter(stock_relocation::store_id.eq(store_id))
+            .first(self.connection.lock().connection())
+            .optional()?;
+        Ok(result)
+    }
+
+    /// Reads any store's row. Request code reads within its store with `find_one_by_id`;
+    /// call this directly only from sync, transfer processors, loaders, migrations, or with
+    /// a comment saying why.
+    pub fn find_one_by_id_any_store(
+        &self,
+        id: &str,
+    ) -> Result<Option<StockRelocationRow>, RepositoryError> {
         let result = stock_relocation::table
             .filter(stock_relocation::id.eq(id))
             .first(self.connection.lock().connection())
@@ -121,7 +142,10 @@ impl<'a> StockRelocationRowRepository<'a> {
         Ok(result)
     }
 
-    pub fn find_many_by_id(
+    /// Reads any store's row. Request code reads within its store with `find_one_by_id`;
+    /// call this directly only from sync, transfer processors, loaders, migrations, or with
+    /// a comment saying why.
+    pub fn find_many_by_id_any_store(
         &self,
         ids: &[String],
     ) -> Result<Vec<StockRelocationRow>, RepositoryError> {
@@ -159,7 +183,7 @@ impl Delete for StockRelocationRowDelete {
     // Test only
     fn assert_deleted(&self, con: &StorageConnection) {
         assert_eq!(
-            StockRelocationRowRepository::new(con).find_one_by_id(&self.0),
+            StockRelocationRowRepository::new(con).find_one_by_id_any_store(&self.0),
             Ok(None)
         )
     }
@@ -192,7 +216,7 @@ impl Upsert for StockRelocationRow {
     // Test only
     fn assert_upserted(&self, con: &StorageConnection) {
         assert_eq!(
-            StockRelocationRowRepository::new(con).find_one_by_id(&self.id),
+            StockRelocationRowRepository::new(con).find_one_by_id_any_store(&self.id),
             Ok(Some(self.clone()))
         )
     }

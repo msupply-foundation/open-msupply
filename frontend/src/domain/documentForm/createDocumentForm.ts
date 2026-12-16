@@ -736,7 +736,11 @@ export const createDocumentForm = <T extends object>(
     if (version().kind === 'archived') setEditing(document()?.id);
   };
 
-  const coordinator = createSaveCoordinator();
+  // A contribution's errors held back until Save show and hide with the
+  // draft's own: armed by Save, disarmed by a reseed or Discard.
+  const coordinator = createSaveCoordinator({
+    saveAttempted: () => controller.validation.armed(),
+  });
   const isDirty = () => controller.isDirty() || coordinator.dirty();
 
   const save = async () => {

@@ -11,12 +11,13 @@ use graphql_core::{
     ContextExt,
     loader::{
         AllowedCustomFieldKeysByScopeLoader, AncillaryItemsByAncillaryIdLoader,
-        AncillaryItemsByItemIdLoader, ItemCategoryLoader, ItemDirectionsByItemIdLoader,
-        ItemStatsLoaderInput, ItemStoreJoinLoader, ItemStoreJoinLoaderInput,
-        ItemVariantsByItemIdLoader, ItemsStatsForItemLoader, ItemsStockOnHandLoader,
-        ItemsStockOnHandLoaderInput, LocationTypeLoader, MasterListByItemIdLoader,
-        MasterListByItemIdLoaderInput, ProgramsByItemIdLoader, ProgramsByItemIdLoaderInput,
-        StockLineByItemAndStoreIdLoader, StockLineByItemAndStoreIdLoaderInput, WarningLoader,
+        AncillaryItemsByItemIdLoader, ItemCategoryLoader, ItemDefaultPriceLoader,
+        ItemDirectionsByItemIdLoader, ItemStatsLoaderInput, ItemStoreJoinLoader,
+        ItemStoreJoinLoaderInput, ItemVariantsByItemIdLoader, ItemsStatsForItemLoader,
+        ItemsStockOnHandLoader, ItemsStockOnHandLoaderInput, LocationTypeLoader,
+        MasterListByItemIdLoader, MasterListByItemIdLoaderInput, ProgramsByItemIdLoader,
+        ProgramsByItemIdLoaderInput, StockLineByItemAndStoreIdLoader,
+        StockLineByItemAndStoreIdLoaderInput, WarningLoader,
     },
     simple_generic_errors::InternalError,
     standard_graphql_error::StandardGraphqlError,
@@ -288,6 +289,15 @@ impl ItemNode {
             .unwrap_or(0.0))
     }
 
+    /// The item's price per unit on the default price list, null when it is on none.
+    /// The same price `itemPrice` gives as `defaultPricePerUnit`, and what the server
+    /// charges a patient for each unit of a stock-out line. Not store-specific: the
+    /// default price list is the same in every store.
+    pub async fn default_price_per_unit(&self, ctx: &Context<'_>) -> Result<Option<f64>> {
+        let loader = ctx.get_loader::<DataLoader<ItemDefaultPriceLoader>>();
+        Ok(loader.load_one(self.row().id.clone()).await?)
+    }
+
     pub async fn item_directions(&self, ctx: &Context<'_>) -> Result<Vec<ItemDirectionNode>> {
         let loader = ctx.get_loader::<DataLoader<ItemDirectionsByItemIdLoader>>();
         let result = loader
@@ -343,9 +353,14 @@ impl ItemNode {
     }
 
     pub async fn volume_per_pack(&self) -> f64 {
-        self.legacy_f64("volume_per_pack")
+        self.row().volume_per_pack
     }
 
+    /// Legacy mSupply moved margin to the store's item settings in 6.06 and
+    /// zeroes the item's own, so this is always 0 for current mSupply data.
+    #[graphql(
+        deprecation = "Since 3.5.0. Always 0: margin is per store. Use itemStoreProperties.margin instead"
+    )]
     pub async fn margin(&self) -> f64 {
         self.legacy_f64("margin")
     }
@@ -649,6 +664,7 @@ mod test {
                             }"#
                             .to_string(),
                             universal_code: Some("universal code".to_string()),
+                            volume_per_pack: 0.5,
                             ..Default::default()
                         },
                         ..Default::default()

@@ -118,6 +118,8 @@ pub fn generate(
         campaign_id,
         program_id,
         volume_per_pack,
+        manufacturer_id,
+        manufacture_date,
         ..
     } = stock_line.stock_line_row.clone();
 
@@ -126,6 +128,7 @@ pub fn generate(
 
     let insert_stock_in_or_out_line = match adjustment_type {
         AdjustmentType::Addition => InsertStockInOrOutLine::StockIn(InsertStockInLine {
+            status: None,
             r#type: StockInType::InventoryAddition,
             id: invoice_line_id.clone(),
             invoice_id,
@@ -144,12 +147,12 @@ pub fn generate(
             note,
             item_variant_id,
             donor_id: donor_link_id,
-            manufacturer_id: None,
+            manufacturer_id,
             vvm_status_id,
             campaign_id,
             program_id,
             volume_per_pack: Some(volume_per_pack),
-            manufacture_date: None,
+            manufacture_date,
             // Default
             barcode: None,
             total_before_tax: None,

@@ -29,8 +29,10 @@ use graphql_asset::{
 use graphql_asset_catalogue::AssetCatalogueMutations;
 use graphql_asset_catalogue::AssetCatalogueQueries;
 use graphql_batch_mutations::BatchMutations;
+use graphql_central_data::{CentralDataMutations, CentralDataQueries};
 use graphql_clinician::{ClinicianMutations, ClinicianQueries};
 use graphql_cold_chain::{ColdChainMutations, ColdChainQueries};
+use graphql_common_medicine::{CommonMedicineMutations, CommonMedicineQueries};
 use graphql_contact::ContactQueries;
 use graphql_contact_form::ContactFormMutations;
 use graphql_core::loader::LoaderRegistry;
@@ -64,13 +66,17 @@ use graphql_purchase_order_line::{PurchaseOrderLineMutations, PurchaseOrderLineQ
 use graphql_repack::{RepackMutations, RepackQueries};
 use graphql_reports::{CentralReportMutations, ReportQueries};
 use graphql_requisition::{RequisitionMutations, RequisitionQueries};
-use graphql_requisition_line::RequisitionLineMutations;
+use graphql_requisition_line::{RequisitionLineMutations, RequisitionLineQueries};
 use graphql_site::{CentralSiteMutations, CentralSiteQueries};
 use graphql_stock_line::{StockLineMutations, StockLineQueries};
 use graphql_stock_relocation::{StockRelocationMutations, StockRelocationQueries};
 use graphql_stocktake::{StocktakeMutations, StocktakeQueries};
 use graphql_stocktake_line::{StocktakeLineMutations, StocktakeLineQueries};
 use graphql_sync_message::{SyncMessageMutations, SyncMessageQueries};
+use graphql_tender::{
+    TenderMutations, TenderQueries,
+    hsh::{HshCentralMutations, HshCentralQueries},
+};
 use graphql_vaccine_course::{VaccineCourseMutations, VaccineCourseQueries};
 use graphql_vvm::{VVMMutations, VVMQueries};
 
@@ -157,6 +163,14 @@ impl CentralServerMutationNode {
     async fn site(&self) -> CentralSiteMutations {
         CentralSiteMutations
     }
+
+    async fn central_data(&self) -> CentralDataMutations {
+        CentralDataMutations
+    }
+
+    async fn hsh(&self) -> HshCentralMutations {
+        HshCentralMutations
+    }
 }
 
 #[derive(Default, Clone)]
@@ -175,8 +189,16 @@ impl CentralServerQueryNode {
         CentralSiteQueries
     }
 
+    async fn central_data(&self) -> CentralDataQueries {
+        CentralDataQueries
+    }
+
     async fn custom_field(&self) -> CustomFieldConfigQueries {
         CustomFieldConfigQueries
+    }
+
+    async fn hsh(&self) -> HshCentralQueries {
+        HshCentralQueries
     }
 }
 
@@ -216,6 +238,7 @@ pub struct Queries(
     pub StocktakeLineQueries,
     pub GeneralQueries,
     pub RequisitionQueries,
+    pub RequisitionLineQueries,
     pub ReportQueries,
     pub StockLineQueries,
     pub PrescriptionRequestQueries,
@@ -235,11 +258,13 @@ pub struct Queries(
     pub VaccineCourseQueries,
     pub ItemVariantQueries,
     pub PreferenceQueries,
+    pub CommonMedicineQueries,
     pub CentralServerQueries,
     pub VVMQueries,
     pub CampaignQueries,
     pub PurchaseOrderQueries,
     pub PurchaseOrderLineQueries,
+    pub TenderQueries,
     pub HelpDocumentQueries,
 );
 
@@ -255,6 +280,7 @@ impl Queries {
             StocktakeLineQueries,
             GeneralQueries,
             RequisitionQueries,
+            RequisitionLineQueries,
             ReportQueries,
             StockLineQueries,
             PrescriptionRequestQueries,
@@ -274,11 +300,13 @@ impl Queries {
             VaccineCourseQueries,
             ItemVariantQueries,
             PreferenceQueries,
+            CommonMedicineQueries,
             CentralServerQueries,
             VVMQueries,
             CampaignQueries,
             PurchaseOrderQueries,
             PurchaseOrderLineQueries,
+            TenderQueries::default(),
             HelpDocumentQueries,
         )
     }
@@ -313,7 +341,9 @@ pub struct Mutations(
     pub ClinicianMutations,
     pub PurchaseOrderMutations,
     pub PurchaseOrderLineMutations,
+    pub TenderMutations,
     pub SyncMessageMutations,
+    pub CommonMedicineMutations,
 );
 
 impl Mutations {
@@ -346,7 +376,9 @@ impl Mutations {
             ClinicianMutations,
             PurchaseOrderMutations,
             PurchaseOrderLineMutations,
+            TenderMutations::default(),
             SyncMessageMutations,
+            CommonMedicineMutations,
         )
     }
 }
@@ -654,8 +686,47 @@ impl SelfRequest for SelfRequestImpl {
         request: async_graphql::Request,
         user_data: RequestUserData,
     ) -> async_graphql::Response {
-        let query = request.data(user_data);
-        self.schema.execute(query).await
+        execute_in_own_task(self.schema.clone(), request.data(user_data)).await
+    }
+}
+
+/// Runs `request` against `schema` as a task of its own, and waits for it.
+///
+/// For a query made from inside another request (a report's data query, made while resolving
+/// `generateReport`). Awaited in place, the second execution is polled on top of the first, so
+/// the worker thread's stack has to hold two complete trips through the schema at once. In a debug
+/// build each trip takes about 1 MB, mostly the chain of `MergedObject` frames `Queries` is built
+/// from, so two of them overflow the default 2 MiB thread stack and abort the server (#897, #2535).
+/// A task of its own is polled from the bottom of the worker's stack instead, so only one trip is
+/// on the stack at a time.
+async fn execute_in_own_task<Query, Mutation, Subscription>(
+    schema: Schema<Query, Mutation, Subscription>,
+    request: async_graphql::Request,
+) -> async_graphql::Response
+where
+    Query: ObjectType + 'static,
+    Mutation: ObjectType + 'static,
+    Subscription: SubscriptionType + 'static,
+{
+    let mut task = AbortOnDrop(tokio::spawn(async move { schema.execute(request).await }));
+    match (&mut task.0).await {
+        Ok(response) => response,
+        // A panic in the query is raised again in the request that made it
+        Err(error) if error.is_panic() => std::panic::resume_unwind(error.into_panic()),
+        Err(error) => async_graphql::Response::from_errors(vec![async_graphql::ServerError::new(
+            format!("Query did not finish: {error}"),
+            None,
+        )]),
+    }
+}
+
+/// Stops the spawned query when the request waiting on it goes away, so a client that disconnects
+/// stops its report's data query too.
+struct AbortOnDrop<T>(tokio::task::JoinHandle<T>);
+
+impl<T> Drop for AbortOnDrop<T> {
+    fn drop(&mut self) {
+        self.0.abort();
     }
 }
 
@@ -1109,5 +1180,127 @@ mod tests {
                 .nth(first_difference)
                 .unwrap_or("<end of file>"),
         );
+    }
+}
+
+#[cfg(test)]
+mod common_medicine_schema_test {
+    /// The body of one `type <name> { ... }` block in the schema's SDL.
+    fn type_block(sdl: &str, name: &str) -> String {
+        let start = sdl
+            .find(&format!("type {name} {{"))
+            .unwrap_or_else(|| panic!("no type {name} in the schema"));
+        let end = sdl[start..].find("\n}").expect("an unclosed type") + start;
+        sdl[start..end].to_string()
+    }
+
+    // OMS-REG-DIS-12.237: a store's own site reads and saves its common
+    // medicines, so both are root fields. Everything under `centralServer`
+    // refuses with "Not a central server" anywhere else.
+    #[test]
+    fn common_medicines_are_root_fields() {
+        let sdl = super::operational_schema_sdl();
+
+        assert!(type_block(&sdl, "Queries").contains("commonMedicines("));
+        assert!(type_block(&sdl, "Mutations").contains("replaceCommonMedicines("));
+    }
+}
+
+#[cfg(test)]
+mod execute_in_own_task_tests {
+    use super::execute_in_own_task;
+    use async_graphql::{Context, EmptyMutation, EmptySubscription, Object, Schema};
+    use std::sync::{Arc, Mutex};
+    use std::time::Duration;
+    use tokio::sync::oneshot;
+
+    /// Sends on its channel when dropped, so a test can see a resolver's future go away.
+    struct SignalOnDrop(Option<oneshot::Sender<()>>);
+
+    impl Drop for SignalOnDrop {
+        fn drop(&mut self) {
+            if let Some(sender) = self.0.take() {
+                let _ = sender.send(());
+            }
+        }
+    }
+
+    type DroppedSender = Arc<Mutex<Option<oneshot::Sender<()>>>>;
+
+    struct ProbeQuery;
+
+    #[Object]
+    impl ProbeQuery {
+        /// The tokio task the query runs in.
+        async fn task_id(&self) -> String {
+            format!("{:?}", tokio::task::try_id())
+        }
+
+        async fn panics(&self) -> i32 {
+            None.expect("the query panicked")
+        }
+
+        /// Never finishes; signals through the schema's channel when its future is dropped.
+        async fn waits_forever(&self, ctx: &Context<'_>) -> i32 {
+            let sender = ctx.data_unchecked::<DroppedSender>().lock().unwrap().take();
+            let _signal = SignalOnDrop(sender);
+            std::future::pending::<i32>().await
+        }
+    }
+
+    fn schema(dropped: DroppedSender) -> Schema<ProbeQuery, EmptyMutation, EmptySubscription> {
+        Schema::build(ProbeQuery, EmptyMutation, EmptySubscription)
+            .data(dropped)
+            .finish()
+    }
+
+    // The query is polled as a task of its own, not on top of the request that made it
+    // (#2535: two executions on one stack overflowed a debug server's 2 MiB thread stack)
+    #[actix_rt::test]
+    async fn the_query_runs_in_a_task_of_its_own() {
+        let schema = schema(Default::default());
+        let (caller, response) = tokio::spawn(async move {
+            let caller = format!("{:?}", tokio::task::try_id());
+            (
+                caller,
+                execute_in_own_task(schema, "{ taskId }".into()).await,
+            )
+        })
+        .await
+        .unwrap();
+
+        assert!(response.errors.is_empty(), "{:?}", response.errors);
+        let query_task = response.data.into_json().unwrap()["taskId"]
+            .as_str()
+            .unwrap()
+            .to_string();
+        assert!(query_task.starts_with("Some("), "{query_task}");
+        assert_ne!(query_task, caller);
+    }
+
+    #[actix_rt::test]
+    #[should_panic(expected = "the query panicked")]
+    async fn a_panic_in_the_query_reaches_the_caller() {
+        execute_in_own_task(schema(Default::default()), "{ panics }".into()).await;
+    }
+
+    // A client that disconnects stops its report's data query too
+    #[actix_rt::test]
+    async fn dropping_the_caller_stops_the_query() {
+        let (sender, dropped) = oneshot::channel();
+        let schema = schema(Arc::new(Mutex::new(Some(sender))));
+
+        let caller = execute_in_own_task(schema, "{ waitsForever }".into());
+        assert!(
+            tokio::time::timeout(Duration::from_millis(100), caller)
+                .await
+                .is_err(),
+            "the query never finishes, so the caller times out"
+        );
+
+        tokio::time::timeout(Duration::from_secs(5), dropped)
+            .await
+            .expect("the query's future was dropped when its caller was")
+            .unwrap();
     }
 }

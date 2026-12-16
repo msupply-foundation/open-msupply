@@ -1,7 +1,7 @@
 use repository::{
     EqualFilter, RepositoryError, StorageConnection, TemperatureBreachFilter,
-    TemperatureBreachRepository, TemperatureBreachRow, TemperatureBreachRowRepository,
-    TemperatureLogFilter, TemperatureLogRepository, TemperatureLogRow, TemperatureLogRowRepository,
+    TemperatureBreachRepository, TemperatureLogFilter, TemperatureLogRepository, TemperatureLogRow,
+    TemperatureLogRowRepository,
 };
 
 pub fn check_temperature_log_does_not_exist(
@@ -30,11 +30,4 @@ pub fn check_temperature_breach_does_not_exist(
     )?;
 
     Ok(temperature_breaches.is_empty())
-}
-
-pub fn check_temperature_breach_exists(
-    id: &str,
-    connection: &StorageConnection,
-) -> Result<Option<TemperatureBreachRow>, RepositoryError> {
-    TemperatureBreachRowRepository::new(connection).find_one_by_id(id)
 }

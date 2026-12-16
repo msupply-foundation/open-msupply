@@ -1,4 +1,11 @@
-import { createMemo, createSignal, onMount, For, Show, type JSX } from 'solid-js';
+import {
+  createMemo,
+  createSignal,
+  onMount,
+  For,
+  Show,
+  type JSX,
+} from 'solid-js';
 import { graphqlFetch } from '../../api/graphql';
 import { t } from '../../intl';
 import { Dialog } from '../../ui/elements/feedback/Dialog';
@@ -46,9 +53,7 @@ const PickerContent = (props: MasterListPickerModalProps): JSX.Element => {
       const result = await graphqlFetch(NonProgramMasterLists, {
         storeId: props.storeId,
       });
-      setLists(
-        result.kind === 'success' ? result.data.masterLists.nodes : []
-      );
+      setLists(result.kind === 'success' ? result.data.masterLists.nodes : []);
     })();
   });
 
@@ -85,7 +90,7 @@ const PickerContent = (props: MasterListPickerModalProps): JSX.Element => {
           when={filtered().length > 0}
           fallback={<EmptyState message={t('error.no-master-lists')} />}
         >
-          <div class={styles.list}>
+          <div class={styles.list} data-scroll-rail="">
             <For each={filtered()}>
               {list => (
                 <button

@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { loadDictionary } from './loadDictionary';
-import { dictionaries } from './intl';
+import { dictionaries, setLocale, setWordingContext, t } from './intl';
 
 /*
  * The dictionary half of the equal-data dedup (kdd/state-management decision
@@ -50,5 +50,20 @@ describe('loadDictionary', () => {
     await loadDictionary('es');
     expect(dictionaries()).not.toBe(held);
     expect(dictionaries().es?.['custom.key']).toBe('Hola');
+  });
+});
+
+describe("a site's custom translation under the wording context", () => {
+  it('keeps the site wording for a key whose bundled variant it has not changed', async () => {
+    stubCustomTranslations([{ 'tender.plan.quote-deadline': 'Data de fecho' }]);
+    await loadDictionary('pt');
+    setLocale('pt');
+    setWordingContext('bid');
+    try {
+      expect(t('tender.plan.quote-deadline')).toBe('Data de fecho');
+    } finally {
+      setWordingContext(undefined);
+      setLocale('en');
+    }
   });
 });

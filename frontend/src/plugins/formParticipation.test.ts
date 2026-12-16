@@ -238,3 +238,17 @@ describe('dirty and validity', () => {
     });
   });
 });
+
+describe('save attempted — errors held back until Save show when it is pressed', () => {
+  it('is false until the host records an attempt, then true for every contribution', () => {
+    createRoot(() => {
+      const coordinator = createSaveCoordinator();
+      const civ = coordinator.participationFor('civ');
+      const other = coordinator.participationFor('other');
+      expect(civ.saveAttempted()).toBe(false);
+      coordinator.markSaveAttempted();
+      expect(civ.saveAttempted()).toBe(true);
+      expect(other.saveAttempted()).toBe(true);
+    });
+  });
+});

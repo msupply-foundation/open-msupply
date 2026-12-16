@@ -73,6 +73,9 @@ pub use self::permissions::*;
 pub mod preferences;
 pub use self::preferences::*;
 
+pub mod tender_method;
+pub use self::tender_method::*;
+
 pub mod response_requisition_stats;
 pub use self::response_requisition_stats::*;
 
@@ -182,6 +185,9 @@ pub use self::shipping_method::*;
 
 pub mod pref_nodes;
 pub use self::pref_nodes::*;
+
+pub mod common_medicine;
+pub use self::common_medicine::*;
 
 pub mod help_document;
 pub use self::help_document::*;

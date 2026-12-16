@@ -32,7 +32,9 @@ export type ReportQuery = {
   report:
     | {
         __typename: 'QueryReportError';
-        error: { __typename: 'FailedTranslation'; description: string };
+        error:
+          | { __typename: 'FailedTranslation'; description: string }
+          | { __typename: 'RecordNotFound' };
       }
     | {
         __typename: 'ReportNode';
@@ -106,11 +108,13 @@ export type GenerateReportQuery = {
   generateReport:
     | {
         __typename: 'PrintReportError';
-        error: {
-          __typename: 'FailedToFetchReportData';
-          description: string;
-          errors: any;
-        };
+        error:
+          | {
+              __typename: 'FailedToFetchReportData';
+              description: string;
+              errors: any;
+            }
+          | { __typename: 'NoPermissionForReportData'; description: string };
       }
     | { __typename: 'PrintReportNode'; fileId: string };
 };
@@ -127,7 +131,9 @@ export type CsvToExcelQuery = {
   csvToExcel:
     | {
         __typename: 'PrintReportError';
-        error: { __typename: 'FailedToFetchReportData'; description: string };
+        error:
+          | { __typename: 'FailedToFetchReportData'; description: string }
+          | { __typename: 'NoPermissionForReportData'; description: string };
       }
     | { __typename: 'PrintReportNode'; fileId: string };
 };

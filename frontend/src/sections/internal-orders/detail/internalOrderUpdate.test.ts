@@ -87,6 +87,50 @@ describe('saveInternalOrderFields', () => {
     });
   });
 
+  it('OMS-REG-REPL-04.112 — a header save refused for missing reasons comes back on the order, naming the lines, never on the supplier', async () => {
+    fetchMock.mockResolvedValue(
+      rejected({
+        __typename: 'RequisitionReasonsNotProvided',
+        description: 'reasons not provided',
+        errors: [
+          { requisitionLine: { id: 'line-1' } },
+          { requisitionLine: { id: 'line-3' } },
+        ],
+      } as never)
+    );
+    expect(
+      await saveInternalOrderFields('store-a', {
+        id: 'req-1',
+        theirReference: 'ref',
+      })
+    ).toEqual({
+      kind: 'error',
+      field: 'order',
+      message: commonEn['error.reasons-not-provided-program-requisition'],
+      reasonLineIds: ['line-1', 'line-3'],
+    });
+  });
+
+  it('OMS-REG-REPL-05.22 — a header save over the emergency cap comes back on the order, naming the maximum', async () => {
+    fetchMock.mockResolvedValue(
+      rejected({
+        __typename: 'OrderingTooManyItems',
+        description: 'too many items',
+        maxItemsInEmergencyOrder: 3,
+      } as never)
+    );
+    const result = await saveInternalOrderFields('store-a', {
+      id: 'req-1',
+      comment: 'note',
+    });
+    expect(result).toMatchObject({
+      kind: 'error',
+      field: 'order',
+      reasonLineIds: [],
+    });
+    expect(result.kind === 'error' && result.message).toContain('3');
+  });
+
   it('a failed request is failed', async () => {
     fetchMock.mockResolvedValue({ kind: 'error' } as never);
     expect(

@@ -38,6 +38,9 @@ pub enum PrefKey {
     ReceivePaymentsFromPrescriptions,
     GlobalLogo,
     DecimalPlacesForNumbers,
+    TenderPriceBlindMethods,
+    // Edited through updateReport, not listed with the other preferences (#2033)
+    ReportStoreTags,
 
     // Store preferences
     BlindStocktake,
@@ -65,6 +68,13 @@ pub enum PrefKey {
     ShowIndicativePriceInRequisitions,
     DoNotPrintPlaceholderLineLabels,
     PromptForBatchAndExpiryOnInboundShipments,
+    CanConfirmOwnTender,
+
+    // Dispensing (#2188): global, and a store may have its own value
+    DispensingScreen,
+    UseUnnamedPatient,
+    StartWithUnnamedPatient,
+    AskForPatientType,
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -96,6 +106,8 @@ pub enum PreferenceValueType {
     String,
     Colour,
     Image,
+    // Specific type for the DispensingScreen preference: STANDARD or SIMPLE
+    DispensingScreen,
     // MultilineString,
     // Add scalar or custom value types here - mapped to frontend renderers
 }

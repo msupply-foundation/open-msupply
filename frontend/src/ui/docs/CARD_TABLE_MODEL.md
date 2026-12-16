@@ -100,18 +100,19 @@ Distinct from the top-level `size` / `maxSize`, which are TanStack's drag-resiza
 
 Passed to `<DataTable>`.
 
-| Prop                   | Type                                                         | Effect                                                                                                                                                                                       |
-| ---------------------- | ------------------------------------------------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `cardGroups`           | `CardGroup<T, G>[]`                                          | Declares each **body group's** presentation (below). Card-view only; table view ignores it.                                                                                                  |
-| `showCardToggle`       | `boolean`                                                    | Show the card⇄table toggle in the toolbar (above the 600px compact band). Needs `setConfig`. Omit for a table with no card view, or a card-only screen.                                      |
-| `config` / `setConfig` | table config                                                 | `config.viewMode` picks the view above the compact band (`'table'` default). Seed base-band `viewMode: 'card'` to default to cards. **Below 600px the table is always card**, toggle hidden. |
-| `enableSelection`      | `boolean`                                                    | Adds the leading selection checkbox to both views.                                                                                                                                           |
-| `onRowClick`           | `(row) => void`                                              | Click-through on a row/card. Disclosure and inline-editing controls stop propagation so they don't trigger it.                                                                               |
-| `rowState`             | `(row) => 'verified' \| 'warning' \| 'disabled'`             | The row's **background** tint, mapped from the row's own facts — see [Row states & backgrounds](#row-states--backgrounds). Table view has all three; card view styles **`disabled`** only.   |
-| `rowTone`              | `(row) => 'info' \| 'warning' \| 'error'`                    | The row's **text** colour (info / warning / error) — same section. Table view paints the whole row's text; card view the card's **identity title** only.                                     |
-| `cardTone`             | `(row) => 'info' \| 'warning' \| 'error'`                    | CARD-ONLY tone override: cards take their tone from this when set, leaving table text unpainted (`rowTone` unset) — for status-tinted tables (spec D111).                                    |
-| `rowTint`              | `(row) => 'unfinished' \| 'success' \| 'warning' \| 'error'` | The row's record-STATUS **background**, always on (unlike `rowState`'s selection-gated tints) — see [rowTint](#rowtint--the-status-background). **Table view only.**                         |
-| `rowAccent`            | `(row) => 'unfinished' \| 'success' \| 'warning' \| 'error'` | A bar down the row's **leading edge** — see [rowAccent](#rowaccent--the-leading-edge-bar). Normally the same predicate as `rowTint`. **Table view only.**                                    |
+| Prop                   | Type                                                         | Effect                                                                                                                                                                                                                              |
+| ---------------------- | ------------------------------------------------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `cardGroups`           | `CardGroup<T, G>[]`                                          | Declares each **body group's** presentation (below). Card-view only; table view ignores it.                                                                                                                                         |
+| `showCardToggle`       | `boolean`                                                    | Show the card⇄table toggle in the toolbar (above the 600px compact band). Needs `setConfig`. Omit for a table with no card view, or a card-only screen.                                                                             |
+| `config` / `setConfig` | table config                                                 | `config.viewMode` picks the view above the compact band (`'table'` default). Seed base-band `viewMode: 'card'` to default to cards. **Below 600px the table is always card**, toggle hidden.                                        |
+| `enableSelection`      | `boolean`                                                    | Adds the leading selection checkbox to both views.                                                                                                                                                                                  |
+| `onRowClick`           | `(row) => void`                                              | Click-through on a row/card. Disclosure and inline-editing controls stop propagation so they don't trigger it.                                                                                                                      |
+| `rowHref`              | `(row) => string \| undefined`                               | The address a navigating row opens (router-space, as `navigate()` takes it). Makes the row/card a real link the browser can open in a new tab (#271); a plain click still runs `onRowClick`. Leave unset on rows that open a modal. |
+| `rowState`             | `(row) => 'verified' \| 'warning' \| 'disabled'`             | The row's **background** tint, mapped from the row's own facts — see [Row states & backgrounds](#row-states--backgrounds). Table view has all three; card view styles **`disabled`** only.                                          |
+| `rowTone`              | `(row) => 'info' \| 'warning' \| 'error'`                    | The row's **text** colour (info / warning / error) — same section. Table view paints the whole row's text; card view the card's **identity title** only.                                                                            |
+| `cardTone`             | `(row) => 'info' \| 'warning' \| 'error'`                    | CARD-ONLY tone override: cards take their tone from this when set, leaving table text unpainted (`rowTone` unset) — for status-tinted tables (spec D111).                                                                           |
+| `rowTint`              | `(row) => 'unfinished' \| 'success' \| 'warning' \| 'error'` | The row's record-STATUS **background**, always on (unlike `rowState`'s selection-gated tints) — see [rowTint](#rowtint--the-status-background). **Table view only.**                                                                |
+| `rowAccent`            | `(row) => 'unfinished' \| 'success' \| 'warning' \| 'error'` | A bar down the row's **leading edge** — see [rowAccent](#rowaccent--the-leading-edge-bar). Normally the same predicate as `rowTint`. **Table view only.**                                                                           |
 
 ### `CardGroup<T, G>`
 
@@ -191,7 +192,7 @@ A `getFlagCell` check is anonymous by design in table view — its column header
 
 `meta.cellTone={(row) => 'error' | undefined}` is the row-tone vocabulary brought down to **one cell**: for an error that is about a single field of a line rather than the line as a whole — a variance with no reason (the Reason cell), a count that would take stock below zero (the Counted cell), a snapshot that no longer matches the stock (the Snapshot cell). An error about the whole line — a delete refused because the line came by transfer, an item that can't be ordered — is the row's, through `rowTone`, not any one cell's. It stamps `data-cell-tone` on the `<td>` in table view and on a wrapper round the value in card view, and DataTable draws a 2px ring in the error tone: inside the cell's edge and square in table view (collapsed-border cells take no radius), just outside the value and rounded in card view. It is an outline, so it takes no room — a cell that flips state mid-edit moves nothing — and it composes with every row channel above: tints, selection, the hover wash, the frozen block's seam, and a `rowTone` on the same row.
 
-The ring is colour alone, so it is **never the only signal**: the column's own `cell` renderer states the error in words on screen — a short message stacked beneath the value — and it is the column that decides the wording, not the table. An icon whose label only a screen reader announces is not the words ([tables › cell errors](../../../spec/ui-standards/tables.md#cell-errors)); it can sit beside the value as a shape cue, alongside the message. Give the ring and the words **one predicate**, so the cell can't show one without the other.
+The ring is colour alone, so it is **never the only signal**: the column's own `cell` renderer states the error in words on screen — a short message stacked beneath the value, rendered with `CellMessage` (`ui/elements/table/tableHelpers`) rather than a page's own styled span — and it is the column that decides the wording, not the table. An icon whose label only a screen reader announces is not the words ([tables › cell errors](../../../../spec/ui-standards/tables.md#cell-errors)); it can sit beside the value as a shape cue, alongside the message. Give the ring and the words **one predicate**, so the cell can't show one without the other.
 
 ```tsx
 {
@@ -206,7 +207,7 @@ The ring is colour alone, so it is **never the only signal**: the column's own `
     <>
       <Num value={info.getValue<number>()} />
       <Show when={isMismatch(info.row.original)}>
-        <span class={styles.lineError}>{t('error.snapshot-total-mismatch')}</span>
+        <CellMessage>{t('error.snapshot-total-mismatch')}</CellMessage>
       </Show>
     </>
   ),
@@ -215,12 +216,12 @@ The ring is colour alone, so it is **never the only signal**: the column's own `
 
 `cellTone` is called per cell at render, so drive it from the page's error signal directly; the columns don't rebuild when it changes. A cell that holds a **control** already has its own error state (an input's `error` prop rings the input), so an editor column doesn't also need `cellTone`.
 
-**A message under a value in the card's badge slot.** A badge sits beside the card title and never shrinks, so the table cell's message beneath the value can't come along: mark it `data-cell-message` and the badge slot drops it, leaving the ringed value. Carry the message in a card-only body field instead, withdrawn on the rows without the error — the stocktake detail's Counted column does this:
+**A message under a value in the card's badge slot.** A badge sits beside the card title and never shrinks, so the table cell's message beneath the value can't come along: `CellMessage` carries `data-cell-message`, and the badge slot drops it, leaving the ringed value. Carry the message in a card-only body field instead, withdrawn on the rows without the error — the stocktake detail's Counted column does this:
 
 ```tsx
 // In the Counted cell (a badge on cards): dropped from the badge.
 <Show when={reducedBelowZero(line)}>
-  <span class={styles.lineError} data-cell-message>{t('stocktake.line-error.stock-reserved')}</span>
+  <CellMessage>{t('stocktake.line-error.stock-reserved')}</CellMessage>
 </Show>
 
 // CARD-ONLY body field carrying it, on the lines that have it.
@@ -232,7 +233,7 @@ The ring is colour alone, so it is **never the only signal**: the column's own `
     hideFromColumnSettings: true,
     hideOnCardWhen: (line: Line) => !reducedBelowZero(line),
   },
-  cell: () => <span class={styles.lineError}>{t('stocktake.line-error.stock-reserved')}</span>,
+  cell: () => <CellMessage>{t('stocktake.line-error.stock-reserved')}</CellMessage>,
 }
 ```
 

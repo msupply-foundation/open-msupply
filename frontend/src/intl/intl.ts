@@ -98,13 +98,99 @@ const activeDict = (): FlatDict => {
 // on locale change or when a dictionary loads.
 const translate = i18n.translator(activeDict, i18n.resolveTemplate);
 
+// The open screen's wording context, as i18next's `context`: a tender run as
+// an RFT says "bid" where every other tender says "quote", so while one is
+// open the context is `bid`, and a key's `<key>_bid` string is used in place
+// of `<key>` wherever the catalogue has one (`<key>_bid_<category>` for a
+// plural). Keys without a variant read as usual. Set by the screen and
+// cleared when it closes; unset, t() is unchanged. Why a context and not a
+// key chosen at each call site: kdd/wording-context.
+const [wordingContext, setWordingContext] = createSignal<string | undefined>();
+export { wordingContext, setWordingContext };
+
+/** Whether the active locale itself (or its base) has a string for the key. */
+const ownString = (key: string): boolean => {
+  const current = locale();
+  const dicts = dictionaries();
+  const base = LOCALE_META[current].base;
+  return (
+    dicts[current]?.[key] !== undefined ||
+    (base !== undefined && dicts[base]?.[key] !== undefined)
+  );
+};
+
+// The site's own wording: the server's custom translations per locale, as
+// loadDictionary merged them over the bundled catalogue. Kept apart as well, so
+// the wording context can tell a site's string from a bundled one. Compared
+// structurally, as `dictionaries` is: a reload with the same strings changes
+// nothing.
+const [customStrings, setCustomStrings] = createSignal<
+  Partial<Record<SupportedLocale, FlatDict>>
+>({}, { equals: sameFetchedValue });
+export { setCustomStrings };
+
+/** Whether the site has its own string for the key (active locale or base). */
+const siteString = (key: string): boolean => {
+  const current = locale();
+  const custom = customStrings();
+  const base = LOCALE_META[current].base;
+  return (
+    custom[current]?.[key] !== undefined ||
+    (base !== undefined && custom[base]?.[key] !== undefined)
+  );
+};
+
+/**
+ * The context's variant of `key` (`variantKey`), when it should be read: the
+ * active locale has the variant, or has no string for the key either. So a
+ * language that has the key but not yet its variant reads all in its own
+ * words, rather than mixing in the English variant. Likewise a site that has
+ * its own wording for the key but not for the variant keeps its wording: the
+ * bundled variant never replaces a site's string.
+ */
+const contextVariant = (key: string, variantKey: string): string | undefined =>
+  activeDict()[variantKey] !== undefined &&
+  (ownString(variantKey) || !ownString(key)) &&
+  (siteString(variantKey) || !siteString(key))
+    ? variantKey
+    : undefined;
+
 /**
  * Translate a key, interpolating {{ tokens }}. Falls back to the key itself.
+ * Under a wording context, the key's variant for it when there is one.
  */
 export const t = (
   key: LocaleKey,
   vars?: Record<string, string | number>
-): string => translate(key, vars) ?? key;
+): string => {
+  const context = wordingContext();
+  const variant = context
+    ? contextVariant(key, `${key}_${context}`)
+    : undefined;
+  return (
+    (variant && translate(variant as LocaleKey, vars)) ??
+    translate(key, vars) ??
+    key
+  );
+};
+
+/**
+ * A translated sentence split around one of its tokens: `[before, after]`,
+ * for a sentence with controls where the token goes (a notice whose missing
+ * fields are links). The token keeps its place in the language's own word
+ * order; `vars` fill the sentence's other tokens. A string without the token
+ * is all `before`.
+ */
+export const tAround = (
+  key: LocaleKey,
+  token: string,
+  vars?: Record<string, string | number>
+): [string, string] => {
+  const mark = '\u0001';
+  const text = t(key, { ...vars, [token]: mark });
+  const at = text.indexOf(mark);
+  return at === -1 ? [text, ''] : [text.slice(0, at), text.slice(at + 1)];
+};
 
 /**
  * Whether a key has a string anywhere on the fallback ladder, as `t()` would
@@ -126,9 +212,15 @@ export const tPlural = (
 ): string => {
   const category = pluralCategory(locale(), count);
   const pluralKey = `${key}_${category}` as LocaleKey;
+  const context = wordingContext();
+  const variant = context
+    ? contextVariant(pluralKey, `${key}_${context}_${category}`)
+    : undefined;
   // Fall back to _other if the specific category is missing from the catalog.
   const resolved =
-    translate(pluralKey) ?? translate(`${key}_other` as LocaleKey);
+    (variant && translate(variant as LocaleKey)) ??
+    translate(pluralKey) ??
+    translate(`${key}_other` as LocaleKey);
   if (resolved === undefined) return key;
   return i18n.resolveTemplate(resolved, { count, ...vars });
 };

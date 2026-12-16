@@ -35,7 +35,7 @@ pub enum InsertSupplierReturnError {
     InvoiceAlreadyExists,
     // Original invoice/shipment validation
     InboundShipmentDoesNotExist,
-    InboundShipmentDoesNotBelongToCurrentStore,
+    NotThisStoreInvoice,
     OriginalInvoiceNotAnInboundShipment,
     CannotReturnInboundShipment,
     // Name validation
@@ -252,7 +252,7 @@ mod test {
                     ..Default::default()
                 }
             ),
-            Err(ServiceError::InboundShipmentDoesNotBelongToCurrentStore)
+            Err(ServiceError::NotThisStoreInvoice)
         );
 
         // OriginalInvoiceNotAnInboundShipment

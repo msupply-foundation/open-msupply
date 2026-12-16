@@ -1,0 +1,28 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "definitions": {
+    "EstimatedCostsOptions": {
+      "properties": {
+        "basis": {
+          "description": "Predicted cost based on",
+          "type": "string",
+          "enum": ["LAST_PURCHASE", "AVERAGE_PRICE", "ESTIMATED_PRICE"],
+          "default": "LAST_PURCHASE"
+        },
+        "months": {
+          "description": "The period of the average price, in months",
+          "type": "integer",
+          "minimum": 1,
+          "default": 12
+        }
+      },
+      "required": ["basis"]
+    }
+  },
+  "type": "object",
+  "allOf": [
+    {
+      "$ref": "#/definitions/EstimatedCostsOptions"
+    }
+  ]
+}

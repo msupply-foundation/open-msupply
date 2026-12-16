@@ -13,6 +13,7 @@ import {
 import { FinaliseAction } from './actions';
 import { STATUS_LABELS, statusIndex } from './stocktakeStatus';
 import type { StocktakeInfoFragment } from './lines/stocktakeDetail.generated';
+import type { LineErrors } from './lines/stocktakeLineErrors';
 
 // The stocktake-level footer (Open mSupply's StocktakeDetailView footer, no
 // rows selected): the on-hold checkbox toggle, the status indicator, the
@@ -53,7 +54,7 @@ export interface StocktakeStatusFooterProps {
    */
   onFinalised: (node: StocktakeInfoFragment) => void;
   /** A finalise rejection carrying offending lines — stamp them on the rows. */
-  onError: (lineIds: string[]) => void;
+  onError: (errors: LineErrors) => void;
   /**
    * The finalise error phase's "Show error lines": filter the list to the
    * stamped error lines.

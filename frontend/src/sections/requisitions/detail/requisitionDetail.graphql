@@ -1,6 +1,6 @@
 # Requisition DETAIL screen (spec/requisitions S2).
 #
-# The header read is `requisition(storeId, id)` → RecordNotFound |
+# The header read is `requisition(storeId, id, type)` → RecordNotFound |
 # RequisitionNode. Another store's requisition answers RecordNotFound too —
 # indistinguishable from a missing one on the wire (contract › the detail
 # screen).
@@ -32,6 +32,13 @@ fragment RequisitionDetailLine on RequisitionLineNode {
   }
   # The customer's available stock as requested (label.customer-soh).
   availableStockOnHand
+  # The customer's own months of stock, from their internal order line; null
+  # on a line with no linked order line (rules › customer months of stock).
+  linkedRequisitionLine {
+    itemStats {
+      availableMonthsOfStockOnHand
+    }
+  }
   # The Activity the customer is ordering this line for — carried across on the
   # requisition transfer (issue 595), so the supplier can see a line is meant
   # for a campaign rather than routine use.
@@ -182,6 +189,12 @@ fragment RequisitionInfo on RequisitionNode {
   # positive remainder — the raise pre-check and the finalise warning count.
   linesRemainingToSupply {
     totalCount
+    # Their items, so raising a shipment can name any that are no longer active.
+    nodes {
+      id
+      itemId
+      itemName
+    }
   }
   shipments {
     totalCount
@@ -211,8 +224,12 @@ fragment RequisitionInfo on RequisitionNode {
   }
 }
 
+# `type: RESPONSE` filters: the server ANDs the type onto the id + store
+# filter, so the id of an internal order (REQUEST) reads as RecordNotFound — the
+# not-found alert — instead of being handed back and rendered as this kind
+# (#1746).
 query requisitionDetail($storeId: String!, $id: String!) {
-  requisition(storeId: $storeId, id: $id) {
+  requisition(storeId: $storeId, id: $id, type: RESPONSE) {
     __typename
     ... on RequisitionNode {
       ...RequisitionInfo

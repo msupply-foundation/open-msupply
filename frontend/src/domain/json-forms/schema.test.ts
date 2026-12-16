@@ -5,7 +5,9 @@ import {
   dateArgumentValue,
   dateFieldBounds,
   dateFieldViolation,
+  dateRangeViolation,
   instantToLocalDate,
+  numberFieldViolation,
   parseArgumentSchema,
   periodSearchWrites,
   scheduleCascadeWrites,
@@ -353,6 +355,9 @@ describe('parseArgumentSchema — numbers, dates, readOnly, required', () => {
       readOnly: true,
       required: false,
       default: undefined,
+      integer: false,
+      minimum: undefined,
+      maximum: undefined,
     });
     const editable = byKey(fields, 'monthsOverstock');
     if (editable.kind !== 'number') throw new Error('expected number');
@@ -458,6 +463,31 @@ describe('cleanArguments', () => {
     ).toEqual({ month: '2026-09-30T12:00:00.000Z' });
   });
 
+  it('sends a master list picker whose schema declares default: null as null when left empty (OMS-REG-RPT-10.16)', () => {
+    // The transaction reports' SQL binds $masterListId, null = every item.
+    const masterListFields = parseArgumentSchema({
+      jsonSchema: {
+        type: 'object',
+        properties: {
+          masterListId: { type: ['string', 'null'], default: null },
+        },
+      },
+      uiSchema: {
+        type: 'VerticalLayout',
+        elements: [
+          { type: 'MasterListSearch', scope: '#/properties/masterListId' },
+        ],
+      },
+    });
+    expect(seedDefaults(masterListFields, {}).masterListId).toBeNull();
+    expect(cleanArguments(masterListFields, {})).toEqual({
+      masterListId: null,
+    });
+    expect(
+      cleanArguments(masterListFields, { masterListId: 'essential' })
+    ).toEqual({ masterListId: 'essential' });
+  });
+
   it('edits a monthOnly date-time element as a month, submitted as its 1st (OMS-REG-RPT-10.44)', () => {
     // Afghanistan's Vaccine Utilisation month (its arguments_ui.json).
     const [month] = parseArgumentSchema({
@@ -527,7 +557,24 @@ describe('cleanArguments — DateRange', () => {
   const fields = parseArgumentSchema(dateRangeSchema);
 
   it('parses the DateRange control to the dateRange kind', () => {
-    expect(byKey(fields, 'startDatetime').kind).toBe('dateRange');
+    expect(byKey(fields, 'startDatetime')).toEqual({
+      kind: 'dateRange',
+      key: 'startDatetime',
+      label: '',
+      nullable: true,
+      required: false,
+      requiredBothDates: false,
+      disableFuture: false,
+    });
+  });
+
+  it('never blocks OK on an optional range left empty', () => {
+    const range = byKey(fields, 'startDatetime');
+    if (range.kind !== 'dateRange') throw new Error('expected dateRange');
+    expect(dateRangeViolation(range, undefined)).toBeUndefined();
+    expect(
+      dateRangeViolation(range, { start: '2026-07-01', end: '' })
+    ).toBeUndefined();
   });
 
   it('parses PatientProgramSearch to the program kind, carrying required', () => {
@@ -575,6 +622,153 @@ describe('cleanArguments — DateRange', () => {
     expect(
       cleanArguments(fields, { startDatetime: { start: '', end: '' } })
     ).toEqual({});
+  });
+});
+
+// Liberia inventory-adjustments shape: a required DateRange with both options.
+const requiredDateRangeSchema = {
+  jsonSchema: {
+    allOf: [{ $ref: '#/definitions/Filters' }],
+    definitions: {
+      Filters: {
+        properties: {
+          programId: { type: 'string' },
+          dateRange: { type: ['object'], format: 'date-time' },
+        },
+        required: ['programId', 'dateRange'],
+      },
+    },
+  },
+  uiSchema: {
+    elements: [
+      {
+        type: 'DateRange',
+        scope: '#/properties/dateRange',
+        label: '',
+        options: { disableFuture: true, requiredBothDates: true },
+      },
+    ],
+  },
+};
+
+// Laos Expiring items vs cover's months of usage, plus a maximum.
+const boundedNumberSchema = {
+  jsonSchema: {
+    type: 'object',
+    properties: {
+      monthlyConsumptionLookBackPeriod: {
+        type: 'integer',
+        minimum: 1,
+        maximum: 24,
+      },
+      markup: { type: 'number', minimum: 0 },
+      plain: { type: 'number' },
+    },
+    required: ['monthlyConsumptionLookBackPeriod'],
+  },
+  uiSchema: {
+    type: 'VerticalLayout',
+    elements: [
+      {
+        type: 'Control',
+        scope: '#/properties/monthlyConsumptionLookBackPeriod',
+        label: 'AMC lookback period',
+      },
+      { type: 'Control', scope: '#/properties/markup', label: 'Markup' },
+      { type: 'Control', scope: '#/properties/plain', label: 'Plain' },
+    ],
+  },
+};
+
+describe('numberFieldViolation (OMS-REG-RPT-10.47, .48)', () => {
+  const fields = parseArgumentSchema(boundedNumberSchema);
+  const numberField = (key: string) => {
+    const field = byKey(fields, key);
+    if (field.kind !== 'number') throw new Error('expected number');
+    return field;
+  };
+  const months = numberField('monthlyConsumptionLookBackPeriod');
+  const markup = numberField('markup');
+  const plain = numberField('plain');
+
+  it('carries the whole-number type and bounds through the parse', () => {
+    expect(months).toMatchObject({ integer: true, minimum: 1, maximum: 24 });
+    expect(markup).toMatchObject({ integer: false, minimum: 0 });
+    expect(plain).toMatchObject({
+      integer: false,
+      minimum: undefined,
+      maximum: undefined,
+    });
+  });
+
+  it('blocks a fraction where the schema asks for a whole number (OMS-REG-RPT-10.47)', () => {
+    expect(numberFieldViolation(months, 2.5)).toBe('integer');
+  });
+
+  it('allows a fraction in a plain number field', () => {
+    expect(numberFieldViolation(markup, 0.25)).toBeUndefined();
+  });
+
+  it('blocks a value below the minimum or above the maximum (OMS-REG-RPT-10.48)', () => {
+    expect(numberFieldViolation(months, 0)).toBe('min');
+    expect(numberFieldViolation(months, 25)).toBe('max');
+  });
+
+  it('allows the bounds themselves', () => {
+    expect(numberFieldViolation(months, 1)).toBeUndefined();
+    expect(numberFieldViolation(months, 24)).toBeUndefined();
+    expect(numberFieldViolation(markup, 0)).toBeUndefined();
+  });
+
+  it('leaves an empty field to the required check', () => {
+    expect(numberFieldViolation(months, undefined)).toBeUndefined();
+  });
+
+  it('enforces nothing on a number field with no bounds', () => {
+    expect(numberFieldViolation(plain, -3.75)).toBeUndefined();
+  });
+});
+
+describe('dateRangeViolation', () => {
+  const range = byKey(
+    parseArgumentSchema(requiredDateRangeSchema),
+    'dateRange'
+  );
+  if (range.kind !== 'dateRange') throw new Error('expected dateRange');
+
+  it('carries required and the element options through the parse', () => {
+    expect(range).toMatchObject({
+      required: true,
+      requiredBothDates: true,
+      disableFuture: true,
+    });
+  });
+
+  it('blocks OK on a required range left empty (OMS-REG-RPT-10.13)', () => {
+    expect(dateRangeViolation(range, undefined)).toBe('required');
+  });
+
+  it('blocks OK on a range with one end picked (OMS-REG-RPT-10.45)', () => {
+    expect(dateRangeViolation(range, { start: '2026-11-01', end: '' })).toBe(
+      'bothDates'
+    );
+    expect(dateRangeViolation(range, { start: '', end: '2026-11-30' })).toBe(
+      'bothDates'
+    );
+  });
+
+  it('lets a complete range through', () => {
+    expect(
+      dateRangeViolation(range, { start: '2026-11-01', end: '2026-11-30' })
+    ).toBeUndefined();
+  });
+
+  it('allows one end when the element does not ask for both', () => {
+    const oneEndOk = { ...range, requiredBothDates: false };
+    expect(
+      dateRangeViolation(oneEndOk, { start: '2026-11-01', end: '' })
+    ).toBeUndefined();
+    expect(dateRangeViolation(oneEndOk, undefined)).toBe('required');
   });
 });
 

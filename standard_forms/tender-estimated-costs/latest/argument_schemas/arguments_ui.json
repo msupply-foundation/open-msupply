@@ -1,0 +1,29 @@
+{
+  "type": "VerticalLayout",
+  "elements": [
+    {
+      "type": "Control",
+      "scope": "#/properties/basis",
+      "label": "Predicted cost based on",
+      "options": {
+        "show": [
+          ["LAST_PURCHASE", "Last purchase"],
+          ["AVERAGE_PRICE", "Average price"],
+          ["ESTIMATED_PRICE", "Estimated price"]
+        ]
+      }
+    },
+    {
+      "type": "Control",
+      "scope": "#/properties/months",
+      "label": "T#label.months",
+      "rule": {
+        "effect": "SHOW",
+        "condition": {
+          "scope": "#/properties/basis",
+          "schema": { "const": "AVERAGE_PRICE" }
+        }
+      }
+    }
+  ]
+}

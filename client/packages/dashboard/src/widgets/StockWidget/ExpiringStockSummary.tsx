@@ -37,8 +37,9 @@ export const ExpiringStockSummary = ({
   const today = new Date();
   // A batch is usable to the end of its expiry day, so expired stops at
   // yesterday and expiring soon starts today — the same windows as the counts.
+  // Expiring soon stops the day before day 30, where the 30-89 day range starts.
   const yesterday = DateUtils.addDays(today, -1);
-  const inAMonth = DateUtils.addDays(today, DAYS_TILL_EXPIRY);
+  const lastSoonDay = DateUtils.addDays(today, DAYS_TILL_EXPIRY - 1);
 
   const getExpiredUrlQuery = `${RANGE_SPLIT_CHAR}${customDate(
     yesterday,
@@ -47,7 +48,7 @@ export const ExpiringStockSummary = ({
   const getExpiredInAMonthUrlQuery = `${customDate(
     today,
     urlQueryDate
-  )}${RANGE_SPLIT_CHAR}${customDate(inAMonth, urlQueryDate)}`;
+  )}${RANGE_SPLIT_CHAR}${customDate(lastSoonDay, urlQueryDate)}`;
 
   const haveThreshold =
     (firstThreshold && firstThreshold > 0) ||

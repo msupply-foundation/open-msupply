@@ -80,10 +80,22 @@ export const TextArea = (props: TextAreaProps) => {
     'labelInfo',
     'id',
     'class',
+    'aria-describedby',
   ]);
   const autoId = createUniqueId();
   const textareaId = () => local.id ?? autoId;
   const messageId = () => `${textareaId()}-message`;
+  // The field's own message (error or helper) first, then whatever the caller
+  // points at (a "Your team only" badge beside the card's title): a caller's
+  // ids join the message's rather than replacing it, so an error is still
+  // announced.
+  const describedBy = () =>
+    [
+      local.error || local.helperText ? messageId() : undefined,
+      local['aria-describedby'],
+    ]
+      .filter(Boolean)
+      .join(' ') || undefined;
 
   // The <label for> itself (text + required asterisk). A local component so it
   // renders fresh in either branch (bare, or beside labelInfo) — reusing one
@@ -125,9 +137,7 @@ export const TextArea = (props: TextAreaProps) => {
         data-error={local.error ? '' : undefined}
         required={local.required}
         aria-invalid={local.error ? 'true' : undefined}
-        aria-describedby={
-          local.error || local.helperText ? messageId() : undefined
-        }
+        aria-describedby={describedBy()}
         {...rest}
       />
       <Show

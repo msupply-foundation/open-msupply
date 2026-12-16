@@ -276,7 +276,7 @@ describe('the confirmation a move raises', () => {
   });
 });
 
-// Cancellation (rules § cancellation; OMS-REG-PO-01.27–.29, OMS-FUN-PO-04.38):
+// Cancellation (rules § cancellation; OMS-REG-PO-01.27–.29, OMS-FUN-PO-04.49):
 // a terminal branch off Sent that the ladder never OFFERS — it is the side
 // panel's action — but SHOWS once taken, in place of the Finalised the order
 // never reached.

@@ -2,8 +2,8 @@ use async_graphql::*;
 use graphql_core::{
     ContextExt,
     generic_filters::{
-        DatetimeFilterInput, EqualFilterBigFloatingNumberInput, EqualFilterStringInput,
-        StringFilterInput,
+        DateFilterInput, DatetimeFilterInput, EqualFilterBigFloatingNumberInput,
+        EqualFilterStringInput, StringFilterInput,
     },
     generic_inputs::{PrintReportSortInput, report_sort_to_typed_sort},
     map_filter,
@@ -15,11 +15,12 @@ use graphql_types::types::{
     InvoiceLineConnector, InvoiceLineNodeType,
 };
 use repository::{
-    DatetimeFilter, EqualFilter, InvoiceLineFilter, InvoiceLineSort, InvoiceLineSortField,
-    InvoiceLineType, InvoiceStatus, InvoiceType, PaginationOption, StringFilter,
+    DateFilter, DatetimeFilter, EqualFilter, InvoiceLineFilter, InvoiceLineSort,
+    InvoiceLineSortField, InvoiceLineType, InvoiceStatus, InvoiceType, PaginationOption,
+    StringFilter,
 };
 use service::{
-    auth::{Resource, ResourceAccessRequest},
+    auth::{Resource, ResourceAccessRequest, invoice_lines_resources},
     invoice_line::query::GetInvoiceLinesError,
 };
 
@@ -52,6 +53,10 @@ pub struct InvoiceLineFilterInput {
     pub verified_datetime: Option<DatetimeFilterInput>,
     pub program_id: Option<EqualFilterStringInput>,
     pub is_program_invoice: Option<bool>,
+    pub batch: Option<StringFilterInput>,
+    pub expiry_date: Option<DateFilterInput>,
+    pub location_code: Option<StringFilterInput>,
+    pub manufacture_date: Option<DateFilterInput>,
 }
 
 impl From<InvoiceLineFilterInput> for InvoiceLineFilter {
@@ -83,6 +88,10 @@ impl From<InvoiceLineFilterInput> for InvoiceLineFilter {
             delivered_datetime: None,
             has_prescribed_quantity: None,
             has_note: None,
+            batch: f.batch.map(StringFilterInput::into),
+            expiry_date: f.expiry_date.map(DateFilter::from),
+            location_code: f.location_code.map(StringFilterInput::into),
+            manufacture_date: f.manufacture_date.map(DateFilter::from),
         }
     }
 }
@@ -102,6 +111,8 @@ pub enum InvoiceLineSortFieldInput {
     PackSize,
     /// Invoice line item stock location name
     LocationName,
+    /// Invoice line manufacture date
+    ManufactureDate,
     /// Units requested for the line's item on the invoice's linked requisition
     RequestedQuantity,
 }
@@ -137,14 +148,40 @@ pub fn invoice_lines(
     sort: Option<Vec<InvoiceLineSortInput>>,
     report_sort: Option<PrintReportSortInput>,
 ) -> Result<InvoiceLinesResponse> {
-    let user = validate_auth(
+    let filter = filter.map(InvoiceLineFilter::from);
+
+    // Store access first: working out the permissions below looks invoices up, and the refusal
+    // names the permission it wanted, so it would tell someone without access whether an ID
+    // exists in the store and what kind of record it is.
+    validate_auth(
         ctx,
         &ResourceAccessRequest {
-            resource: Resource::QueryStocktake,
+            resource: Resource::StoreAccess,
             store_id: Some(store_id.to_string()),
             require_central_standalone: false,
         },
     )?;
+
+    // The view permission for each kind of invoice whose lines the filter can return (#2603)
+    let mut resources = {
+        let connection = ctx.service_provider().connection()?;
+        invoice_lines_resources(&connection, store_id, filter.as_ref())?
+    }
+    .into_iter();
+    let check = |resource| {
+        validate_auth(
+            ctx,
+            &ResourceAccessRequest {
+                resource,
+                store_id: Some(store_id.to_string()),
+                require_central_standalone: false,
+            },
+        )
+    };
+    let user = check(resources.next().unwrap_or(Resource::QueryInvoice))?;
+    for resource in resources {
+        check(resource)?;
+    }
 
     let service_provider = ctx.service_provider();
     let service_ctx = service_provider.context(store_id.to_string(), user.user_id)?;
@@ -158,7 +195,7 @@ pub fn invoice_lines(
         &service_ctx,
         store_id,
         page.map(PaginationOption::from),
-        filter.map(InvoiceLineFilter::from),
+        filter,
         sort.map(|s| s.to_domain()),
     );
 

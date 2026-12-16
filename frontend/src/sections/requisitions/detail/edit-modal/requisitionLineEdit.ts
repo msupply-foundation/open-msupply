@@ -45,6 +45,9 @@ export type EditorLine = {
   /** The customer's volume snapshot on a storage-restricted transferred line
    *  (rules › volume guidance); null on a manual line. */
   availableVolumeAtLocationType: RequisitionDetailLineFragment['availableVolumeAtLocationType'];
+  /** The months of stock on the customer's internal order line; null with no
+   *  linked order line or no customer consumption. */
+  linkedMonthsOfStock: number | null;
   // The editable draft's seed values.
   supplyQuantity: number;
   requestedQuantity: number;
@@ -129,6 +132,7 @@ export const buildAddPreview = async (
     alreadyIssued: 0,
     forecast: null,
     availableVolumeAtLocationType: null,
+    linkedMonthsOfStock: null,
     supplyQuantity: 0,
     requestedQuantity: 0,
     availableStockOnHand: 0,
@@ -165,6 +169,8 @@ export const editorLineFromLine = (
   alreadyIssued: line.alreadyIssued,
   forecast: line,
   availableVolumeAtLocationType: line.availableVolumeAtLocationType,
+  linkedMonthsOfStock:
+    line.linkedRequisitionLine?.itemStats.availableMonthsOfStockOnHand ?? null,
   supplyQuantity: line.supplyQuantity,
   requestedQuantity: line.requestedQuantity,
   availableStockOnHand: line.availableStockOnHand,
@@ -291,7 +297,7 @@ export type LineStats = Extract<
   { __typename: 'ResponseRequisitionStatsNode' }
 >;
 
-// What the stats tabs can show (OMS-REG-DIST-06.49, #2795). Only 'ready' has
+// What the stats tabs can show (OMS-REG-DIST-06.51, #2795). Only 'ready' has
 // figures: drawing the charts from missing stats would read as zero stock
 // ("There is currently no stock available"), which is false for a new line,
 // while the read is under way, and after it has failed.

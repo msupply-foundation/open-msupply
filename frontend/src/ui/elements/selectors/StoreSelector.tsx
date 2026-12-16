@@ -323,6 +323,7 @@ export const StoreSelector = (props: {
             presentational wrapper is what pairs the two. */}
         <div
           class={styles.list}
+          data-scroll-rail=""
           role="listbox"
           aria-label={t('heading.select-store')}
         >

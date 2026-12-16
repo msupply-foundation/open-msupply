@@ -25,7 +25,7 @@ const ICONS: Record<AlertSeverity, Component<IconProps>> = {
   neutral: InfoIcon,
 };
 
-export interface AlertProps {
+interface AlertBaseProps {
   severity: AlertSeverity;
   /**
    * Replaces the severity's default glyph (by intent — e.g. a completed
@@ -33,21 +33,6 @@ export interface AlertProps {
    */
   icon?: Component<IconProps>;
   children: JSX.Element;
-  /**
-   * Compact footprint — the ui-standards `fb-banner--compact`: the same alert
-   * (severity, tint, icon), shrunk to an inline chip (single line while it
-   * fits, wrapping once it hits the container) for a page-header meta strip
-   * carrying persistent, low-urgency context (read-only
-   * / auto-created record, locked document) that shouldn't cost a content row.
-   * Not for errors or anything the user must act on — those keep full width.
-   */
-  compact?: boolean;
-  /**
-   * Hold a compact chip to ONE line, cutting an over-long message off with an
-   * ellipsis instead of wrapping — for a host whose height must not move when
-   * the chip appears (the content footer's message slot). With `compact` only.
-   */
-  truncate?: boolean;
   /**
    * `false` when the host is already a live region that announces what lands
    * in it (ContentFooterMessage): the alert then drops its own `role="alert"`,
@@ -60,6 +45,46 @@ export interface AlertProps {
    * e2e/TESTIDS.md). */
   testId?: string;
 }
+
+/**
+ * A full-width alert: a banner, or a `line`. `compact` and `truncate` belong
+ * to the chip (below), so the type keeps `line` and `compact` apart.
+ */
+interface FullAlertProps extends AlertBaseProps {
+  /**
+   * `banner` (the default): the pale tinted panel. `line`: no panel at all —
+   * the severity's icon, toned, before body-coloured text, sitting on
+   * whatever the page is — for a notice that should not read as a filled
+   * banner beside other marks in the same tone (a tender page's "Needed
+   * before you confirm" line under the step's amber "!"). Not with
+   * `compact`, which is a chip.
+   */
+  appearance?: 'banner' | 'line';
+  compact?: false;
+  truncate?: never;
+}
+
+/** The compact chip: always a banner's look, never a `line`. */
+interface CompactAlertProps extends AlertBaseProps {
+  /**
+   * Compact footprint — the ui-standards `fb-banner--compact`: the same alert
+   * (severity, tint, icon), shrunk to an inline chip (single line while it
+   * fits, wrapping once it hits the container) for a page-header meta strip
+   * carrying persistent, low-urgency context (read-only
+   * / auto-created record, locked document) that shouldn't cost a content row.
+   * Not for errors or anything the user must act on — those keep full width.
+   */
+  compact: true;
+  /**
+   * Hold a compact chip to ONE line, cutting an over-long message off with an
+   * ellipsis instead of wrapping — for a host whose height must not move when
+   * the chip appears (the content footer's message slot). With `compact` only.
+   */
+  truncate?: boolean;
+  appearance?: 'banner';
+}
+
+export type AlertProps = FullAlertProps | CompactAlertProps;
 
 /*
  * Alert panel — hand-rolled, one <div> + CSS, no library (the current app
@@ -79,6 +104,7 @@ export const Alert = (props: AlertProps) => (
         props.compact === true && props.truncate === true,
     }}
     data-severity={props.severity}
+    data-appearance={props.appearance === 'line' ? 'line' : undefined}
     data-compact={props.compact ? '' : undefined}
     data-testid={props.testId}
     role={props.announce === false ? undefined : 'alert'}
