@@ -97,6 +97,11 @@ pub(crate) fn generate(
         update_invoice.name_id = other_party.name_row.id;
     }
 
+    let currency_changed = patch.currency_id.is_some() || patch.currency_rate.is_some();
+    // The modals send the rate with every currency save, changed or not
+    let rate_changed = patch
+        .currency_rate
+        .is_some_and(|rate| rate != existing_invoice.currency_rate);
     update_invoice.currency_id = patch.currency_id.or(update_invoice.currency_id);
     update_invoice.currency_rate = patch.currency_rate.unwrap_or(update_invoice.currency_rate);
     update_invoice.charges_local_currency = patch
@@ -213,7 +218,9 @@ pub(crate) fn generate(
         None
     };
 
-    let update_currency_for_lines = if patch.currency_rate.is_some() {
+    // A new currency or rate re-prices every line in it, service charges included
+    // (#2997): the foreign currency total adds up the lines' foreign prices.
+    let update_currency_for_lines = if currency_changed {
         Some(generate_foreign_currency_before_tax_for_lines(
             connection,
             &update_invoice.id,
@@ -237,6 +244,7 @@ pub(crate) fn generate(
             purchase_order_id,
             update_invoice.currency_id.clone(),
             &update_invoice.currency_rate,
+            rate_changed,
             update_invoice.charges_foreign_currency,
             update_invoice.charges_local_currency,
         )?),
@@ -281,9 +289,16 @@ fn generate_tax_update_for_lines(
     let mut result = Vec::new();
     for invoice_line in invoice_lines {
         let mut invoice_line_row = invoice_line.invoice_line_row;
-        invoice_line_row.tax_percentage = tax_percentage;
-        invoice_line_row.total_after_tax =
+        let total_after_tax =
             calculate_total_after_tax(invoice_line_row.total_before_tax, tax_percentage);
+        // Runs on every save of a taxed shipment: only write (and sync) lines it changes
+        if invoice_line_row.tax_percentage == tax_percentage
+            && invoice_line_row.total_after_tax == total_after_tax
+        {
+            continue;
+        }
+        invoice_line_row.tax_percentage = tax_percentage;
+        invoice_line_row.total_after_tax = total_after_tax;
         result.push(invoice_line_row);
     }
 
@@ -299,18 +314,25 @@ fn generate_foreign_currency_before_tax_for_lines(
     let invoice_lines = InvoiceLineRepository::new(connection).query_by_filter(
         InvoiceLineFilter::new()
             .invoice_id(EqualFilter::equal_to(invoice_id.to_string()))
-            .r#type(InvoiceLineType::StockIn.equal_to()),
+            .r#type(EqualFilter::equal_any(vec![
+                InvoiceLineType::StockIn,
+                InvoiceLineType::Service,
+            ])),
     )?;
 
     let mut result = Vec::new();
     for invoice_line in invoice_lines {
         let mut invoice_line_row = invoice_line.invoice_line_row;
-        invoice_line_row.foreign_currency_price_before_tax = calculate_foreign_currency_total(
+        let foreign_currency_price_before_tax = calculate_foreign_currency_total(
             connection,
             invoice_line_row.total_before_tax,
             currency_id.clone(),
             currency_rate,
         )?;
+        if invoice_line_row.foreign_currency_price_before_tax == foreign_currency_price_before_tax {
+            continue;
+        }
+        invoice_line_row.foreign_currency_price_before_tax = foreign_currency_price_before_tax;
         result.push(invoice_line_row);
     }
 
@@ -337,6 +359,7 @@ fn generate_cost_price_update_for_lines(
     purchase_order_id: &str,
     currency_id: Option<String>,
     currency_rate: &f64,
+    rate_changed: bool,
     charges_foreign_currency: f64,
     charges_local_currency: f64,
 ) -> Result<Vec<InvoiceLineRow>, UpdateInboundShipmentError> {
@@ -356,8 +379,10 @@ fn generate_cost_price_update_for_lines(
     // Any store's reads: the shipment's own order and its lines, which the shipment was
     // linked to after a store check
     let po_line_repo = PurchaseOrderLineRowRepository::new(connection);
-    let supplier_discount_factor = PurchaseOrderRowRepository::new(connection)
-        .find_one_by_id_any_store(purchase_order_id)?
+    let purchase_order =
+        PurchaseOrderRowRepository::new(connection).find_one_by_id_any_store(purchase_order_id)?;
+    let supplier_discount_factor = purchase_order
+        .as_ref()
         .map(|order| order.supplier_discount_factor())
         .unwrap_or(1.0);
 
@@ -426,6 +451,56 @@ fn generate_cost_price_update_for_lines(
         }
 
         result.push(row);
+    }
+
+    // A service charge carried from the order keeps the order's amount in the foreign
+    // currency, so it's priced in local currency at the shipment's rate, as the stock
+    // lines are (#2997). No supplier discount or charges on a service charge, as when
+    // it was added from the order. Other service charges follow the rate in
+    // generate_foreign_currency_before_tax_for_lines.
+    // - Only while the shipment is in the order's currency: in any other currency the
+    //   order's amount means nothing, so the charge keeps its local total.
+    // - A new rate re-prices it, replacing an amount edited on the shipment.
+    // - Otherwise (the same rate saved again, or the charges changed) only a charge
+    //   still holding the order's amount is re-priced, which matters when it was priced
+    //   at the order's rate rather than the shipment's (#3018); an edited one is kept.
+    let in_order_currency = purchase_order
+        .as_ref()
+        .is_some_and(|order| order.currency_id.is_some() && order.currency_id == currency_id);
+    if !in_order_currency {
+        return Ok(result);
+    }
+    let service_lines = InvoiceLineRepository::new(connection).query_by_filter(
+        InvoiceLineFilter::new()
+            .invoice_id(EqualFilter::equal_to(invoice_id.to_string()))
+            .r#type(InvoiceLineType::Service.equal_to()),
+    )?;
+    for service_line in service_lines {
+        let saved = service_line.invoice_line_row;
+        let mut row = saved.clone();
+        let Some(po_line_id) = &row.purchase_order_line_id else {
+            continue;
+        };
+        let Some(po_line) = po_line_repo.find_one_by_id_any_store(po_line_id)? else {
+            continue;
+        };
+        let holds_order_amount = row
+            .foreign_currency_price_before_tax
+            .is_some_and(|foreign| (foreign - po_line.line_total).abs() < 0.000001);
+        if !rate_changed && !holds_order_amount {
+            continue;
+        }
+        row.total_before_tax = po_line.line_total * safe_rate;
+        row.total_after_tax = calculate_total_after_tax(row.total_before_tax, row.tax_percentage);
+        row.foreign_currency_price_before_tax = calculate_foreign_currency_total(
+            connection,
+            row.total_before_tax,
+            currency_id.clone(),
+            &safe_rate,
+        )?;
+        if row != saved {
+            result.push(row);
+        }
     }
 
     Ok(result)

@@ -33,7 +33,11 @@ import { isExternalScope, type InboundScope } from '../inboundShipmentScope';
 import { DeleteInboundShipmentAction } from './actions/DeleteInboundShipmentAction';
 import { DuplicateInboundShipmentAction } from './actions/DuplicateInboundShipmentAction';
 import { DefaultDonorModal } from './modals/DefaultDonorModal';
-import { CurrencyModal } from '../../../domain/invoice';
+import {
+  CurrencyModal,
+  foreignCurrencyTotal,
+  formatForeignTotal,
+} from '../../../domain/invoice';
 import { poLabel, ioLabel } from '../linkedOrder';
 import { RecordLink } from '../../../ui/elements/typography/RecordLink';
 
@@ -314,19 +318,25 @@ export const InboundShipmentSidePanel: Component<
             />
           </span>
         </FieldRow>
-        <Show when={props.node.currency && !props.node.currency.isHomeCurrency}>
-          <FieldRow label={t('label.foreign-currency-total')}>
-            <span>
-              {formatCurrency(
-                pricing().foreignCurrencyTotalAfterTax ?? 0,
-                props.node.currency?.code
-              )}
-            </span>
-          </FieldRow>
-        </Show>
+        {/* A dash in the home currency (ui-surface § Foreign currency) */}
+        <FieldRow
+          label={t('label.foreign-currency-total')}
+          readOnly
+          valueTestId="foreign-currency-total"
+        >
+          {formatForeignTotal(
+            foreignCurrencyTotal(
+              pricing().foreignCurrencyTotalAfterTax,
+              props.node.currency
+            ),
+            props.node.currency?.code
+          )}
+        </FieldRow>
 
         <FieldRow label={t('heading.grand-total')}>
-          <strong>{formatCurrency(pricing().totalAfterTax)}</strong>
+          <strong data-testid="grand-total-field">
+            {formatCurrency(pricing().totalAfterTax)}
+          </strong>
         </FieldRow>
       </SidePanelSection>
 

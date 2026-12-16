@@ -1,5 +1,7 @@
 use diesel::{prelude::*, sql_types::BigInt};
 
+use super::Version;
+
 use crate::{
     ChangelogCondition, ChangelogRepository, ChangelogTableName, Description, FilterBuilder,
     RepositoryError, StorageConnection, db_diesel::changelog::changelog::changelog_with_links,
@@ -70,6 +72,38 @@ pub(crate) fn pull_has_started(connection: &StorageConnection) -> anyhow::Result
     .get_result(connection.lock().connection())
     .optional()?;
     Ok(v5v6.is_some())
+}
+
+/// True if the fragment `identifier` has run on this database in any of `versions`.
+/// Lets a copy of a fragment in a later version skip work an earlier copy already did.
+/// Pass every earlier copy's migration version, from the migration itself, e.g.
+/// `&[V3_03_04.version(), V3_04_03.version()]`.
+pub(crate) fn fragment_has_run(
+    connection: &StorageConnection,
+    versions: &[Version],
+    identifier: &str,
+) -> anyhow::Result<bool> {
+    #[derive(QueryableByName)]
+    struct Count {
+        #[diesel(sql_type = BigInt)]
+        count: i64,
+    }
+
+    if versions.is_empty() {
+        return Ok(false);
+    }
+    let keys = versions
+        .iter()
+        .map(|version| format!("'{version}-{identifier}'"))
+        .collect::<Vec<_>>()
+        .join(", ");
+
+    let result: Count = diesel::sql_query(format!(
+        "SELECT COUNT(*) AS count FROM migration_fragment_log \
+         WHERE version_and_identifier IN ({keys})"
+    ))
+    .get_result(connection.lock().connection())?;
+    Ok(result.count > 0)
 }
 
 /// Seed a `sync_request` that re-pulls every row of `table_name` (from cursor 0)
@@ -215,4 +249,37 @@ async fn check_change_log_update() {
         cursor,
         ChangelogRepository::new(&connection).max_cursor().unwrap()
     );
+}
+
+#[cfg(test)]
+#[actix_rt::test]
+async fn fragment_has_run_once_logged() {
+    use crate::test_db::*;
+    use diesel::connection::SimpleConnection;
+
+    let SetupResult { connection, .. } = setup_test(SetupOption {
+        db_name: "fragment_has_run_once_logged",
+        ..Default::default()
+    })
+    .await;
+
+    let earlier = Version::from_str("9.9.8");
+    let other = Version::from_str("9.9.7");
+    let fragment = "made_up_fragment";
+    assert!(!fragment_has_run(&connection, &[other.clone(), earlier.clone()], fragment).unwrap());
+
+    connection
+        .lock()
+        .connection()
+        .batch_execute(
+            "INSERT INTO migration_fragment_log (version_and_identifier, datetime) \
+             VALUES ('9.9.8-made_up_fragment', '2026-01-01 00:00:00');",
+        )
+        .unwrap();
+
+    // Logged in one of the versions asked about
+    assert!(fragment_has_run(&connection, &[other.clone(), earlier], fragment).unwrap());
+    // The same fragment in another version is a different fragment
+    assert!(!fragment_has_run(&connection, &[other], fragment).unwrap());
+    assert!(!fragment_has_run(&connection, &[], fragment).unwrap());
 }

@@ -29,7 +29,11 @@ import { ShippingMethodSelect } from '../../../domain/shippingMethod';
 import { DeleteShipmentAction } from './actions';
 import { DuplicateShipmentAction } from '../list/actions/DuplicateShipmentAction';
 import { PickedDateField } from './PickedDateField';
-import { CurrencyModal } from '../../../domain/invoice';
+import {
+  CurrencyModal,
+  foreignCurrencyTotal,
+  formatForeignTotal,
+} from '../../../domain/invoice';
 import { isDeletable } from '../outboundStatus';
 import { changeShipmentCurrency, type OutboundNode } from './outboundUpdate';
 import { graphqlFetch } from '../../../api/graphql';
@@ -346,7 +350,9 @@ export const OutboundSidePanel: Component<OutboundSidePanelProps> = props => {
             </Text>
           }
         >
-          <Text variant="body">{money(pricing().totalAfterTax)}</Text>
+          <Text variant="body" data-testid="grand-total-field">
+            {money(pricing().totalAfterTax)}
+          </Text>
         </FieldRow>
 
         {/* Foreign currency — always shown (rules.md § pricing): code · rate
@@ -382,13 +388,14 @@ export const OutboundSidePanel: Component<OutboundSidePanelProps> = props => {
           </Text>
         </FieldRow>
         <FieldRow label={t('label.total')}>
-          <Text variant="body">
-            {pricing().foreignCurrencyTotalAfterTax != null
-              ? formatCurrency(
-                  pricing().foreignCurrencyTotalAfterTax!,
-                  props.node.currency?.code
-                )
-              : '—'}
+          <Text variant="body" data-testid="foreign-currency-total">
+            {formatForeignTotal(
+              foreignCurrencyTotal(
+                pricing().foreignCurrencyTotalAfterTax,
+                props.node.currency
+              ),
+              props.node.currency?.code
+            )}
           </Text>
         </FieldRow>
       </SidePanelSection>
