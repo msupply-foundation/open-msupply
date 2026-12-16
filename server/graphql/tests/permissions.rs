@@ -7,9 +7,9 @@ use repository::{
     InvoiceRow, InvoiceType, PermissionType, StorageConnectionManager, UserPermissionRow,
     UserPermissionRowRepository,
     mock::{
-        MockData, MockDataInserts, mock_asset_b, mock_inbound_shipment_a, mock_item_b,
-        mock_name_a, mock_outbound_shipment_a, mock_prescription_a, mock_purchase_order_a,
-        mock_store_a, mock_store_b, mock_supplier_return_a,
+        MockData, MockDataInserts, mock_asset_b, mock_inbound_shipment_a, mock_item_b, mock_name_a,
+        mock_outbound_shipment_a, mock_prescription_a, mock_purchase_order_a, mock_store_a,
+        mock_store_b, mock_supplier_return_a,
     },
 };
 use service::{
