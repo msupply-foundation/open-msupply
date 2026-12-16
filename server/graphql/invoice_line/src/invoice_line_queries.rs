@@ -18,13 +18,13 @@ use graphql_types::types::{
 };
 use repository::{
     DateFilter, DatetimeFilter, EqualFilter, InvoiceLineFilter, InvoiceLineSort,
-    InvoiceLineSortField, InvoiceLineType, InvoiceRowRepository, InvoiceStatus, InvoiceType,
-    PaginationOption, StringFilter,
+    InvoiceLineSortField, InvoiceLineType, InvoiceStatus, InvoiceType, PaginationOption,
+    StringFilter,
 };
 use service::{
     auth::{
         Resource, ResourceAccessRequest, invoice_lines_resources, invoice_view_resource,
-        stock_out_edit_resource,
+        stock_out_edit_resource, store_invoice,
     },
     invoice_line::query::GetInvoiceLinesError,
 };
@@ -249,9 +249,8 @@ pub fn draft_outbound_lines(
     // to the outbound permission, and the service then returns not found.
     let invoice = {
         let connection = ctx.service_provider().connection()?;
-        InvoiceRowRepository::new(&connection).find_one_by_id(invoice_id)?
-    }
-    .filter(|invoice| invoice.store_id == store_id);
+        store_invoice(&connection, store_id, invoice_id)?
+    };
     let resource = invoice
         .as_ref()
         .map(invoice_view_resource)

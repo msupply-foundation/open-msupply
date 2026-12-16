@@ -6,8 +6,8 @@
 use std::collections::HashMap;
 
 use repository::{
-    EqualFilter, InvoiceLineFilter, InvoiceRow, InvoiceRowRepository, InvoiceType, RepositoryError,
-    StorageConnection,
+    EqualFilter, InvoiceFilter, InvoiceLineFilter, InvoiceRepository, InvoiceRow, InvoiceType,
+    RepositoryError, StorageConnection,
 };
 
 use super::Resource;
@@ -54,6 +54,25 @@ pub fn invoice_view_resource(invoice: &InvoiceRow) -> Resource {
     invoice_kind_view_resource(&invoice.r#type, invoice.purchase_order_id.is_some())
 }
 
+/// The invoice `id` if it's in `store_id`. Another store's invoice reads as missing, the same
+/// as an ID that doesn't exist, since the store is part of the query.
+///
+/// Like [`store_invoice_view_resources`], this reads before any permission check, so callers
+/// check store access first.
+pub fn store_invoice(
+    connection: &StorageConnection,
+    store_id: &str,
+    id: &str,
+) -> Result<Option<InvoiceRow>, RepositoryError> {
+    Ok(InvoiceRepository::new(connection)
+        .query_one(
+            InvoiceFilter::new()
+                .id(EqualFilter::equal_to(id.to_string()))
+                .store_id(EqualFilter::equal_to(store_id.to_string())),
+        )?
+        .map(|invoice| invoice.invoice_row))
+}
+
 /// The view permissions for every invoice of a type. The inbound type covers shipments from a
 /// purchase order too, so it needs both inbound permissions.
 pub fn invoice_type_view_resources(invoice_type: &InvoiceType) -> Vec<Resource> {
@@ -79,11 +98,14 @@ pub fn store_invoice_view_resources(
     store_id: &str,
     ids: &[String],
 ) -> Result<Vec<Resource>, RepositoryError> {
-    let invoices: HashMap<String, InvoiceRow> = InvoiceRowRepository::new(connection)
-        .find_many_by_id(ids)?
+    let invoices: HashMap<String, InvoiceRow> = InvoiceRepository::new(connection)
+        .query_by_filter(
+            InvoiceFilter::new()
+                .id(EqualFilter::equal_any(ids.to_vec()))
+                .store_id(EqualFilter::equal_to(store_id.to_string())),
+        )?
         .into_iter()
-        .filter(|invoice| invoice.store_id == store_id)
-        .map(|invoice| (invoice.id.clone(), invoice))
+        .map(|invoice| (invoice.invoice_row.id.clone(), invoice.invoice_row))
         .collect();
     let mut resources = Vec::new();
     // The database returns the invoices in no set order (SQLite and Postgres differ), so follow

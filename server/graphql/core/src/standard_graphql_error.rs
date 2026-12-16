@@ -130,8 +130,13 @@ fn auth_error_to_gql_err(
 /// Whether the user may use the resource, without refusing the request when they can't: for
 /// showing what a user can do, or holding back what only some users get. "No" covers both a
 /// missing permission and a write to a store hosted on another site, since that write is refused
-/// too. A user who isn't signed in is still refused.
+/// too, and so does a request that needs a standalone central server on any other site. A user
+/// who isn't signed in is still refused.
 pub fn has_access(ctx: &Context<'_>, access_request: &ResourceAccessRequest) -> Result<bool> {
+    if access_request.require_central_standalone && !CentralServerConfig::is_standalone_central() {
+        return Ok(false);
+    }
+
     let service_provider = ctx.service_provider();
     let service_ctx = service_provider.basic_context()?;
 

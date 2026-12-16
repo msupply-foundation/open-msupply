@@ -1639,7 +1639,6 @@ const CLASSIFICATION: &[(&str, &[(&str, Class)])] = &[
 #[rustfmt::skip]
 const NOT_YET_EXECUTED: &[(&str, &str, Kind)] = &[
     ("Queries.invoice", "id", K::Invoice),
-    ("Queries.draftStockOutLines", "invoiceId", K::Invoice),
     ("Queries.stocktake", "id", K::Stocktake),
     ("Queries.stocktakeLines", "stocktakeId", K::Stocktake),
     ("Queries.items", "filter.notInRecord.id", K::Record),
@@ -1852,7 +1851,7 @@ const NOT_YET_EXECUTED: &[(&str, &str, Kind)] = &[
 ];
 
 /// The most entries [`NOT_YET_EXECUTED`] may have. Lower it as entries are removed.
-const NOT_YET_EXECUTED_MAX: usize = 211;
+const NOT_YET_EXECUTED_MAX: usize = 210;
 
 #[derive(Debug, Clone, Copy)]
 enum Expect {
@@ -1934,6 +1933,12 @@ fn mock_ids() -> Vec<(&'static str, String)> {
 /// The `StoreOwned` ids this test calls with store B's record, from store A.
 #[rustfmt::skip]
 const EXECUTED: &[Case] = &[
+    Case {
+        field: "Queries.draftStockOutLines",
+        arg: "invoiceId",
+        query: r#"query { draftStockOutLines(storeId: "store_a", itemId: "@item_a", invoiceId: "@b_prescription") { __typename } }"#,
+        expect: Expect::Refused("Invoice not found"),
+    },
     Case {
         field: "Mutations.updateLocation",
         arg: "input.id",
