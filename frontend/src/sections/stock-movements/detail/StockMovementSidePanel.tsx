@@ -125,7 +125,7 @@ export const StockMovementSidePanel: Component<
             hideLabel
             data-testid="comment-field"
             value={props.edit.state.comment}
-            disabled={props.disabled || props.editReason !== undefined}
+            disabled={props.disabled || !!props.editReason}
             onInput={e => props.edit.setField('comment', e.currentTarget.value)}
             onBlur={() => props.edit.flush()}
           />
