@@ -71,6 +71,8 @@ The summary prints one line per step and "Fails at N×" for the first step over 
 
 ### What to fill in
 
+Both files are built on the server from the copy's own data by the SQL and script in [`setup/`](setup/README.md), which also create the test accounts.
+
 - **`data/accounts.json`** (gitignored; copy `data/accounts.example.json`): one entry per test account, `{ "username", "password", "storeIds": [...] }`. Leave `password` out to use `OMS_PASS` for all of them, so no password is written down. Tab *i* uses account *i mod accounts*, and that account's stores in turn. Use ordinary accounts with a typical CIV user's permissions, about 35 stores between them: not the support account (128,325 permission records).
 - **`data/stores.json`** (gitignored; copy `data/stores.example.json`): what each store's tabs can do and the records they use:
   - `dispensary: true` and `patients: [{ id, code }]` for dispensing (the code is typed key by key);
