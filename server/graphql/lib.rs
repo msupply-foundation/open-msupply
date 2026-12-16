@@ -4,8 +4,8 @@ mod logger;
 mod one_sign_in;
 
 use logger::{GraphQLRequestLogger, QueryLogInfo};
-pub use one_sign_in::ONE_SIGN_IN_PER_REQUEST;
-use one_sign_in::OneSignInPerRequest;
+pub use one_sign_in::{NO_SIGN_IN_OVER_WEBSOCKET, ONE_SIGN_IN_PER_REQUEST};
+use one_sign_in::{OneSignInPerRequest, WebSocketConnection};
 
 use std::sync::Mutex;
 use tokio::sync::RwLock;
@@ -444,7 +444,7 @@ const MAX_QUERY_COMPLEXITY: usize = 800;
 
 /// The limits every schema gets: the complexity limit above, and one `authToken` per request
 /// (#2839, see `one_sign_in.rs`).
-fn with_cost_limits<Q, M, S>(builder: SchemaBuilder<Q, M, S>) -> SchemaBuilder<Q, M, S>
+fn with_request_limits<Q, M, S>(builder: SchemaBuilder<Q, M, S>) -> SchemaBuilder<Q, M, S>
 where
     Q: ObjectType + 'static,
     M: ObjectType + 'static,
@@ -495,7 +495,7 @@ impl GraphqlSchema {
 
         // Self requester schema is a copy of operational schema, used for reports
         // needs to be available as data in operational schema
-        let self_requester_schema = with_cost_limits(OperationalSchema::build(
+        let self_requester_schema = with_request_limits(OperationalSchema::build(
             Queries::new(),
             Mutations::new(),
             Subscriptions::default(),
@@ -514,7 +514,7 @@ impl GraphqlSchema {
         let operational_status_ref = Data::new(RwLock::new(operational_status.clone()));
 
         // Operational schema
-        let operational_builder = with_cost_limits(OperationalSchema::build(
+        let operational_builder = with_request_limits(OperationalSchema::build(
             Queries::new(),
             Mutations::new(),
             Subscriptions::default(),
@@ -532,7 +532,7 @@ impl GraphqlSchema {
         .extension(GraphQLRequestLogger);
 
         // Initialisation schema should ony need service_provider
-        let initialisation_builder = with_cost_limits(InitialisationSchema::build(
+        let initialisation_builder = with_request_limits(InitialisationSchema::build(
             InitialisationQueries,
             InitialisationMutations,
             InitialisationSubscriptions::default(),
@@ -543,7 +543,7 @@ impl GraphqlSchema {
         .data(subscription_broadcast.clone())
         .extension(GraphQLRequestLogger);
 
-        let migration_builder = with_cost_limits(MigrationSchema::build(
+        let migration_builder = with_request_limits(MigrationSchema::build(
             MigrationQueries,
             EmptyMutation,
             EmptySubscription,
@@ -632,6 +632,8 @@ async fn graphql_ws(
                 .and_then(|v| v.as_str())
                 .map(|t| t.strip_prefix("Bearer ").unwrap_or(t).to_string())
                 .or(cookie_token);
+            // No signing in over the WebSocket (#2839, see `one_sign_in.rs`)
+            data.insert(WebSocketConnection);
             if auth_token.is_some() {
                 data.insert(RequestUserData {
                     auth_token,
@@ -819,16 +821,16 @@ mod tests {
     }
 
     fn build_limited_schema() -> Schema<DepthQuery, EmptyMutation, EmptySubscription> {
-        super::with_cost_limits(Schema::build(DepthQuery, EmptyMutation, EmptySubscription))
+        super::with_request_limits(Schema::build(DepthQuery, EmptyMutation, EmptySubscription))
             .finish()
     }
 
     // Regression test for security finding F-2 (issue #362): the schema builders
     // carried no complexity limit, so a degenerate wide document was planned and
-    // (partially) executed before erroring. Pins the `with_cost_limits` helper at
+    // (partially) executed before erroring. Pins the `with_request_limits` helper at
     // the async-graphql validation layer; the four real builders in
     // `GraphqlSchema::new` are covered because they call the same helper (grep
-    // for `with_cost_limits` to verify).
+    // for `with_request_limits` to verify).
     #[actix_web::test]
     async fn query_complexity_is_bounded() {
         let schema = build_limited_schema();

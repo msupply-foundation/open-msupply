@@ -2,9 +2,12 @@
 //! checked (#2839). Without this, aliases let one request try many passwords.
 //!
 //! Runs on the parsed document, before validation and execution, so it covers every way a
-//! request reaches a schema: HTTP POST and the WebSocket (`execute` and `execute_stream` both
-//! parse through the extensions). Batched HTTP requests are already refused by the actix
-//! `GraphQLRequest` extractor.
+//! request reaches a schema (`execute` and `execute_stream` both parse through the extensions).
+//! Batched HTTP requests are already refused by the actix `GraphQLRequest` extractor.
+//!
+//! Over the WebSocket every message is its own request, and one connection can send any number
+//! at once, so there `authToken` is refused altogether. No client signs in that way: they sign in
+//! over HTTP and use the WebSocket for subscriptions.
 
 use std::{
     collections::{HashMap, HashSet},
@@ -26,6 +29,12 @@ use async_graphql::{
 const SIGN_IN_FIELD: &str = "authToken";
 
 pub const ONE_SIGN_IN_PER_REQUEST: &str = "A request may contain only one authToken";
+
+pub const NO_SIGN_IN_OVER_WEBSOCKET: &str =
+    "Sign in over HTTP: authToken isn't accepted over the WebSocket";
+
+/// Put in a WebSocket connection's data, so requests on it can't sign in
+pub struct WebSocketConnection;
 
 pub struct OneSignInPerRequest;
 
@@ -63,7 +72,12 @@ impl Extension for OneSignInExtension {
     ) -> ServerResult<ExecutableDocument> {
         let document = next.run(ctx, query, variables).await?;
         let operation_name = self.operation_name.lock().unwrap().clone();
-        if sign_ins(&document, operation_name.as_deref()) > 1 {
+        let sign_ins = sign_ins(&document, operation_name.as_deref());
+        if sign_ins > 0 && ctx.data_opt::<WebSocketConnection>().is_some() {
+            log::warn!("Refused a GraphQL request holding {SIGN_IN_FIELD} over the WebSocket");
+            return Err(ServerError::new(NO_SIGN_IN_OVER_WEBSOCKET, None));
+        }
+        if sign_ins > 1 {
             log::warn!("Refused a GraphQL request holding more than one {SIGN_IN_FIELD}");
             return Err(ServerError::new(ONE_SIGN_IN_PER_REQUEST, None));
         }
@@ -391,14 +405,22 @@ mod tests {
 
     #[test]
     fn nested_spreads_are_counted_once_per_fragment() {
-        // 2^40 spreads if expanded. Past async-graphql's depth limit, so counted directly.
-        let document = async_graphql::parser::parse_query(nested_spreads(40)).unwrap();
-        assert_eq!(sign_ins(&document, None), 2);
+        // 2^40 spreads if expanded. Past async-graphql's depth limit, so counted directly. On a
+        // thread with a time limit, so counting every spread fails the test instead of hanging.
+        let (sender, receiver) = std::sync::mpsc::channel();
+        std::thread::spawn(move || {
+            let document = async_graphql::parser::parse_query(nested_spreads(40)).unwrap();
+            sender.send(sign_ins(&document, None)).unwrap();
+        });
+        let count = receiver
+            .recv_timeout(std::time::Duration::from_secs(10))
+            .expect("counting took too long: fragments aren't counted once each");
+        assert_eq!(count, 2);
     }
 
     /// The WebSocket transport runs queries through `execute_stream`
     #[actix_rt::test]
-    async fn the_websocket_path_is_refused_too() {
+    async fn the_stream_path_is_refused_too() {
         let (schema, runs) = schema();
         let responses: Vec<_> = schema
             .execute_stream(
@@ -419,5 +441,28 @@ mod tests {
             .await;
         assert!(responses[0].errors.is_empty(), "{:?}", responses[0]);
         assert_eq!(runs.0.load(Ordering::SeqCst), 1);
+    }
+
+    /// A request on a WebSocket connection can't sign in at all
+    #[actix_rt::test]
+    async fn a_sign_in_over_the_websocket_is_refused() {
+        let (schema, runs) = schema();
+        for query in [
+            r#"{ authToken(username: "u", password: "a") }"#,
+            r#"{ a: authToken(username: "u", password: "a") b: authToken(username: "u", password: "b") }"#,
+        ] {
+            let responses: Vec<_> = schema
+                .execute_stream(Request::new(query).data(WebSocketConnection))
+                .collect()
+                .await;
+            assert_eq!(responses.len(), 1);
+            assert_eq!(responses[0].errors[0].message, NO_SIGN_IN_OVER_WEBSOCKET);
+        }
+        assert_eq!(runs.0.load(Ordering::SeqCst), 0);
+
+        let response = schema
+            .execute(Request::new("{ serverVersion }").data(WebSocketConnection))
+            .await;
+        assert!(response.errors.is_empty(), "{response:?}");
     }
 }

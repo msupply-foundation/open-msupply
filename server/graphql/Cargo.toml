@@ -73,6 +73,7 @@ actix-rt = { workspace = true }
 assert-json-diff = { workspace = true }
 bcrypt = "0.19.0"
 scraper = "0.26.0"
+tungstenite = "0.28.0"
 
 [features]
 default = ["sqlite"]

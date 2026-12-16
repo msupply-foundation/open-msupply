@@ -1,15 +1,15 @@
 //! One `authToken` per request (#2839), through the server's own `/graphql` routes.
 //!
 //! The counting itself (aliases, fragments, `operationName`, the WebSocket's `execute_stream`)
-//! is tested in `graphql/one_sign_in.rs`. These check the HTTP routes: POST, batched POST and
-//! GET, and that a refused request starts no sign-in.
+//! is tested in `graphql/one_sign_in.rs`. These check the routes: POST, batched POST, GET and
+//! the WebSocket, and that a refused request starts no sign-in.
 use std::{
     sync::{Arc, Mutex, RwLock},
     time::{Duration, Instant},
 };
 
 use actix_web::{
-    App,
+    App, HttpServer,
     body::to_bytes,
     dev::{Service, ServiceResponse},
     http::{StatusCode, header::SET_COOKIE},
@@ -17,8 +17,8 @@ use actix_web::{
     web::Data,
 };
 use graphql::{
-    GraphSchemaData, GraphqlSchema, ONE_SIGN_IN_PER_REQUEST, OperationalStatus,
-    attach_graphql_schema,
+    GraphSchemaData, GraphqlSchema, NO_SIGN_IN_OVER_WEBSOCKET, ONE_SIGN_IN_PER_REQUEST,
+    OperationalStatus, attach_graphql_schema,
 };
 use graphql_core::loader::{LoaderRegistry, get_loaders};
 use repository::{
@@ -322,4 +322,94 @@ async fn one_sign_in_still_works() {
         "took {:?}",
         wrong_password.took
     );
+}
+
+/// Sends each query as a `subscribe` on one `graphql-transport-ws` connection to `port`, all at
+/// once, and returns each one's first `next` payload, in the same order.
+fn over_websocket(port: u16, queries: &[String]) -> Vec<Value> {
+    use tungstenite::{Message, client::IntoClientRequest, stream::MaybeTlsStream};
+
+    let mut request = format!("ws://127.0.0.1:{port}/graphql/ws")
+        .into_client_request()
+        .unwrap();
+    request.headers_mut().insert(
+        "Sec-WebSocket-Protocol",
+        "graphql-transport-ws".parse().unwrap(),
+    );
+    let (mut socket, _) = tungstenite::connect(request).unwrap();
+    if let MaybeTlsStream::Plain(stream) = socket.get_ref() {
+        stream
+            .set_read_timeout(Some(Duration::from_secs(20)))
+            .unwrap();
+    }
+    let mut send = |message: Value| socket.send(Message::text(message.to_string())).unwrap();
+    send(json!({ "type": "connection_init", "payload": {} }));
+    for (id, query) in queries.iter().enumerate() {
+        send(json!({ "id": id.to_string(), "type": "subscribe", "payload": { "query": query } }));
+    }
+
+    let mut payloads = vec![Value::Null; queries.len()];
+    let mut complete = 0;
+    while complete < queries.len() {
+        let Message::Text(text) = socket.read().unwrap() else {
+            continue;
+        };
+        let message: Value = serde_json::from_str(&text).unwrap();
+        let id = || message["id"].as_str().unwrap().parse::<usize>().unwrap();
+        match message["type"].as_str().unwrap() {
+            "next" if payloads[id()].is_null() => payloads[id()] = message["payload"].clone(),
+            "complete" => complete += 1,
+            "error" => panic!("{message}"),
+            _ => {}
+        }
+    }
+    payloads
+}
+
+#[actix_rt::test]
+async fn the_websocket_refuses_sign_in() {
+    let (schema, session_store) = setup("one_sign_in_websocket").await;
+    let server =
+        HttpServer::new(move || App::new().configure(attach_graphql_schema(schema.clone())))
+            .workers(1)
+            .bind(("127.0.0.1", 0))
+            .unwrap();
+    let port = server.addrs()[0].port();
+    let server = server.run();
+    let handle = server.handle();
+    actix_rt::spawn(server);
+
+    // One connection, so one request a proxy sees, holding several messages that run at once:
+    // a single sign-in with the right password, two sign-ins, and a query without one
+    let sign_in = format!(
+        "authToken(username: \"username_a\", password: \"{PASSWORD}\") {{ {SIGN_IN_FIELDS} }}"
+    );
+    let queries = vec![
+        format!("query {{ {sign_in} }}"),
+        format!("query {{ a: {sign_in} b: {sign_in} }}"),
+        "query { serverVersion }".to_string(),
+    ];
+    let (sender, receiver) = futures::channel::oneshot::channel();
+    let start = Instant::now();
+    std::thread::spawn(move || sender.send(over_websocket(port, &queries)).unwrap());
+    let payloads = receiver.await.unwrap();
+    let took = start.elapsed();
+    handle.stop(false).await;
+
+    for refused in &payloads[..2] {
+        assert_eq!(refused["data"], Value::Null, "{refused}");
+        assert_eq!(
+            refused["errors"],
+            json!([{ "message": NO_SIGN_IN_OVER_WEBSOCKET }]),
+            "{refused}"
+        );
+    }
+    assert_eq!(payloads[2]["errors"], Value::Null, "{}", payloads[2]);
+    assert!(
+        payloads[2]["data"]["serverVersion"].is_string(),
+        "{}",
+        payloads[2]
+    );
+    assert!(took < PADDING, "took {took:?}, as long as a failed sign-in");
+    assert_eq!(sessions(&session_store), 0, "the WebSocket signed in");
 }
