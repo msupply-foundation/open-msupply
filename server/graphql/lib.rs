@@ -1,8 +1,11 @@
 #![recursion_limit = "256"]
 
+mod expanded_size;
 mod logger;
 mod one_sign_in;
 
+use expanded_size::ExpandedSizeLimit;
+pub use expanded_size::QUERY_TOO_LARGE;
 use logger::{GraphQLRequestLogger, QueryLogInfo};
 pub use one_sign_in::{NO_SIGN_IN_OVER_WEBSOCKET, ONE_SIGN_IN_PER_REQUEST};
 use one_sign_in::{OneSignInPerRequest, WebSocketConnection};
@@ -442,8 +445,19 @@ pub fn operational_schema_sdl() -> String {
 /// the limit.
 const MAX_QUERY_COMPLEXITY: usize = 800;
 
-/// The limits every schema gets: the complexity limit above, and one `authToken` per request
-/// (#2839, see `one_sign_in.rs`).
+/// Upper bound on how many selections a request holds with every fragment written out in place
+/// (#2839, see `expanded_size.rs`). It's checked before async-graphql's own depth and complexity
+/// checks, whose work grows with that size.
+///
+/// It counts what the complexity limit doesn't: `__typename`, inline fragments and fragment
+/// spreads, one each. A document inside the complexity limit has at most 800 other fields, one
+/// `__typename` per selection set adds at most as many again, and spreads are rarely more than
+/// that, so four times the complexity limit leaves room to spare. Every query this repo ships is
+/// measured against it in `shipped_queries_are_within_the_expanded_size_limit`.
+const MAX_EXPANDED_SIZE: usize = 4 * MAX_QUERY_COMPLEXITY;
+
+/// The limits every schema gets: the complexity and expanded-size limits above, and one
+/// `authToken` per request (#2839, see `one_sign_in.rs`).
 fn with_request_limits<Q, M, S>(builder: SchemaBuilder<Q, M, S>) -> SchemaBuilder<Q, M, S>
 where
     Q: ObjectType + 'static,
@@ -452,6 +466,7 @@ where
 {
     builder
         .limit_complexity(MAX_QUERY_COMPLEXITY)
+        .extension(ExpandedSizeLimit(MAX_EXPANDED_SIZE))
         .extension(OneSignInPerRequest)
 }
 
@@ -796,7 +811,7 @@ impl ExecuteGraphql for PluginExecuteGraphql {
 
 #[cfg(test)]
 mod tests {
-    use super::MAX_QUERY_COMPLEXITY;
+    use super::{MAX_EXPANDED_SIZE, MAX_QUERY_COMPLEXITY, expanded_size};
     use async_graphql::parser::parse_query;
     use async_graphql::parser::types::{FragmentDefinition, Selection, SelectionSet};
     use async_graphql::{EmptyMutation, EmptySubscription, Name, Object, Positioned, Schema};
@@ -1147,6 +1162,100 @@ mod tests {
             worst.0,
             MAX_QUERY_COMPLEXITY,
             worst.1,
+        );
+    }
+
+    // Every query this repo ships, measured against `MAX_EXPANDED_SIZE`: both front ends, the
+    // report and form queries, the country plugins and reports, and the built-in default report
+    // queries. Fragments are pooled across all of them, because a front end's operations spread
+    // fragments defined in other files. Files that aren't queries (a schema, say) are skipped.
+    #[test]
+    fn shipped_queries_are_within_the_expanded_size_limit() {
+        let root = repo_root();
+        let mut files = Vec::new();
+        for dir in [
+            "frontend/src",
+            "client/packages",
+            "plugins",
+            "standard_reports",
+            "standard_forms",
+            "private/reports",
+            "private/plugins",
+        ] {
+            graphql_files_under(&root.join(dir), &mut files);
+        }
+        files.retain(|path| {
+            !path
+                .components()
+                .any(|part| part.as_os_str() == "node_modules")
+        });
+        files.sort();
+
+        let mut sources: Vec<(String, String)> = files
+            .iter()
+            .map(|path| {
+                let label = path
+                    .strip_prefix(&root)
+                    .unwrap_or(path)
+                    .display()
+                    .to_string();
+                (label, std::fs::read_to_string(path).unwrap())
+            })
+            .collect();
+        for query in [
+            service::report::definition::DefaultQuery::Invoice,
+            service::report::definition::DefaultQuery::Stocktake,
+            service::report::definition::DefaultQuery::Requisition,
+        ] {
+            sources.push((
+                format!("built-in default query {query:?}"),
+                service::report::default_queries::get_default_gql_query(query).query,
+            ));
+        }
+
+        let documents: Vec<_> = sources
+            .iter()
+            .filter_map(|(label, source)| Some((label, parse_query(source).ok()?)))
+            .collect();
+        assert!(
+            documents.len() > 200,
+            "expected the shipped queries, parsed {} — has the layout moved?",
+            documents.len()
+        );
+        let mut fragments: HashMap<Name, Positioned<FragmentDefinition>> = HashMap::new();
+        for (_, document) in &documents {
+            for (name, fragment) in &document.fragments {
+                fragments
+                    .entry(name.clone())
+                    .or_insert_with(|| fragment.clone());
+            }
+        }
+
+        let mut worst = (0, String::new());
+        let mut operations = 0;
+        for (label, document) in &documents {
+            for (_, operation) in document.operations.iter() {
+                operations += 1;
+                let size = expanded_size::expanded_size_with_fragments(
+                    [&operation.node.selection_set.node],
+                    &fragments,
+                    MAX_EXPANDED_SIZE,
+                )
+                .unwrap_or_else(|| {
+                    panic!(
+                        "an operation in {label} is over MAX_EXPANDED_SIZE ({MAX_EXPANDED_SIZE})"
+                    )
+                });
+                if size > worst.0 {
+                    worst = (size, label.to_string());
+                }
+            }
+        }
+        println!(
+            "measured {operations} shipped operations in {} documents; largest {} of {MAX_EXPANDED_SIZE} — {}",
+            documents.len(),
+            worst.0,
+            worst.1
         );
     }
 

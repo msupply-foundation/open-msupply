@@ -18,7 +18,7 @@ use actix_web::{
 };
 use graphql::{
     GraphSchemaData, GraphqlSchema, NO_SIGN_IN_OVER_WEBSOCKET, ONE_SIGN_IN_PER_REQUEST,
-    OperationalStatus, attach_graphql_schema,
+    OperationalStatus, QUERY_TOO_LARGE, attach_graphql_schema,
 };
 use graphql_core::loader::{LoaderRegistry, get_loaders};
 use repository::{
@@ -412,4 +412,37 @@ async fn the_websocket_refuses_sign_in() {
     );
     assert!(took < PADDING, "took {took:?}, as long as a failed sign-in");
     assert_eq!(sessions(&session_store), 0, "the WebSocket signed in");
+}
+
+#[actix_rt::test]
+async fn a_fragment_bomb_is_refused_quickly() {
+    let (schema, _) = setup("one_sign_in_fragment_bomb").await;
+    let app = init_service(App::new().configure(attach_graphql_schema(schema))).await;
+
+    // 26 fragments, each spreading the next twice: 2^26 selections written out, from a document
+    // of a couple of kilobytes, sent without signing in. Without the expanded-size limit,
+    // async-graphql's own checks walk every one of them before refusing it.
+    let levels = 26;
+    let mut query = String::from("query { ...F1 }");
+    for level in 1..levels {
+        let next = level + 1;
+        query.push_str(&format!(
+            " fragment F{level} on Queries {{ ...F{next} ...F{next} }}"
+        ));
+    }
+    query.push_str(&format!(" fragment F{levels} on Queries {{ __typename }}"));
+
+    let answer = send(&app, post(json!({ "query": query })).to_request()).await;
+    let response = answer.json();
+    assert_eq!(response["data"], Value::Null, "{response}");
+    assert_eq!(
+        response["errors"],
+        json!([{ "message": QUERY_TOO_LARGE }]),
+        "{response}"
+    );
+    assert!(
+        answer.took < Duration::from_secs(1),
+        "took {:?}",
+        answer.took
+    );
 }
