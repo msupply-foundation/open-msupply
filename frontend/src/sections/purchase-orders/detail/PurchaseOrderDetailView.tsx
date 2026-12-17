@@ -17,6 +17,7 @@ import { Header } from '@/ui/layout/Header/Header';
 import { Breadcrumb } from '@/ui/layout/Header/Breadcrumb';
 import { HeaderButtons } from '@/ui/layout/Header/HeaderButtons';
 import { HeaderToolbar } from '@/ui/layout/Header/HeaderToolbar';
+import { Alert } from '@/ui/elements/feedback/Alert';
 import { ContentFooter } from '@/ui/layout/ContentFooter/ContentFooter';
 import { ContentFooterActions } from '@/ui/layout/ContentFooter/ContentFooterActions';
 import { Tabs, TabList, TabPanel, type TabDef } from '@/ui/elements/tabs/Tabs';
@@ -35,7 +36,6 @@ import {
   getCurrencyCell,
   getDateCell,
   getNumberCell,
-  sumBy,
   type CellFragment,
 } from '@/ui/elements/table/tableHelpers';
 import {
@@ -106,8 +106,7 @@ import {
   canSetExpectedDate,
   isOpenToChange,
 } from './purchaseOrderLadder';
-import { formatCurrency } from '@/intl/currency';
-import { linePacks } from './purchaseOrderPricing';
+import { lineDiscount, linePacks } from './purchaseOrderPricing';
 import { CloseLinesAction, DeleteLinesAction } from './actions';
 import { PurchaseOrderLineEditModal } from './edit-modal/PurchaseOrderLineEditModal';
 import { PurchaseOrderLineImportModal } from './import/PurchaseOrderLineImportModal';
@@ -393,6 +392,13 @@ const PurchaseOrderDetailView: Component = () => {
   // here because the refusal names no cause (contract ⚠️), so a control left
   // enabled would fail into a bare toast.
   const isDisabled = () => !isOpenToChange(status());
+  // The order's own fields save as they are edited, so without the change
+  // permission they close in every state: an open one would keep showing a
+  // value the server refused (rules § availability). An existing line closes
+  // in the editor too; adding and the actions stay as they are — their
+  // refusal is the permission-denied notice.
+  const canMutate = () => hasPermission('PURCHASE_ORDER_MUTATE');
+  const fieldsDisabled = () => isDisabled() || !canMutate();
   // A line with no quantity — not yet ordered (spec S7) — on an order and a
   // line that can still change. Sent orders and closed lines need no more work.
   const isOpenPlaceholder = (line: Line) =>
@@ -407,7 +413,9 @@ const PurchaseOrderDetailView: Component = () => {
 
   // Nothing on this screen is saved by hand — there is no save action anywhere
   // on it (rules § an order's own screen). A save the domain refuses leaves the
-  // field showing what was typed until the screen is read again.
+  // field showing what was typed until the screen is read again — except the
+  // discounts, which show the order's figure again once left
+  // (createDebouncedField).
   const saveField = async (
     patch: PurchaseOrderPatch
   ): Promise<SaveFieldResult> => {
@@ -419,8 +427,9 @@ const PurchaseOrderDetailView: Component = () => {
     });
     if (result.kind === 'saved') {
       // The node carries derived money (both totals, the discount amount), so
-      // re-read rather than splicing the patch in.
-      void refetchInfo();
+      // re-read rather than splicing the patch in — awaited, so a buffered
+      // field (the discounts) shows the server's figure only once it is in.
+      await refetchInfo();
       return { ok: true };
     }
     if (result.kind === 'forbidden') reportPermissionDenied(result.permissions);
@@ -460,7 +469,7 @@ const PurchaseOrderDetailView: Component = () => {
   // then travels alone — the agreed requested date is not dragged with it.
   const cascadeDate = async (
     field: DeliveryDateField,
-    date: string
+    date: string | null
   ): Promise<SaveFieldResult> => {
     const fields = cascadedDateFields(lineSet(), field, !isDisabled());
     const orderWrite = fields.includes('requestedDeliveryDate')
@@ -528,7 +537,7 @@ const PurchaseOrderDetailView: Component = () => {
   // binding below, not in scope here.
   const inlineTotals = (node: Accessor<PurchaseOrderInfoFragment>) => (
     <Show when={foldTotalsIntoBar()}>
-      <PurchaseOrderTotalsStrip inline node={node()} lineCount={lineCount()} />
+      <PurchaseOrderTotalsStrip inline node={node()} lines={lineSet()} />
     </Show>
   );
 
@@ -596,8 +605,6 @@ const PurchaseOrderDetailView: Component = () => {
       sortKey: 'itemCode',
       header: () => t('label.code'),
       ...getCellDefinition('itemCode'),
-      // The footer's first cell reads "Total" (spec S7 column 3).
-      footer: () => t('label.total'),
     },
     {
       c: { accessor: line => line.item.name, id: 'itemName' },
@@ -675,15 +682,24 @@ const PurchaseOrderDetailView: Component = () => {
       size: remToPx(7),
     },
     {
+      // Everything taken off the line — its own discount and any share of a
+      // supplier discount — so packs × price − Discount = Line cost
+      // (purchaseOrderPricing.ts). No sort key exists for a derived column.
+      c: { accessor: lineDiscount, id: 'discount' },
+      header: () => t('label.discount'),
+      ...getCurrencyCell(undefined, () => info()?.currency?.code),
+    },
+    {
       // The line's STORED total with the order's supplier discount apportioned
       // to it, as the server computes it — never re-multiplied here (rules §
-      // pricing and totals). Its footer sums the rows ON SCREEN — the page,
-      // which is what a paginated table can total; the order's whole figures
-      // are the side panel's Subtotal and Final cost rows.
+      // pricing and totals). No footer sum: a page's sum is not the order's,
+      // and the order's figures are the totals band's.
       c: { accessor: lineCost, id: 'lineCost' },
       header: () => t('label.line-cost'),
-      ...getCurrencyCell(undefined, () => info()?.currency?.code),
-      footer: () => money(sumBy(rows(), lineCost)),
+      ...getCurrencyCell(
+        { description: t('description.line-cost') },
+        () => info()?.currency?.code
+      ),
     },
     {
       c: { key: 'requestedDeliveryDate' },
@@ -700,9 +716,6 @@ const PurchaseOrderDetailView: Component = () => {
       size: remToPx(11),
     },
   ];
-
-  const money = (value: number) =>
-    formatCurrency(value, info()?.currency?.code);
 
   return (
     // info()/rows() are read non-suspending, so the initial-load spinner is
@@ -738,7 +751,8 @@ const PurchaseOrderDetailView: Component = () => {
                   storeId={params.storeId}
                   node={node()}
                   lineCount={lineCount()}
-                  disabled={isDisabled()}
+                  disabled={fieldsDisabled()}
+                  readOnly={!canMutate()}
                   edit={edit}
                   onSaveField={saveField}
                   onDeleted={toList}
@@ -792,12 +806,30 @@ const PurchaseOrderDetailView: Component = () => {
                       </Button>
                     </Show>
                   </HeaderButtons>
-                  <HeaderToolbar>
+                  {/* Says why every field is closed — a compact chip at the
+                      cluster's end, the internal-order read-only notices'
+                      pattern. */}
+                  <HeaderToolbar
+                    alert={
+                      <Show when={!canMutate()}>
+                        <Alert
+                          severity="info"
+                          compact
+                          testId="no-edit-permission-notice"
+                        >
+                          {t('info.cannot-edit-purchase-order-no-permission')}
+                        </Alert>
+                      </Show>
+                    }
+                  >
                     <PurchaseOrderDetailToolbar
                       storeId={params.storeId}
                       node={node()}
-                      disabled={isDisabled()}
-                      expectedDateDisabled={!canSetExpectedDate(status())}
+                      disabled={fieldsDisabled()}
+                      readOnly={!canMutate()}
+                      expectedDateDisabled={
+                        !canMutate() || !canSetExpectedDate(status())
+                      }
                       edit={edit}
                       latestExpectedDate={latestExpectedDate()}
                       datesVary={field => deliveryDatesVary(lineSet(), field)}
@@ -814,10 +846,7 @@ const PurchaseOrderDetailView: Component = () => {
                   {/* Above BOTH footer faces — an order-level fact, so a
                       row selection doesn't take it away. */}
                   <Show when={!foldTotalsIntoBar()}>
-                    <PurchaseOrderTotalsStrip
-                      node={node()}
-                      lineCount={lineCount()}
-                    />
+                    <PurchaseOrderTotalsStrip node={node()} lines={lineSet()} />
                   </Show>
                   <Show
                     when={selectedIds().length > 0}
@@ -878,6 +907,9 @@ const PurchaseOrderDetailView: Component = () => {
                   columns={columns()}
                   rows={rows()}
                   rowKey={line => line.id}
+                  // The pager is in the status footer: `page` lets the
+                  // table go back to its first row when the page changes.
+                  page={linePagination()}
                   // The code-or-name filter lives in the table's own toolbar
                   // (ui-standards › tables › toolbar), never the page header.
                   filters={
@@ -957,7 +989,10 @@ const PurchaseOrderDetailView: Component = () => {
                 />
               </TabPanel>
               <TabPanel value="details">
-                <PurchaseOrderDetailsTab disabled={isDisabled()} edit={edit} />
+                <PurchaseOrderDetailsTab
+                  disabled={fieldsDisabled()}
+                  edit={edit}
+                />
               </TabPanel>
               <TabPanel value="documents">
                 <PurchaseOrderDocumentsTab
@@ -970,6 +1005,7 @@ const PurchaseOrderDetailView: Component = () => {
                 <CustomFieldsEditTab
                   scope="purchase_order"
                   values={node().customFields}
+                  disabled={!canMutate()}
                   onSave={saveCustomFields}
                 />
               </TabPanel>
@@ -993,6 +1029,7 @@ const PurchaseOrderDetailView: Component = () => {
                   requestedDeliveryDate: node().requestedDeliveryDate,
                   supplierDiscountPercentage: node().supplierDiscountPercentage,
                 }}
+                canMutate={canMutate()}
                 latestExpectedDate={latestExpectedDate()}
                 lineCount={lineCount()}
                 initialLine={editor()?.line}

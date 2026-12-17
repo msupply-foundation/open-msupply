@@ -7,8 +7,6 @@ import {
 } from '@/ui/layout/SidePanel/SidePanel';
 import { FieldRow } from '@/ui/elements/inputs/FieldRow';
 import { TextArea } from '@/ui/elements/inputs/TextArea';
-import { NumberField } from '@/ui/elements/inputs/NumberField';
-import { CurrencyField } from '@/ui/elements/inputs/CurrencyField';
 import { DateField } from '@/ui/elements/inputs/DateField';
 import { NameSearch, type NameSeed } from '@/domain/name';
 import { ShippingMethodSelect } from '@/domain/shippingMethod';
@@ -25,7 +23,6 @@ import {
   type SaveFieldResult,
 } from './purchaseOrderEdit';
 import { formatCurrency } from '@/intl/currency';
-import { orderTotals } from './purchaseOrderPricing';
 import {
   canCancel,
   canDelete,
@@ -40,8 +37,12 @@ export interface PurchaseOrderSidePanelProps {
   /** How many lines the order has — with none, it has no totals to show. */
   lineCount: number;
   /** True once the order is Sent, Finalised or Cancelled (the comment and
-   *  the panel's three dates follow their own gates). */
+   *  the panel's three dates follow their own gates). Also true for a user
+   *  without the change permission. */
   disabled: boolean;
+  /** The user lacks the change permission: every field closes, the comment
+   *  and the three dates included. */
+  readOnly: boolean;
   edit: PurchaseOrderFieldEdit;
   /** Resolves with the verdict, so a refusal can be reported at the field. */
   onSaveField: (patch: PurchaseOrderPatch) => Promise<SaveFieldResult>;
@@ -70,14 +71,13 @@ export const PurchaseOrderSidePanel: Component<
 > = props => {
   const currency = () => props.node.currency?.code;
 
-  // A save's refusal, keyed to the field it was made from; cleared by the next
-  // save of that field that lands. Nothing else reports it — the domain's
-  // rejection names no cause (contract ⚠️), so without this a refused date
-  // would simply fail to stick.
+  // A refused save's message, per field; nothing else reports it. Cleared on
+  // the next save, so a repeat refusal still reverts the field.
   const [saveErrors, setSaveErrors] = createStore<
     Partial<Record<ReportingField, string>>
   >({});
   const save = async (field: ReportingField, patch: PurchaseOrderPatch) => {
+    setSaveErrors(field, undefined);
     const result = await props.onSaveField(patch);
     // No message = already up in a global modal (permission or transport).
     setSaveErrors(field, result.ok ? undefined : result.message);
@@ -86,7 +86,8 @@ export const PurchaseOrderSidePanel: Component<
   const money = (value: number) => formatCurrency(value, currency());
 
   const status = () => props.node.status as PurchaseOrderStatus;
-  const datesDisabled = () => !canRecordPostSendingDates(status());
+  const datesDisabled = () =>
+    props.readOnly || !canRecordPostSendingDates(status());
   const moment = (value: string | null | undefined) =>
     value ? localisedDate(value) : '-';
   const sentDay = () => sentWireToDay(props.node.sentDatetime);
@@ -101,15 +102,6 @@ export const PurchaseOrderSidePanel: Component<
       : undefined;
   };
 
-  // The subtotal is what an entered discount AMOUNT is converted against —
-  // and the service DISCARDS an amount entered while it is zero (contract § an
-  // order's own screen, confirmed live). So the amount input closes at a zero
-  // subtotal rather than taking an edit the server will silently drop; the
-  // percentage input stays open, since it is the figure actually stored.
-  // One source with the totals band below the lines, so the two surfaces
-  // cannot drift (rules § pricing and totals).
-  const totals = () => orderTotals(props.node);
-  const subtotal = () => totals().subtotal;
   // An order with no lines has NO totals — the server fabricates 0.0 for both
   // (contract ⚠️), so the line count decides whether a figure exists at all
   // (rules § pricing and totals).
@@ -119,66 +111,15 @@ export const PurchaseOrderSidePanel: Component<
   return (
     <>
       <SidePanelSection value="pricing" title={t('title.pricing')} collapsible>
-        {/* The order's undiscounted total — undiscounted by the SUPPLIER
-            discount only: it already nets off every line's own discount
-            (contract ⚠️ the field called "before discount"). */}
-        <FieldRow
-          label={t('label.cost-subtotal')}
-          readOnly
-          valueTestId="cost-subtotal-value"
-        >
-          {total(subtotal())}
-        </FieldRow>
-
-        {/* The two discount inputs are two views of ONE stored figure: only
-            the percentage is stored, and an amount is converted against the
-            subtotal as it stands. */}
-        <FieldRow label={t('label.supplier-discount-percentage')}>
-          <NumberField
-            label={t('label.supplier-discount-percentage')}
-            hideLabel
-            data-testid="supplier-discount-percentage-input"
-            size="small"
-            width="compact"
-            endAdornment="%"
-            min={0}
-            max={100}
-            decimalLimit={2}
-            emptyValue={0}
-            value={props.node.supplierDiscountPercentage ?? undefined}
-            disabled={props.disabled}
-            onChange={value =>
-              void props.onSaveField({ supplierDiscountPercentage: value ?? 0 })
-            }
-          />
-        </FieldRow>
-
-        <FieldRow label={t('label.supplier-discount-amount')}>
-          <CurrencyField
-            label={t('label.supplier-discount-amount')}
-            hideLabel
-            data-testid="supplier-discount-amount-input"
-            size="small"
-            width="compact"
-            currency={currency()}
-            min={0}
-            emptyValue={0}
-            value={props.node.supplierDiscountAmount}
-            disabled={props.disabled || subtotal() === 0}
-            onChange={value =>
-              void props.onSaveField({ supplierDiscountAmount: value ?? 0 })
-            }
-          />
-        </FieldRow>
-
-        {/* The discounted total — the same figure the totals band reads as
-            Order total. */}
+        {/* What the order costs, every discount included — the same figure
+            the totals band reads as Order total. The supplier discount is
+            entered nowhere on this screen (rules § pricing and totals). */}
         <FieldRow
           label={t('label.cost-final')}
           readOnly
           valueTestId="cost-final-value"
         >
-          <strong>{total(totals().total)}</strong>
+          <strong>{total(props.node.orderTotalAfterDiscount)}</strong>
         </FieldRow>
       </SidePanelSection>
 
@@ -227,6 +168,7 @@ export const PurchaseOrderSidePanel: Component<
             label={t('label.comment')}
             hideLabel
             data-testid="comment-field"
+            disabled={props.readOnly}
             value={props.edit.state.comment}
             onInput={e => props.edit.setField('comment', e.currentTarget.value)}
             onBlur={() => props.edit.flush()}
@@ -266,6 +208,7 @@ export const PurchaseOrderSidePanel: Component<
               width="compact"
               testId="po-sent-field"
               value={sentDay()}
+              disabled={props.readOnly}
               error={saveErrors.sentDatetime}
               onChange={value =>
                 void save('sentDatetime', {

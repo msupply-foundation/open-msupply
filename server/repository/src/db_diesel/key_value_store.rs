@@ -80,6 +80,8 @@ pub enum KeyType {
     SettingsDisplayCustomTheme,
     SettingsDisplayCustomThemeHash,
     SettingsLabelPrinter,
+    /// Central only: the Health Supply Hub connection, as JSON (spec/procurement/hsh/)
+    SettingsHsh,
 
     LogLevel,
     LogDirectory,
@@ -88,6 +90,8 @@ pub enum KeyType {
     LastLedgerFixRun,
 
     IsStandaloneCentral,
+    /// The admin a standalone central server made at setup.
+    StandaloneCentralAdminUserId,
 }
 
 #[derive(Clone, Queryable, Insertable, AsChangeset, Debug, PartialEq, Default)]

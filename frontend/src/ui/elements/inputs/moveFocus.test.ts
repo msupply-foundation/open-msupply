@@ -63,6 +63,28 @@ describe('moveFocus', () => {
     });
   });
 
+  it('falls to the counterpart when the move disabled the pressed button with a reason', () => {
+    createRoot(dispose => {
+      const focus = moveFocus<Direction>(OPPOSITE);
+      const up = button();
+      const down = button();
+      focus.ref('a', 'up')(up);
+      focus.ref('a', 'down')(down);
+      // Disabled with a reason: still focusable, so only aria-disabled says
+      // it can't move.
+      Object.assign(up, {
+        getAttribute: (name: string) =>
+          name === 'aria-disabled' ? 'true' : null,
+      });
+
+      focus.restore('a', 'up');
+
+      expect(up.focused).toBe(0);
+      expect(down.focused).toBe(1);
+      dispose();
+    });
+  });
+
   it('falls to the counterpart when the pressed button has left the document', () => {
     createRoot(dispose => {
       const focus = moveFocus<Direction>(OPPOSITE);

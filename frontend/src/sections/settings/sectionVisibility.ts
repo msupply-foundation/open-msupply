@@ -16,7 +16,8 @@ export type SettingsSectionKey =
   | 'synchronisation'
   | 'support'
   | 'devices'
-  | 'configuration';
+  | 'configuration'
+  | 'health-supply-hub';
 
 // Fixed order (spec/settings/ui-surface.md § Layout); hidden sections are
 // omitted, not shown disabled.
@@ -30,6 +31,11 @@ export const visibleSections = (
   // is enough (OMS-REG-SET-05.24).
   if (access.centralServer && access.serverAdmin)
     sections.push('configuration');
+  // The HSH connection is the central server's, set up by a Server Admin,
+  // with Configuration's two conditions (spec/procurement/hsh/rules.md
+  // § Connecting to HSH, OMS-REG-PRCM-HSH-01.6).
+  if (access.centralServer && access.serverAdmin)
+    sections.push('health-supply-hub');
   return sections;
 };
 

@@ -31,7 +31,7 @@ pub fn insert_sensor(
     let sensor = ctx
         .connection
         .transaction_sync(|connection| {
-            validate(&input, connection)?;
+            validate(&input, &ctx.store_id, connection)?;
             let new_sensor = generate(&ctx.store_id, input);
             SensorRowRepository::new(connection).upsert_one(&new_sensor)?;
 
@@ -43,12 +43,15 @@ pub fn insert_sensor(
 
 pub fn validate(
     input: &InsertSensor,
+    store_id: &str,
     connection: &StorageConnection,
 ) -> Result<(), InsertSensorError> {
     if !check_sensor_does_not_exist(&input.id, connection)? {
         return Err(InsertSensorError::SensorAlreadyExists);
     }
-    if !check_sensor_serial_is_unique(&input.id, Some(input.serial.clone()), connection)? {
+    // Serials are unique within a store
+    if !check_sensor_serial_is_unique(&input.id, Some(input.serial.clone()), store_id, connection)?
+    {
         return Err(InsertSensorError::SensorWithSerialAlreadyExists);
     }
 

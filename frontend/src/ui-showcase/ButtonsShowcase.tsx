@@ -1,12 +1,17 @@
 import { createSignal, Show } from 'solid-js';
+import { MemoryRouter, Route } from '@solidjs/router';
 import { CardGrid } from '../ui/layout/CardGrid/CardGrid';
 import { Stack } from '../ui/layout/Stack/Stack';
 import { DashboardCard } from '../ui/elements/dashboard/DashboardCard';
 import { Button } from '../ui/elements/buttons/Button';
+import { Alert } from '../ui/elements/feedback/Alert';
 import { CheckboxButton } from '../ui/elements/buttons/CheckboxButton';
 import { IconButton } from '../ui/elements/buttons/IconButton';
 import { SplitButton } from '../ui/elements/buttons/SplitButton';
+import { MenuButton } from '../ui/elements/buttons/MenuButton';
 import { DisclosureToggle } from '../ui/elements/buttons/DisclosureToggle';
+import { InlineLinkButton } from '../ui/elements/buttons/InlineLinkButton';
+import { LinkButton } from '../ui/elements/buttons/LinkButton';
 import { NumberField } from '../ui/elements/inputs/NumberField';
 import {
   OkButton,
@@ -24,7 +29,11 @@ import {
   CopyIcon,
   SettingsIcon,
   MaximiseIcon,
+  UploadIcon,
+  CatalogueIcon,
+  ExternalLinkIcon,
 } from '../ui/icons';
+import { Text } from '../ui/elements/typography/Text';
 import { Lead, Note, Row, SectionTOC } from './common';
 import type { PageMetadata } from './metadata';
 import styles from './ButtonsShowcase.module.css';
@@ -38,6 +47,16 @@ const EXPORT_OPTIONS = [
 const ADD_OPTIONS = [
   { value: 'item', label: 'Add item' },
   { value: 'master-list', label: 'Add from master list' },
+];
+
+const ADD_OPTIONS_BLOCKED = [
+  { value: 'item', label: 'Add item' },
+  {
+    value: 'master-list',
+    label: 'Add from master list',
+    disabled: true,
+    disabledReason: 'Only a new shipment can take a master list.',
+  },
 ];
 
 const STATUS_OPTIONS = [
@@ -69,7 +88,15 @@ export const buttonsMetadata: PageMetadata = {
     {
       id: 'buttons-sizes-states',
       title: 'Sizes, states & collapsing',
-      searchTerms: ['size', 'small', 'disabled', 'loading', 'collapsible'],
+      searchTerms: [
+        'size',
+        'small',
+        'disabled',
+        'disabledReason',
+        'reason',
+        'loading',
+        'collapsible',
+      ],
     },
     {
       id: 'buttons-icon',
@@ -94,6 +121,11 @@ export const buttonsMetadata: PageMetadata = {
       ],
     },
     {
+      id: 'buttons-menu',
+      title: 'Menu button',
+      searchTerms: ['menu', 'dropdown', 'choices', 'add items'],
+    },
+    {
       id: 'buttons-checkbox',
       title: 'Checkbox button',
       searchTerms: ['checkbox', 'toggle', 'pill'],
@@ -103,11 +135,31 @@ export const buttonsMetadata: PageMetadata = {
       title: 'Disclosure toggle',
       searchTerms: ['disclosure', 'advanced options', 'chevron', 'expand'],
     },
+    {
+      id: 'buttons-inline-link',
+      title: 'Inline link button',
+      searchTerms: [
+        'inline',
+        'link',
+        'text',
+        'underline',
+        'sentence',
+        'focus',
+        'busy',
+        'download',
+      ],
+    },
+    {
+      id: 'buttons-external-link',
+      title: 'Link button to another site',
+      searchTerms: ['external', 'link', 'new tab', 'another site', 'website'],
+    },
   ],
 };
 
 export const ButtonsShowcase = () => {
   const [lastExport, setLastExport] = createSignal<string | null>(null);
+  const [lastMenuPick, setLastMenuPick] = createSignal<string | null>(null);
   const [pendingStatus, setPendingStatus] = createSignal('allocated');
   const [confirmedStatus, setConfirmedStatus] = createSignal<string | null>(
     null
@@ -115,6 +167,8 @@ export const ButtonsShowcase = () => {
   const [onHold, setOnHold] = createSignal(false);
   const [showAdvanced, setShowAdvanced] = createSignal(false);
   const [lastStandard, setLastStandard] = createSignal<string | null>(null);
+  let batchSize: HTMLInputElement | undefined;
+  const [linkBusy, setLinkBusy] = createSignal(false);
 
   // Demo of the busy → outcome cycle: CSV "succeeds", Excel "fails", each
   // after a beat so the spinner is visible.
@@ -344,6 +398,58 @@ export const ButtonsShowcase = () => {
           </Row>
         </DashboardCard>
 
+        <DashboardCard title="Disabled, saying why (disabledReason)">
+          <Lead>
+            A block the user can lift (a permission, a selection, a status)
+            carries its reason in <code>disabledReason</code>, never{' '}
+            <code>title</code>, which a touch screen, a keyboard and Chromium's
+            disabled buttons never show (kdd/disabled-reason).{' '}
+            <strong>Tap, click, tab to or hover</strong> one: it looks disabled
+            but stays focusable, and shows its reason instead of acting. A split
+            button's reason sits on its main half; a disabled menu option shows
+            its reason under its label — open the caret on the last one.
+          </Lead>
+          <Row>
+            <Button
+              variant="secondary"
+              disabled
+              disabledReason="Dispense or clear the list first, then edit."
+            >
+              Edit
+            </Button>
+            <Button
+              variant="danger"
+              icon={<TrashIcon />}
+              disabled
+              disabledReason="You don't have permission to delete this."
+            >
+              Delete
+            </Button>
+            <IconButton
+              icon={<CopyIcon />}
+              label="Make a copy"
+              bordered
+              disabled
+              disabledReason="Select a single shipment to make a copy."
+            />
+            <SplitButton
+              icon={<PlusCircleIcon />}
+              options={ADD_OPTIONS}
+              menuLabel="Add options"
+              disabled
+              disabledReason="This requisition can't be edited."
+              onAction={() => undefined}
+            />
+            <SplitButton
+              variant="secondary"
+              icon={<PlusCircleIcon />}
+              options={ADD_OPTIONS_BLOCKED}
+              menuLabel="Add options"
+              onAction={() => undefined}
+            />
+          </Row>
+        </DashboardCard>
+
         <DashboardCard title="Collapsible — icon-only on phones">
           <Lead>
             Opt-in with <code>collapsible</code> (ui-standards #btn-icons): at
@@ -405,10 +511,12 @@ export const ButtonsShowcase = () => {
             (drives aria-label + hover title). <code>bordered</code> gives an
             outlined box (reads as a button in a row);{' '}
             <code>variant="danger"</code> tones a destructive action;{' '}
-            <code>size</code> is <code>small</code> for dense rows and{' '}
-            <code>large</code> for a control pressed over and over at arm's
-            length — the size that squares with a default field beside it, as a
-            stepper's buttons do. Tab for the focus ring.
+            <code>size</code> is <code>small</code> for dense rows,{' '}
+            <code>small-field</code> for a button that lines up with small
+            fields in a row (a small field's height, and its touch height on a
+            touch screen), and <code>large</code> for a control pressed over and
+            over at arm's length — the size that squares with a default field
+            beside it, as a stepper's buttons do. Tab for the focus ring.
           </Lead>
           <Row>
             {/* Bare (toolbar-style) */}
@@ -428,8 +536,20 @@ export const ButtonsShowcase = () => {
               icon={<TrashIcon />}
               label="Delete"
             />
+            {/* Small field — squared with a small field beside it */}
+            <IconButton
+              bordered
+              size="small-field"
+              icon={<CopyIcon />}
+              label="Copy"
+            />
             {/* Large — a stepper's button, squared with a default field */}
-            <IconButton bordered size="large" icon={<SaveIcon />} label="Save" />
+            <IconButton
+              bordered
+              size="large"
+              icon={<SaveIcon />}
+              label="Save"
+            />
             {/* Bordered medium + disabled */}
             <IconButton bordered icon={<SaveIcon />} label="Save" />
             <IconButton
@@ -621,6 +741,58 @@ export const ButtonsShowcase = () => {
           </Note>
         </DashboardCard>
 
+        <DashboardCard id="buttons-menu" title="Menu button">
+          <Lead>
+            One button whose menu names every way in, none of them the button's
+            own action — for choices equally likely, where a split button would
+            hide all but one behind its caret. The library{' '}
+            <code>&lt;Button&gt;</code> is the trigger of a Kobalte{' '}
+            <code>DropdownMenu</code>; the menu is the split button's.
+          </Lead>
+          <Row>
+            <MenuButton
+              label="Add items"
+              icon={<PlusCircleIcon />}
+              options={[
+                {
+                  value: 'spreadsheet',
+                  label: 'From a spreadsheet',
+                  icon: <UploadIcon />,
+                },
+                {
+                  value: 'master-list',
+                  label: 'From a master list',
+                  icon: <CatalogueIcon />,
+                },
+                {
+                  value: 'one',
+                  label: 'One at a time',
+                  icon: <PlusCircleIcon />,
+                },
+              ]}
+              onSelect={value => setLastMenuPick(value)}
+            />
+            <Text variant="bodySmall" id="showcase-menu-disabled-reason">
+              To add items, return the tender to Planning from the Source tab.
+            </Text>
+            <MenuButton
+              label="Add items"
+              icon={<PlusCircleIcon />}
+              options={[]}
+              onSelect={() => undefined}
+              disabled
+              disabledReason="Items are locked once the tender is confirmed."
+              describedBy="showcase-menu-disabled-reason"
+            />
+          </Row>
+          <Note>
+            Last pick: {lastMenuPick() ?? '—'}. Disabled, the reason is text
+            beside the button, which names it with <code>describedBy</code>, and{' '}
+            <code>disabledReason</code> shows on press: never only a tooltip,
+            which hover alone reveals (controls › buttons).
+          </Note>
+        </DashboardCard>
+
         <DashboardCard
           id="buttons-checkbox"
           title="Checkbox button — a pill that IS a checkbox"
@@ -676,6 +848,110 @@ export const ButtonsShowcase = () => {
               <NumberField label="Sync batch size" min={1} />
             </div>
           </Show>
+        </DashboardCard>
+
+        <DashboardCard
+          id="buttons-inline-link"
+          title="Inline link button — words in a sentence that act"
+        >
+          <Lead>
+            A <code>role="button"</code> span drawn as the sentence's own text,
+            underlined in its colour, so it wraps with the sentence: a notice
+            naming a missing field, where pressing the name puts the cursor in
+            it. It goes nowhere, so it is a button, not a link —{' '}
+            <code>RecordLink</code> and <code>LinkButton</code> go to another
+            screen. Live in a tender page's "To confirm" notice. With{' '}
+            <code>tone="action"</code> it is the action blue's readable shade
+            instead, for an action that ends or starts a sentence, such as a
+            success alert's <strong>Dismiss</strong>, or the tender Items page's{' '}
+            <strong>Download the template</strong>, which saves a file. Given an{' '}
+            <code>href</code> it is the router's link instead, drawn the same
+            way, for words in a notice that go to another page: the tender's
+            Review and confirm window lists each gap as one, opening its tab.
+          </Lead>
+          <Lead>
+            <code>busy</code> is for an action that keeps running after the
+            press, such as a download being handed over: a small ring before the
+            words (<code>Spinner</code>, decorative, at the text's size), a
+            progress cursor, and <code>aria-busy</code> with{' '}
+            <code>aria-disabled</code>, so a second press does nothing until it
+            ends. Press the link below to see it for two seconds.
+          </Lead>
+          <p>
+            <InlineLinkButton
+              tone="action"
+              busy={linkBusy()}
+              testId="showcase-inline-link-busy"
+              onClick={() => {
+                setLinkBusy(true);
+                setTimeout(() => setLinkBusy(false), 2000);
+              }}
+            >
+              Download the template
+            </InlineLinkButton>
+            . Or drop the filled-in file anywhere on this page.
+          </p>
+          <p>
+            To confirm, fill in:{' '}
+            <InlineLinkButton
+              onClick={() => batchSize?.focus()}
+              testId="showcase-inline-link"
+            >
+              Batch size
+            </InlineLinkButton>
+            .
+          </p>
+          <NumberField
+            label="Batch size"
+            min={1}
+            ref={el => (batchSize = el)}
+          />
+          {/* MemoryRouter: the link is the router's <A>, which needs a router
+              context to render; here it resolves but goes nowhere. */}
+          <MemoryRouter>
+            <Route
+              path="*"
+              component={() => (
+                <Alert severity="warning">
+                  Fix this before confirming:{' '}
+                  <InlineLinkButton href="/demo?tab=plan">
+                    Plan: Incoterm not filled in
+                  </InlineLinkButton>
+                </Alert>
+              )}
+            />
+          </MemoryRouter>
+          <Alert severity="success">
+            <strong>Tender confirmed.</strong> Plan and Items are now locked.{' '}
+            <InlineLinkButton tone="action" onClick={() => undefined}>
+              Dismiss
+            </InlineLinkButton>
+          </Alert>
+        </DashboardCard>
+        <DashboardCard
+          id="buttons-external-link"
+          title="Link button to another site — opens in a new tab"
+        >
+          <Lead>
+            <code>LinkButton external</code> is a plain <code>&lt;a&gt;</code>{' '}
+            to a page on another site, opening in a new tab with no opener or
+            referrer, outside the router, so the app stays where it is. With{' '}
+            <code>ExternalLinkIcon</code>, an arrow out of a box, so it reads as
+            leaving the app. Live on a tender's Source tab once it is on Health
+            Supply Hub.
+          </Lead>
+          <Row>
+            <LinkButton
+              external
+              href="https://example.org/tenders/1"
+              variant="ghost"
+              size="small"
+              icon={<ExternalLinkIcon />}
+              data-testid="showcase-external-link"
+            >
+              Open on Health Supply Hub
+            </LinkButton>
+          </Row>
         </DashboardCard>
       </CardGrid>
     </Stack>

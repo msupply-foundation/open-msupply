@@ -23,10 +23,16 @@ export type CsvToExcelResult = {
   errors: unknown;
 } & {
   description: string;
+}) | ({
+  __typename: "NoPermissionForReportData";
+} & {
+  errors: unknown;
+} & {
+  description: string;
 });
 });
 };
 
 export const CsvToExcel = {
-  query: "query csvToExcel($storeId: String!, $csvData: String!, $filename: String!, $sheetName: String) {\n  csvToExcel(\n    storeId: $storeId\n    csvData: $csvData\n    filename: $filename\n    sheetName: $sheetName\n  ) {\n    ... on PrintReportNode {\n      __typename\n      fileId\n    }\n    ... on PrintReportError {\n      __typename\n      error {\n        __typename\n        description\n        ... on FailedToFetchReportData {\n          errors\n        }\n      }\n    }\n  }\n}",
+  query: "query csvToExcel($storeId: String!, $csvData: String!, $filename: String!, $sheetName: String) {\n  csvToExcel(\n    storeId: $storeId\n    csvData: $csvData\n    filename: $filename\n    sheetName: $sheetName\n  ) {\n    ... on PrintReportNode {\n      __typename\n      fileId\n    }\n    ... on PrintReportError {\n      __typename\n      error {\n        __typename\n        description\n        ... on FailedToFetchReportData {\n          errors\n        }\n        ... on NoPermissionForReportData {\n          errors\n        }\n      }\n    }\n  }\n}",
 } as TypedDocument<CsvToExcelResult, CsvToExcelVariables>;

@@ -86,6 +86,11 @@ export const CUSTOM_FIELD_SCOPES: readonly CustomFieldScope[] = [
     labelKey: 'label.custom-field-scope-customer-return',
     offersProminent: true,
   },
+  {
+    value: 'tender',
+    labelKey: 'label.custom-field-scope-tender',
+    offersProminent: false,
+  },
 ];
 
 /** The scope selected on arrival — the first tab (ui-surface S1). */

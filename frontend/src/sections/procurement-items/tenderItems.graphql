@@ -1,0 +1,280 @@
+# The Items tab's reads and writes (spec/procurement/items ui-surface I1): the
+# tender's lines in line-number order with their marks, deleting lines and
+# moving them. The line's item name, unit and specifications are the line's
+# own fields, which the server keeps from confirmation on.
+
+fragment TenderLineRow on TenderLineNode {
+  id
+  tenderId
+  lineNumber
+  itemId
+  itemCode
+  itemName
+  unitName
+  productSpecifications
+  packSize
+  numberOfPacks
+  totalQuantity
+  supplyConditions
+  internalComment
+  estimatedPricePerUnit
+  isIncomplete
+  isDuplicate
+  duplicateLineNumbers
+}
+
+query tenderLines($storeId: String!, $tenderId: String!) {
+  tenderLines(storeId: $storeId, tenderId: $tenderId) {
+    __typename
+    ... on TenderLineConnector {
+      totalCount
+      nodes {
+        ...TenderLineRow
+      }
+    }
+  }
+}
+
+mutation deleteTenderLines($storeId: String!, $ids: [String!]!) {
+  deleteTenderLines(storeId: $storeId, ids: $ids) {
+    id
+    response {
+      __typename
+      ... on DeleteResponse {
+        id
+      }
+      ... on DeleteTenderLineError {
+        error {
+          __typename
+          description
+        }
+      }
+    }
+  }
+}
+
+mutation moveTenderLines($storeId: String!, $input: MoveTenderLinesInput!) {
+  moveTenderLines(storeId: $storeId, input: $input) {
+    __typename
+    ... on MoveTenderLinesError {
+      error {
+        __typename
+        description
+        ... on TenderLineNumberOutOfRange {
+          max
+        }
+      }
+    }
+    ... on TenderLineConnector {
+      totalCount
+      nodes {
+        ...TenderLineRow
+      }
+    }
+  }
+}
+
+# The line window (ui-surface I2): adding a line, and changing one. A refusal
+# names its field through its type, and a quantity's through its problem.
+mutation insertTenderLine($storeId: String!, $input: InsertTenderLineInput!) {
+  insertTenderLine(storeId: $storeId, input: $input) {
+    __typename
+    ... on InsertTenderLineError {
+      error {
+        __typename
+        description
+        ... on TenderLineInvalidQuantity {
+          problem
+        }
+        ... on TenderLineItemNotVisible {
+          description
+        }
+        ... on TenderLineNegativeEstimatedPrice {
+          description
+        }
+        ... on TenderNotInPlanning {
+          description
+        }
+        ... on RecordBelongsToAnotherStore {
+          description
+        }
+        ... on RecordAlreadyExist {
+          description
+        }
+        ... on RecordNotFound {
+          description
+        }
+      }
+    }
+    ... on TenderLineNode {
+      ...TenderLineRow
+    }
+  }
+}
+
+mutation updateTenderLine($storeId: String!, $input: UpdateTenderLineInput!) {
+  updateTenderLine(storeId: $storeId, input: $input) {
+    __typename
+    ... on UpdateTenderLineError {
+      error {
+        __typename
+        description
+        ... on TenderLineInvalidQuantity {
+          problem
+        }
+        ... on TenderLineNegativeEstimatedPrice {
+          description
+        }
+        ... on TenderNotInPlanning {
+          description
+        }
+        ... on TenderIsFinalised {
+          description
+        }
+        ... on RecordBelongsToAnotherStore {
+          description
+        }
+        ... on RecordNotFound {
+          description
+        }
+      }
+    }
+    ... on TenderLineNode {
+      ...TenderLineRow
+    }
+  }
+}
+
+# The import window (ui-surface I3). The file's item codes are matched against
+# the store's visible, active stock items, the ones the line window's item
+# search offers. The item filter has no list-of-codes match, so the window
+# reads those items a page at a time and matches the codes itself.
+query tenderImportItems($storeId: String!, $page: PaginationInput) {
+  items(
+    storeId: $storeId
+    filter: { type: { equalTo: STOCK }, isActive: true, isVisible: true }
+    page: $page
+  ) {
+    __typename
+    ... on ItemConnector {
+      totalCount
+      nodes {
+        id
+        code
+        name
+        unitName
+      }
+    }
+  }
+}
+
+# Adds the reviewed rows as lines, all or none. A refused row names its place
+# in the input and the line insert's refusal.
+mutation importTenderLines($storeId: String!, $input: ImportTenderLinesInput!) {
+  importTenderLines(storeId: $storeId, input: $input) {
+    __typename
+    ... on ImportTenderLinesError {
+      error {
+        __typename
+        description
+        ... on ImportTenderLineRejected {
+          index
+          id
+          error {
+            __typename
+            description
+            ... on TenderLineInvalidQuantity {
+              problem
+            }
+            ... on TenderLineItemNotVisible {
+              description
+            }
+            ... on TenderLineNegativeEstimatedPrice {
+              description
+            }
+            ... on TenderNotInPlanning {
+              description
+            }
+            ... on RecordBelongsToAnotherStore {
+              description
+            }
+            ... on RecordAlreadyExist {
+              description
+            }
+            ... on RecordNotFound {
+              description
+            }
+          }
+        }
+        ... on TenderNotInPlanning {
+          description
+        }
+        ... on RecordBelongsToAnotherStore {
+          description
+        }
+        ... on RecordNotFound {
+          description
+        }
+      }
+    }
+    ... on TenderLineConnector {
+      totalCount
+      nodes {
+        ...TenderLineRow
+      }
+    }
+  }
+}
+
+# Add items from a master list (ui-surface I5): the chosen list's items, by
+# name. Only stock items are offered, as the line window's item search offers
+# them.
+query tenderMasterListItems($storeId: String!, $masterListId: String!) {
+  masterListLines(
+    storeId: $storeId
+    masterListId: $masterListId
+    sort: { key: name }
+  ) {
+    __typename
+    ... on MasterListLineConnector {
+      totalCount
+      nodes {
+        id
+        item {
+          id
+          code
+          name
+          type
+        }
+      }
+    }
+  }
+}
+
+# The line window's item history (ui-surface I2): the last purchase's pack size
+# and price, the 12-month average price, and the store's use of the item over
+# the last two years. A value with no data is null, and its line is left out.
+# `timezoneOffset` is the browser's offset in hours: the server counts "today",
+# and so the months the history covers, in it.
+query tenderItemHistory(
+  $storeId: String!
+  $itemId: String!
+  $timezoneOffset: Int
+) {
+  tenderItemHistory(
+    storeId: $storeId
+    itemId: $itemId
+    timezoneOffset: $timezoneOffset
+  ) {
+    lastPackSize
+    lastPurchasePricePerUnit
+    averagePricePerUnit12Months
+    averageMonthlyConsumption
+    usedLast12Months
+    usedPrior12Months
+    daysOutOfStockLast12Months
+    daysOutOfStockPrior12Months
+    last12MonthsStart
+    prior12MonthsStart
+  }
+}

@@ -1,12 +1,13 @@
 use actix_files::NamedFile;
 use actix_web::{
     Error, HttpRequest, HttpResponse,
-    http::header::{ContentDisposition, DispositionParam, DispositionType},
+    http::header::DispositionType,
     web::{Data, Path},
 };
 use service::{auth_data::AuthData, service_provider::ServiceProvider};
 
 use crate::authentication::validate_server_admin;
+use crate::download_name::content_disposition;
 
 /// Downloads one server log file whole, streamed from disk: the viewer's GraphQL query only
 /// returns the end of a file. A rotated `.gz` file is sent compressed, as it is on disk.
@@ -34,10 +35,7 @@ pub async fn get_log_file(
     };
 
     Ok(file
-        .set_content_disposition(ContentDisposition {
-            disposition: DispositionType::Attachment,
-            parameters: vec![DispositionParam::Filename(file_name)],
-        })
+        .set_content_disposition(content_disposition(DispositionType::Attachment, &file_name))
         .into_response(&request))
 }
 

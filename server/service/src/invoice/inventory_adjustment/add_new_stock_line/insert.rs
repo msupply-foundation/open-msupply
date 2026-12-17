@@ -133,7 +133,8 @@ impl From<RepositoryError> for AddNewStockLineError {
 mod test {
     use repository::{
         EqualFilter, InvoiceFilter, InvoiceLineFilter, InvoiceLineRepository, InvoiceRepository,
-        InvoiceStatus, ReasonOptionRow, ReasonOptionType,
+        InvoiceStatus, ItemRow, ItemRowRepository, ReasonOptionRow, ReasonOptionType,
+        StockLineRowRepository,
         mock::{
             MockData, MockDataInserts, mock_item_a, mock_location_1, mock_stock_line_a,
             mock_store_a, mock_user_account_a, mock_vaccine_item_a, mock_vvm_status_a,
@@ -385,5 +386,44 @@ mod test {
             },
         );
         assert!(res.is_ok());
+    }
+
+    // covers: OMS-REG-SMV-02.51
+    #[actix_rt::test]
+    async fn a_found_batch_of_an_inactive_item_can_be_added() {
+        let (_, connection, connection_manager, _) =
+            setup_all("add_new_stock_line_inactive_item", MockDataInserts::all()).await;
+        let items = ItemRowRepository::new(&connection);
+        items
+            .upsert_one(&ItemRow {
+                is_active: false,
+                ..items.find_one_by_id(&mock_item_a().id).unwrap().unwrap()
+            })
+            .unwrap();
+        let service_provider = ServiceProvider::new(connection_manager);
+        let context = service_provider
+            .context(mock_store_a().id, mock_user_account_a().id)
+            .unwrap();
+
+        service_provider
+            .invoice_service
+            .add_new_stock_line(
+                &context,
+                AddNewStockLine {
+                    stock_line_id: "found_batch".to_string(),
+                    pack_size: 1.0,
+                    number_of_packs: 2.0,
+                    item_id: mock_item_a().id,
+                    ..Default::default()
+                },
+            )
+            .unwrap();
+
+        let stock_line = StockLineRowRepository::new(&connection)
+            .find_one_by_id_any_store("found_batch")
+            .unwrap()
+            .unwrap();
+        assert_eq!(stock_line.item_id, mock_item_a().id);
+        assert_eq!(stock_line.total_number_of_packs, 2.0);
     }
 }

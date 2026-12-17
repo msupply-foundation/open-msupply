@@ -1,4 +1,3 @@
-use super::validate::check_location_exists;
 use crate::service_provider::ServiceContext;
 use repository::EqualFilter;
 use repository::location::LocationFilter;
@@ -30,7 +29,6 @@ pub struct LocationInUse {
 #[derive(PartialEq, Debug)]
 pub enum DeleteLocationError {
     LocationDoesNotExist,
-    LocationDoesNotBelongToCurrentStore,
     LocationInUse(LocationInUse),
     DatabaseError(RepositoryError),
 }
@@ -70,13 +68,9 @@ pub fn validate(
     store_id: &str,
     input: &DeleteLocation,
 ) -> Result<(), DeleteLocationError> {
-    let location_row = match check_location_exists(&input.id, connection)? {
-        Some(location_row) => location_row,
-        None => return Err(DeleteLocationError::LocationDoesNotExist),
-    };
-    if location_row.store_id != store_id {
-        return Err(DeleteLocationError::LocationDoesNotBelongToCurrentStore);
-    }
+    LocationRowRepository::new(connection)
+        .find_one_by_id(store_id, &input.id)?
+        .ok_or(DeleteLocationError::LocationDoesNotExist)?;
     if let Some(location_in_use) = check_location_in_use(&input.id, connection)? {
         return Err(DeleteLocationError::LocationInUse(location_in_use));
     }

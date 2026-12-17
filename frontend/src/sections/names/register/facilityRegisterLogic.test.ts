@@ -4,7 +4,6 @@ import {
   DEFAULT_STATE,
   PAGE_SIZE_OPTIONS,
   REGISTER_FILTER,
-  TEMPLATE_PAGE_SIZE,
   buildRegisterFilter,
   buildRegisterVariables,
   buildTemplateVariables,
@@ -129,10 +128,9 @@ describe('OMS-REG-MNG-02.12 — the template covers every facility', () => {
   it('reads the register unpaginated, not the page on screen', () => {
     const variables = buildTemplateVariables('s');
     expect(variables.filter).toEqual({ isStore: true });
-    expect(variables.page).toEqual({ first: TEMPLATE_PAGE_SIZE });
-    // Captured as-is: there is no chunking on this read (README § captured
-    // as-is — the template download is unpaginated).
-    expect(TEMPLATE_PAGE_SIZE).toBeGreaterThan(1000);
+    // Any `first` caps the read: a server with more facilities than that
+    // left the rest out of the template and unmatched on import.
+    expect(variables.page).toBeUndefined();
   });
 });
 

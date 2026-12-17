@@ -1,6 +1,7 @@
 use super::DeletePurchaseOrderError;
-use crate::purchase_order::validate::check_purchase_order_exists;
-use repository::{PurchaseOrderRow, PurchaseOrderStatus, StorageConnection};
+use repository::{
+    PurchaseOrderRow, PurchaseOrderRowRepository, PurchaseOrderStatus, StorageConnection,
+};
 
 pub fn validate(
     id: &str,
@@ -9,12 +10,9 @@ pub fn validate(
 ) -> Result<PurchaseOrderRow, DeletePurchaseOrderError> {
     use DeletePurchaseOrderError::*;
 
-    let purchase_order =
-        check_purchase_order_exists(id, connection)?.ok_or(PurchaseOrderDoesNotExist)?;
-
-    if purchase_order.store_id != store_id {
-        return Err(NotThisStorePurchaseOrder);
-    }
+    let purchase_order = PurchaseOrderRowRepository::new(connection)
+        .find_one_by_id(store_id, id)?
+        .ok_or(PurchaseOrderDoesNotExist)?;
 
     // Only allow deletion of purchase orders with New or RequestApproval status
     if !matches!(

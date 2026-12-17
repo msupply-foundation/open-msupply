@@ -8,3 +8,8 @@ StockViewer:pass
 assetclerk:pass
 poclerk:pass
 poviewer:pass
+goodsclerk:pass
+demo:pass
+vaxreader:pass
+shipclerk:pass
+returnclerk:pass

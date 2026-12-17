@@ -588,7 +588,11 @@ const ServerChooser: Component<{
             </div>
           </Match>
           <Match when={true}>
-            <ul class={styles.serverList} data-testid="discovery-server-list">
+            <ul
+              class={styles.serverList}
+              data-scroll-rail=""
+              data-testid="discovery-server-list"
+            >
               <For each={servers()}>
                 {server => (
                   <li>

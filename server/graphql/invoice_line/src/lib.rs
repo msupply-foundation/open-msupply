@@ -349,4 +349,31 @@ impl InvoiceLineMutations {
     ) -> Result<prescription_line::delete::DeleteResponse> {
         prescription_line::delete::delete(ctx, &store_id, input)
     }
+
+    async fn insert_prescription_service_line(
+        &self,
+        ctx: &Context<'_>,
+        store_id: String,
+        input: prescription_line::service_line::insert::InsertInput,
+    ) -> Result<prescription_line::service_line::insert::InsertResponse> {
+        prescription_line::service_line::insert::insert(ctx, &store_id, input)
+    }
+
+    async fn update_prescription_service_line(
+        &self,
+        ctx: &Context<'_>,
+        store_id: String,
+        input: prescription_line::service_line::update::UpdateInput,
+    ) -> Result<prescription_line::service_line::update::UpdateResponse> {
+        prescription_line::service_line::update::update(ctx, &store_id, input)
+    }
+
+    async fn delete_prescription_service_line(
+        &self,
+        ctx: &Context<'_>,
+        store_id: String,
+        input: prescription_line::service_line::delete::DeleteInput,
+    ) -> Result<prescription_line::service_line::delete::DeleteResponse> {
+        prescription_line::service_line::delete::delete(ctx, &store_id, input)
+    }
 }

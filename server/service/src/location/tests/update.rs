@@ -50,7 +50,7 @@ mod query {
             Err(UpdateLocationError::LocationDoesNotExist)
         );
 
-        // Location for another store
+        // Location for another store: not found
         assert_eq!(
             service.update_location(
                 &context,
@@ -59,7 +59,7 @@ mod query {
                     ..Default::default()
                 },
             ),
-            Err(UpdateLocationError::LocationDoesNotBelongToCurrentStore)
+            Err(UpdateLocationError::LocationDoesNotExist)
         );
 
         // Code used in another store

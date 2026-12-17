@@ -1,5 +1,5 @@
 use async_graphql::*;
-use chrono::{NaiveDate, NaiveDateTime};
+use chrono::{DateTime, NaiveDate, NaiveDateTime, Utc};
 use service::{auth::Resource, report::definition::PrintReportSort};
 
 #[derive(InputObject, Clone)]
@@ -7,6 +7,9 @@ pub struct TaxInput {
     /// Set or unset the tax value (in percentage)
     pub percentage: Option<f64>,
 }
+
+/// A point in time, for an input that takes one with its offset.
+pub type UtcDatetime = DateTime<Utc>;
 
 /// Update a nullable value
 ///
@@ -22,6 +25,8 @@ pub struct TaxInput {
 #[graphql(concrete(name = "NullableDateUpdate", params(NaiveDate)))]
 #[graphql(concrete(name = "NullableDatetimeUpdate", params(NaiveDateTime)))]
 #[graphql(concrete(name = "NullableFloatUpdate", params(f64)))]
+#[graphql(concrete(name = "NullableIntUpdate", params(i32)))]
+#[graphql(concrete(name = "NullableUtcDatetimeUpdate", params(UtcDatetime)))]
 pub struct NullableUpdateInput<T: InputType> {
     pub value: Option<T>,
 }

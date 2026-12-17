@@ -23,7 +23,7 @@ describe('purchase-order status labels', () => {
       'label.ready-for-approval'
     );
     // The stored name is "confirmed" but the state reads "Approved"
-    // (OMS-FUN-PO-04.39) — which is exactly why nothing may infer this.
+    // (OMS-FUN-PO-04.50) — which is exactly why nothing may infer this.
     expect(poStatusLabelKey('CONFIRMED')).toBe('label.approved');
     expect(poStatusLabelKey('SENT')).toBe('label.sent');
     expect(poStatusLabelKey('FINALISED')).toBe('label.finalised');

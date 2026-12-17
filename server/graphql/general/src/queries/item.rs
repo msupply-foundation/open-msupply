@@ -1,4 +1,5 @@
 use async_graphql::*;
+use chrono::{DateTime, Utc};
 use graphql_core::{
     ContextExt,
     dynamic_filter::{parse_dynamic_filter, validate_custom_field_filter_keys},
@@ -9,7 +10,9 @@ use graphql_core::{
 };
 use graphql_types::types::{ItemConnector, ItemNodeType};
 use repository::{EqualFilter, ItemType, PaginationOption, StringFilter};
-use repository::{ItemCondition, ItemFilter, ItemSort, ItemSortField};
+use repository::{
+    ItemCondition, ItemFilter, ItemNotInRecordFilter, ItemNotInRecordType, ItemSort, ItemSortField,
+};
 use service::{
     auth::{Resource, ResourceAccessRequest},
     item::get_items,
@@ -33,6 +36,30 @@ pub struct ItemSortInput {
     desc: Option<bool>,
 }
 
+#[derive(Enum, Copy, Clone, PartialEq, Eq)]
+#[graphql(rename_items = "camelCase")]
+#[graphql(remote = "repository::ItemNotInRecordType")]
+pub enum ItemNotInRecordTypeInput {
+    Stocktake,
+    Requisition,
+    Invoice,
+}
+
+#[derive(InputObject, Clone)]
+pub struct ItemNotInRecordFilterInput {
+    pub record: ItemNotInRecordTypeInput,
+    pub id: String,
+}
+
+impl From<ItemNotInRecordFilterInput> for ItemNotInRecordFilter {
+    fn from(f: ItemNotInRecordFilterInput) -> Self {
+        ItemNotInRecordFilter {
+            record: ItemNotInRecordType::from(f.record),
+            id: f.id,
+        }
+    }
+}
+
 #[derive(InputObject, Clone)]
 pub struct EqualFilterItemTypeInput {
     pub equal_to: Option<ItemNodeType>,
@@ -51,12 +78,14 @@ pub struct ItemFilterInput {
     pub category_name: Option<String>,
     /// Items that are part of a masterlist which is visible in this store OR there is available stock of that item in this store
     pub is_visible_or_on_hand: Option<bool>,
-    /// Items that are part of a masterlist which is visible in this store. This filter is ignored if `is_visible_or_on_hand` is true
+    /// Items that are part of a masterlist which is visible in this store. This filter is ignored if `isVisibleOrOnHand` is true
     pub is_visible: Option<bool>,
-    /// Items with available stock on hand, regardless of item visibility. This filter is ignored if `is_visible_or_on_hand` is true
+    /// Items with available stock on hand, regardless of item visibility. This filter is ignored if `isVisibleOrOnHand` is true
     pub has_stock_on_hand: Option<bool>,
     pub code_or_name: Option<StringFilterInput>,
     pub is_active: Option<bool>,
+    /// Active items OR there is available stock of that item in this store. With `isVisibleOrOnHand`, an item with stock is included whether it's visible or active
+    pub is_active_or_on_hand: Option<bool>,
     pub is_vaccine: Option<bool>,
     pub master_list_id: Option<EqualFilterStringInput>,
     pub is_program_item: Option<bool>,
@@ -66,6 +95,11 @@ pub struct ItemFilterInput {
     pub with_recent_consumption: Option<bool>,
     pub products_at_risk_of_being_out_of_stock: Option<bool>,
     pub universal_code: Option<StringFilterInput>,
+    /// Excludes items already present as a line on the given record
+    pub not_in_record: Option<ItemNotInRecordFilterInput>,
+    /// Items with no counted line in a finalised stocktake of this store since the given
+    /// datetime, including items never counted in this store
+    pub not_counted_since: Option<DateTime<Utc>>,
 
     /// Dynamic filter condition AST, currently supporting property conditions
     /// on keys visible for the "item" table scope, e.g.
@@ -142,6 +176,7 @@ impl ItemFilterInput {
             is_visible,
             code_or_name,
             is_active,
+            is_active_or_on_hand,
             is_vaccine,
             has_stock_on_hand,
             is_visible_or_on_hand,
@@ -153,6 +188,8 @@ impl ItemFilterInput {
             with_recent_consumption,
             products_at_risk_of_being_out_of_stock,
             universal_code,
+            not_in_record,
+            not_counted_since,
             // Parsed and validated in the resolver, not here (to_domain is infallible)
             dynamic_filter: _,
         } = self;
@@ -167,6 +204,7 @@ impl ItemFilterInput {
             is_visible,
             code_or_name: code_or_name.map(StringFilter::from),
             is_active,
+            is_active_or_on_hand,
             is_vaccine,
             has_stock_on_hand,
             is_visible_or_on_hand,
@@ -178,6 +216,8 @@ impl ItemFilterInput {
             with_recent_consumption,
             products_at_risk_of_being_out_of_stock,
             universal_code: universal_code.map(StringFilter::from),
+            not_in_record: not_in_record.map(ItemNotInRecordFilter::from),
+            not_counted_since: not_counted_since.map(|since| since.naive_utc()),
             // Parsed from the JSON `dynamicFilter` input in the resolver (a
             // serde error there must surface as BadUserInput, so the infallible
             // to_domain can't do it)

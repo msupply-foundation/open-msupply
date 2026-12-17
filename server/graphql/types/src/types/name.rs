@@ -195,6 +195,11 @@ impl NameNode {
         &self.row().hsh_name
     }
 
+    /// The HSH organisation this name is linked to, set in legacy mSupply
+    pub async fn hsh_id(&self) -> &Option<String> {
+        &self.row().hsh_id
+    }
+
     pub async fn margin(&self) -> &Option<f64> {
         &self.row().margin
     }

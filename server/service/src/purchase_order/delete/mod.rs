@@ -54,7 +54,6 @@ pub fn delete_purchase_order(
 pub enum DeletePurchaseOrderError {
     PurchaseOrderDoesNotExist,
     DatabaseError(RepositoryError),
-    NotThisStorePurchaseOrder,
     CannotDeletePurchaseOrder,
     LineDeleteError {
         line_id: String,
@@ -127,10 +126,10 @@ mod test {
             Err(ServiceError::PurchaseOrderDoesNotExist)
         );
 
-        // NotThisStorePurchaseOrder
+        // Store B's order, from store A: not found
         assert_eq!(
             service.delete_purchase_order(&context, &mock_store_a().id, mock_purchase_order_d().id),
-            Err(ServiceError::NotThisStorePurchaseOrder)
+            Err(ServiceError::PurchaseOrderDoesNotExist)
         );
 
         // CannotDeletePurchaseOrder - test with a FINALISED status purchase order
@@ -182,7 +181,7 @@ mod test {
         // Test entry has been deleted
         assert_eq!(
             PurchaseOrderRowRepository::new(&connection)
-                .find_one_by_id(&purchase_order_id)
+                .find_one_by_id_any_store(&purchase_order_id)
                 .unwrap(),
             None
         );

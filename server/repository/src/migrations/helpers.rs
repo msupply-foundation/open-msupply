@@ -4,8 +4,7 @@ use super::Version;
 
 use crate::{
     ChangelogCondition, ChangelogRepository, ChangelogTableName, Description, FilterBuilder,
-    RepositoryError, StorageConnection, SyncRequestFilter,
-    db_diesel::changelog::changelog::changelog_with_links,
+    RepositoryError, StorageConnection, db_diesel::changelog::changelog::changelog_with_links,
 };
 
 /// Highest allocated changelog cursor, read from the sequence so it includes
@@ -119,12 +118,22 @@ pub(crate) fn seed_sync_request_for_table(
     connection: &StorageConnection,
     table_name: ChangelogTableName,
 ) -> anyhow::Result<()> {
+    let pull_filter = ChangelogCondition::table_name::equal(table_name.clone());
+    seed_sync_request(connection, table_name, pull_filter)
+}
+
+/// Seed a `sync_request` that pulls the rows matching `pull_filter`, shown to the user
+/// under `table_name`. See [`seed_sync_request_for_table`] for how the request is run.
+pub(crate) fn seed_sync_request(
+    connection: &StorageConnection,
+    table_name: ChangelogTableName,
+    pull_filter: ChangelogCondition::Inner,
+) -> anyhow::Result<()> {
     use diesel::sql_query;
 
     let description = Description::TableName {
         table_name: table_name.to_string(),
     };
-    let pull_filter = SyncRequestFilter(ChangelogCondition::table_name::equal(table_name));
     let now = chrono::Utc::now().naive_utc();
 
     sql_query(
@@ -136,12 +145,67 @@ pub(crate) fn seed_sync_request_for_table(
     .bind::<diesel::sql_types::Text, _>(util::uuid::uuid())
     .bind::<diesel::sql_types::Text, _>(serde_json::to_string(&description)?)
     .bind::<diesel::sql_types::Nullable<diesel::sql_types::Text>, _>(Some(serde_json::to_string(
-        &pull_filter.0,
+        &pull_filter,
     )?))
     .bind::<diesel::sql_types::Timestamp, _>(now)
     .execute(connection.lock().connection())?;
 
     Ok(())
+}
+
+/// Seed a `sync_request` that pushes this site's rows matching `push_filter`, shown under
+/// `table_name`.
+pub(crate) fn seed_sync_push_request(
+    connection: &StorageConnection,
+    table_name: ChangelogTableName,
+    push_filter: ChangelogCondition::Inner,
+) -> anyhow::Result<()> {
+    use diesel::sql_query;
+
+    let description = Description::TableName {
+        table_name: table_name.to_string(),
+    };
+    let now = chrono::Utc::now().naive_utc();
+
+    sql_query(
+        "INSERT INTO sync_request \
+         (id, reference_id, description, pull_filter, push_filter, \
+          created_datetime, finished_datetime) \
+         VALUES ($1, NULL, $2, NULL, $3, $4, NULL)",
+    )
+    .bind::<diesel::sql_types::Text, _>(util::uuid::uuid())
+    .bind::<diesel::sql_types::Text, _>(serde_json::to_string(&description)?)
+    .bind::<diesel::sql_types::Nullable<diesel::sql_types::Text>, _>(Some(serde_json::to_string(
+        &push_filter,
+    )?))
+    .bind::<diesel::sql_types::Timestamp, _>(now)
+    .execute(connection.lock().connection())?;
+
+    Ok(())
+}
+
+// Inline keys: on Postgres the id column is an enum. A subquery so a missing row is null.
+/// The sync version this site has stored, if any.
+pub(crate) fn sync_version(connection: &StorageConnection) -> anyhow::Result<Option<String>> {
+    Ok(diesel::select(diesel::dsl::sql::<
+        diesel::sql_types::Nullable<diesel::sql_types::Text>,
+    >(
+        "(SELECT value_string FROM key_value_store WHERE id = 'SETTINGS_SYNC_VERSION')",
+    ))
+    .get_result(connection.lock().connection())?)
+}
+
+/// An integer from `key_value_store`, if the key has a row.
+pub(crate) fn key_value_int(
+    connection: &StorageConnection,
+    key: &'static str,
+) -> anyhow::Result<Option<i32>> {
+    Ok(diesel::select(diesel::dsl::sql::<
+        diesel::sql_types::Nullable<diesel::sql_types::Integer>,
+    >(&format!(
+        "(SELECT value_int FROM key_value_store WHERE id = '{key}')"
+    )))
+    .get_result(connection.lock().connection())?)
 }
 
 #[cfg(test)]

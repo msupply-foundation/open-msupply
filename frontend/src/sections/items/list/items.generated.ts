@@ -15,6 +15,7 @@ export type ItemsVariables = {
     name?: {
     equalTo?: string | null;
     like?: string | null;
+    startsWith?: string | null;
   } | null;
     type?: {
     equalTo?: "SERVICE" | "STOCK" | "NON_STOCK" | null;
@@ -25,6 +26,7 @@ export type ItemsVariables = {
     code?: {
     equalTo?: string | null;
     like?: string | null;
+    startsWith?: string | null;
   } | null;
     categoryId?: string | null;
     categoryName?: string | null;
@@ -34,8 +36,10 @@ export type ItemsVariables = {
     codeOrName?: {
     equalTo?: string | null;
     like?: string | null;
+    startsWith?: string | null;
   } | null;
     isActive?: boolean | null;
+    isActiveOrOnHand?: boolean | null;
     isVaccine?: boolean | null;
     masterListId?: {
     equalTo?: string | null;
@@ -53,7 +57,13 @@ export type ItemsVariables = {
     universalCode?: {
     equalTo?: string | null;
     like?: string | null;
+    startsWith?: string | null;
   } | null;
+    notInRecord?: {
+    record: "stocktake" | "requisition" | "invoice";
+    id: string;
+  } | null;
+    notCountedSince?: string | null;
     dynamicFilter?: unknown | null;
   } | null;
   sort?: Array<{

@@ -50,9 +50,11 @@ pub fn generate(
     )?;
 
     // Check if the stock line already exists, if it does we may need to update it rather than replacing it
+    // A new stock line's id, or stock the calling service already holds: the stock-in line
+    // inputs don't take a stock line id
     let old_stock_line = match &input.stock_line_id {
         Some(stock_line_id) => {
-            StockLineRowRepository::new(connection).find_one_by_id(stock_line_id)?
+            StockLineRowRepository::new(connection).find_one_by_id_any_store(stock_line_id)?
         }
         None => None,
     };
@@ -147,6 +149,7 @@ fn generate_line(
         purchase_order_line_id,
         reason_option_id,
         barcode,
+        status: requested_status,
         stock_on_hold: _,
         tax_percentage: _,
         r#type: _,
@@ -183,18 +186,20 @@ fn generate_line(
     let donor_id = match donor_id.or(default_donor_id) {
         Some(donor_id) => Some(donor_id),
         None => match &purchase_order_id {
+            // Any store's read: the shipment's own order, checked when the shipment was linked to it
             Some(po_id) => PurchaseOrderRowRepository::new(connection)
-                .find_one_by_id(po_id)?
+                .find_one_by_id_any_store(po_id)?
                 .and_then(|po| po.donor_id),
             None => None,
         },
     };
 
-    // set to pending for external inbound shipments when the preference is enabled
+    // External inbound shipment lines carry a status when the preference is
+    // enabled: the one asked for, else Pending (OMS-FUN-ISE-001.12/.13)
     let add_status =
         purchase_order_id.is_some() && external_inbound_shipment_lines_must_be_authorised;
     let status = match add_status {
-        true => Some(InvoiceLineStatus::Pending),
+        true => Some(requested_status.unwrap_or(InvoiceLineStatus::Pending)),
         false => None,
     };
 
@@ -273,8 +278,9 @@ fn should_create_stock_line_for_new_line(
             if existing_invoice_row.purchase_order_id.is_some()
                 && external_inbound_shipment_lines_must_be_authorised
             {
-                // If we're adding an external inbound shipment line, and the authorisation preference is enabled
-                // We assume that we can't create a stock line. When the preference is enabled, lines start with a status of pending which shouldn't affect stock.
+                // An external inbound shipment line under the authorisation preference never creates
+                // stock on insert: the authorisation lock refuses a line added once Received, so even
+                // a line inserted Passed waits for the receive, which skips pending and rejected lines.
                 return false;
             }
             should_update_stock(existing_invoice_row)

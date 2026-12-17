@@ -110,7 +110,7 @@ export type VaccineBatchesResult = {
 };
 
 export const VaccineBatches = {
-  query: "query vaccineBatches($storeId: String!, $itemId: String!) {\n  items(storeId: $storeId, filter: {id: {equalTo: $itemId}, isActive: true}) {\n    __typename\n    ... on ItemConnector {\n      nodes {\n        __typename\n        id\n        doses\n        availableBatches(storeId: $storeId) {\n          __typename\n          nodes {\n            __typename\n            id\n            batch\n            expiryDate\n            availableNumberOfPacks\n            packSize\n            onHold\n          }\n        }\n      }\n    }\n  }\n}",
+  query: "query vaccineBatches($storeId: String!, $itemId: String!) {\n  items(storeId: $storeId, filter: {id: {equalTo: $itemId}}) {\n    __typename\n    ... on ItemConnector {\n      nodes {\n        __typename\n        id\n        doses\n        availableBatches(storeId: $storeId) {\n          __typename\n          nodes {\n            __typename\n            id\n            batch\n            expiryDate\n            availableNumberOfPacks\n            packSize\n            onHold\n          }\n        }\n      }\n    }\n  }\n}",
 } as TypedDocument<VaccineBatchesResult, VaccineBatchesVariables>;
 
 export type InsertVaccinationVariables = {

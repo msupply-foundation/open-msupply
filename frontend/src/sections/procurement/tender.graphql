@@ -1,0 +1,120 @@
+# The tender page frame (spec/procurement S1-S5): the tender node every tab sits
+# inside, the Finalise action, and the document panel's reads and removal.
+#
+# `timezoneOffset` is the browser's offset in hours: the node's `attention` is
+# counted per day, and the frame does not show it.
+
+fragment TenderFrame on TenderNode {
+  id
+  storeId
+  number
+  status
+  sourcingType
+  advertisingRoute
+  description
+  method
+  term
+  contractPeriodYears
+  contractPeriodMonths
+  contractEndDate
+  reference
+  responseDeadlineDatetime
+  plannedAdvertisementDatetime
+  advertisedDatetime
+  finaliseReason
+  finaliseComment
+  finalisedDatetime
+  finaliseReasons
+  hshUploadStartedDatetime
+  hshUploadedDatetime
+  hshUploadedBy {
+    username
+  }
+  hshUrl
+  # What the latest download from HSH couldn't load, listed on the Source tab
+  # until a later download loads it (spec/procurement/hsh ui-surface H4)
+  hshDownloadNotLoaded {
+    reason
+    hshName
+    hshCode
+    supplier
+    suppliers
+    currency
+    quoteCount
+    fileName
+  }
+  confirmedDatetime
+  confirmedBy {
+    username
+  }
+}
+
+query tenderFrame($storeId: String!, $id: String!, $timezoneOffset: Int) {
+  tender(storeId: $storeId, id: $id, timezoneOffset: $timezoneOffset) {
+    __typename
+    ... on TenderNode {
+      ...TenderFrame
+    }
+  }
+}
+
+mutation finaliseTender($storeId: String!, $input: FinaliseTenderInput!) {
+  finaliseTender(storeId: $storeId, input: $input) {
+    __typename
+    ... on FinaliseTenderError {
+      error {
+        __typename
+        description
+      }
+    }
+    ... on TenderNode {
+      id
+      status
+    }
+  }
+}
+
+fragment TenderDocumentVersion on TenderDocumentVersionNode {
+  id
+  fileName
+  createdDatetime
+  totalBytes
+  user {
+    username
+  }
+}
+
+query tenderDocuments(
+  $storeId: String!
+  $id: String!
+  $purpose: TenderDocumentPurpose!
+) {
+  tender(storeId: $storeId, id: $id) {
+    __typename
+    ... on TenderNode {
+      id
+      documents(purpose: $purpose) {
+        id
+        isFromHsh
+        versions {
+          ...TenderDocumentVersion
+        }
+      }
+    }
+  }
+}
+
+mutation removeTenderDocumentVersion(
+  $storeId: String!
+  $input: RemoveTenderDocumentVersionInput!
+) {
+  removeTenderDocumentVersion(storeId: $storeId, input: $input) {
+    __typename
+    ... on RemoveTenderDocumentVersionError {
+      error {
+        __typename
+        description
+      }
+    }
+  }
+}

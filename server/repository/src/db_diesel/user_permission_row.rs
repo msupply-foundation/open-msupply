@@ -114,6 +114,13 @@ diesel_string_enum! {
         ViewAndEditVvmStatus,
         // clinician
         MutateClinician,
+        // tenders (procurement)
+        TenderQuery,
+        TenderMutate,
+        TenderConfirm,
+        TenderQuoteQuery,
+        TenderQuoteMutate,
+        TenderContractQuery,
         #[strum(default, transparent)]
         Unknown(String),
     }

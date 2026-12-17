@@ -31,9 +31,10 @@ export interface DeleteLinesActionProps {
 //
 // Untyped is not unreadable: the server writes the service-error variant into
 // extensions.details, and the batch propagates each line's own delete error
-// unchanged — StockRelocationFinalised, LineDoesNotExist,
-// NotThisStoreRelocation, all unit variants (server graphql/stock_relocation →
-// mutations/line/delete.rs `map_delete_line_error`, reached through
+// unchanged — StockRelocationFinalised and LineDoesNotExist (another
+// store's line reads as not existing), both unit variants (server
+// graphql/stock_relocation → mutations/line/delete.rs
+// `map_delete_line_error`, reached through
 // line/batch.rs) — so rejectionFrom translates the actual cause. It previously
 // hard-coded "cannot be deleted from a finalised stock movement", which
 // reported the wrong reason for every other rejection that lands here.

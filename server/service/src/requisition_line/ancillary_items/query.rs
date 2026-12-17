@@ -1,6 +1,6 @@
 use repository::{
-    EqualFilter, RepositoryError, RequisitionLineFilter, RequisitionLineRepository,
-    RequisitionRowRepository, StorageConnection,
+    EqualFilter, ItemRowRepository, RepositoryError, RequisitionLineFilter,
+    RequisitionLineRepository, RequisitionRowRepository, StorageConnection,
     ancillary_item::{AncillaryItemFilter, AncillaryItemRepository},
 };
 use std::collections::HashSet;
@@ -68,10 +68,21 @@ pub fn get_ancillary_plan(
         &supply_wastage_rates,
     )?;
 
-    Ok(compute_ancillary_plan(
+    let mut plan = compute_ancillary_plan(
         &line_rows,
         &ancillary_rows,
         &wastage_rates,
         &supply_wastage_rates,
-    ))
+    );
+    // An internal order takes no new line for an inactive item, so the plan doesn't offer one.
+    if !plan.to_add.is_empty() {
+        let item_ids = plan.to_add.iter().map(|d| d.item_id.clone()).collect();
+        let active: HashSet<String> = ItemRowRepository::new(connection)
+            .find_many_active_by_id(&item_ids)?
+            .into_iter()
+            .map(|item| item.id)
+            .collect();
+        plan.to_add.retain(|d| active.contains(&d.item_id));
+    }
+    Ok(plan)
 }

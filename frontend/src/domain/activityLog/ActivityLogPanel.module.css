@@ -1,0 +1,40 @@
+/* The list layout (`layout="list"`): the log in a side panel, a record
+   timeline under its filters. The Timeline draws the rail; this only spaces
+   the panel's parts and sets the secondary text's colour (Text sets size,
+   never colour). */
+.list {
+  display: grid;
+  gap: var(--space-4);
+  padding: var(--space-3) var(--space-4);
+}
+
+.filters {
+  display: grid;
+  gap: var(--space-3);
+}
+
+/* One entry beside its mark: when and who, the event, the details. */
+.entry {
+  display: grid;
+  gap: var(--space-1);
+}
+
+.secondary,
+.empty {
+  color: var(--text-secondary);
+}
+
+.empty {
+  margin: 0;
+}
+
+.event {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.details {
+  overflow-wrap: anywhere;
+}

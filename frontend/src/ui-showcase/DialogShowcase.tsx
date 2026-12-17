@@ -9,6 +9,7 @@ import {
   ErrorDialog,
   type ErrorDialogCondition,
 } from '../ui/elements/feedback/ErrorDialog';
+import { NotFoundNotice } from '../ui/elements/feedback/NotFoundNotice';
 import { Button } from '../ui/elements/buttons/Button';
 import { FormColumns } from '../ui/layout/Form/FormColumns';
 import { FormColumn } from '../ui/layout/Form/FormColumn';
@@ -122,6 +123,11 @@ export const dialogMetadata: PageMetadata = {
         'oops',
       ],
     },
+    {
+      id: 'dialog-not-found',
+      title: 'Not-found notice',
+      searchTerms: ['not found', 'missing', 'bad id', 'deep link', 'notice'],
+    },
   ],
 };
 
@@ -151,6 +157,8 @@ export const DialogShowcase = () => {
     setErrorOutcome(outcome);
     setErrorDemo(undefined);
   };
+  const [notFoundOpen, setNotFoundOpen] = createSignal(false);
+  const [notFoundOutcome, setNotFoundOutcome] = createSignal('');
   // The demo's condition: 'edit' shows the modifier on the unreachable
   // condition (the standard's own pairing); 'unknown' while closed is inert.
   const errorCondition = (): ErrorDialogCondition => {
@@ -363,10 +371,10 @@ export const DialogShowcase = () => {
           <Lead>
             <code>size="large"</code> is a centred card at its working width —
             56rem by default, or <code>widthRem</code> for a bigger card — whose
-            height is elastic between ~60vh and ~80vh, for content-heavy modals
+            height is elastic between ~60dvh and ~80dvh, for content-heavy modals
             like the stock line editor. Its sibling <code>size="full"</code> is
             the same box with no width cap, filling the viewport in both axes (
-            <code>100vw - 4rem</code> / <code>100vh - 4rem</code>), for content
+            <code>100vw - 4rem</code> / <code>100dvh - 4rem</code>), for content
             no card fits: the shipment and stocktake line editors run to ~20
             columns, and the internal-order and requisition editors hold regions
             (a charts row, a three-column figure grid) that cap themselves wider
@@ -622,6 +630,42 @@ export const DialogShowcase = () => {
               closeErrorDemo('Home — the app would go to the root.')
             }
           />
+        </DashboardCard>
+
+        <DashboardCard
+          id="dialog-not-found"
+          title="Not-found notice — a detail link to no record"
+        >
+          <Lead>
+            <code>NotFoundNotice</code> is what a detail screen shows when the
+            id in its URL is no record of its kind — a made-up id, or another
+            record's pasted in. An acknowledgement, so OK stands alone: there is
+            nothing to cancel. OK and Escape both call <code>onClose</code>,
+            which the screen points at its list. It is open while mounted, so
+            the screen mounts it as the read's settled-empty fallback, behind{' '}
+            <code>!loading</code>.
+          </Lead>
+          <Row>
+            <Button variant="secondary" onClick={() => setNotFoundOpen(true)}>
+              Open a stocktake that isn't there
+            </Button>
+            <span class={styles.outcome} role="status">
+              {notFoundOutcome()}
+            </span>
+          </Row>
+          <Show when={notFoundOpen()}>
+            <NotFoundNotice
+              testId="showcase-not-found-notice"
+              title="Stocktake not found"
+              description="Unable to find a stocktake with that ID. Click OK to return to the stocktake list"
+              onClose={() => {
+                setNotFoundOpen(false);
+                setNotFoundOutcome(
+                  'OK — the screen would go back to its list.'
+                );
+              }}
+            />
+          </Show>
         </DashboardCard>
 
         <DashboardCard

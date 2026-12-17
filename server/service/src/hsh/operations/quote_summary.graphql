@@ -1,0 +1,21 @@
+query QuoteSummary($tenderRequestId: String!) {
+  quoteSummary(tenderRequestId: $tenderRequestId) {
+    ... on QuoteSummaryConnector {
+      totalCount
+      nodes {
+        id
+        organisationId
+        organisation {
+          id
+          code
+          name
+        }
+        status
+        lineCount
+        modifiedDatetime
+        invitedDatetime
+        emailSentAt
+      }
+    }
+  }
+}

@@ -1,6 +1,6 @@
 use super::asset_row::asset::dsl::*;
-use crate::asset_log_row::latest_asset_log;
-use crate::db_diesel::store_row::store;
+use crate::asset_log_row::{asset_log, latest_asset_log};
+use crate::db_diesel::{name_link_row::name_link, store_row::store};
 use crate::{
     ChangelogRepository, ChangelogSyncType, Delete, RepositoryError, RowActionType, SourceSiteId,
     StorageConnection, Upsert,
@@ -36,6 +36,10 @@ table! {
 
 joinable!(asset -> store (store_id));
 allow_tables_to_appear_in_same_query!(latest_asset_log, asset, store);
+// `donor_name_id` is a name link id.
+allow_tables_to_appear_in_same_query!(asset, name_link);
+// Asset logs are filtered by their asset's store
+allow_tables_to_appear_in_same_query!(asset, asset_log);
 
 #[derive(
     Clone, Insertable, Queryable, Debug, PartialEq, AsChangeset, Eq, Default, Serialize, Deserialize,
@@ -65,6 +69,22 @@ pub struct AssetRow {
     pub warranty_end: Option<NaiveDate>,
     pub needs_replacement: Option<bool>,
     pub locked_fields_json: Option<String>,
+}
+
+/// The equipment a request's store may use: its own, and equipment with no store. The
+/// central server manages every store's equipment.
+#[derive(Debug, Clone, Copy)]
+pub struct StoreAccess<'a> {
+    pub store_id: &'a str,
+    pub central: bool,
+}
+
+impl StoreAccess<'_> {
+    /// Whether the store may use equipment held by `asset_store_id` (`None`: no store), or
+    /// put equipment there.
+    pub fn allows(&self, asset_store_id: Option<&str>) -> bool {
+        self.central || asset_store_id.is_none_or(|asset_store_id| asset_store_id == self.store_id)
+    }
 }
 
 pub struct AssetRowRepository<'a> {
@@ -121,7 +141,25 @@ impl<'a> AssetRowRepository<'a> {
         Ok(result?)
     }
 
-    pub fn find_one_by_id(&self, asset_id: &str) -> Result<Option<AssetRow>, RepositoryError> {
+    /// Equipment with this id that `access` may use. `None` when there's no such equipment or
+    /// it's another store's: a request can't tell those apart.
+    pub fn find_one_by_id(
+        &self,
+        access: StoreAccess,
+        asset_id: &str,
+    ) -> Result<Option<AssetRow>, RepositoryError> {
+        Ok(self
+            .find_one_by_id_any_store(asset_id)?
+            .filter(|row| access.allows(row.store_id.as_deref())))
+    }
+
+    /// Reads any store's row. Request code reads the equipment its store may use with
+    /// `find_one_by_id`; call this directly only from sync, transfer processors, loaders,
+    /// migrations, or with a comment saying why.
+    pub fn find_one_by_id_any_store(
+        &self,
+        asset_id: &str,
+    ) -> Result<Option<AssetRow>, RepositoryError> {
         let result = asset
             .filter(id.eq(asset_id))
             .first(self.connection.lock().connection())
@@ -138,7 +176,7 @@ impl<'a> AssetRowRepository<'a> {
 
     pub fn mark_deleted(&self, asset_id_param: &str) -> Result<(), RepositoryError> {
         let row = self
-            .find_one_by_id(asset_id_param)?
+            .find_one_by_id_any_store(asset_id_param)?
             .ok_or(RepositoryError::NotFound)?;
         self._mark_deleted(asset_id_param)?;
         let changelog = row.generate_changelog(
@@ -149,7 +187,13 @@ impl<'a> AssetRowRepository<'a> {
         ChangelogRepository::new(self.connection).insert(&changelog)
     }
 
-    pub fn find_many_by_id(&self, ids: &[String]) -> Result<Vec<AssetRow>, RepositoryError> {
+    /// Reads any store's row. Request code reads the equipment its store may use with
+    /// `find_one_by_id`; call this directly only from sync, transfer processors, loaders,
+    /// migrations, or with a comment saying why.
+    pub fn find_many_by_id_any_store(
+        &self,
+        ids: &[String],
+    ) -> Result<Vec<AssetRow>, RepositoryError> {
         Ok(asset::table
             .filter(asset::id.eq_any(ids))
             .load(self.connection.lock().connection())?)
@@ -186,7 +230,7 @@ impl Upsert for AssetRow {
     // Test only
     fn assert_upserted(&self, con: &StorageConnection) {
         assert_eq!(
-            AssetRowRepository::new(con).find_one_by_id(&self.id),
+            AssetRowRepository::new(con).find_one_by_id_any_store(&self.id),
             Ok(Some(self.clone()))
         )
     }
@@ -205,7 +249,7 @@ impl Delete for AssetRowDelete {
         let changelog = match sync_type {
             ChangelogSyncType::SyncTypeV5V6 { source_site_id } => {
                 let row = repo
-                    .find_one_by_id(&self.0)?
+                    .find_one_by_id_any_store(&self.0)?
                     .ok_or(RepositoryError::NotFound)?;
                 row.generate_changelog(
                     con,
@@ -224,11 +268,36 @@ impl Delete for AssetRowDelete {
     // Test only
     fn assert_deleted(&self, con: &StorageConnection) {
         assert!(matches!(
-            AssetRowRepository::new(con).find_one_by_id(&self.0),
+            AssetRowRepository::new(con).find_one_by_id_any_store(&self.0),
             Ok(Some(AssetRow {
                 deleted_datetime: Some(_),
                 ..
             })) | Ok(None)
         ));
+    }
+}
+
+#[cfg(test)]
+mod test {
+    use super::StoreAccess;
+
+    #[test]
+    fn equipment_store_rule() {
+        // Off central: the store's own equipment, and equipment with no store
+        let remote = StoreAccess {
+            store_id: "store_a",
+            central: false,
+        };
+        assert!(remote.allows(Some("store_a")));
+        assert!(remote.allows(None));
+        assert!(!remote.allows(Some("store_b")));
+
+        // The central server manages every store's equipment
+        let central = StoreAccess {
+            store_id: "store_a",
+            central: true,
+        };
+        assert!(central.allows(Some("store_b")));
+        assert!(central.allows(None));
     }
 }

@@ -3,7 +3,7 @@ use crate::{
     StorageConnection, Upsert,
     db_diesel::{
         changelog::changelog::RowOrId, currency_row::currency, custom_fields_json::JsonValue,
-        item_link_row::item_link, item_row::item, name_row::name,
+        item_link_row::item_link, item_row::item, name_row::name, store_row::store,
     },
     diesel_macros::define_linked_tables,
 };
@@ -83,6 +83,7 @@ allow_tables_to_appear_in_same_query!(purchase_order, item_link);
 allow_tables_to_appear_in_same_query!(purchase_order, item);
 allow_tables_to_appear_in_same_query!(purchase_order, name);
 allow_tables_to_appear_in_same_query!(purchase_order, currency);
+allow_tables_to_appear_in_same_query!(purchase_order, store);
 allow_tables_to_appear_in_same_query!(purchase_order_stats, name);
 allow_tables_to_appear_in_same_query!(purchase_order_stats, currency);
 
@@ -168,7 +169,25 @@ impl<'a> PurchaseOrderRowRepository<'a> {
         Ok(result)
     }
 
+    /// The store's row with this id. `None` when there's no such row or it's another store's:
+    /// a request can't tell those apart.
     pub fn find_one_by_id(
+        &self,
+        store_id: &str,
+        id: &str,
+    ) -> Result<Option<PurchaseOrderRow>, RepositoryError> {
+        let result = purchase_order::table
+            .filter(purchase_order::id.eq(id))
+            .filter(purchase_order::store_id.eq(store_id))
+            .first(self.connection.lock().connection())
+            .optional()?;
+        Ok(result)
+    }
+
+    /// Reads any store's row. Request code reads within its store with `find_one_by_id`;
+    /// call this directly only from sync, transfer processors, loaders, migrations, or with
+    /// a comment saying why.
+    pub fn find_one_by_id_any_store(
         &self,
         purchase_order_id: &str,
     ) -> Result<Option<PurchaseOrderRow>, RepositoryError> {
@@ -213,7 +232,10 @@ impl<'a> PurchaseOrderRowRepository<'a> {
         Ok(result)
     }
 
-    pub fn find_many_by_id(
+    /// Reads any store's row. Request code reads within its store with `find_one_by_id`;
+    /// call this directly only from sync, transfer processors, loaders, migrations, or with
+    /// a comment saying why.
+    pub fn find_many_by_id_any_store(
         &self,
         ids: &[String],
     ) -> Result<Vec<PurchaseOrderRow>, RepositoryError> {
@@ -250,7 +272,7 @@ impl Upsert for PurchaseOrderRow {
     // Test only
     fn assert_upserted(&self, con: &StorageConnection) {
         assert_eq!(
-            PurchaseOrderRowRepository::new(con).find_one_by_id(&self.id),
+            PurchaseOrderRowRepository::new(con).find_one_by_id_any_store(&self.id),
             Ok(Some(self.clone()))
         )
     }
@@ -289,7 +311,7 @@ impl Delete for PurchaseOrderDelete {
     // Test only
     fn assert_deleted(&self, con: &StorageConnection) {
         assert_eq!(
-            PurchaseOrderRowRepository::new(con).find_one_by_id(&self.0),
+            PurchaseOrderRowRepository::new(con).find_one_by_id_any_store(&self.0),
             Ok(None)
         )
     }
@@ -326,9 +348,9 @@ mod test {
             };
             po_number += 1;
 
-            let _ = repo.upsert_one(&row).unwrap();
+            repo.upsert_one(&row).unwrap();
 
-            let result = repo.find_one_by_id(&id).unwrap().unwrap();
+            let result = repo.find_one_by_id_any_store(&id).unwrap().unwrap();
             assert_eq!(result.status, row.status);
         }
     }

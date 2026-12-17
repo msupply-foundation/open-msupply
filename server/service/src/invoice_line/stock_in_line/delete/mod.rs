@@ -125,13 +125,14 @@ mod test {
     use repository::{
         EqualFilter, InvoiceLineRow, InvoiceLineRowRepository, InvoiceLineType, InvoiceRow,
         InvoiceStatus, InvoiceType, PreferenceRow, StockLineRow, StockLineRowRepository,
+        StocktakeLineRow, StocktakeRow,
         mock::{
             MockData, MockDataInserts, mock_customer_return_a,
             mock_customer_return_a_invoice_line_a, mock_customer_return_a_invoice_line_b,
-            mock_item_a, mock_name_store_b, mock_purchase_order_a, mock_store_a, mock_store_b,
-            mock_supplier_return_b_invoice_line_a, mock_transferred_inbound_shipment_a,
-            mock_transferred_inbound_shipment_a_line_b, mock_user_account_a, mock_vaccine_item_a,
-            mock_vvm_status_a,
+            mock_item_a, mock_name_a, mock_name_store_b, mock_purchase_order_a, mock_store_a,
+            mock_store_b, mock_supplier_return_b_invoice_line_a,
+            mock_transferred_inbound_shipment_a, mock_transferred_inbound_shipment_a_line_b,
+            mock_user_account_a, mock_vaccine_item_a, mock_vvm_status_a,
         },
         test_db::setup_all_with_data,
         vvm_status::vvm_status_log::{VVMStatusLogFilter, VVMStatusLogRepository},
@@ -326,6 +327,140 @@ mod test {
     }
 
     #[actix_rt::test]
+    async fn delete_stock_in_line_counted_in_a_stocktake() {
+        fn stock_line() -> StockLineRow {
+            StockLineRow {
+                id: "counted_stock_line".to_string(),
+                store_id: mock_store_b().id,
+                item_id: mock_item_a().id,
+                ..Default::default()
+            }
+        }
+        fn return_line() -> InvoiceLineRow {
+            InvoiceLineRow {
+                id: "counted_return_line".to_string(),
+                invoice_id: mock_customer_return_a().id,
+                stock_line_id: Some(stock_line().id),
+                item_id: mock_item_a().id,
+                r#type: InvoiceLineType::StockIn,
+                ..Default::default()
+            }
+        }
+        fn shipment() -> InvoiceRow {
+            InvoiceRow {
+                id: "counted_shipment".to_string(),
+                store_id: mock_store_b().id,
+                name_id: mock_name_a().id,
+                r#type: InvoiceType::InboundShipment,
+                status: InvoiceStatus::New,
+                ..Default::default()
+            }
+        }
+        fn shipment_line() -> InvoiceLineRow {
+            InvoiceLineRow {
+                id: "counted_shipment_line".to_string(),
+                invoice_id: shipment().id,
+                stock_line_id: Some(stock_line().id),
+                item_id: mock_item_a().id,
+                r#type: InvoiceLineType::StockIn,
+                ..Default::default()
+            }
+        }
+        // Same item as the counted stock, but a stock line no stocktake counts
+        fn uncounted_stock_line() -> StockLineRow {
+            StockLineRow {
+                id: "uncounted_stock_line".to_string(),
+                ..stock_line()
+            }
+        }
+        fn uncounted_shipment_line() -> InvoiceLineRow {
+            InvoiceLineRow {
+                id: "uncounted_shipment_line".to_string(),
+                stock_line_id: Some(uncounted_stock_line().id),
+                ..shipment_line()
+            }
+        }
+        fn stocktake() -> StocktakeRow {
+            StocktakeRow {
+                id: "store_b_stocktake".to_string(),
+                store_id: mock_store_b().id,
+                stocktake_number: 100,
+                ..Default::default()
+            }
+        }
+        let (_, connection, connection_manager, _) = setup_all_with_data(
+            "delete_stock_in_line_counted_in_a_stocktake",
+            MockDataInserts::all(),
+            MockData {
+                invoices: vec![shipment()],
+                stock_lines: vec![stock_line(), uncounted_stock_line()],
+                invoice_lines: vec![return_line(), shipment_line(), uncounted_shipment_line()],
+                stocktakes: vec![stocktake()],
+                stocktake_lines: vec![StocktakeLineRow {
+                    id: "counted_stocktake_line".to_string(),
+                    stocktake_id: stocktake().id,
+                    stock_line_id: Some(stock_line().id),
+                    item_id: mock_item_a().id,
+                    ..Default::default()
+                }],
+                ..Default::default()
+            },
+        )
+        .await;
+
+        let service_provider = ServiceProvider::new(connection_manager);
+        let context = service_provider
+            .context(mock_store_b().id, mock_user_account_a().id)
+            .unwrap();
+
+        // The stocktake counts the line's stock, so the line is refused with its own
+        // error rather than failing on the stocktake line's reference to the stock
+        assert_eq!(
+            delete_stock_in_line(
+                &context,
+                DeleteStockInLine {
+                    id: return_line().id,
+                    r#type: StockInType::CustomerReturn,
+                },
+                None,
+            ),
+            Err(ServiceError::LineUsedInStocktake)
+        );
+        assert!(
+            InvoiceLineRowRepository::new(&connection)
+                .find_one_by_id(&return_line().id)
+                .unwrap()
+                .is_some()
+        );
+
+        // The same on an inbound shipment
+        assert_eq!(
+            delete_stock_in_line(
+                &context,
+                DeleteStockInLine {
+                    id: shipment_line().id,
+                    r#type: StockInType::InboundShipment,
+                },
+                None,
+            ),
+            Err(ServiceError::LineUsedInStocktake)
+        );
+
+        // A stocktake that counts another stock line of the same item doesn't block it
+        assert_eq!(
+            delete_stock_in_line(
+                &context,
+                DeleteStockInLine {
+                    id: uncounted_shipment_line().id,
+                    r#type: StockInType::InboundShipment,
+                },
+                None,
+            ),
+            Ok(uncounted_shipment_line().id)
+        );
+    }
+
+    #[actix_rt::test]
     async fn delete_stock_in_line_success() {
         fn stock_line() -> StockLineRow {
             StockLineRow {
@@ -381,7 +516,7 @@ mod test {
         //test associated stock line has been deleted
         assert_eq!(
             StockLineRowRepository::new(&connection)
-                .find_one_by_id(&stock_line().id)
+                .find_one_by_id_any_store(&stock_line().id)
                 .unwrap(),
             None
         );

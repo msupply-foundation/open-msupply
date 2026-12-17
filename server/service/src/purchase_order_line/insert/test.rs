@@ -1,7 +1,8 @@
 #[cfg(test)]
 mod insert {
     use repository::{
-        ActivityLogRowRepository, ActivityLogType, PurchaseOrderLineRowRepository,
+        ActivityLogRowRepository, ActivityLogType, ItemRow, ItemRowRepository,
+        PurchaseOrderLineRowRepository,
         mock::{
             MockDataInserts, mock_item_a, mock_item_b, mock_name_a, mock_store_a,
             mock_user_account_a,
@@ -185,22 +186,22 @@ mod insert {
 
         // Get the purchase order lines from the repository
         let purchase_order_lines_1_1 = PurchaseOrderLineRowRepository::new(&context.connection)
-            .find_one_by_id("purchase_order_line_id_1_1")
+            .find_one_by_id_any_store("purchase_order_line_id_1_1")
             .unwrap()
             .unwrap();
 
         let purchase_order_lines_1_2 = PurchaseOrderLineRowRepository::new(&context.connection)
-            .find_one_by_id("purchase_order_line_id_1_2")
+            .find_one_by_id_any_store("purchase_order_line_id_1_2")
             .unwrap()
             .unwrap();
 
         let purchase_order_lines_2_1 = PurchaseOrderLineRowRepository::new(&context.connection)
-            .find_one_by_id("purchase_order_line_id_2_1")
+            .find_one_by_id_any_store("purchase_order_line_id_2_1")
             .unwrap()
             .unwrap();
 
         let purchase_order_lines_2_2 = PurchaseOrderLineRowRepository::new(&context.connection)
-            .find_one_by_id("purchase_order_line_id_2_2")
+            .find_one_by_id_any_store("purchase_order_line_id_2_2")
             .unwrap()
             .unwrap();
 
@@ -303,8 +304,14 @@ mod insert {
             .unwrap();
 
         let repo = PurchaseOrderLineRowRepository::new(&context.connection);
-        let line_1 = repo.find_one_by_id("po_line_total_1").unwrap().unwrap();
-        let line_2 = repo.find_one_by_id("po_line_total_2").unwrap().unwrap();
+        let line_1 = repo
+            .find_one_by_id_any_store("po_line_total_1")
+            .unwrap()
+            .unwrap();
+        let line_2 = repo
+            .find_one_by_id_any_store("po_line_total_2")
+            .unwrap()
+            .unwrap();
         assert_eq!(line_1.line_total, 60.0);
         assert_eq!(line_2.line_total, 0.0);
     }
@@ -376,14 +383,17 @@ mod insert {
             .unwrap();
 
         let freight = PurchaseOrderLineRowRepository::new(&context.connection)
-            .find_one_by_id("po_service_freight")
+            .find_one_by_id_any_store("po_service_freight")
             .unwrap()
             .unwrap();
         assert_eq!(freight.price_per_pack_after_discount, 25.0);
         assert_eq!(freight.line_total, 25.0);
 
         let order_repo = PurchaseOrderRowRepository::new(&context.connection);
-        let mut order = order_repo.find_one_by_id("po_service").unwrap().unwrap();
+        let mut order = order_repo
+            .find_one_by_id_any_store("po_service")
+            .unwrap()
+            .unwrap();
         order.supplier_discount_percentage = Some(10.0);
         order_repo.upsert_one(&order).unwrap();
 
@@ -437,11 +447,57 @@ mod insert {
             .unwrap();
 
         let line = PurchaseOrderLineRowRepository::new(&connection)
-            .find_one_by_id("line_default_pack")
+            .find_one_by_id_any_store("line_default_pack")
             .unwrap()
             .unwrap();
         assert_eq!(line.requested_pack_size, 12.0);
         // 2 packs at 5.00
         assert_eq!(line.line_total, 10.0);
+    }
+
+    // covers: OMS-FUN-PO-02.29
+    #[actix_rt::test]
+    async fn a_purchase_order_takes_no_new_line_for_an_inactive_item() {
+        let (_, connection, connection_manager, _) = setup_all(
+            "insert_purchase_order_line_inactive_item",
+            MockDataInserts::all(),
+        )
+        .await;
+        let items = ItemRowRepository::new(&connection);
+        let inactive = ItemRow {
+            is_active: false,
+            ..items.find_one_by_id(&mock_item_a().id).unwrap().unwrap()
+        };
+        items.upsert_one(&inactive).unwrap();
+        let service_provider = ServiceProvider::new(connection_manager);
+        let context = service_provider
+            .context(mock_store_a().id, mock_user_account_a().id)
+            .unwrap();
+        service_provider
+            .purchase_order_service
+            .insert_purchase_order(
+                &context,
+                &mock_store_a().id,
+                InsertPurchaseOrderInput {
+                    id: "purchase_order".to_string(),
+                    supplier_id: mock_name_a().id.to_string(),
+                },
+            )
+            .unwrap();
+        let line = |item_id_or_code: String| InsertPurchaseOrderLineInput {
+            id: "purchase_order_line".to_string(),
+            purchase_order_id: "purchase_order".to_string(),
+            item_id_or_code,
+            ..Default::default()
+        };
+        let service = service_provider.purchase_order_line_service;
+
+        // By id or by code.
+        for item_id_or_code in [inactive.id.clone(), inactive.code.clone()] {
+            assert_eq!(
+                service.insert_purchase_order_line(&context, line(item_id_or_code)),
+                Err(InsertPurchaseOrderLineError::ItemDoesNotExist)
+            );
+        }
     }
 }

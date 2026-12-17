@@ -1,0 +1,18 @@
+{% set report = data.supplierResponses %}
+{% set tz = arguments.timezone | default(value="UTC") %}
+{# Each excel-cell element holds a single run of text: the Excel export reads an element's first text only #}
+<div class="title" excel-cell="A1" excel-type="title">{{ t(k="report.all-suppliers-responses", f="All suppliers' responses") }}:{% if report.description %} {{ report.description }}{% endif %}</div>
+<table class="heading">
+  <tr>
+    <td class="heading_label" excel-cell="A2" excel-type="bold">{{ t(k="label.tender", f="Tender") }}</td>
+    <td excel-cell="B2">{{ report.number }}</td>
+  </tr>
+  <tr>
+    <td class="heading_label" excel-cell="A3" excel-type="bold">{{ t(k="report.quote-deadline", f="Quote deadline") }}</td>
+    <td class="deadline" excel-cell="B3">{% if report.responseDeadlineDatetime %}{{ report.responseDeadlineDatetime | date(format="%-d %b %Y %H:%M", timezone=tz) }}{% endif %}</td>
+  </tr>
+  <tr>
+    <td class="heading_label" excel-cell="A4" excel-type="bold">{{ t(k="label.supplier", f="Supplier") }}</td>
+    <td class="supplier" excel-cell="B4">{% if report.isOneSupplier %}{{ report.supplierName }}{% else %}{{ t(k="label.all", f="All") }}{% endif %}</td>
+  </tr>
+</table>

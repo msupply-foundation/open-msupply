@@ -1,3 +1,4 @@
+import { InvoiceLineNodeType } from '@common/types';
 import { PrescriptionLineFragment, PrescriptionFragment } from '../../api';
 
 interface ItemDetails {
@@ -21,8 +22,10 @@ export const groupItems = (
 ): ItemDetails[] => {
   const linesByItem: { [key: string]: PrescriptionLineFragment[] } = {};
 
-  // groups all batches of an item by id
+  // groups all batches of an item by id. Only lines that give stock get a
+  // label: a service line (a visit's fee, say) is a charge, not a medicine
   lines.forEach(line => {
+    if (line.type !== InvoiceLineNodeType.StockOut) return;
     const { id } = line.item;
     if (!linesByItem[id]) {
       linesByItem[id] = [];

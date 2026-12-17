@@ -30,7 +30,7 @@ pub struct UpdateSupplierReturnLines {
 #[derive(PartialEq, Debug)]
 pub enum UpdateSupplierReturnLinesError {
     ReturnDoesNotExist,
-    ReturnDoesNotBelongToCurrentStore,
+    NotThisStoreInvoice,
     ReturnIsNotEditable,
     NotAnSupplierReturn,
     UpdatedReturnDoesNotExist,
@@ -142,9 +142,9 @@ mod test {
         ReasonOptionRow, ReasonOptionType,
         mock::{
             MockData, MockDataInserts, mock_item_a, mock_name_store_a, mock_outbound_shipment_e,
-            mock_stock_line_a, mock_store_a, mock_store_b, mock_supplier_return_a,
-            mock_supplier_return_a_invoice_line_a, mock_supplier_return_a_invoice_line_b,
-            mock_user_account_a,
+            mock_stock_line_a, mock_stock_line_ci_c, mock_store_a, mock_store_b,
+            mock_supplier_return_a, mock_supplier_return_a_invoice_line_a,
+            mock_supplier_return_a_invoice_line_b, mock_user_account_a,
         },
         test_db::setup_all_with_data,
     };
@@ -228,7 +228,7 @@ mod test {
             Err(ServiceError::NotAnSupplierReturn)
         );
 
-        // ReturnDoesNotBelongToCurrentStore
+        // NotThisStoreInvoice
         assert_eq!(
             service_provider
                 .invoice_service
@@ -239,7 +239,7 @@ mod test {
                         ..Default::default()
                     }
                 ),
-            Err(ServiceError::ReturnDoesNotBelongToCurrentStore)
+            Err(ServiceError::NotThisStoreInvoice)
         );
 
         // ReturnIsNotEditable
@@ -311,7 +311,7 @@ mod test {
                         supplier_return_lines: vec![SupplierReturnLineInput {
                             id: "new_line_id".to_string(),
                             number_of_packs: 1.0,
-                            stock_line_id: "item_b_line_a".to_string(),
+                            stock_line_id: mock_stock_line_ci_c()[1].id.clone(),
                             reason_id: Some("does_not_exist".to_string()),
                             ..Default::default()
                         }],
@@ -360,7 +360,7 @@ mod test {
                         SupplierReturnLineInput {
                             id: "line1".to_string(), // create
                             number_of_packs: 1.0,
-                            stock_line_id: "item_b_line_a".to_string(),
+                            stock_line_id: mock_stock_line_ci_c()[1].id.clone(),
                             reason_id: Some(return_reason().id),
                             ..Default::default()
                         },

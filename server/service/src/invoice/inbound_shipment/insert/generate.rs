@@ -30,8 +30,9 @@ pub fn generate(
 
     let purchase_order = match &purchase_order_id {
         Some(po_id) => Some(
+            // Any store's read: validate already checked the order's store
             PurchaseOrderRowRepository::new(connection)
-                .find_one_by_id(po_id)?
+                .find_one_by_id_any_store(po_id)?
                 .ok_or(RepositoryError::NotFound)?,
         ),
         None => None,

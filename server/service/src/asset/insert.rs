@@ -2,7 +2,7 @@ use super::{
     insert_log::create_logs_for_imported_mapping_dates,
     location::set_asset_location,
     query::get_asset,
-    validate::{check_asset_exists, check_asset_number_exists},
+    validate::{asset_store_access, check_asset_exists, check_asset_number_exists},
 };
 use crate::sync::ActiveStoresOnSite;
 use crate::{
@@ -24,6 +24,7 @@ use util::uuid::uuid;
 #[derive(PartialEq, Debug)]
 pub enum InsertAssetError {
     AssetAlreadyExists,
+    AssetDoesNotBelongToCurrentStore,
     CreatedRecordNotFound,
     DatabaseError(RepositoryError),
     SerialNumberAlreadyExists,
@@ -59,7 +60,7 @@ pub fn insert_asset(
     let asset = ctx
         .connection
         .transaction_sync(|connection| {
-            validate(&input, connection)?;
+            validate(&ctx.store_id, &input, connection)?;
 
             // populate category_id, class_id, type_id from catalogue_item_id if present and valid
             let input = match input.catalogue_item_id.clone() {
@@ -249,11 +250,18 @@ fn get_storage_properties(
 }
 
 pub fn validate(
+    store_id: &str,
     input: &InsertAsset,
     connection: &StorageConnection,
 ) -> Result<(), InsertAssetError> {
     if check_asset_exists(&input.id, connection)?.is_some() {
         return Err(InsertAssetError::AssetAlreadyExists);
+    }
+
+    // New equipment goes into the user's own store (or no store), unless this is the
+    // central server, the same rule as deleting it
+    if !asset_store_access(store_id).allows(input.store_id.as_deref()) {
+        return Err(InsertAssetError::AssetDoesNotBelongToCurrentStore);
     }
 
     // Check asset number is unique (on this site)
