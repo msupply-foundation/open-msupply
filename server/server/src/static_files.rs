@@ -7,7 +7,9 @@ use actix_multipart::form::tempfile::TempFile;
 
 use actix_web::error::InternalError;
 use actix_web::http::StatusCode;
-use actix_web::http::header::{DispositionType, HeaderValue, X_CONTENT_TYPE_OPTIONS};
+use actix_web::http::header::{
+    CACHE_CONTROL, DispositionType, HeaderValue, X_CONTENT_TYPE_OPTIONS,
+};
 use actix_web::web::Data;
 use actix_web::{Error, HttpRequest, HttpResponse, delete, get, guard, post, web};
 
@@ -330,11 +332,14 @@ fn check_help_document_editable(
     Ok(())
 }
 
-/// Whether a sync file route reads a record's files or changes them.
+/// Whether a sync file route reads a record's files, adds to them or removes one.
 #[derive(Clone, Copy, PartialEq)]
 enum FileAccess {
     Read,
     Change,
+    /// Removing a file needs the record's change permission, like `Change`, except for a
+    /// status log's (see `asset_file_access`)
+    Remove,
 }
 
 /// Who may use the files attached to a record.
@@ -365,13 +370,21 @@ enum RecordLookup {
 }
 
 /// The same rule for equipment as its GraphQL calls (`asset_store_scope`): a store's
-/// equipment is that store's, unless this is the central server. The status logs' files
-/// follow their equipment: they're added with the log, which needs the same permission
-/// as editing the equipment.
-fn asset_file_access(asset_store_id: Option<String>, access: FileAccess) -> RecordFileAccess {
+/// equipment is that store's, unless this is the central server. `change` is the permission
+/// to add files to the record: `EditAsset` for the equipment's own, and for a status log's,
+/// `MutateAssetStatus`, the permission that records the log, since its files are added with
+/// it (#2522). Removing a file always needs `EditAsset`: a status log's files can't be
+/// removed in either front end (spec/cold-chain-equipment/rules.md § Documents), so
+/// recording a status doesn't let a user remove the files on another user's entry.
+fn asset_file_access(
+    asset_store_id: Option<String>,
+    access: FileAccess,
+    change: Resource,
+) -> RecordFileAccess {
     let resource = match access {
         FileAccess::Read => Resource::QueryAsset,
-        FileAccess::Change => Resource::EditAsset,
+        FileAccess::Change => change,
+        FileAccess::Remove => Resource::EditAsset,
     };
     match (
         asset_store_id.as_deref().and_then(asset_store_scope),
@@ -384,11 +397,11 @@ fn asset_file_access(asset_store_id: Option<String>, access: FileAccess) -> Reco
         // Equipment with no store, or the central server: reading needs the permission
         // to see equipment, which isn't tied to a store
         (None, FileAccess::Read) => RecordFileAccess::InAnyStore(resource),
-        // Changing needs `EditAsset` in the store the user is signed in to, which this
-        // route isn't told. Without a store, `EditAsset` only passes for a central data
-        // editor, so it would refuse a store user the GraphQL calls let edit this
+        // Changing needs `EditAsset` (or `MutateAssetStatus`) in the store the user is
+        // signed in to, which this route isn't told. Without a store, it only passes for a
+        // central data editor, so it would refuse a store user the GraphQL calls let edit this
         // equipment. Signing in is checked until the front ends send the store.
-        (None, FileAccess::Change) => RecordFileAccess::AnySignedInUser,
+        (None, FileAccess::Change | FileAccess::Remove) => RecordFileAccess::AnySignedInUser,
     }
 }
 
@@ -396,25 +409,25 @@ fn invoice_resource(invoice_type: &InvoiceType, external: bool, access: FileAcce
     use FileAccess::*;
     match (invoice_type, access) {
         (InvoiceType::OutboundShipment, Read) => Resource::QueryOutboundShipment,
-        (InvoiceType::OutboundShipment, Change) => Resource::MutateOutboundShipment,
+        (InvoiceType::OutboundShipment, Change | Remove) => Resource::MutateOutboundShipment,
         (InvoiceType::InboundShipment, Read) if external => Resource::QueryInboundShipmentExternal,
-        (InvoiceType::InboundShipment, Change) if external => {
+        (InvoiceType::InboundShipment, Change | Remove) if external => {
             Resource::MutateInboundShipmentExternal
         }
         (InvoiceType::InboundShipment, Read) => Resource::QueryInboundShipment,
-        (InvoiceType::InboundShipment, Change) => Resource::MutateInboundShipment,
+        (InvoiceType::InboundShipment, Change | Remove) => Resource::MutateInboundShipment,
         (InvoiceType::Prescription, Read) => Resource::QueryPrescription,
-        (InvoiceType::Prescription, Change) => Resource::MutatePrescription,
+        (InvoiceType::Prescription, Change | Remove) => Resource::MutatePrescription,
         (InvoiceType::SupplierReturn, Read) => Resource::QuerySupplierReturn,
-        (InvoiceType::SupplierReturn, Change) => Resource::MutateSupplierReturn,
+        (InvoiceType::SupplierReturn, Change | Remove) => Resource::MutateSupplierReturn,
         (InvoiceType::CustomerReturn, Read) => Resource::QueryCustomerReturn,
-        (InvoiceType::CustomerReturn, Change) => Resource::MutateCustomerReturn,
+        (InvoiceType::CustomerReturn, Change | Remove) => Resource::MutateCustomerReturn,
         (InvoiceType::InventoryAddition | InvoiceType::InventoryReduction, Read)
         | (InvoiceType::Repack, Read) => Resource::QueryStockLine,
-        (InvoiceType::InventoryAddition | InvoiceType::InventoryReduction, Change) => {
+        (InvoiceType::InventoryAddition | InvoiceType::InventoryReduction, Change | Remove) => {
             Resource::MutateInventoryAdjustment
         }
-        (InvoiceType::Repack, Change) => Resource::CreateRepack,
+        (InvoiceType::Repack, Change | Remove) => Resource::CreateRepack,
     }
 }
 
@@ -461,7 +474,7 @@ fn record_file_access(
                         resource: Resource::QueryRequisition,
                     })
                 }
-                (Some(row), Change) => in_store(
+                (Some(row), Change | Remove) => in_store(
                     row.store_id,
                     Resource::QueryRequisition,
                     Resource::MutateRequisition,
@@ -486,11 +499,13 @@ fn record_file_access(
             }),
         "asset" => AssetRowRepository::new(connection)
             .find_one_by_id_any_store(record_id)?
-            .map(|row| asset_file_access(row.store_id, access)),
+            .map(|row| asset_file_access(row.store_id, access, Resource::EditAsset)),
         "asset_log" => match AssetLogRowRepository::new(connection).find_one_by_id(record_id)? {
             Some(log) => AssetRowRepository::new(connection)
                 .find_one_by_id_any_store(&log.asset_id)?
-                .map(|asset| asset_file_access(asset.store_id, access)),
+                .map(|asset| {
+                    asset_file_access(asset.store_id, access, Resource::MutateAssetStatus)
+                }),
             None => None,
         },
         // Sync messages and their files are listed to a server admin for every store
@@ -717,28 +732,38 @@ async fn files(
     settings: Data<Settings>,
     auth_data: Data<AuthData>,
 ) -> Result<HttpResponse, Error> {
-    // Temporary files are where generated report output lands, so the file id must not
-    // be the only thing standing between a request and someone's report data.
-    validate_cookie_auth(req.clone(), &auth_data)
+    // Only the user a temporary file was made for can download it. Anyone else gets 404, so
+    // a leaked id doesn't even confirm the file exists.
+    let user = validate_cookie_auth(req.clone(), &auth_data)
         .map_err(|err| auth_error_response(err, "You need to be logged in"))?;
 
-    let service = StaticFileService::new(&settings.server.base_dir)
-        .map_err(|err| InternalError::new(err, StatusCode::INTERNAL_SERVER_ERROR))?;
-
-    let static_file_category = StaticFileCategory::Temporary;
-    let file = service
-        .find_file(&query.id, static_file_category)
-        .map_err(|err| InternalError::new(err, StatusCode::INTERNAL_SERVER_ERROR))?
-        .ok_or_else(|| std::io::Error::new(ErrorKind::NotFound, "Static file not found"))?;
+    // File I/O, so on the blocking pool rather than this worker
+    let base_dir = settings.server.base_dir.clone();
+    let id = query.into_inner().id;
+    let found = web::block(move || {
+        let file = StaticFileService::new(&base_dir)?
+            .find_file(&id, StaticFileCategory::Temporary(user.user_id))?;
+        anyhow::Ok(file.map(|file| (fs::NamedFile::open(&file.path), file.name)))
+    })
+    .await
+    .map_err(|err| InternalError::new(err, StatusCode::INTERNAL_SERVER_ERROR))?
+    .map_err(|err| InternalError::new(err, StatusCode::INTERNAL_SERVER_ERROR))?;
+    let (opened, name) =
+        found.ok_or_else(|| std::io::Error::new(ErrorKind::NotFound, "Static file not found"))?;
 
     // Stays inline for every type: the report viewer shows generated HTML from here
     // in a frame, which a download would leave blank.
-    let mut response = fs::NamedFile::open(file.path)?
-        .set_content_disposition(content_disposition(DispositionType::Inline, &file.name))
+    let mut response = opened?
+        .set_content_disposition(content_disposition(DispositionType::Inline, &name))
         .into_response(&req);
     response
         .headers_mut()
         .insert(X_CONTENT_TYPE_OPTIONS, HeaderValue::from_static("nosniff"));
+    // Exports and errors files hold personal details a shared computer's browser cache
+    // shouldn't keep
+    response
+        .headers_mut()
+        .insert(CACHE_CONTROL, HeaderValue::from_static("no-store"));
 
     Ok(response)
 }
@@ -763,7 +788,7 @@ async fn delete_sync_file(
         &auth_data,
         &table_name,
         &record_id,
-        FileAccess::Change,
+        FileAccess::Remove,
     )?;
     check_purchase_order_document_editable(&service_provider, &table_name, &record_id)?;
     check_help_document_editable(
@@ -2981,6 +3006,92 @@ mod test {
     }
 
     #[actix_rt::test]
+    async fn status_log_files_need_only_the_permission_to_record_a_status() {
+        // OMS-REG-CCE-06.54 (#2522): a user who can change equipment status but not add or
+        // edit equipment attaches files to a status entry, and not to the equipment
+        let harness = store_files_harness(
+            "status_log_files_need_only_the_permission_to_record_a_status",
+            MockDataInserts::none().names().stores().user_accounts(),
+            &[
+                PermissionType::AssetQuery,
+                PermissionType::AssetStatusMutate,
+            ],
+        )
+        .await;
+        let connection = harness.service_provider.connection().unwrap();
+        repository::assets::asset_row::AssetRowRepository::new(&connection)
+            .upsert_one(
+                &repository::assets::asset_row::AssetRow {
+                    id: "store_b_asset".to_string(),
+                    store_id: Some(mock_store_b().id),
+                    ..Default::default()
+                },
+                None,
+            )
+            .unwrap();
+        repository::assets::asset_log_row::AssetLogRowRepository::new(&connection)
+            .upsert_one(&repository::assets::asset_log_row::AssetLogRow {
+                id: "store_b_asset_log".to_string(),
+                asset_id: "store_b_asset".to_string(),
+                user_id: mock_user_account_b().id,
+                ..Default::default()
+            })
+            .unwrap();
+        let app = sync_files_app!(harness);
+        // User B, in store B
+        let upload = |uri: &str| {
+            upload_request(
+                uri,
+                &harness.user_cookie,
+                "photo.png",
+                "image/png",
+                "not really a png",
+            )
+            .to_request()
+        };
+
+        let response =
+            actix_test::call_service(&app, upload("/sync_files/asset_log/store_b_asset_log")).await;
+        assert_eq!(response.status(), StatusCode::OK);
+        let response =
+            actix_test::call_service(&app, upload("/sync_files/asset/store_b_asset")).await;
+        assert_eq!(response.status(), StatusCode::FORBIDDEN);
+
+        // A status entry's files can't be removed in either front end, so recording a
+        // status doesn't let the user remove them: that stays with "Add / edit assets"
+        let file_ids = record_file_ids(&harness.service_provider, "store_b_asset_log");
+        assert_eq!(file_ids.len(), 1);
+        let file_uri = format!("/sync_files/asset_log/store_b_asset_log/{}", file_ids[0]);
+        let response = actix_test::call_service(
+            &app,
+            delete_request(&file_uri, &harness.user_cookie).to_request(),
+        )
+        .await;
+        assert_eq!(response.status(), StatusCode::FORBIDDEN);
+        assert_eq!(
+            record_file_ids(&harness.service_provider, "store_b_asset_log"),
+            file_ids
+        );
+
+        UserPermissionRowRepository::new(&connection)
+            .upsert_one(&UserPermissionRow {
+                id: "user_b_asset_mutate".to_string(),
+                user_id: mock_user_account_b().id,
+                store_id: Some(mock_store_b().id),
+                permission: PermissionType::AssetMutate,
+                context_id: None,
+            })
+            .unwrap();
+        let response = actix_test::call_service(
+            &app,
+            delete_request(&file_uri, &harness.user_cookie).to_request(),
+        )
+        .await;
+        assert_eq!(response.status(), StatusCode::OK);
+        assert!(record_file_ids(&harness.service_provider, "store_b_asset_log").is_empty());
+    }
+
+    #[actix_rt::test]
     async fn sync_files_refuse_a_request_with_nobody_signed_in_as_unauthorised() {
         let harness = help_document_harness("sync_files_refuse_nobody_signed_in").await;
         let app = sync_files_app!(harness);
@@ -3250,14 +3361,14 @@ mod test {
     /// The `/files` route serves generated report output inline (the report viewer
     /// frames it), so its responses carry `nosniff` like `/sync_files` does.
     #[actix_rt::test]
-    async fn files_route_sends_nosniff() {
+    async fn files_route_sends_nosniff_and_no_store() {
         let harness = help_document_harness("files_route_sends_nosniff").await;
         let app = sync_files_app!(harness);
         let file_service = StaticFileService::new(&harness.settings.server.base_dir).unwrap();
         let file = file_service
             .store_file(
                 "report.html",
-                StaticFileCategory::Temporary,
+                StaticFileCategory::Temporary(mock_user_account_b().id),
                 b"<h1>report</h1>",
             )
             .unwrap();
@@ -3275,6 +3386,68 @@ mod test {
             response.headers().get(X_CONTENT_TYPE_OPTIONS).unwrap(),
             "nosniff"
         );
+        // Exports hold personal details a shared computer's browser cache shouldn't keep
+        assert_eq!(response.headers().get(CACHE_CONTROL).unwrap(), "no-store");
+    }
+
+    // covers: OMS-REG-RPT-09.22, OMS-REG-CDIO-01.250
+
+    /// A file id on its own downloads nothing: someone else's export, upload or report gets
+    /// 404, as if it didn't exist, while the user it was made for still gets it.
+    #[actix_rt::test]
+    async fn a_temporary_file_downloads_only_for_the_user_it_was_made_for() {
+        let harness = help_document_harness("files_only_for_their_user").await;
+        let app = actix_test::init_service(
+            actix_web::App::new()
+                .app_data(harness.service_provider.clone())
+                .app_data(harness.settings.clone())
+                .app_data(harness.auth_data.clone())
+                .app_data(get_default_directory(&harness.settings))
+                .configure(config_upload)
+                .configure(config_static_files),
+        )
+        .await;
+        let download = async |id: &str, cookie: &str| {
+            let request = TestRequest::get()
+                .uri(&format!("/files?id={id}"))
+                .insert_header(("Cookie", cookie.to_string()))
+                .to_request();
+            actix_test::call_service(&app, request).await.status()
+        };
+
+        // A file the server made for the admin, like a central data export
+        let export = StaticFileService::new(&harness.settings.server.base_dir)
+            .unwrap()
+            .store_file(
+                "central_data.xlsx",
+                StaticFileCategory::Temporary(mock_user_account_a().id),
+                b"users",
+            )
+            .unwrap();
+        // And one the admin uploaded, like a workbook of new users and passwords
+        let response = actix_test::call_service(
+            &app,
+            upload_request(
+                "/upload",
+                &harness.admin_cookie,
+                "users.xlsx",
+                "application/octet-stream",
+                "passwords",
+            )
+            .to_request(),
+        )
+        .await;
+        assert_eq!(response.status(), StatusCode::OK);
+        let uploaded: serde_json::Value = actix_test::read_body_json(response).await;
+        let upload = uploaded["file-id"].as_str().unwrap().to_string();
+
+        for id in [&export.id, &upload] {
+            assert_eq!(
+                download(id, &harness.user_cookie).await,
+                StatusCode::NOT_FOUND
+            );
+            assert_eq!(download(id, &harness.admin_cookie).await, StatusCode::OK);
+        }
     }
 
     /// The name a browser saves a download under, from the response's
@@ -3307,7 +3480,11 @@ mod test {
             "20261201_204349_GRY_Dispatch Summary.pdf",
         ] {
             let file = file_service
-                .store_file(name, StaticFileCategory::Temporary, b"report")
+                .store_file(
+                    name,
+                    StaticFileCategory::Temporary(mock_user_account_b().id),
+                    b"report",
+                )
                 .unwrap();
             let response = actix_test::call_service(
                 &app,

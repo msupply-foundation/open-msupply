@@ -1196,6 +1196,22 @@ tr[data-row-focused]:focus {
   --th-pad-inline: 1.25rem; /* = body spacious inline padding */
 }
 
+/* A group's rows (rowGroup; ui-standards § tables › row groups) step in under
+   their group row: the cell in the group label's column takes its density's
+   inline-start padding plus one indent. After the density block so each
+   density's own padding is the base. */
+.table .td[data-group-child] {
+  padding-inline-start: calc(var(--space-4) + var(--space-5));
+}
+
+.table[data-density='compact'] .td[data-group-child] {
+  padding-inline-start: calc(var(--space-3) + var(--space-5));
+}
+
+.table[data-density='spacious'] .td[data-group-child] {
+  padding-inline-start: calc(1.25rem + var(--space-5));
+}
+
 /* A row both disabled and toned (a held or expired batch in a line editor's
    grid — spec D111/D112) keeps the disabled grey fill but reads in its tone:
    the state is WHY the row is disabled, so the tone must survive the muting.

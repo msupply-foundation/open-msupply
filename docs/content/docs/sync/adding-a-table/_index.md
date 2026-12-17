@@ -23,3 +23,6 @@ Pick the guide that matches your situation:
 Both guides use a fictional `widget` table with full code for every file that changes, and end
 with the verification commands. They assume the [Sync V7](../v7/) and
 [Sync styles](../sync_styles/) pages for the underlying concepts.
+
+For either guide, [Soft vs hard delete](soft-vs-hard-delete/) covers how to choose and write
+the table's delete.

@@ -12,6 +12,7 @@ import { ContentFooterActions } from '../../../ui/layout/ContentFooter/ContentFo
 import { HStack } from '../../../ui/layout/Stack/HStack';
 import { Button } from '../../../ui/elements/buttons/Button';
 import { createAddAction } from '../../../ui/utils/keyActions';
+import { hasPermission } from '../../../store/storeContext';
 import { ALT_N } from '../../../ui/utils/shortcuts';
 import {
   DataTable,
@@ -107,9 +108,17 @@ const OutboundShipmentsList: Component = () => {
   // that trigger it (the header button and the ghost button in the table's
   // empty slot); each carries `shortcut={ALT_N}` for its badge, neither owns
   // the action.
+  // Without the permission, New shipment and Delete stay on screen, disabled,
+  // with the reason (spec/ui-standards/validation.md § permission gating).
+  const editReason = () =>
+    hasPermission('OUTBOUND_SHIPMENT_MUTATE')
+      ? undefined
+      : t('messages.edit-outbound-shipments-not-allowed');
+
   createAddAction({
     name: 'button.new-shipment',
     run: () => setCreateOpen(true),
+    disabledReason: editReason,
   });
 
   // Column config per breakpoint (kdd/table-state). Narrow viewports default
@@ -329,6 +338,8 @@ const OutboundShipmentsList: Component = () => {
               icon={<PlusCircleIcon />}
               shortcut={ALT_N}
               data-testid="new-shipment-button"
+              disabled={!!editReason()}
+              disabledReason={editReason()}
               onClick={() => setCreateOpen(true)}
             >
               {t('button.new-shipment')}
@@ -355,6 +366,7 @@ const OutboundShipmentsList: Component = () => {
               storeId={params.storeId}
               selectedIds={selectedIds}
               onDeleted={onDeleted}
+              disabledReason={editReason()}
             />
             {/* Make a copy — single selection only (spec S1 bulk actions). */}
             <Show when={selectedIds().length === 1}>
@@ -417,6 +429,8 @@ const OutboundShipmentsList: Component = () => {
             variant="ghost"
             shortcut={ALT_N}
             data-testid="nothing-here-create-button"
+            disabled={!!editReason()}
+            disabledReason={editReason()}
             onClick={() => setCreateOpen(true)}
           >
             {t('button.create-a-new-one')}
@@ -427,16 +441,15 @@ const OutboundShipmentsList: Component = () => {
         onSelectionChange={setSelectedIds}
         config={tableConfig.config()}
         setConfig={tableConfig.setConfig}
-        // Central-server admins (EDIT_CENTRAL_DATA) can promote their current
-        // layout to the shared install-wide default; everyone else gets no
-        // action (the gate is the app's, so the generic DataTable stays
-        // agnostic). Gate + action both come off the config controller, and the
-        // gate is reactive: undefined until central + permitted both hold.
+        // Save as default: offered on the central server only, and
+        // there disabled with the reason without the central-data
+        // permission (createTableConfig).
         onSaveGlobalDefault={
-          tableConfig.canSaveGlobalDefault()
+          tableConfig.offerGlobalDefault()
             ? tableConfig.saveGlobalTableConfig
             : undefined
         }
+        saveGlobalDefaultReason={tableConfig.globalDefaultReason()}
         // Pagination renders as an overlay INSIDE the table
         // (bottom-inline-end), matching the stocktakes list (kdd/table-state).
         // State stays page-owned / URL-backed.

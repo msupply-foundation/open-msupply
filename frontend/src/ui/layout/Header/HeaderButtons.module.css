@@ -23,9 +23,10 @@
    line beside the breadcrumb — they shed their labels to icons when they
    don't fit (Header measures it), rather than wrapping.
    `> [data-variant]` = a Button or SplitButton root — a QR trigger or other
-   control inside a content block doesn't count. */
+   control inside a content block doesn't count. A button with a disabled
+   reason sits one level down, inside its [data-reason-control] wrapper. */
 @media (max-width: 1023px) {
-  .buttons:has(> [data-variant]) {
+  .buttons:has(> [data-variant], > [data-reason-control] > [data-variant]) {
     flex-shrink: 0;
     flex-wrap: nowrap;
     gap: var(--space-2);
@@ -33,7 +34,9 @@
 
   /* Content rather than buttons (the utility pages' Server/Version block):
      its own full-width row under the title, not squeezed in beside it. */
-  .buttons:not(:has(> [data-variant])) {
+  .buttons:not(
+    :has(> [data-variant], > [data-reason-control] > [data-variant])
+  ) {
     flex-basis: 100%;
     justify-content: flex-start;
   }

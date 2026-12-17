@@ -752,12 +752,22 @@ export const Combobox = <T,>(props: ComboboxProps<T>) => {
             of its box on chrome), and only for a list long enough that
             filtering beats scanning. On a handful of options the icon is
             signage for something nobody needs to do. Server-driven lists come
-            in a page at a time, so they always qualify. */}
-        <Show when={selected() === null && worthSearching()}>
-          <span class={styles.searchIcon} aria-hidden="true">
-            <SearchIcon />
-          </span>
-        </Show>
+            in a page at a time, so they always qualify.
+
+            Each optional piece sits in a slot span that is always there, so
+            the control's own children never change. When typing over a
+            committed selection empties it, the icon (before the input) appears
+            and the clear button (after it) goes in the same update; as bare
+            siblings, Solid reconciled that by replacing the input with the
+            icon and inserting it again, which drops focus after one keystroke
+            (#3256). */}
+        <span class={styles.slot}>
+          <Show when={selected() === null && worthSearching()}>
+            <span class={styles.searchIcon} aria-hidden="true">
+              <SearchIcon />
+            </span>
+          </Show>
+        </span>
         <KCombobox.Input
           // Both the local ref (the clear button restores focus here) and the
           // caller's focus handle bind to the same input.
@@ -800,26 +810,28 @@ export const Combobox = <T,>(props: ComboboxProps<T>) => {
             selectOnMouseUp = false;
           }}
         />
-        <Show when={(props.clearable ?? true) && selected() !== null}>
-          <button
-            type="button"
-            class={styles.clear}
-            // Derived from the field's own id, the way a dialog's close button
-            // is (e2e/TESTIDS.md) — a suite that can name the input can name
-            // its clear affordance without a second prop.
-            data-testid={
-              props.inputTestId ? `${props.inputTestId}-clear` : undefined
-            }
-            disabled={props.disabled}
-            aria-label={t('label.clear-selection')}
-            onClick={() => {
-              handleChange(null);
-              inputEl?.focus();
-            }}
-          >
-            <CloseIcon />
-          </button>
-        </Show>
+        <span class={styles.slot}>
+          <Show when={(props.clearable ?? true) && selected() !== null}>
+            <button
+              type="button"
+              class={styles.clear}
+              // Derived from the field's own id, the way a dialog's close
+              // button is (e2e/TESTIDS.md) — a suite that can name the input
+              // can name its clear affordance without a second prop.
+              data-testid={
+                props.inputTestId ? `${props.inputTestId}-clear` : undefined
+              }
+              disabled={props.disabled}
+              aria-label={t('label.clear-selection')}
+              onClick={() => {
+                handleChange(null);
+                inputEl?.focus();
+              }}
+            >
+              <CloseIcon />
+            </button>
+          </Show>
+        </span>
         <KCombobox.Trigger
           class={styles.toggle}
           aria-label={t('label.toggle-options')}
@@ -828,9 +840,11 @@ export const Combobox = <T,>(props: ComboboxProps<T>) => {
             <ChevronDownIcon />
           </KCombobox.Icon>
         </KCombobox.Trigger>
-        <Show when={endAction()}>
-          <span class={styles.endAction}>{endAction()}</span>
-        </Show>
+        <span class={styles.slot}>
+          <Show when={endAction()}>
+            <span class={styles.endAction}>{endAction()}</span>
+          </Show>
+        </span>
       </KCombobox.Control>
       {/* Error message (with an alert icon) takes precedence over the warning,
           and the warning over helperText — mirrors TextField. Nothing is

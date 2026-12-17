@@ -5,9 +5,11 @@ use graphql_cold_chain::{ColdChainMutations, ColdChainQueries};
 use graphql_core::test_helpers::{setup_graphql_test, setup_graphql_test_with_data};
 use repository::{
     InvoiceRow, InvoiceType, PermissionType, StorageConnectionManager, UserPermissionRow,
+    UserPermissionRowRepository,
     mock::{
-        MockData, MockDataInserts, mock_inbound_shipment_a, mock_name_a, mock_outbound_shipment_a,
-        mock_prescription_a, mock_purchase_order_a, mock_store_a, mock_supplier_return_a,
+        MockData, MockDataInserts, mock_asset_b, mock_inbound_shipment_a, mock_item_b, mock_name_a,
+        mock_outbound_shipment_a, mock_prescription_a, mock_purchase_order_a, mock_store_a,
+        mock_store_b, mock_supplier_return_a,
     },
 };
 use service::{
@@ -345,6 +347,17 @@ fn resource_mapping_query_test_data() -> Vec<TestData> {
                   syncSettings { 
                     __typename
                 }
+              }"#,
+            expected: ResourceAccessRequest {
+                resource: Resource::ServerAdmin,
+                store_id: None,
+                require_central_standalone: false,
+            },
+        },
+        TestData {
+            name: "stockLineLedgerDiscrepancies",
+            query: r#"query Query {
+                  stockLineLedgerDiscrepancies
               }"#,
             expected: ResourceAccessRequest {
                 resource: Resource::ServerAdmin,
@@ -1511,6 +1524,115 @@ async fn test_graphql_permissions_resource_mapping() {
     }
 }
 
+#[derive(MergedObject, Default, Clone)]
+struct AssetTestQuery(
+    graphql_asset::AssetQueries,
+    graphql_asset::logs::AssetLogQueries,
+);
+
+#[derive(MergedObject, Default, Clone)]
+struct AssetTestMutation(
+    graphql_asset::AssetMutations,
+    graphql_asset::logs::AssetLogMutations,
+);
+
+/// OMS-REG-CCE-06.54 (#2522): "Change asset status" alone lets a user record a status or a
+/// temperature mapping entry, and not add, edit or delete equipment. A user with neither it
+/// nor "Add / edit assets" can't record one either (OMS-REG-CCE-06.49). Checked against
+/// real permission rows.
+#[actix_rt::test]
+async fn test_graphql_permissions_asset_status_only() {
+    let permission = |permission: PermissionType| UserPermissionRow {
+        id: format!("dummy_user_{permission:?}"),
+        user_id: "dummy_user".to_string(),
+        store_id: Some(mock_store_a().id),
+        permission,
+        context_id: None,
+    };
+    let (_, connection, connection_manager, settings) = setup_graphql_test_with_data(
+        AssetTestQuery::default(),
+        AssetTestMutation::default(),
+        "test_graphql_permissions_asset_status_only",
+        MockDataInserts::all(),
+        MockData {
+            user_permissions: vec![
+                permission(PermissionType::StoreAccess),
+                permission(PermissionType::AssetQuery),
+                permission(PermissionType::AssetStatusMutate),
+            ],
+            ..Default::default()
+        },
+    )
+    .await;
+
+    let run = |query: String| {
+        let settings = &settings;
+        let mut service_provider = ServiceProvider::new(connection_manager.clone());
+        service_provider.validation_service = Box::new(RealPermissions);
+        async move {
+            graphql_core::test_helpers::run_test_gql_query(
+                settings,
+                &query.replace('\"', "\\\""),
+                &None,
+                Some(service_provider),
+            )
+            .await
+        }
+    };
+    // On store_a's own equipment, so the entry is saved and the reply is the new entry
+    let insert_log = |log_id: &str, fields: &str| {
+        format!(
+            r#"mutation {{
+                  insertAssetLog(storeId: "store_a", input: {{ id: "{log_id}", assetId: "{asset_id}", {fields} }}) {{
+                    __typename
+                  }}
+                }}"#,
+            asset_id = mock_asset_b().id,
+        )
+    };
+    let forbidden = |result: &serde_json::Value| result["errors"][0]["message"] == "Forbidden";
+
+    for (log_id, fields) in [
+        ("status_log", "type: STATUS_UPDATE, status: FUNCTIONING"),
+        ("mapping_log", "type: TEMPERATURE_MAPPING"),
+    ] {
+        let result = run(insert_log(log_id, fields)).await;
+        assert_eq!(
+            result["data"]["insertAssetLog"]["__typename"], "AssetLogNode",
+            "{log_id} wasn't recorded: {result}"
+        );
+    }
+
+    for (name, query) in [
+        (
+            "insertAsset",
+            r#"mutation { insertAsset(storeId: "store_a", input: { id: "new_asset" }) { __typename } }"#,
+        ),
+        (
+            "updateAsset",
+            r#"mutation { updateAsset(storeId: "store_a", input: { id: "some_asset" }) { __typename } }"#,
+        ),
+        (
+            "deleteAsset",
+            r#"mutation { deleteAsset(storeId: "store_a", assetId: "some_asset") { __typename } }"#,
+        ),
+    ] {
+        let result = run(query.to_string()).await;
+        assert!(forbidden(&result), "{name} wasn't refused: {result}");
+    }
+
+    // Without "Change asset status" (and without "Add / edit assets")
+    UserPermissionRowRepository::new(&connection)
+        .delete(&permission(PermissionType::AssetStatusMutate).id)
+        .unwrap();
+    let result = run(insert_log(
+        "refused_log",
+        "type: STATUS_UPDATE, status: FUNCTIONING",
+    ))
+    .await;
+    assert!(forbidden(&result), "{result}");
+}
+
 /// The real permission check, as `dummy_user` with access control on. Test requests run with
 /// access control off, which lets a missing permission through.
 #[derive(Clone)]
@@ -1556,6 +1678,13 @@ async fn test_graphql_permissions_by_invoice() {
         purchase_order_id: Some(mock_purchase_order_a().id),
         ..Default::default()
     };
+    let outbound_a = InvoiceRow {
+        id: "outbound_store_a".to_string(),
+        store_id: mock_store_a().id,
+        name_id: mock_name_a().id,
+        r#type: InvoiceType::OutboundShipment,
+        ..Default::default()
+    };
     let repack = InvoiceRow {
         id: "repack_a".to_string(),
         store_id: mock_store_a().id,
@@ -1579,7 +1708,7 @@ async fn test_graphql_permissions_by_invoice() {
         "test_graphql_permissions_by_invoice",
         MockDataInserts::all(),
         MockData {
-            invoices: vec![po_inbound, repack],
+            invoices: vec![po_inbound, repack, outbound_a],
             user_permissions: vec![
                 permission(PermissionType::StoreAccess),
                 permission(PermissionType::InboundShipmentQuery),
@@ -1723,4 +1852,137 @@ async fn test_graphql_permissions_by_invoice() {
         assert_eq!(existing["errors"][0]["message"], "Forbidden", "{existing}");
         assert_eq!(existing["errors"], missing["errors"]);
     }
+
+    // draftStockOutLines only reads a line's batches, so it needs the permission to view the
+    // invoice it's given, by the invoice's own kind, not to edit outbound shipments (#2454).
+    let draft = |store_id: &str, invoice_id: &str| {
+        format!(
+            r#"query Query {{
+                  draftStockOutLines(storeId: "{store_id}", itemId: "item_a", invoiceId: "{invoice_id}") {{
+                    draftLines {{ id }}
+                  }}
+                }}"#
+        )
+    };
+    let refused_for = |result: &serde_json::Value| {
+        assert_eq!(result["errors"][0]["message"], "Forbidden", "{result}");
+        result["errors"][0]["extensions"]["details"]
+            .as_str()
+            .unwrap_or_default()
+            .to_string()
+    };
+
+    // A supplier return needs View supplier returns, which the user has, not the outbound
+    // permission, which they don't.
+    let result = run(draft("store_a", &mock_supplier_return_a().id)).await;
+    assert_ne!(
+        result["errors"][0]["message"], "Forbidden",
+        "a supplier return's batches were refused: {result}"
+    );
+
+    for (name, invoice_id, permission) in [
+        (
+            "an outbound shipment",
+            "outbound_store_a",
+            "OutboundShipmentQuery",
+        ),
+        (
+            "a prescription",
+            mock_prescription_a().id.as_str(),
+            "PrescriptionQuery",
+        ),
+    ] {
+        let details = refused_for(&run(draft("store_a", invoice_id)).await);
+        assert!(
+            details.contains(permission) && !details.contains("Mutate"),
+            "{name} should need {permission}: {details}"
+        );
+    }
+
+    // An invoice from another store is treated as an ID that doesn't exist here, so the
+    // refusal doesn't show what kind of record it is.
+    let other_store = run(draft("store_a", &mock_outbound_shipment_a().id)).await;
+    let missing = run(draft("store_a", "no_such_invoice")).await;
+    refused_for(&other_store);
+    assert_eq!(other_store["errors"], missing["errors"]);
+
+    // Without access to the store, store access is checked first, so the refusal is the same
+    // whether the invoice exists there or not.
+    let existing = run(draft("store_b", &mock_outbound_shipment_a().id)).await;
+    let missing = run(draft("store_b", "no_such_invoice")).await;
+    refused_for(&existing);
+    assert_eq!(existing["errors"], missing["errors"]);
+}
+
+/// A user who can view an outbound shipment but not edit it opens a line read-only, so they
+/// get the batches the shipment issued, not the store's other stock of the item with its
+/// quantities and prices. That's for picking from, which needs the edit permission (#2454).
+#[actix_rt::test]
+async fn test_graphql_draft_stock_out_lines_view_only_gets_issued_batches() {
+    let permission = |permission: PermissionType| UserPermissionRow {
+        id: format!("dummy_user_{permission:?}"),
+        user_id: "dummy_user".to_string(),
+        store_id: Some(mock_store_b().id),
+        permission,
+        context_id: None,
+    };
+    let (_, connection, connection_manager, settings) = setup_graphql_test_with_data(
+        full_query(),
+        full_mutation(),
+        "test_graphql_draft_stock_out_lines_view_only_gets_issued_batches",
+        MockDataInserts::all(),
+        MockData {
+            user_permissions: vec![
+                permission(PermissionType::StoreAccess),
+                permission(PermissionType::OutboundShipmentQuery),
+            ],
+            ..Default::default()
+        },
+    )
+    .await;
+
+    // The shipment has one line for item_b, and store_b has another batch of it available.
+    let query = format!(
+        r#"query Query {{
+              draftStockOutLines(storeId: "{}", itemId: "{}", invoiceId: "{}") {{
+                draftLines {{ stockLineId numberOfPacks }}
+              }}
+            }}"#,
+        mock_store_b().id,
+        mock_item_b().id,
+        mock_outbound_shipment_a().id
+    );
+    let run = || {
+        let mut service_provider = ServiceProvider::new(connection_manager.clone());
+        service_provider.validation_service = Box::new(RealPermissions);
+        let query = query.replace('\"', "\\\"");
+        let settings = &settings;
+        async move {
+            graphql_core::test_helpers::run_test_gql_query(
+                settings,
+                &query,
+                &None,
+                Some(service_provider),
+            )
+            .await
+        }
+    };
+    let draft_lines = |result: &serde_json::Value| {
+        result["data"]["draftStockOutLines"]["draftLines"]
+            .as_array()
+            .unwrap_or_else(|| panic!("no draft lines: {result}"))
+            .clone()
+    };
+
+    let view_only = draft_lines(&run().await);
+    assert_eq!(view_only.len(), 1, "{view_only:?}");
+    assert!(view_only[0]["numberOfPacks"].as_f64().unwrap() > 0.0);
+
+    // With the edit permission, the other available batch is offered too
+    UserPermissionRowRepository::new(&connection)
+        .upsert_one(&permission(PermissionType::OutboundShipmentMutate))
+        .unwrap();
+    let editor = draft_lines(&run().await);
+    assert_eq!(editor.len(), 2, "{editor:?}");
+    assert_eq!(editor[0], view_only[0]);
 }

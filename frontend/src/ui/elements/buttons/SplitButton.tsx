@@ -10,6 +10,7 @@ import { ariaKeyshortcuts, type Shortcut } from '../../utils/shortcuts';
 // The collapse tiers, shared with <Button> so the two can't drift.
 import { collapseTier, type Collapsible } from './collapsible';
 import { createDisabledReason } from './DisabledReason';
+import { splitButtonState } from './splitButtonState';
 import styles from './SplitButton.module.css';
 
 export interface SplitButtonOption {
@@ -159,14 +160,15 @@ export const SplitButton = (props: SplitButtonProps) => {
   const variant = () => props.variant ?? 'primary';
   // Busy is inertness on top of any caller-set disabled — one accessor so both
   // halves and the ripples agree.
-  const inert = () => props.disabled === true || props.loading === true;
+  // A disabled selected option closes the main half alone, with its own
+  // reason, so the caret can still pick another (splitButtonState).
+  const state = () => splitButtonState(props, selectedOption());
+  const inert = () => state().caretInert;
+  const mainInert = () => state().mainInert;
   // Disabled with a reason: the main half is aria-disabled and shows it on
   // press, focus or hover (DisabledReason). Not while busy.
   const blocked = createDisabledReason(
-    () =>
-      props.disabled && !props.loading
-        ? props.disabledReason || undefined
-        : undefined,
+    () => state().reason,
     () => (props.testId ? `${props.testId}-main` : undefined)
   );
   const isBlocked = () => blocked.reason() !== undefined;
@@ -199,7 +201,7 @@ export const SplitButton = (props: SplitButtonProps) => {
         // CSS matches the bare attribute for the first and the value for the
         // second, so 'narrow' collapses at both widths (see ./collapsible).
         data-collapsible={collapseTier(props.collapsible)}
-        disabled={inert() && !isBlocked()}
+        disabled={mainInert() && !isBlocked()}
         aria-disabled={isBlocked() ? 'true' : undefined}
         aria-describedby={isBlocked() ? blocked.id : undefined}
         aria-busy={props.loading || undefined}
@@ -216,7 +218,7 @@ export const SplitButton = (props: SplitButtonProps) => {
             blocked.show();
             return;
           }
-          if (!inert()) props.onAction?.(selectedValue());
+          if (!mainInert()) props.onAction?.(selectedValue());
         }}
         onFocus={() => isBlocked() && blocked.show()}
         onBlur={() => isBlocked() && blocked.hide()}
@@ -225,7 +227,7 @@ export const SplitButton = (props: SplitButtonProps) => {
         onPointerDown={event => {
           // Guarded INSIDE the handler: event props aren't reactive, so a
           // handler chosen at JSX time would go stale when `loading` flips.
-          if (!inert()) mainRipple.onPointerDown(event);
+          if (!mainInert()) mainRipple.onPointerDown(event);
         }}
       >
         {/* Spinner replaces the icon while loading (the <Button> contract). */}
