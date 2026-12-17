@@ -62,15 +62,18 @@ impl QueryLogInfo {
     /// line, but not the root fields or variables: busy central servers rotate their logs within
     /// days. Adds the signed-in user's id, when the request checked a session, so load can be put
     /// down to users. Requests that fail to parse or validate get no duration line.
+    ///
+    /// `JSON` is the response as the server built it, before compression: how much it had to
+    /// produce. It is a different measure from the request log's `SENT`, the compressed bytes that
+    /// went over the network, which this line can't know: `Duration` stops before sending.
     pub async fn log_duration(&self, response_size: Option<usize>) {
         let info = self.inner.lock().await;
         let Some(duration) = info.duration else {
             return;
         };
         let operation = info.operation.as_deref().unwrap_or("query");
-        // Before compression, as in the request log
         let size = response_size
-            .map(|size| format!(" Size: {size}B"))
+            .map(|size| format!(" JSON: {size}B"))
             .unwrap_or_default();
         let user = request_log::current_caller()
             .and_then(|caller| caller.user_id)
@@ -306,7 +309,7 @@ mod test {
     }
 
     /// #3385: the duration line names the user whose session the request used, and says how big
-    /// the response was, so load can be put down to users and big responses
+    /// the response JSON was, so load can be put down to users and big responses
     #[actix_rt::test]
     async fn duration_line_names_the_user_and_response_size() {
         // nextest runs each test in its own process, so this is the only logger
@@ -315,10 +318,10 @@ mod test {
 
         let line = duration_line("query me { signedIn }", 1234).await;
         assert!(line.starts_with("me Duration: "), "{line}");
-        assert!(line.ends_with("ms Size: 1234B User: user_a"), "{line}");
+        assert!(line.ends_with("ms JSON: 1234B User: user_a"), "{line}");
 
         let line = duration_line("{ public }", 56).await;
         assert!(line.starts_with("query Duration: "), "{line}");
-        assert!(line.ends_with("ms Size: 56B"), "{line}");
+        assert!(line.ends_with("ms JSON: 56B"), "{line}");
     }
 }

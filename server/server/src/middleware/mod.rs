@@ -33,13 +33,16 @@ pub fn compress() -> actix_web::middleware::Compress {
 /// with the GraphQL duration, which is server work only. For `/graphql/ws` it is how long the
 /// WebSocket stayed open, not a response time.
 ///
-/// `SIZE` is the response body in bytes before compression, so a slow line with a big size points
-/// at the download rather than the server. `SITE` (a sync site's id) and `USER` (a user id) say who
-/// made the request, when something in its handling identified them (see [`request_log`]). A v7
-/// sync request refused after its token was found still names its site.
+/// `SENT` is the bytes of response body handed to the network, after compression, followed by how
+/// it was compressed (`gzip`, `br`, or `-` for not at all): what the client had to download in
+/// `DURATION`, so a slow line that sent a lot points at the connection rather than the server. It
+/// is a different measure from the GraphQL line's `JSON`, the response before compression.
+/// `SITE` (a sync site's id) and `USER` (a user id) say who made the request, when something in
+/// its handling identified them (see [`request_log`]). A v7 sync request refused after its token
+/// was found still names its site.
 pub fn logger() -> actix_web::middleware::Logger {
     actix_web::middleware::Logger::new(
-        r#""%r" FROM: "%{Referer}i" STATUS: %s DURATION: %Dms SIZE: %bB%{CALLER}xo"#,
+        r#""%r" FROM: "%{Referer}i" STATUS: %s DURATION: %Dms SENT: %bB %{Content-Encoding}o%{CALLER}xo"#,
     )
     .custom_response_replace("CALLER", |res| caller(res.request()))
     .log_level(Level::Info)
@@ -105,11 +108,12 @@ where
         // Inside the logger, so a refused upgrade shows in the request log
         .wrap(websocket_origin_check_for(settings, is_develop))
         .wrap(from_fn(request_log_scope))
+        // Inside the logger, so `SENT` counts the compressed bytes that go over the network
+        .wrap(compress())
         .wrap(logger())
         // Outside the WebSocket check, so a refused upgrade's 403 gets the headers too
         .wrap(security_headers(is_https))
         .wrap(cors_policy_for(settings, is_develop))
-        .wrap(compress())
 }
 
 pub(crate) fn central_server_only() -> central_server_only::CentralServerOnly {
@@ -133,7 +137,7 @@ pub fn limit_content_length() -> content_length_limit::ContentLengthLimit {
 mod test {
     use std::sync::Mutex;
 
-    use actix_web::{App, HttpResponse, test, web};
+    use actix_web::{App, HttpResponse, http::header::ACCEPT_ENCODING, test, web};
     use repository::database_settings::DatabaseSettings;
     use service::{request_log, settings::test_settings};
 
@@ -163,10 +167,11 @@ mod test {
         matching[0].clone()
     }
 
-    /// #3385: each request log line ends with the response's size and, when known, the sync site
-    /// and user that made the request, so a slow request can be traced back to them
+    /// #3385: each request log line ends with the bytes sent and how they were compressed and,
+    /// when known, the sync site and user that made the request, so a slow request can be traced
+    /// back to them
     #[actix_rt::test]
-    async fn request_log_line_names_the_caller_and_response_size() {
+    async fn request_log_line_names_the_caller_and_bytes_sent() {
         // nextest runs each test in its own process, so this is the only logger
         let _ = log::set_logger(&CaptureRequestLog);
         log::set_max_level(log::LevelFilter::Info);
@@ -208,6 +213,10 @@ mod test {
                 .route(
                     "/anonymous",
                     web::post().to(|| async { HttpResponse::Ok().body("hello!") }),
+                )
+                .route(
+                    "/compressed",
+                    web::post().to(|| async { HttpResponse::Ok().body("a".repeat(10_000)) }),
                 ),
         )
         .await;
@@ -216,9 +225,24 @@ mod test {
             // Reading the body to the end is what writes the line
             test::call_and_read_body(&app, test::TestRequest::post().uri(path).to_request()).await;
         }
+        let compressed = test::call_and_read_body(
+            &app,
+            test::TestRequest::post()
+                .uri("/compressed")
+                .insert_header((ACCEPT_ENCODING, "gzip"))
+                .to_request(),
+        )
+        .await;
 
-        assert!(logged_line("/site").ends_with(" SIZE: 5B SITE: 7"));
-        assert!(logged_line("/user").ends_with(" SIZE: 2B USER: user_a"));
-        assert!(logged_line("/anonymous").ends_with(" SIZE: 6B"));
+        assert!(logged_line("/site").ends_with(" SENT: 5B - SITE: 7"));
+        assert!(logged_line("/user").ends_with(" SENT: 2B - USER: user_a"));
+        assert!(logged_line("/anonymous").ends_with(" SENT: 6B -"));
+        // The bytes that went over the network, not the 10,000 before compression
+        assert!(compressed.len() < 10_000);
+        let line = logged_line("/compressed");
+        assert!(
+            line.ends_with(&format!(" SENT: {}B gzip", compressed.len())),
+            "{line}"
+        );
     }
 }
