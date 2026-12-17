@@ -2,9 +2,9 @@ use std::sync::Arc;
 
 use actix_rt::task::JoinHandle;
 use repository::{
+    StorageConnection, StorageConnectionManager,
     mock::{MockData, MockDataInserts},
     test_db::setup_all_with_data,
-    StorageConnection, StorageConnectionManager,
 };
 
 use crate::{
@@ -89,7 +89,6 @@ pub(crate) async fn setup_all_with_data_and_service_provider(
         Some(settings.clone()),
         SubscriptionTriggerHandle::new_void(),
         BatchSize::default(),
-        false,
         false,
     ));
 

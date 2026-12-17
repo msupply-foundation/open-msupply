@@ -97,8 +97,8 @@ pub fn set_sync_paused(
 #[cfg(test)]
 mod test {
     use repository::{
-        mock::{mock_user_account_a, MockDataInserts},
         SystemLogType,
+        mock::{MockDataInserts, mock_user_account_a},
     };
 
     use super::set_sync_paused;
@@ -123,18 +123,22 @@ mod test {
             )
         };
 
-        assert!(!service_provider
-            .settings
-            .is_sync_paused(service_context)
-            .unwrap());
+        assert!(
+            !service_provider
+                .settings
+                .is_sync_paused(service_context)
+                .unwrap()
+        );
         assert!(pause_logs(0).is_empty());
 
         // Pause: persisted, and logged once naming the user.
         assert!(set_sync_paused(service_provider, service_context, &user_id, true).unwrap());
-        assert!(service_provider
-            .settings
-            .is_sync_paused(service_context)
-            .unwrap());
+        assert!(
+            service_provider
+                .settings
+                .is_sync_paused(service_context)
+                .unwrap()
+        );
         let logs = pause_logs(1);
         assert_eq!(logs, vec!["Sync paused by username_a".to_string()]);
 
@@ -144,10 +148,12 @@ mod test {
 
         // Resume: persisted and logged.
         assert!(!set_sync_paused(service_provider, service_context, &user_id, false).unwrap());
-        assert!(!service_provider
-            .settings
-            .is_sync_paused(service_context)
-            .unwrap());
+        assert!(
+            !service_provider
+                .settings
+                .is_sync_paused(service_context)
+                .unwrap()
+        );
         let logs = pause_logs(2);
         assert_eq!(logs.len(), 2);
         assert!(logs.contains(&"Sync resumed by username_a".to_string()));

@@ -2,7 +2,7 @@ import { createEffect, createMemo, createSignal, on } from 'solid-js';
 import { createStore } from 'solid-js/store';
 import { hasPermission } from '../../../store/storeContext';
 import { runUpdatePatient } from '../patientApi';
-import { createCodeTakenCheck } from '../patientCode';
+import { createCodeTakenCheck } from '../../../domain/patient/patientCode';
 import {
   createFormValidation,
   type FormValidation,
@@ -41,7 +41,10 @@ export interface PatientEditor {
   setConfirmSaveOpen: (open: boolean) => void;
   /** Arms validation; opens the confirm-save prompt once the draft is valid. */
   attemptSave: () => Promise<void>;
-  /** Runs the write; `afterSave` fires only on success (e.g. the caller's own refetch). */
+  /**
+   * Runs the write; `afterSave` fires only on success (e.g. the caller's own
+   * refetch).
+   */
   doSave: (afterSave?: () => void) => Promise<void>;
   /** Re-seeds the draft from the current node, discarding local edits. */
   resetDraft: () => void;
@@ -86,8 +89,14 @@ export const createPatientEditor = (
     else validation.arm();
   };
 
+  // The patient by identity: `params.node` also notifies when its read changes
+  // state with the same value — a re-read starting keeps the record from before
+  // it showing — and a seed on that notification, after a save cleared
+  // seededId, would seed the record the save replaced (#2025).
+  const loaded = createMemo(params.node);
+
   createEffect(
-    on(params.node, n => {
+    on(loaded, n => {
       if (n && n.id !== seededId()) {
         const seed = seedDraft(n);
         setEdit(seed);
@@ -114,10 +123,10 @@ export const createPatientEditor = (
   const [saveError, setSaveError] = createSignal('');
   const [confirmSaveOpen, setConfirmSaveOpen] = createSignal(false);
 
-  // Full-replace edit (AC-E2): toUpdateInput sends every field. On success,
-  // re-seed from the refreshed record (name is recomputed server-side) by
-  // clearing seededId so the seed effect re-runs once the caller's own refetch
-  // lands a fresh node.
+  // Full-replace edit (OMS-REG-DIS-02.41): toUpdateInput sends every field. On
+  // success, re-seed from the refreshed record (name is recomputed server-side)
+  // by clearing seededId so the seed effect re-runs once the caller's own
+  // refetch lands a fresh node.
   const doSave = async (afterSave?: () => void) => {
     const n = params.node();
     if (!n || !isDraftValid(edit) || saving()) return;
@@ -140,7 +149,7 @@ export const createPatientEditor = (
 
   // Save click: arm validation first, so an invalid form reveals its errors
   // (per field + summary) instead of silently doing nothing; only a valid form
-  // opens the confirmation prompt (AC-E1).
+  // opens the confirmation prompt (OMS-REG-DIS-02.40).
   //
   // The duplicate-code check is the one rule that needs the server, so it runs
   // here rather than in patientFieldErrors — borrowing the `saving` window so

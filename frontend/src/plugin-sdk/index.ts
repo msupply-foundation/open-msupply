@@ -25,6 +25,8 @@ export { PLUGIN_API_VERSION, PLUGIN_API_MIN_SUPPORTED } from './apiVersion';
 // ── Slot API ────────────────────────────────────────────────────────────────
 export { definePlugin } from './definePlugin';
 export type {
+  ConfigurationEditorProps,
+  PluginConfiguration,
   PluginManifest,
   PluginDefinition,
   PluginModule,
@@ -53,6 +55,35 @@ export type {
   DashboardPieceId,
   NoPlacement,
 } from './types';
+
+// ── Document types — the base shapes a form plugin extends ─────────────────
+// A form plugin's document type extends one of these, and its JSON Schema is
+// emitted from that type at build (./documents.ts). Type-only, so erased at
+// build: nothing here is eager weight.
+export type {
+  DocumentData,
+  Patient,
+  Person,
+  Gender,
+  MaritalStatus,
+  Note,
+  NextOfKin,
+  Address,
+  ContactDetails,
+  SocioEconomics,
+  RelatedPerson,
+  DrugAllergy,
+  Allergies,
+  ProgramEnrolment,
+  ProgramEnrolmentStatus,
+  Encounter,
+  EncounterStatus,
+  Clinician,
+  User,
+  EncounterLocation,
+  ContactTrace,
+  ContactTraceLocation,
+} from './documents';
 
 // ── Auth & context ──────────────────────────────────────────────────────────
 /*
@@ -99,6 +130,34 @@ export type {
   SaveContext,
   PrescriptionPaymentView,
   PrescriptionPaymentFormProps,
+} from './types';
+
+// ── Slot API — the document form slots ──────────────────────────────────────
+// A program record's body, per category: the form a plugin contributes for
+// one of its document types, written with the form library below.
+export type {
+  DocumentFormSlotId,
+  DocumentFormPlacement,
+  FormRecordView,
+  ProgramEnrolmentFormProps,
+  EncounterFormProps,
+  PatientFormProps,
+  EnrolmentFormComponent,
+  EncounterFormComponent,
+  PatientFormComponent,
+} from './types';
+// Each slot takes its form through its helper: eager and tiny, since each
+// only returns its argument, and the contribution is read at load.
+export { patientForm, encounterForm, enrolmentForm } from './forms';
+
+// ── Slot API — the patient toolbar trigger slot ─────────────────────────────
+// A button on the patient screen's header: the host draws it from the
+// trigger's label and icon, and runs its handler with the host actions.
+export type {
+  TriggerRender,
+  TriggerPatientView,
+  PatientTriggerProps,
+  PatientTriggerActions,
 } from './types';
 
 // ── UI kit ──────────────────────────────────────────────────────────────────
@@ -160,9 +219,16 @@ export { DateField } from '../ui/elements/inputs/DateField';
 export type { DateFieldProps } from '../ui/elements/inputs/DateField';
 export { FieldRow } from '../ui/elements/inputs/FieldRow';
 export { Select } from '../ui/elements/selectors/Select';
-export type { SelectOption } from '../ui/elements/selectors/Select';
+export type {
+  SelectOption,
+  SelectProps,
+} from '../ui/elements/selectors/Select';
 export { FormColumn } from '../ui/layout/Form/FormColumn';
 export { FormColumns } from '../ui/layout/Form/FormColumns';
+// The two-up row, for the demo program's forms (#468): a field with its
+// Generate button, weight beside height (kdd/form-layout). Already in the
+// eager graph (the patient details form renders it), so it adds nothing new.
+export { FormRow } from '../ui/layout/Form/FormRow';
 export { FormSection } from '../ui/layout/Form/FormSection';
 export type { FormSectionProps } from '../ui/layout/Form/FormSection';
 export { ContentContainer } from '../ui/layout/ContentContainer/ContentContainer';
@@ -206,8 +272,130 @@ export type { SidePanelSectionProps } from '../ui/layout/SidePanel/SidePanel';
 export { DateRangeField } from '../ui/elements/inputs/DateRangeField';
 export type {
   DateRangeFieldProps,
+  CalendarDateRange,
   IsoDateRange,
 } from '../ui/elements/inputs/DateRangeField';
+
+/*
+ * The Afghanistan Daily Tally's set (plugins/afghanistan ui-surface.md § S1–S7,
+ * the roles its Layout lines name — README § host obligations lists them as
+ * the kit gaps): the collapsible section group for its course cards and
+ * coverage groups; the icon-only button for the counter steppers; the
+ * mutually-exclusive choice for the session type; the row-status badge for
+ * _Draft_ and the count badge for a group's running total; the error detail
+ * disclosure for a failed submission; the loading spinner; the read-only
+ * labelled value for its tiles and stats; the vertical and horizontal stacks;
+ * the detail card for its summary tables; the action footer for Back /
+ * Continue / Submit; the standard Cancel button for its dialog; the typography
+ * role for its headings; the disclosure toggle for _Show all_ / _View
+ * details_. Each is eager because its step renders it from first paint, and
+ * each ships CSS of its own into the SDK chunk (measured:
+ * kdd/bundle-size-by-pr).
+ */
+export {
+  Accordion,
+  AccordionContent,
+  AccordionItem,
+  AccordionTrigger,
+} from '../ui/elements/accordion/Accordion';
+export type {
+  AccordionContentProps,
+  AccordionItemProps,
+  AccordionProps,
+  AccordionTriggerProps,
+} from '../ui/elements/accordion/Accordion';
+export { IconButton } from '../ui/elements/buttons/IconButton';
+export type { IconButtonProps } from '../ui/elements/buttons/IconButton';
+export { DisclosureToggle } from '../ui/elements/buttons/DisclosureToggle';
+export type { DisclosureToggleProps } from '../ui/elements/buttons/DisclosureToggle';
+export { CancelButton } from '../ui/elements/buttons/StandardButtons';
+export { RadioGroup } from '../ui/elements/inputs/RadioGroup';
+export type {
+  RadioGroupProps,
+  RadioOption,
+} from '../ui/elements/inputs/RadioGroup';
+export { Badge } from '../ui/elements/feedback/Badge';
+export type { BadgeProps } from '../ui/elements/feedback/Badge';
+export { ErrorDetails } from '../ui/elements/feedback/ErrorDetails';
+export type { ErrorDetailsProps } from '../ui/elements/feedback/ErrorDetails';
+export { Spinner } from '../ui/elements/feedback/Spinner';
+export { ProgressList } from '../ui/sync/ProgressList';
+export type { ProgressStep } from '../ui/sync/ProgressList';
+export type { SpinnerProps } from '../ui/elements/feedback/Spinner';
+export { LabelledValue } from '../ui/elements/typography/LabelledValue';
+export type { LabelledValueProps } from '../ui/elements/typography/LabelledValue';
+export { Text } from '../ui/elements/typography/Text';
+export type { TextProps } from '../ui/elements/typography/Text';
+export { Stack } from '../ui/layout/Stack/Stack';
+export type { StackProps } from '../ui/layout/Stack/Stack';
+export { HStack } from '../ui/layout/Stack/HStack';
+export type { HStackProps } from '../ui/layout/Stack/HStack';
+export { DetailCard } from '../ui/layout/Detail/DetailCard';
+export type { DetailCardProps } from '../ui/layout/Detail/DetailCard';
+// The recessed grouping panel: Quick Entry's record strip (plugins/afghanistan
+// ui-surface.md § S3) is one. Hand-rolled, pure CSS over tokens.
+export { InsetPanel } from '../ui/layout/InsetPanel/InsetPanel';
+export type { InsetPanelProps } from '../ui/layout/InsetPanel/InsetPanel';
+export { ContentFooter } from '../ui/layout/ContentFooter/ContentFooter';
+export type { ContentFooterProps } from '../ui/layout/ContentFooter/ContentFooter';
+export { ContentFooterActions } from '../ui/layout/ContentFooter/ContentFooterActions';
+
+/*
+ * The Afghanistan configuration editor's own set (plugins/afghanistan
+ * ui-surface.md § S8 — the five roles it names and no other audited surface
+ * does, plus the reorderable list its Dose order tab needed built):
+ * page-level tabs, the checkbox of the dose matrix, the multi-select of a
+ * summary table's columns, and the two lookups — the item catalogue (async,
+ * server-paginated) and the adjustment reason (a local set). The plugin owns
+ * each lookup's query and option row; the registry deliberately has no
+ * component per data set (spec/ui-standards/components.md § selects &
+ * lookups).
+ *
+ * EAGER, against the lazy-wrapper default below, because of where this surface
+ * renders: the editor is the body of the host's Configure dialog, and its tab
+ * panels mount when a tab is activated — an interaction. A lazy component
+ * first mounted there would suspend the dialog's boundary and remount it,
+ * detaching the open `<dialog>` and taking the half-typed configuration with
+ * it (kdd/solid-reactivity-pitfalls › No remounts on interaction). The same
+ * reason Dialog itself is safe to make lazy — it mounts only while open — makes
+ * a tab panel's contents unsafe. Kobalte is already in this barrel's eager
+ * graph (Select, Accordion), so what is new is each component's own module and
+ * stylesheet (measured: kdd/bundle-size-by-pr).
+ */
+export { Tabs, TabList, TabPanel } from '../ui/elements/tabs/Tabs';
+export type { TabDef } from '../ui/elements/tabs/Tabs';
+// The BARE checkbox, not the labelled field: a matrix cell's box is named by
+// `aria-label`, the same way the host's own DataTable renders it in a
+// selection cell (see BareCheckbox's composition note). It is also the lighter
+// of the pair — `Checkbox` is this plus label and error chrome.
+export { BareCheckbox } from '../ui/elements/inputs/BareCheckbox';
+export type { BareCheckboxProps } from '../ui/elements/inputs/BareCheckbox';
+export { MultiSelect } from '../ui/elements/selectors/MultiSelect';
+export type { MultiSelectProps } from '../ui/elements/selectors/MultiSelect';
+export { Combobox } from '../ui/elements/selectors/Combobox';
+export type { ComboboxProps } from '../ui/elements/selectors/Combobox';
+export { AsyncCombobox } from '../ui/elements/selectors/AsyncCombobox';
+export type { AsyncComboboxProps } from '../ui/elements/selectors/AsyncCombobox';
+export type { Page } from '../ui/utils/createPaginatedSearch';
+export { ReorderableList } from '../ui/elements/inputs/ReorderableList';
+export type {
+  ReorderableItem,
+  ReorderableListLabels,
+  ReorderableListProps,
+} from '../ui/elements/inputs/ReorderableList';
+// The list's own order arithmetic, for a surface that moves an item by a
+// control of its own (the configuration editor's course columns): the same
+// tested functions, so a one-step move is never re-derived as index maths.
+// Already in the eager graph above — ReorderableList imports them.
+export { moveTo, reorderBy } from '../ui/elements/inputs/reorderLogic';
+// And the focus half of the same move: a reorder moves the row's DOM node and
+// the browser blurs the button that caused it, so a surface with move controls
+// of its own needs the list's refocus contract too, not only its arithmetic.
+export { moveFocus } from '../ui/elements/inputs/moveFocus';
+export type {
+  MoveFocus,
+  MoveButtonElement,
+} from '../ui/elements/inputs/moveFocus';
 
 // ── UI kit — host-owned lazy wrappers ───────────────────────────────────────
 /*
@@ -219,13 +407,18 @@ export type {
  * bar). The type re-exports are erased at build, so they add nothing eager.
  */
 export {
+  ConfirmDialog,
   DataTable,
+  Dialog,
   FilterBar,
   FilterDateRange,
   FilterSelect,
   FilterTextInput,
+  RecordLink,
   UnsavedChangesGuard,
 } from './lazyComponents';
+export type { DialogProps } from '../ui/elements/feedback/Dialog';
+export type { ConfirmDialogProps } from '../ui/elements/feedback/ConfirmDialog';
 export type { DataTableProps } from '../ui/elements/table/DataTable';
 export type {
   Filter,
@@ -246,6 +439,113 @@ export type {
   TableConfigKey,
 } from '../ui/elements/table/tableConfig';
 export type { PaginationProps } from '../ui/elements/table/Pagination';
+
+// ── Form library — the fields a plugin form is written with ─────────────────
+/*
+ * Lazy like the table: the fields, the AJV validator and the host's default
+ * forms are one host chunk, fetched when the first form opens (./
+ * lazyComponents.ts; kdd/custom-forms/specs.md § Forms in the UI). A field
+ * takes the draft the host hands a form and a path into the document type,
+ * checked by the compiler. The types are erased at build.
+ */
+export {
+  TextInput,
+  TextAreaInput,
+  NumberInput,
+  DateInput,
+  DateTimeInput,
+  SelectInput,
+  AutocompleteInput,
+  CheckboxInput,
+  DateOfBirthInput,
+  NotesInput,
+  MultiSelectInput,
+  PreviousEncounterValue,
+  PrescriptionInput,
+  FieldGroup,
+  FormDivider,
+} from './lazyComponents';
+/*
+ * The old client's category tiles and its program icons: a form's categories
+ * as tiles that open their fields in dialogs, replicating the old client's
+ * look until program forms move onto the core library's layout. The tiles are
+ * lazy from the form library's chunk; `ProgramIcon` is a small eager wrapper
+ * that loads the icons' shapes, their own chunk, when the first one renders.
+ */
+export { FormCategories, FormCategory } from './lazyComponents';
+export { ProgramIcon } from './programIcons/ProgramIcon';
+export type {
+  ProgramIconName,
+  ProgramIconProps,
+} from './programIcons/ProgramIcon';
+export type {
+  FormCategoriesProps,
+  FormCategoryProps,
+} from './formCategories/FormCategories';
+// The host's patient fields, for a `patient.form` to compose: lazy from the
+// same chunk.
+export {
+  PatientCodeField,
+  PatientCode2Field,
+  PatientFirstNameField,
+  PatientLastNameField,
+  PatientDateOfBirthField,
+  PatientGenderField,
+  PatientAddressField,
+  PatientPhoneField,
+  PatientNextOfKinField,
+  PatientDeceasedFields,
+} from './lazyComponents';
+export type {
+  LabelledPatientFieldProps,
+  PatientFieldProps,
+} from '../domain/patient/documentFields';
+// The host's enrolment ID field, for a `programEnrolment.form` to place.
+export { EnrolmentIdField } from './lazyComponents';
+export type { EnrolmentIdFieldProps } from '../domain/documentForm/EnrolmentIdField';
+export type { Draft } from '../domain/documentForm/draft';
+export type {
+  Path,
+  PathValue,
+  TextPath,
+  EnumPath,
+  NumberPath,
+  BooleanPath,
+  NotesPath,
+  EnumArrayPath,
+} from '../domain/documentForm/paths';
+export type { FieldSchemaInfo } from '../domain/documentForm/schemaNode';
+// Migrations between a document type's schema versions: eager and tiny, since
+// `defineMigration` only returns its argument, and the form contribution that
+// lists the steps is read at load.
+export { defineMigration } from './migrations';
+export type {
+  JsonScalar,
+  Migration,
+  MigrationStep,
+  MigrationTransform,
+  UnresolvedValues,
+} from '../domain/documentForm/migration';
+export type {
+  FieldProps,
+  TextInputProps,
+  TextAreaInputProps,
+  NumberInputProps,
+  DateInputProps,
+  DateTimeInputProps,
+  SelectInputProps,
+  AutocompleteInputProps,
+  AutocompleteOption,
+  CheckboxInputProps,
+  DateOfBirthInputProps,
+  FieldGroupProps,
+  FormDividerProps,
+} from '../domain/documentForm/fields';
+export type { NotesInputProps } from '../domain/documentForm/NotesInput';
+export type { MultiSelectInputProps } from '../domain/documentForm/MultiSelectInput';
+export type { PreviousEncounterValueProps } from '../domain/documentForm/PreviousEncounterValue';
+export type { PrescriptionInputProps } from '../domain/documentForm/PrescriptionInput';
+export type { NoteEditRestrictions } from '../domain/documentForm/notes';
 
 // ── List & table state — the URL and the stored column layout ───────────────
 /*
@@ -319,6 +619,25 @@ export { CheckIcon } from '../ui/icons';
 // disclosure mirrors that look. Same bargain again: Select already pulls it
 // eagerly, so re-exporting costs nothing new.
 export { ChevronDownIcon } from '../ui/icons';
+/*
+ * The Afghanistan Daily Tally's icons (plugins/afghanistan ui-surface.md):
+ * the add icon on _New tally sheet_, the delete icon on _Discard draft_, the
+ * minus and plus of the counter control, the success check beside
+ * _Auto-allocated_, the forward arrow on Continue. PlusCircleIcon is also the
+ * demo program's "Record follow-up" on the patient header (#468), drawn
+ * beside the host's own create actions. All path data in the module that
+ * already ships — the same bargain as the entries above.
+ */
+export {
+  ArrowRightIcon,
+  CheckCircleIcon,
+  MinusCircleIcon,
+  PlusCircleIcon,
+  TrashIcon,
+} from '../ui/icons';
+// The configuration editor's import/export pair (ui-surface § S8): the upload
+// icon is already above, with the Cook Islands tiles; this is its counterpart.
+export { DownloadIcon } from '../ui/icons';
 // Needed to hold one in a typed table of tiles (Component<IconProps>); a type
 // export, so it weighs nothing at runtime.
 export type { IconProps } from '../ui/icons';
@@ -328,6 +647,9 @@ export {
   pluginIntl,
   locale,
   isRtl,
+  // The host's endonym for a locale: a plugin naming a language must not keep
+  // its own catalogue of language names (./intl.ts).
+  languageName,
   formatNumber,
   round,
   roundTo,
@@ -349,8 +671,17 @@ export type { PluginIntl, SupportedLocale } from './intl';
  * NOT here: a raw (path, filter) pair is the hand-encoding the named builders
  * exist to prevent.
  */
-export { storeHref, navigateTo, currentStorePath } from './navigation';
-export type { NavigateOptions } from './navigation';
+export {
+  storeHref,
+  navigateTo,
+  currentStorePath,
+  onBeforeLeave,
+  usePageTrail,
+  usePageActions,
+  usePageFooter,
+} from './navigation';
+export type { NavigateOptions, BeforeLeaveEvent } from './navigation';
+export type { RecordLinkProps } from './recordLink';
 export { usePageSearch } from './pageSearch';
 /*
  * Leaving a page with unsaved edits — the one piece of navigation a plugin
@@ -379,6 +710,7 @@ export {
   outOfStockItemsPath,
   dispensingListPath,
   prescriptionListPath,
+  prescriptionDetailPath,
   stockListPath,
   stocktakeListPath,
   stocktakeDetailPath,
@@ -392,6 +724,41 @@ export type {
   GraphqlFailure,
   GraphqlErrorItem,
 } from './graphql';
+/*
+ * The non-suspending resource read, the host's own canonical spelling of it
+ * (kdd/solid-reactivity-pitfalls › No remounts on interaction, checklist rule
+ * 2). A plugin screen reads most of its resources AFTER first paint — a step
+ * that opens, a filter that changes — and a direct `resource()` read there
+ * suspends the page's boundary and remounts the body, taking the draft's edit
+ * buffer and the focused field with it. `.latest` alone is not the fix: it
+ * suspends on the first pending read. One function, no weight, and the gate
+ * the KDD requires of every plugin, so it is the host's rather than each
+ * plugin's own near-miss.
+ */
+export { gated } from '../api/gated';
+
+// ── Data access — program data ──────────────────────────────────────────────
+// What a form plugin reads and draws beyond its own document: a server
+// counter for generated identifiers, and the program events the server
+// derives from documents (./programs.ts).
+export { allocateProgramNumber, useActiveProgramEvents } from './programs';
+export type { ProgramEventView, ActiveProgramEventsInput } from './programs';
+export { usePreviousEncounter } from './encounters';
+export type {
+  PreviousEncounterInput,
+  PreviousEncounterView,
+} from './encounters';
+export {
+  createPrescription,
+  useItemBatches,
+  usePrescriptionSummary,
+} from './prescriptions';
+export type {
+  CreatePrescriptionInput,
+  CreatePrescriptionResult,
+  ItemBatchView,
+  PrescriptionSummaryView,
+} from './prescriptions';
 
 // ── Data access — the backend bridge ────────────────────────────────────────
 export { pluginBridge, usePluginQuery } from './bridge';
@@ -403,6 +770,15 @@ export { pluginData, CONFIGURATION_IDENTIFIER } from './pluginData';
 // secure-context-only (crashes on plain-HTTP LAN origins, #499), so the host's
 // generator is the sanctioned way for a plugin to mint one.
 export { generateUUID } from '../uuid';
+
+// ── Files out of the app ────────────────────────────────────────────────────
+/*
+ * The configuration editor's _Download JSON_ (plugins/afghanistan ui-surface §
+ * S8). One async function; its platform graph loads on the first save, so this
+ * costs nothing eager (see ./files.ts for why a plugin must not hand-roll it).
+ */
+export { saveFile } from './files';
+export type { SaveFileResult } from './files';
 
 // ── Focus ───────────────────────────────────────────────────────────────────
 // Moving focus after an action is a ref-bound handle, never `autofocus` or a

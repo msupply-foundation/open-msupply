@@ -6,12 +6,12 @@ use std::{
 
 use actix_multipart::form::tempfile::TempFile;
 use chrono::Utc;
-use repository::{migrations::Version, SyncFileDirection, SyncFileStatus};
 use repository::{
     Authoring, ChangelogCondition, ChangelogFilter, ChangelogRepository, ChangelogRow,
     CursorAndLimit, QueryWithData, SyncBufferRepository, SyncBufferRowInsert, SyncFileReferenceRow,
     SyncFileReferenceRowRepository, SyncVersions,
 };
+use repository::{SyncFileDirection, SyncFileStatus, migrations::Version};
 use util::format_error;
 
 use crate::{
@@ -19,14 +19,14 @@ use crate::{
     settings::Settings,
     static_files::{StaticFile, StaticFileCategory, StaticFileService},
     sync::{
-        api::{validate_site_auth, CommonSyncRecord, SyncApiSettings},
+        CentralServerConfig,
+        api::{CommonSyncRecord, SyncApiSettings, validate_site_auth},
         api_v6::SiteStatusV6,
         sync_api_pause::{
-            is_sync_api_paused, remote_knows_sync_api_paused, SYNC_API_PAUSED_MESSAGE,
+            SYNC_API_PAUSED_MESSAGE, is_sync_api_paused, remote_knows_sync_api_paused,
         },
         synchroniser::integrate_and_translate_sync_buffer,
-        translations::{all_translators, ToSyncRecordTranslationType},
-        CentralServerConfig,
+        translations::{ToSyncRecordTranslationType, all_translators},
     },
 };
 
@@ -229,8 +229,8 @@ static TRANSLATED_TABLES: LazyLock<HashSet<String>> = LazyLock::new(translated_t
 /// Rejects a pushed batch that contains a table the sending site may not author.
 ///
 /// The whole batch is refused rather than the offending rows dropped: a legitimate
-/// site never sends one (`build_v6_push_filter` only picks up locally originated
-/// records), so a record reaching here means the site is broken or hostile, and
+/// site never sends one (`ChangelogFilter::all_data_edited_on_site_for_v6` only picks up
+/// locally originated records), so a record reaching here means the site is broken or hostile, and
 /// silently dropping it would hide that.
 ///
 /// A table this server has no translator for is a different thing and is let through.
@@ -246,11 +246,11 @@ static TRANSLATED_TABLES: LazyLock<HashSet<String>> = LazyLock::new(translated_t
 ///
 /// The set is derived from *this* server's translators, but the sites pushing into it
 /// may be running older code. Narrowing it — flipping a table's `SyncStyle.authoring`
-/// to `Central`, or taking a table out of the v6 push set — makes central start
-/// refusing a batch that a not-yet-upgraded site keeps retrying, which stops that
-/// site's sync outright with no way to drain its queue. Either change has to be paired
-/// with a bump to `MIN_VERSION` above (see ../README.md) so the version handshake
-/// refuses those sites first, with an error that says so.
+/// to `Central` or `CentralForStore`, or taking a table out of the v6 push set — makes
+/// central start refusing a batch that a not-yet-upgraded site keeps retrying, which
+/// stops that site's sync outright with no way to drain its queue. Either change has to
+/// be paired with a bump to `MIN_VERSION` above (see ../README.md) so the version
+/// handshake refuses those sites first, with an error that says so.
 fn validate_site_authored_tables(
     rows: &[SyncBufferRowInsert],
     site_id: i32,
@@ -295,8 +295,8 @@ fn validate_site_authored_tables(
 ///    travels over v5, `invoice` and `stock_line` among them, which central would then
 ///    buffer and integrate for a site that has no business writing them.
 /// 2. `SyncStyle.authoring` allows someone other than central to write it. A table
-///    listing only `Central` (or `LegacyOnly`, which covers tables this server doesn't
-///    know) is central's alone. V7 enforces the same declaration in
+///    listing only `Central` or `CentralForStore` (or `LegacyOnly`, which covers tables
+///    this server doesn't know) is central's alone. V7 enforces the same declaration in
 ///    `sync_v7::validate::validate_on_central`.
 ///
 /// The name taken is `table_name()`, not `table_names()`, because that is the one the
@@ -343,7 +343,12 @@ fn site_authored_tables() -> HashSet<String> {
                 .sync_style()
                 .authoring
                 .iter()
-                .any(|authoring| !matches!(authoring, Authoring::Central | Authoring::LegacyOnly));
+                .any(|authoring| {
+                    !matches!(
+                        authoring,
+                        Authoring::Central | Authoring::CentralForStore | Authoring::LegacyOnly
+                    )
+                });
             if !site_may_author {
                 return None;
             }
@@ -636,17 +641,11 @@ pub async fn upload_file(
                     file_name: file_part.file_name.clone().unwrap_or("unknown".to_string()),
                     table_name,
                     record_id,
-                    uploaded_bytes: 0,
-                    downloaded_bytes: 0,
                     total_bytes: 0, // Will be updated later
                     status: SyncFileStatus::Done,
-                    error: None,
-                    mime_type: None,
-                    retries: 0,
-                    retry_at: None,
                     direction: SyncFileDirection::Upload,
                     created_datetime: Utc::now().naive_utc(),
-                    deleted_datetime: None,
+                    ..Default::default()
                 },
                 _ => {
                     return Err(Error::SyncFileNotFound(file_id.clone()));
@@ -711,12 +710,12 @@ pub(crate) fn adjust_v6_cursor(v6_cursor: u64) -> i64 {
 #[cfg(test)]
 mod tests {
     use super::{
-        adjust_v6_cursor, validate_site_authored_tables, SITE_AUTHORED_TABLES, TRANSLATED_TABLES,
+        SITE_AUTHORED_TABLES, TRANSLATED_TABLES, adjust_v6_cursor, validate_site_authored_tables,
     };
     use crate::sync::{
         api::{CommonSyncRecord, SyncAction},
         api_v6::SyncParsedErrorV6,
-        translations::{all_translators, ToSyncRecordTranslationType},
+        translations::{ToSyncRecordTranslationType, all_translators},
     };
     use repository::ChangelogRow;
     use serde_json::json;
@@ -795,9 +794,9 @@ mod tests {
                 sync_api_pause::SYNC_API_PAUSED_MESSAGE,
                 test_util_set_is_central_server,
             },
-            test_helpers::{setup_all_and_service_provider, ServiceTestContext},
+            test_helpers::{ServiceTestContext, setup_all_and_service_provider},
         };
-        use repository::{mock::MockDataInserts, KeyType, KeyValueStoreRepository};
+        use repository::{KeyType, KeyValueStoreRepository, mock::MockDataInserts};
 
         let ServiceTestContext {
             service_provider,

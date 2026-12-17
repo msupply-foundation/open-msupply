@@ -9,15 +9,15 @@ use repository::{
 use util::{date_now, date_with_offset, format_error};
 
 use crate::{
+    ListError, ListResult, PluginOrRepositoryError,
     common::days_in_a_month,
     get_pagination_or_default, i64_to_u32,
-    item_stats::{get_item_stats_map, ItemStats},
+    item_stats::{ItemStats, get_item_stats_map},
     preference::{
         NumberOfMonthsThresholdToShowLowStockAlertsForProducts,
         NumberOfMonthsToCheckForConsumptionWhenCalculatingOutOfStockProducts, Preference,
         PreferenceError,
     },
-    ListError, ListResult, PluginOrRepositoryError,
 };
 
 pub const MAX_LIMIT: u32 = 5000;
@@ -116,8 +116,8 @@ pub fn get_items_ids_for_months_of_stock(
     item_stats
         .into_iter()
         .filter_map(|(k, v)| {
-            // Exclude items with zero consumption
-            if v.average_monthly_consumption == 0.0 {
+            // Exclude items with no consumption: months of stock is meaningless without it
+            if v.average_monthly_consumption <= 0.0 {
                 return None;
             }
 
@@ -190,7 +190,7 @@ pub fn get_products_at_risk_item_ids(
     let filtered_ids: Vec<String> = item_stats
         .into_iter()
         .filter_map(|(id, stats)| {
-            if stats.average_monthly_consumption == 0.0 || stats.total_stock_on_hand == 0.0 {
+            if stats.average_monthly_consumption <= 0.0 || stats.total_stock_on_hand == 0.0 {
                 return None;
             }
             let months_of_stock = stats.total_stock_on_hand / stats.average_monthly_consumption;

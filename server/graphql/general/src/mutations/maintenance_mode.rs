@@ -1,14 +1,14 @@
 use async_graphql::*;
 use graphql_core::{
-    standard_graphql_error::{validate_auth, StandardGraphqlError},
     ContextExt,
+    standard_graphql_error::{StandardGraphqlError, validate_auth},
 };
 use service::{
     auth::{Resource, ResourceAccessRequest},
-    processors::pause::{are_processors_paused, set_processors_paused, SetProcessorsPausedError},
+    processors::pause::{SetProcessorsPausedError, are_processors_paused, set_processors_paused},
     sync::maintenance_mode::{
-        is_maintenance_mode, pending_integration_records, set_maintenance_mode,
-        SetMaintenanceModeError as ServiceError,
+        SetMaintenanceModeError as ServiceError, is_maintenance_mode, pending_integration_records,
+        set_maintenance_mode,
     },
 };
 
@@ -139,7 +139,7 @@ pub fn set_maintenance_mode_mutation(
                 pending_integration_records: pending_integration_records(
                     &service_context.connection,
                 )?,
-            }))
+            }));
         }
         Err(ServiceError::IntegrationIncomplete(pending_integration_records)) => {
             return Ok(SetMaintenanceModeResponse::Error(SetMaintenanceModeError {
@@ -148,7 +148,7 @@ pub fn set_maintenance_mode_mutation(
                         pending_integration_records,
                     },
                 ),
-            }))
+            }));
         }
         Err(ServiceError::NotACentralServer) => {
             StandardGraphqlError::BadUserInput("Not a central server".to_string())

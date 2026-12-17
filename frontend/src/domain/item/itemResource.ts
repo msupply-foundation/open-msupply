@@ -21,13 +21,20 @@ export type ItemOption = {
   isVaccine: boolean;
   /** The item's configured doses-per-unit — the doses-display multiplier. */
   doses: number;
-  /** Default pack size — a new inbound line's starting pack size (AC-H6). */
+  /** A service item: no stock, so the row shows a Service badge instead. */
+  isService: boolean;
+  /** Default pack size — a new inbound line's starting pack size (OMS-REG-REPL-09.10/.11). */
   defaultPackSize: number;
   /**
    * The store's default sell price per pack (0 when no store properties) —
-   * prefills a new inbound line's cost AND sell price (AC-H6).
+   * prefills a new inbound line's cost AND sell price (OMS-REG-REPL-09.10/.11).
    */
   defaultSellPricePerPack: number;
+  /**
+   * The item's volume per pack — a new inbound line's starting volume
+   * (OMS-REG-REPL-09.43).
+   */
+  volumePerPack: number;
 };
 
 type ItemNode = Extract<
@@ -43,6 +50,87 @@ const availableUnitsOf = (node: ItemNode): number =>
     (sum, batch) => sum + batch.availableNumberOfPacks * batch.packSize,
     0
   );
+
+/** What `lookUpItemById` found for an id. */
+export type ItemLookup =
+  | { kind: 'found'; item: ItemOption }
+  /** The id resolves to no item this store can see. */
+  | { kind: 'missing' }
+  /** The request failed — graphqlFetch has already reported it. */
+  | { kind: 'failed' };
+
+/**
+ * Resolve one item by id, telling a failed request apart from an id that
+ * resolves to nothing — for a caller that must act differently on each (a
+ * scan whose code is known, spec/barcode-scanning: a failed lookup opens
+ * nothing). Reuses the search operation with an id filter.
+ */
+export const lookUpItemById = async (
+  storeId: string,
+  id: string,
+  // Scope the answer to one master list (a program's catalogue, as the item
+  // search scopes it): an item outside it answers `missing`.
+  options: { masterListId?: string } = {}
+): Promise<ItemLookup> => {
+  const result = await graphqlFetch(ItemsWithStock, {
+    storeId,
+    filter: {
+      id: { equalTo: id },
+      ...(options.masterListId
+        ? { masterListId: { equalTo: options.masterListId } }
+        : {}),
+    },
+    page: { first: 1 },
+  });
+  if (result.kind !== 'success') return { kind: 'failed' };
+  const node = result.data.items.nodes[0];
+  if (!node) return { kind: 'missing' };
+  return {
+    kind: 'found',
+    item: {
+      id: node.id,
+      code: node.code,
+      name: node.name,
+      unitName: node.unitName,
+      availableUnits: availableUnitsOf(node),
+      isVaccine: node.isVaccine,
+      doses: node.doses,
+      isService: node.type === 'SERVICE',
+      defaultPackSize: node.defaultPackSize,
+      defaultSellPricePerPack:
+        node.itemStoreProperties?.defaultSellPricePerPack ?? 0,
+      volumePerPack: node.volumePerPack,
+    },
+  };
+};
+
+/**
+ * Resolve one item by id — the label restore for a picker reopened with only a
+ * stored id (e.g. the report argument form re-opened from URL arguments,
+ * spec/reports S3). Undefined when the id doesn't resolve or the request
+ * failed (the picker just shows empty).
+ */
+export const fetchItemById = async (
+  storeId: string,
+  id: string
+): Promise<ItemOption | undefined> => {
+  const lookup = await lookUpItemById(storeId, id);
+  return lookup.kind === 'found' ? lookup.item : undefined;
+};
+
+/**
+ * Fold one already-on-document probe answer into the search's presence map
+ * (the option-row marker's backing state). Every probed id gets an explicit
+ * true/false — not just the hits — so re-probing an item whose lines were
+ * since deleted clears its stale mark instead of leaving it stuck true.
+ */
+export const presencePatch = (
+  probedIds: string[],
+  presentIds: string[]
+): Record<string, boolean> => {
+  const hits = new Set(presentIds);
+  return Object.fromEntries(probedIds.map(id => [id, hits.has(id)]));
+};
 
 /**
  * Fetch one page of stock items for the search selector: server-side filtered
@@ -61,52 +149,6 @@ const availableUnitsOf = (node: ItemNode): number =>
  * fetcher. excludeItemIds is an accessor (not a snapshot) so each fetch uses
  * the current exclusions without recreating the search primitive.
  */
-/**
- * Resolve one item by id — the label restore for a picker reopened with only a
- * stored id (e.g. the report argument form re-opened from URL arguments,
- * spec/reports S3). Reuses the search operation with an id filter; undefined
- * when the id doesn't resolve (the picker just shows empty).
- */
-export const fetchItemById = async (
-  storeId: string,
-  id: string
-): Promise<ItemOption | undefined> => {
-  const result = await graphqlFetch(ItemsWithStock, {
-    storeId,
-    filter: { id: { equalTo: id } },
-    page: { first: 1 },
-  });
-  if (result.kind !== 'success') return undefined;
-  const node = result.data.items.nodes[0];
-  if (!node) return undefined;
-  return {
-    id: node.id,
-    code: node.code,
-    name: node.name,
-    unitName: node.unitName,
-    availableUnits: availableUnitsOf(node),
-    isVaccine: node.isVaccine,
-    doses: node.doses,
-    defaultPackSize: node.defaultPackSize,
-    defaultSellPricePerPack:
-      node.itemStoreProperties?.defaultSellPricePerPack ?? 0,
-  };
-};
-
-/**
- * Fold one already-on-document probe answer into the search's presence map
- * (the option-row marker's backing state). Every probed id gets an explicit
- * true/false — not just the hits — so re-probing an item whose lines were
- * since deleted clears its stale mark instead of leaving it stuck true.
- */
-export const presencePatch = (
-  probedIds: string[],
-  presentIds: string[]
-): Record<string, boolean> => {
-  const hits = new Set(presentIds);
-  return Object.fromEntries(probedIds.map(id => [id, hits.has(id)]));
-};
-
 export const itemPageFetcher =
   (
     storeId: string,
@@ -119,7 +161,20 @@ export const itemPageFetcher =
     // Restrict to one master list — the program-scoped prescription picker
     // (issue #928); a program shares its master list's id. Omitted = the whole
     // visible catalogue.
-    masterListId?: () => string | undefined
+    masterListId?: () => string | undefined,
+    // The server's `ignoreForOrders` flag: `false` keeps only items the store
+    // may order — the purchase-order line editor's chooser
+    // (spec/purchase-orders rules › choosing the item). Omitted = no filter.
+    ignoreForOrders?: () => boolean | undefined,
+    // Offer service items as well as stock (purchase order line editor).
+    includeServiceItems?: () => boolean | undefined,
+    // Restrict to one item category, by name — a prescription written from a
+    // program form offers the items of the method chosen (the form library's
+    // PrescriptionInput). Omitted = every category.
+    categoryName?: () => string | undefined,
+    // Also offer hidden items that have stock on hand (isVisibleOrOnHand).
+    // Omitted = visible items only. The server then ignores hasStockOnHand.
+    includeHiddenWithStock?: () => boolean | undefined
   ) =>
   async (
     search: string,
@@ -128,16 +183,24 @@ export const itemPageFetcher =
     const exclude = excludeItemIds();
     const stockOnHand = hasStockOnHand?.();
     const scopedList = masterListId?.();
+    const barred = ignoreForOrders?.();
+    const category = categoryName?.();
     const result = await graphqlFetch(ItemsWithStock, {
       storeId,
       filter: {
-        type: { equalTo: 'STOCK' },
+        type: includeServiceItems?.()
+          ? { equalAny: ['STOCK', 'SERVICE'] }
+          : { equalTo: 'STOCK' },
         isActive: true,
-        isVisible: true,
+        ...(includeHiddenWithStock?.()
+          ? { isVisibleOrOnHand: true }
+          : { isVisible: true }),
         ...(stockOnHand !== undefined ? { hasStockOnHand: stockOnHand } : {}),
         ...(search ? { codeOrName: { like: search } } : {}),
         ...(exclude.length ? { id: { notEqualAll: exclude } } : {}),
         ...(scopedList ? { masterListId: { equalTo: scopedList } } : {}),
+        ...(barred !== undefined ? { ignoreForOrders: barred } : {}),
+        ...(category !== undefined ? { categoryName: category } : {}),
       },
       // Sort by item name ascending — stable across pages so infinite scroll
       // doesn't reshuffle rows as new pages append.
@@ -156,9 +219,11 @@ export const itemPageFetcher =
         availableUnits: availableUnitsOf(node),
         isVaccine: node.isVaccine,
         doses: node.doses,
+        isService: node.type === 'SERVICE',
         defaultPackSize: node.defaultPackSize,
         defaultSellPricePerPack:
           node.itemStoreProperties?.defaultSellPricePerPack ?? 0,
+        volumePerPack: node.volumePerPack,
       })),
       totalCount: items.totalCount,
     };

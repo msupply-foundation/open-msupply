@@ -11,10 +11,10 @@
 //! `--sql file.sql` times a raw query instead (wrapped in SELECT count(*)), once per file.
 //! Run with `TZ=...` to control the local time zone used for day boundaries.
 use chrono::NaiveDate;
-use diesel::{sql_query, sql_types::BigInt, sql_types::Text, QueryableByName, RunQueryDsl};
+use diesel::{QueryableByName, RunQueryDsl, sql_query, sql_types::BigInt, sql_types::Text};
 use repository::{
-    database_settings::{get_storage_connection_manager, DatabaseSettings},
     DaysOutOfStockFilter, DaysOutOfStockRepository, EqualFilter, StorageConnection,
+    database_settings::{DatabaseSettings, get_storage_connection_manager},
 };
 use std::{io::Write, time::Instant};
 
@@ -68,20 +68,32 @@ fn main() {
         connection_pool_timeout_seconds: None,
         init_sql: None,
     };
-    let connection = get_storage_connection_manager(&settings).connection().unwrap();
+    let connection = get_storage_connection_manager(&settings)
+        .connection()
+        .unwrap();
 
     if let Some(sql_file) = arg("--sql") {
         let sql = std::fs::read_to_string(&sql_file).unwrap();
-        let wrapped = format!("SELECT count(*) AS count FROM ({}) counted", sql.trim().trim_end_matches(';'));
+        let wrapped = format!(
+            "SELECT count(*) AS count FROM ({}) counted",
+            sql.trim().trim_end_matches(';')
+        );
         let (min, median, rows) = time(runs, || {
-            sql_query(&wrapped).load::<Count>(connection.lock().connection()).unwrap()[0].count
+            sql_query(&wrapped)
+                .load::<Count>(connection.lock().connection())
+                .unwrap()[0]
+                .count
         });
         println!("{sql_file:40} runs={runs:2} min={min:8.1}ms median={median:8.1}ms rows={rows}");
         return;
     }
 
-    let to = arg("--to").map_or(NaiveDate::from_ymd_opt(2026, 10, 5).unwrap(), |d| d.parse().unwrap());
-    let from = arg("--from").map_or(NaiveDate::from_ymd_opt(2026, 7, 6).unwrap(), |d| d.parse().unwrap());
+    let to = arg("--to").map_or(NaiveDate::from_ymd_opt(2026, 10, 5).unwrap(), |d| {
+        d.parse().unwrap()
+    });
+    let from = arg("--from").map_or(NaiveDate::from_ymd_opt(2026, 7, 6).unwrap(), |d| {
+        d.parse().unwrap()
+    });
     let scenarios = scenarios(&connection);
     let repo = DaysOutOfStockRepository::new(&connection);
     let mut out = arg("--out").map(|path| std::fs::File::create(path).unwrap());
@@ -93,7 +105,11 @@ fn main() {
             from,
             to,
         };
-        let scenario_runs = if filter.store_id.is_none() { runs.min(5) } else { runs };
+        let scenario_runs = if filter.store_id.is_none() {
+            runs.min(5)
+        } else {
+            runs
+        };
         let (min, median, mut rows) = time(scenario_runs, || repo.query(filter.clone()).unwrap());
         let total: f64 = rows.iter().map(|r| r.total_dos).sum();
         println!(
@@ -144,7 +160,10 @@ fn scenarios(connection: &StorageConnection) -> Vec<(String, Option<String>, Opt
             Some(busiest_items),
         ),
         (
-            format!("all {} items, 2nd store ({second_total} mvts)", second_items.len()),
+            format!(
+                "all {} items, 2nd store ({second_total} mvts)",
+                second_items.len()
+            ),
             Some(second),
             Some(second_items),
         ),

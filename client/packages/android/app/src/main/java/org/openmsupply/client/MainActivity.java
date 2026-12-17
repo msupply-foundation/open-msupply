@@ -20,10 +20,10 @@ import java.io.File;
 public class MainActivity extends BridgeActivity implements DiscoveryHostActivity {
     RemoteServer server = new RemoteServer();
 
-    // Set by DiscoveryHostPlugin.navigate (host duty AC-DT16): once the page
-    // whose URL starts with this has loaded, drop the WebView history beneath
-    // it, so hardware back cannot re-enter discovery without its flags and
-    // bounce straight back to the server just left. Read in the page-loaded
+    // Set by DiscoveryHostPlugin.navigate (host duty OMS-REG-DESK-01.21): once
+    // the page whose URL starts with this has loaded, drop the WebView history
+    // beneath it, so hardware back cannot re-enter discovery without its flags
+    // and bounce straight back to the server just left. Read in the page-loaded
     // listener installed in onCreate; UI thread only.
     private String pendingHistoryClearPrefix;
 
@@ -66,19 +66,20 @@ public class MainActivity extends BridgeActivity implements DiscoveryHostActivit
         // Keeping the page clear of the system bars and the keyboard is
         // Capacitor's SystemBars plugin's job. Edge-to-edge, enforced from
         // Android 15, draws the app under the status bar, the navigation bar
-        // and the keyboard (issue #2189). For a page that doesn't declare
-        // viewport-fit=cover — the UI doesn't — the plugin pads the window by
-        // the bars, or by the keyboard while it is up, and hands the WebView
-        // zero system-bar insets. It relies on the keyboard plugin not setting
-        // its own insets listener on the root view: older versions did, which
-        // replaces the plugin's and leaves the app edge-to-edge.
+        // and the keyboard (issues #2115, #2189). For a page that doesn't
+        // declare viewport-fit=cover — neither front end does, and nor does an
+        // older server's — the plugin pads the window by the bars, or by the
+        // keyboard while it is up, and hands the WebView zero system-bar
+        // insets. It does this natively, so it holds whichever server the page
+        // comes from. It relies on the keyboard plugin not setting its own
+        // insets listener on the root view: older versions did, which replaces
+        // the plugin's and leaves the app edge-to-edge.
         //
         // What reaches the WebView here is therefore only what the page still
         // has to avoid: zero, unless a page opts in with viewport-fit=cover on
         // a WebView new enough for Capacitor to pass the insets through. The
-        // keyboard is left out: the window is already padded for it. The UI
-        // reads these variables; it must not be padded by the bars or the
-        // keyboard a second time.
+        // old UI reads these variables; it must not be padded by the bars a
+        // second time.
         ViewCompat.setOnApplyWindowInsetsListener(webView, (v, insets) -> {
             Insets bars = insets.getInsets(
                     WindowInsetsCompat.Type.systemBars()
@@ -108,10 +109,10 @@ public class MainActivity extends BridgeActivity implements DiscoveryHostActivit
                 if (!js.isEmpty()) {
                     view.evaluateJavascript(js, null);
                 }
-                // Host duty (AC-DT16): clearHistory only drops entries that
-                // have committed, so it has to run once the target page has
-                // loaded. Prefix-matched because the final URL can carry a
-                // query or a same-origin redirect.
+                // Host duty (OMS-REG-DESK-01.21): clearHistory only drops
+                // entries that have committed, so it has to run once the target
+                // page has loaded. Prefix-matched because the final URL can
+                // carry a query or a same-origin redirect.
                 String prefix = MainActivity.this.pendingHistoryClearPrefix;
                 if (prefix != null && view.getUrl() != null
                         && view.getUrl().startsWith(prefix)) {
@@ -161,13 +162,14 @@ public class MainActivity extends BridgeActivity implements DiscoveryHostActivit
 
     @Override
     public void onDestroy() {
-        // Host duty (frontend/src/discovery/hostContract.ts, AC-DT18): the
-        // session ends with the app. Once the page has connected this WebView
-        // to a chosen server the session belongs to that server and lives in
-        // the cookie jar, which otherwise survives to the next launch — so
-        // signing in would not be required after the auto-reconnect AC-DT1
-        // performs. Only when a server was chosen: an install that never left
-        // its own server keeps the device's own session, as it always has.
+        // Host duty (frontend/src/discovery/hostContract.ts,
+        // OMS-REG-DESK-01.30): the session ends with the app. Once the page has
+        // connected this WebView to a chosen server the session belongs to that
+        // server and lives in the cookie jar, which otherwise survives to the
+        // next launch — so signing in would not be required after the
+        // auto-reconnect OMS-REG-DESK-01.1 performs. Only when a server was
+        // chosen: an install that never left its own server keeps the device's
+        // own session, as it always has.
         //
         // Not guaranteed on a process kill; the server's token expiry is the
         // backstop, as it is on desktop.

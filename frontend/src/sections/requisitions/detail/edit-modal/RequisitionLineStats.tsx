@@ -1,27 +1,32 @@
 import { For, Show, type Component, type JSX } from 'solid-js';
 import { measureWord, t } from '@/intl';
-import { formatNumber, round } from '@/intl/formatNumber';
+import { formatNumber } from '@/intl/formatNumber';
+import { displayVolume, roundedText } from '@/intl/numberDisplay';
 import { Tabs, TabList, TabPanel } from '@/ui/elements/tabs/Tabs';
 import { InfoIcon } from '@/ui/icons';
+import { ForecastBlock, type ForecastLineFragment } from '@/domain/forecast';
 import {
-  ForecastCalculationDisplay,
-  type VaccineCourse,
-} from '@/domain/forecast';
-import {
-  figureInMode,
+  myStoreFigures,
+  targetFigures,
+  unitsToMode,
   type EntryMode,
   type LineStats,
+  type StatsTabState,
 } from './requisitionLineEdit';
 import styles from './RequisitionLineStats.module.css';
+import { Num } from '@/ui/elements/typography/Num';
 
 // The line editor's two read-only stats tabs (spec S4 § stats tabs): My store
 // — the proportional stacked our-stock / requested bars — and Customer — the
-// target-quantity breakdown (or the population-forecast calculation display,
-// AC-LE13) with the volume block beneath (AC-LE12). Every quantity displays
-// re-expressed in the active representation, rounded UP to a whole number
-// (the figure rows' rounding), and swapping the representation recalculates
-// the bars. Both summaries come from a server read keyed on the SAVED line —
-// a not-yet-saved item has none (D75) and the tabs sit in their empty state.
+// target-quantity breakdown, the customer's forecast beneath it on a
+// transfer-linked line (OMS-REG-DIST-05.37), and the volume block beneath both
+// (OMS-REG-DIST-05.34).
+// Every quantity displays re-expressed in the active representation at the
+// figure rows' rounding (the table's display rounding; AMC rounds UP), and
+// swapping the representation recalculates the bars. Both summaries come from
+// a server read keyed on the SAVED line — a not-yet-saved item has none (D75).
+// Until the stats are in, each tab says why (unsaved, loading, failed) rather
+// than drawing empty charts that read as no stock (OMS-REG-DIST-06.49).
 
 // The two sections' relative widths (the reference's calculatePercentage):
 // each section's bar is sized against the OTHER section's total, so the two
@@ -31,6 +36,11 @@ const percent = (part: number, total: number): number =>
 
 // The month-axis text shows only when the axis is wide enough for it.
 const MIN_AXIS_WIDTH_FOR_TEXT = 5;
+// A value bar shows its number only when wider than 5% of the target, and its
+// label only when wider than 10%, so a narrow bar never stacks its label a
+// letter per line; the bar's tooltip carries both.
+const MIN_BAR_WIDTH_FOR_VALUE = 5;
+const MIN_BAR_WIDTH_FOR_LABEL = 10;
 
 type Segment = {
   label: string;
@@ -46,27 +56,31 @@ export const RequisitionLineStats: Component<{
   entryMode: EntryMode;
   packSize: number;
   unitName: string | null;
+  itemName: string;
   /** Withholds the other-stores legend row (spec S4 § stats tabs). */
   finalised: boolean;
-  /** The forecast calculation display stands in for the breakdown (AC-LE13). */
-  showForecast: boolean;
-  courses: VaccineCourse[];
-  /** The volume block's live figures (AC-LE12); null on a snapshot-less line. */
+  /** Whether there are stats to draw (statsTabState); only 'ready' has. */
+  state: StatsTabState;
+  /**
+   * The customer's forecast, shown read-only beneath the breakdown — on a
+   * transfer-linked line only (OMS-REG-DIST-05.37); null otherwise.
+   */
+  forecast: ForecastLineFragment | null;
+  /**
+   * The volume block's live figures (OMS-REG-DIST-05.34); null on a
+   * snapshot-less line.
+   */
   volume: {
     locationTypeName: string;
     availableVolume: number;
     itemVolume: number;
   } | null;
 }> = props => {
-  // A stored unit quantity → the active representation, rounded UP (the same
-  // rounding as the figure rows, so a bar never disagrees with its figure).
-  const q = (units: number) =>
-    figureInMode(units, props.entryMode, props.packSize);
   // The heading's measure word is a category (always plural); a legend value's
   // inflects for the figure it suffixes.
   const measure = () => measureWord(props.entryMode, props.unitName);
   const legendValue = (value: number) =>
-    `${formatNumber(value)} ${measureWord(props.entryMode, props.unitName, value)}`;
+    `${roundedText(value)} ${measureWord(props.entryMode, props.unitName, value)}`;
 
   // One stats section: heading, the proportional stacked bar (sized against
   // the sibling section via `width`), and its legend — or the italic info
@@ -127,15 +141,39 @@ export const RequisitionLineStats: Component<{
     );
   };
 
+  // A tab with no stats to draw — the same italic info note as an empty
+  // section, saying why, so it never reads as the store having no stock.
+  const StateNote = (): JSX.Element => (
+    <Show
+      when={props.state === 'unsaved'}
+      fallback={
+        <p class={styles.emptyNote} role="status" data-testid="line-stats-note">
+          <Show when={props.state === 'failed'} fallback={t('loading')}>
+            <InfoIcon /> {t('error.something-wrong')}
+          </Show>
+        </p>
+      }
+    >
+      <p
+        class={styles.emptyNote}
+        role="status"
+        data-testid="line-stats-unsaved"
+      >
+        <InfoIcon /> {t('messages.save-line-to-see-stats')}
+      </p>
+    </Show>
+  );
+
   // My store (spec S4 § stats tabs): our stock through the neutral ramp,
   // requested through the primary ramp — each darkest-first.
   const MyStore = (): JSX.Element => {
-    const s = () => props.stats?.responseStoreStats;
-    const soh = () => q(s()?.stockOnHand ?? 0);
-    const incoming = () => q(s()?.incomingStock ?? 0);
-    const onOrder = () => q(s()?.stockOnOrder ?? 0);
-    const requested = () => q(s()?.requestedQuantity ?? 0);
-    const other = () => q(s()?.otherRequestedQuantity ?? 0);
+    const figures = () =>
+      myStoreFigures(props.stats, props.entryMode, props.packSize);
+    const soh = () => figures().stockOnHand;
+    const incoming = () => figures().incomingStock;
+    const onOrder = () => figures().stockOnOrder;
+    const requested = () => figures().requested;
+    const other = () => figures().otherRequested;
     const ourTotal = () => soh() + incoming() + onOrder();
     const requestedTotal = () => requested() + other();
     return (
@@ -197,26 +235,36 @@ export const RequisitionLineStats: Component<{
   // axis, and bars are withheld (D87; the reference renders a degenerate
   // zero-width axis beneath the notes).
   const TargetBreakdown = (): JSX.Element => {
-    const s = () => props.stats?.requestStoreStats;
-    const amc = () => q(s()?.averageMonthlyConsumption ?? 0);
-    const soh = () => q(s()?.stockOnHand ?? 0);
-    const suggested = () => q(s()?.suggestedQuantity ?? 0);
-    const maxMonths = () => s()?.maxMonthsOfStock ?? 0;
+    const figures = () =>
+      targetFigures(props.stats, props.entryMode, props.packSize);
+    const amc = () => figures().amc;
+    const soh = () => figures().stockOnHand;
+    const suggested = () => figures().suggested;
+    const maxMonths = () => figures().maxMonths;
     const target = () => maxMonths() * amc();
-    const canCalculate = () =>
-      amc() > 0 && !(soh() === 0 && suggested() === 0);
+    const canCalculate = () => amc() > 0 && !(soh() === 0 && suggested() === 0);
     // The axis shrinks when stock exceeds the target, else spans the row.
     const axisWidth = () =>
       soh() > target() ? Math.round((100 * target()) / soh()) : 100;
     const showText = () => axisWidth() > MIN_AXIS_WIDTH_FOR_TEXT;
     const months = () =>
       Array.from({ length: Math.ceil(maxMonths()) }, (_, i) => i + 1);
-    const monthText = (m: number) =>
-      `${formatNumber(Math.ceil(amc() * m))}${showText() ? ` (${m} ${m === 1 ? t('label.month') : t('label.months')})` : ''}`;
+    const monthNumber = (m: number) => formatNumber(Math.ceil(amc() * m));
+    const fullCount = (m: number) =>
+      ` (${m} ${m === 1 ? t('label.month') : t('label.months')})`;
+    const monthCount = (m: number) => (showText() ? fullCount(m) : '');
+    const monthText = (m: number) => `${monthNumber(m)}${monthCount(m)}`;
     const barFlex = (value: number) =>
-      target() === 0
-        ? 0
-        : Math.min(Math.round((100 * value) / target()), 100);
+      target() === 0 ? 0 : Math.min(Math.round((100 * value) / target()), 100);
+    // A bar's number or label shows only when the bar is wide enough for it.
+    const valueClass = (value: number) =>
+      barFlex(value) > MIN_BAR_WIDTH_FOR_VALUE
+        ? styles.valueNum
+        : styles.srOnly;
+    const labelClass = (value: number) =>
+      barFlex(value) > MIN_BAR_WIDTH_FOR_LABEL
+        ? styles.valueLabel
+        : styles.srOnly;
     return (
       <section class={styles.section}>
         <Show when={amc() === 0}>
@@ -234,7 +282,11 @@ export const RequisitionLineStats: Component<{
           <h3 class={styles.sectionHeading}>
             {`${t('heading.target-quantity')} (${measure()})`}
           </h3>
-          <div class={styles.monthAxis} style={{ width: `${axisWidth()}%` }}>
+          <div
+            class={styles.monthAxis}
+            classList={{ [styles.numbersOnly ?? '']: !showText() }}
+            style={{ width: `${axisWidth()}%` }}
+          >
             <div class={styles.monthEdge}>
               <Show when={showText()}>
                 <span class={styles.monthEdgeLabel}>0</span>
@@ -243,7 +295,19 @@ export const RequisitionLineStats: Component<{
             <For each={months()}>
               {m => (
                 <div class={styles.monthCell} title={monthText(m)}>
-                  <div class={styles.monthValue}>{monthText(m)}</div>
+                  <div class={styles.monthValue}>
+                    <span class={styles.monthNumber}>{monthNumber(m)}</span>
+                    {/* A count the axis has no room for stays for screen
+                        readers. */}
+                    <Show
+                      when={showText()}
+                      fallback={
+                        <span class={styles.srOnly}>{fullCount(m)}</span>
+                      }
+                    >
+                      {monthCount(m)}
+                    </Show>
+                  </div>
                 </div>
               )}
             </For>
@@ -256,10 +320,13 @@ export const RequisitionLineStats: Component<{
                 style={{ 'flex-basis': `${barFlex(soh())}%` }}
                 title={`${t('label.stock-on-hand')}: ${legendValue(soh())}`}
               >
+                {/* Text too big for a thin bar stays for screen readers. */}
                 <div class={`${styles.valueFill} ${styles.stockMainFill}`}>
-                  <span class={styles.valueNum}>{formatNumber(soh())}</span>
+                  <span class={valueClass(soh())}>
+                    <Num value={soh()} />
+                  </span>
                 </div>
-                <div class={styles.valueLabel}>{t('label.stock-on-hand')}</div>
+                <div class={labelClass(soh())}>{t('label.stock-on-hand')}</div>
               </div>
               <div class={styles.divider} />
             </Show>
@@ -270,11 +337,11 @@ export const RequisitionLineStats: Component<{
                 title={`${t('label.suggested-order-quantity')}: ${legendValue(suggested())}`}
               >
                 <div class={`${styles.valueFill} ${styles.otherRequestedFill}`}>
-                  <span class={styles.valueNum}>
-                    {formatNumber(suggested())}
+                  <span class={valueClass(suggested())}>
+                    <Num value={suggested()} />
                   </span>
                 </div>
-                <div class={styles.valueLabel}>
+                <div class={labelClass(suggested())}>
                   {t('label.suggested-order-quantity')}
                 </div>
               </div>
@@ -286,9 +353,9 @@ export const RequisitionLineStats: Component<{
     );
   };
 
-  // The volume block (AC-LE12), beneath the breakdown — or the forecast
-  // display — on a line carrying the customer's volume snapshot. Guidance
-  // only: the live item volume at the typed supply, then the remaining
+  // The volume block (OMS-REG-DIST-05.34), beneath the breakdown and the
+  // forecast, on a line carrying the customer's volume snapshot.
+  // Guidance only: the live item volume at the typed supply, then the remaining
   // capacity or the bold no-capacity message.
   const VolumeBlock = (): JSX.Element => {
     const remaining = () =>
@@ -296,9 +363,16 @@ export const RequisitionLineStats: Component<{
     return (
       <section class={styles.section}>
         <h3 class={styles.sectionHeading}>{t('label.volume')}</h3>
-        <p class={styles.volumeLine}>
+        {/* A volume's own places, not the configured ones (intl/numberDisplay
+            displayVolume; ui-surface § volume block). The hover reading carries
+            whatever those drop — on the line rather than the figure, since the
+            translated sentence leaves no element around the figure alone. */}
+        <p
+          class={styles.volumeLine}
+          title={displayVolume(props.volume!.itemVolume).exact}
+        >
           {t('label.volume-for-item', {
-            itemVolume: round(props.volume!.itemVolume, 5),
+            itemVolume: displayVolume(props.volume!.itemVolume).text,
           })}
         </p>
         <Show
@@ -311,10 +385,10 @@ export const RequisitionLineStats: Component<{
             </p>
           }
         >
-          <p class={styles.volumeLine}>
+          <p class={styles.volumeLine} title={displayVolume(remaining()).exact}>
             {t('label.available-volume-for-location-type', {
               locationType: props.volume!.locationTypeName,
-              availableVolume: round(remaining(), 5),
+              availableVolume: displayVolume(remaining()).text,
             })}
           </p>
         </Show>
@@ -334,16 +408,38 @@ export const RequisitionLineStats: Component<{
         />
         <TabPanel value="my-store">
           <div class={styles.panelBody}>
-            <MyStore />
+            <Show when={props.state === 'ready'} fallback={<StateNote />}>
+              <MyStore />
+            </Show>
           </div>
         </TabPanel>
         <TabPanel value="customer">
           <div class={styles.panelBody}>
-            <Show
-              when={props.showForecast && props.courses.length > 0}
-              fallback={<TargetBreakdown />}
-            >
-              <ForecastCalculationDisplay courses={props.courses} />
+            <Show when={props.state === 'ready'} fallback={<StateNote />}>
+              <TargetBreakdown />
+            </Show>
+            <Show when={props.forecast}>
+              {forecast => (
+                <ForecastBlock
+                  line={forecast()}
+                  // The response requisition's own target months — what the
+                  // line's targetStock resolves from (requestStoreStats reads
+                  // the line's requisition). Undefined while the stats load:
+                  // the caption waits rather than reading "× 0 months".
+                  targetMonths={props.stats?.requestStoreStats.maxMonthsOfStock}
+                  unitName={props.unitName}
+                  itemName={props.itemName}
+                  formatQuantity={units => {
+                    const figure = unitsToMode(
+                      units,
+                      props.entryMode,
+                      props.packSize
+                    );
+                    return `${roundedText(figure)} ${measureWord(props.entryMode, props.unitName, figure)}`;
+                  }}
+                  testId="customer-forecast"
+                />
+              )}
             </Show>
             <Show when={props.volume}>
               <VolumeBlock />

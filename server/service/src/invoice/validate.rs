@@ -18,10 +18,10 @@ pub fn check_store(invoice: &InvoiceRow, store_id: &str) -> bool {
 }
 
 pub fn check_status_change(invoice: &InvoiceRow, status_option: Option<InvoiceStatus>) -> bool {
-    if let Some(new_status) = status_option {
-        if new_status != invoice.status {
-            return true;
-        }
+    if let Some(new_status) = status_option
+        && new_status != invoice.status
+    {
+        return true;
     }
     false
 }
@@ -134,6 +134,14 @@ pub fn check_invoice_is_editable(invoice: &InvoiceRow) -> bool {
         return true;
     }
     false
+}
+
+/// Allows deleting an inbound shipment from this store to itself, whole, at any status before
+/// Verified.
+pub fn is_deletable_self_transfer(invoice: &InvoiceRow) -> bool {
+    invoice.r#type == InvoiceType::InboundShipment
+        && invoice.name_store_id.as_deref() == Some(invoice.store_id.as_str())
+        && (check_invoice_is_editable(invoice) || invoice.status == InvoiceStatus::Picked)
 }
 
 /// Stricter than [`check_invoice_is_editable`], for editing invoice *lines* rather than the
