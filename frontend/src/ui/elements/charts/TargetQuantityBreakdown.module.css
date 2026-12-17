@@ -76,7 +76,7 @@
 .monthAdditional {
   min-height: 0;
   overflow: hidden;
-  color: var(--primary-main);
+  color: var(--primary-text);
   line-height: 1.2;
   overflow-wrap: anywhere;
 }

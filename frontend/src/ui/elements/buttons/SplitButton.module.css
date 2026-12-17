@@ -128,13 +128,13 @@
 /* Primary — filled action blue, white content, a darker-blue seam. */
 .main[data-variant='primary'],
 .caret[data-variant='primary'] {
-  background: var(--secondary-main);
+  background: var(--secondary-fill);
   color: var(--primary-contrast);
   --ripple-color: color-mix(in srgb, var(--primary-contrast) 35%, transparent);
 }
 
 .caret[data-variant='primary'] {
-  border-inline-start: 1px solid var(--secondary-dark);
+  border-inline-start: 1px solid var(--secondary-fill-hover);
 }
 
 /* Secondary — outlined (edge on the container), charcoal content, hairline seam. */
@@ -149,12 +149,12 @@
 
 /* Menu open — primary darkens; secondary recolours to the action tone. */
 .caret[data-variant='primary'][data-expanded] {
-  background: var(--secondary-dark);
+  background: var(--secondary-fill-hover);
 }
 
 .caret[data-variant='secondary'][data-expanded] {
   background: var(--bg-group-main);
-  color: var(--secondary-main);
+  color: var(--secondary-text);
 }
 
 /*
@@ -166,7 +166,7 @@
 @media (hover: hover) {
   .main[data-variant='primary']:hover:not(:disabled, [aria-disabled='true']),
   .caret[data-variant='primary']:hover:not(:disabled, [aria-disabled='true']) {
-    background: var(--secondary-dark);
+    background: var(--secondary-fill-hover);
   }
 
   .main[data-variant='secondary']:hover:not(:disabled, [aria-disabled='true']),
@@ -175,14 +175,14 @@
       [aria-disabled='true']
     ) {
     background: var(--bg-group-main);
-    color: var(--secondary-main);
+    color: var(--secondary-text);
   }
 }
 
 @media (hover: none) {
   .main[data-variant='primary']:active:not(:disabled, [aria-disabled='true']),
   .caret[data-variant='primary']:active:not(:disabled, [aria-disabled='true']) {
-    background: var(--secondary-dark);
+    background: var(--secondary-fill-hover);
   }
 
   .main[data-variant='secondary']:active:not(:disabled, [aria-disabled='true']),
@@ -191,7 +191,7 @@
       [aria-disabled='true']
     ) {
     background: var(--bg-group-main);
-    color: var(--secondary-main);
+    color: var(--secondary-text);
   }
 }
 
@@ -314,7 +314,7 @@
 
 /* Current selection uses the action tone (blue), matching the main action. */
 .item[data-current='true'] {
-  color: var(--secondary-main);
+  color: var(--secondary-text);
   font-weight: var(--weight-bold);
 }
 

@@ -137,7 +137,7 @@
   padding-inline: var(--space-1);
   border-radius: var(--radius-sm);
   background: color-mix(in srgb, var(--secondary-main) 10%, transparent);
-  color: var(--secondary-main);
+  color: var(--secondary-text);
   font-size: var(--text-sm);
   font-weight: var(--weight-semibold);
 }
