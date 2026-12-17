@@ -33,9 +33,9 @@ pub fn logger() -> actix_web::middleware::Logger {
     )
     .custom_request_replace("request", request_line)
     .custom_request_replace("referer", referer)
-        .log_level(Level::Info)
-        .log_target("request_log")
-        .exclude("/graphql")
+    .log_level(Level::Info)
+    .log_target("request_log")
+    .exclude("/graphql")
 }
 
 /// What `%r` logs, with a `/files` download's id hidden.

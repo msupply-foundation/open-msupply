@@ -1,5 +1,5 @@
 use super::legacy_deletes_on_v7_remote::{
-    is_v7_remote, rewrite_failed_legacy_deletes_as_v7, LegacyDelete,
+    LegacyDelete, is_v7_remote, rewrite_failed_legacy_deletes_as_v7,
 };
 use crate::migrations::*;
 
@@ -88,7 +88,7 @@ mod test {
         migrations::{v3_03_04::V3_03_04, *},
         test_db::*,
     };
-    use diesel::{connection::SimpleConnection, prelude::*, sql_query, RunQueryDsl};
+    use diesel::{RunQueryDsl, connection::SimpleConnection, prelude::*, sql_query};
 
     table! {
         sync_buffer (cursor) {
