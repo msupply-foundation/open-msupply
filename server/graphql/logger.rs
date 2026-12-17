@@ -3,7 +3,7 @@ use async_graphql::{
     extensions::{
         Extension, ExtensionContext, ExtensionFactory, NextExecute, NextParseQuery, NextValidation,
     },
-    parser::types::{ExecutableDocument, Selection, SelectionSet},
+    parser::types::{DocumentOperations, ExecutableDocument, Selection, SelectionSet},
 };
 use async_graphql_value::{Name, Value};
 use rand::RngExt;
@@ -24,10 +24,14 @@ fn mask_password_entry(key: &str, value: &mut async_graphql::Value) {
 }
 
 fn mask_passwords(value: &mut async_graphql::Value) {
-    if let async_graphql::Value::Object(map) = value {
-        for (key, value) in map.iter_mut() {
-            mask_password_entry(key.as_str(), value);
+    match value {
+        async_graphql::Value::Object(map) => {
+            for (key, value) in map.iter_mut() {
+                mask_password_entry(key.as_str(), value);
+            }
         }
+        async_graphql::Value::List(items) => items.iter_mut().for_each(mask_passwords),
+        _ => {}
     }
 }
 
@@ -86,9 +90,83 @@ fn password_variables(document: &ExecutableDocument) -> HashSet<Name> {
     found
 }
 
+/// The document with every argument and input field called like a password set to `"****"`,
+/// whether it held the password or a variable. For the trace line: async-graphql hides the
+/// arguments the schema marks `secret`, but it can't tell which those are inside an inline
+/// fragment with no type condition (`... { authToken(…) }`).
+fn masked_document(document: &ExecutableDocument) -> ExecutableDocument {
+    fn mask(key: &str, value: &mut Value) {
+        if is_password_key(key) {
+            *value = Value::String("****".to_string());
+            return;
+        }
+        match value {
+            Value::Object(fields) => {
+                for (key, value) in fields.iter_mut() {
+                    mask(key.as_str(), value);
+                }
+            }
+            Value::List(items) => {
+                for item in items.iter_mut() {
+                    mask(key, item);
+                }
+            }
+            _ => {}
+        }
+    }
+
+    let mut document = document.clone();
+    let ExecutableDocument {
+        operations,
+        fragments,
+    } = &mut document;
+    let operations: Vec<&mut SelectionSet> = match operations {
+        DocumentOperations::Single(operation) => vec![&mut operation.node.selection_set.node],
+        DocumentOperations::Multiple(operations) => operations
+            .values_mut()
+            .map(|operation| &mut operation.node.selection_set.node)
+            .collect(),
+    };
+    // Every operation and every fragment, each once, without recursion
+    let mut selection_sets: Vec<&mut SelectionSet> = operations
+        .into_iter()
+        .chain(
+            fragments
+                .values_mut()
+                .map(|fragment| &mut fragment.node.selection_set.node),
+        )
+        .collect();
+    while let Some(SelectionSet { items }) = selection_sets.pop() {
+        for selection in items {
+            match &mut selection.node {
+                Selection::Field(field) => {
+                    for (name, value) in &mut field.node.arguments {
+                        mask(name.node.as_str(), &mut value.node);
+                    }
+                    selection_sets.push(&mut field.node.selection_set.node);
+                }
+                Selection::InlineFragment(fragment) => {
+                    selection_sets.push(&mut fragment.node.selection_set.node)
+                }
+                Selection::FragmentSpread(_) => {}
+            }
+        }
+    }
+    document
+}
+
+/// The request as the trace line prints it, with every password hidden: by the schema's
+/// `secret` marks, and by [`masked_document`] where async-graphql can't see them.
+fn traced_request(
+    ctx: &ExtensionContext<'_>,
+    document: &ExecutableDocument,
+    variables: &Variables,
+) -> String {
+    ctx.stringify_execute_doc(&masked_document(document), variables)
+}
+
 /// The request's variables with every password masked: those named like a password at any depth,
-/// and those passed as a password argument under another name. Only this info line needs it: the
-/// trace line prints arguments from the schema, where every password is marked `secret`.
+/// and those passed as a password argument under another name.
 fn masked_variables(document: &ExecutableDocument, variables: &Variables) -> Variables {
     let password_variables = password_variables(document);
     let mut variables = variables.clone();
@@ -234,7 +312,10 @@ impl Extension for LoggerExtension {
                 );
             }
 
-            log::trace!(target: "gql_logger", "[QueryID: {}] Full request: {}", info.id, ctx.stringify_execute_doc(&document, &variables));
+            // Only when it's logged: it copies the document
+            if log::log_enabled!(target: "gql_logger", log::Level::Trace) {
+                log::trace!(target: "gql_logger", "[QueryID: {}] Full request: {}", info.id, traced_request(ctx, &document, &variables));
+            }
         }
         Ok(document)
     }
@@ -360,6 +441,17 @@ mod tests {
     }
 
     #[test]
+    fn passwords_inside_lists_are_masked() {
+        assert_eq!(
+            masked(
+                "mutation ($inputs: [Input!]!) { upsert(inputs: $inputs) { __typename } }",
+                json!({ "inputs": [{ "name": "a", "password": "x" }, { "password": "y" }] }),
+            ),
+            json!({ "inputs": [{ "name": "a", "password": "****" }, { "password": "****" }] })
+        );
+    }
+
+    #[test]
     fn an_admin_password_is_masked() {
         assert_eq!(
             masked(
@@ -403,11 +495,12 @@ mod tests {
             next: NextParseQuery<'_>,
         ) -> ServerResult<ExecutableDocument> {
             let document = next.run(ctx, query, variables).await?;
-            // The variables as sent, unmasked: the schema's `secret` marks alone must hide them
+            // The variables as sent, unmasked: the schema's `secret` marks must hide the
+            // passwords inside them
             self.0
                 .lock()
                 .unwrap()
-                .push(ctx.stringify_execute_doc(&document, variables));
+                .push(super::traced_request(ctx, &document, variables));
             Err(ServerError::new("stopped", None))
         }
     }
@@ -444,16 +537,24 @@ mod tests {
                     hsh { updateSettings(input: { isEnabled: true, url: "", username: "u", password: "secret-6" }) { __typename } }
                 } }"#,
             ),
+            // No type condition, so async-graphql can't see the `secret` mark
+            Request::new(
+                r#"{ ... { authToken(username: "u", password: "secret-7") { __typename } } }"#,
+            ),
+            Request::new(
+                "query ($p: String!) { ... { authToken(username: \"u\", password: $p) { __typename } } }",
+            )
+            .variables(Variables::from_json(json!({ "p": "secret-8" }))),
         ];
         for request in requests {
             schema.execute(request).await;
         }
 
         let traced = traced.lock().unwrap();
-        assert_eq!(traced.len(), 5);
+        assert_eq!(traced.len(), 7);
         for line in traced.iter() {
             assert!(!line.contains("secret-"), "a password was traced: {line}");
-            assert!(line.contains("<secret>"), "{line}");
+            assert!(line.contains("<secret>") || line.contains("****"), "{line}");
         }
     }
 }

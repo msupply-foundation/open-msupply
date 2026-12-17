@@ -765,9 +765,14 @@ pub fn attach_discovery_graphql_schema(
 ) -> impl FnOnce(&mut actix_web::web::ServiceConfig) {
     |cfg| {
         cfg.app_data(Data::new(
-            DiscoverySchema::build(DiscoveryQueries, EmptyMutation, EmptySubscription)
-                .data(service_provider)
-                .finish(),
+            // Served without signing in, to anyone on the network, so it needs the limits too
+            with_request_limits(DiscoverySchema::build(
+                DiscoveryQueries,
+                EmptyMutation,
+                EmptySubscription,
+            ))
+            .data(service_provider)
+            .finish(),
         ))
         .service(
             web::resource("/graphql")

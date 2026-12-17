@@ -25,7 +25,8 @@ use async_graphql::{
     },
 };
 
-/// The sign-in query. It's only on the query root, so only root fields are counted.
+/// The sign-in query. It's only on the query root today, but it's counted at any depth, so a
+/// type that returns the root can't open a way round the count.
 const SIGN_IN_FIELD: &str = "authToken";
 
 pub const ONE_SIGN_IN_PER_REQUEST: &str = "A request may contain only one authToken";
@@ -87,8 +88,8 @@ impl Extension for OneSignInExtension {
 
 /// How many `authToken` fields the operation the request runs would resolve, up to 2.
 ///
-/// Follows fragment spreads and inline fragments, so aliases, fragments and the same fragment
-/// spread twice all count. Fields under `@skip`/`@include` count too: this runs before those
+/// Follows fragment spreads, inline fragments and fields' own selections, so aliases,
+/// fragments, the same fragment spread twice and sign-ins below the root all count. Fields under `@skip`/`@include` count too: this runs before those
 /// are applied.
 fn sign_ins(document: &ExecutableDocument, operation_name: Option<&str>) -> usize {
     let Some(operation) = executed_operation(document, operation_name) else {
@@ -133,7 +134,10 @@ impl<'a> Counter<'a> {
         let mut total = 0;
         for selection in &selection_set.items {
             let count = match &selection.node {
-                Selection::Field(field) => usize::from(field.node.name.node == SIGN_IN_FIELD),
+                Selection::Field(field) => {
+                    usize::from(field.node.name.node == SIGN_IN_FIELD)
+                        + self.count(&field.node.selection_set.node)
+                }
                 Selection::InlineFragment(fragment) => {
                     self.count(&fragment.node.selection_set.node)
                 }
@@ -297,6 +301,29 @@ mod tests {
                 ... { a: authToken(username: "u", password: "a") }
                 ... { b: authToken(username: "u", password: "b") }
             }"#,
+        )
+        .await;
+    }
+
+    #[actix_rt::test]
+    async fn sign_ins_below_the_root_count() {
+        assert_refused(
+            r#"{
+                a: nested { authToken(username: "u", password: "a") }
+                b: nested { authToken(username: "u", password: "b") }
+            }"#,
+        )
+        .await;
+        assert_refused(
+            r#"{
+                authToken(username: "u", password: "a")
+                nested { nested { b: authToken(username: "u", password: "b") } }
+            }"#,
+        )
+        .await;
+        assert_allowed(
+            r#"{ nested { authToken(username: "u", password: "a") } }"#,
+            1,
         )
         .await;
     }

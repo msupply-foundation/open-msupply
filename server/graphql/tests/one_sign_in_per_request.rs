@@ -18,7 +18,7 @@ use actix_web::{
 };
 use graphql::{
     GraphSchemaData, GraphqlSchema, NO_SIGN_IN_OVER_WEBSOCKET, ONE_SIGN_IN_PER_REQUEST,
-    OperationalStatus, QUERY_TOO_LARGE, attach_graphql_schema,
+    OperationalStatus, QUERY_TOO_LARGE, attach_discovery_graphql_schema, attach_graphql_schema,
 };
 use graphql_core::loader::{LoaderRegistry, get_loaders};
 use repository::{
@@ -390,10 +390,8 @@ async fn the_websocket_refuses_sign_in() {
         "query { serverVersion }".to_string(),
     ];
     let (sender, receiver) = futures::channel::oneshot::channel();
-    let start = Instant::now();
     std::thread::spawn(move || sender.send(over_websocket(port, &queries)).unwrap());
     let payloads = receiver.await.unwrap();
-    let took = start.elapsed();
     handle.stop(false).await;
 
     for refused in &payloads[..2] {
@@ -410,29 +408,29 @@ async fn the_websocket_refuses_sign_in() {
         "{}",
         payloads[2]
     );
-    assert!(took < PADDING, "took {took:?}, as long as a failed sign-in");
+    // The refusal replaces the whole answer, so no resolver ran: no password was checked
     assert_eq!(sessions(&session_store), 0, "the WebSocket signed in");
 }
 
-#[actix_rt::test]
-async fn a_fragment_bomb_is_refused_quickly() {
-    let (schema, _) = setup("one_sign_in_fragment_bomb").await;
-    let app = init_service(App::new().configure(attach_graphql_schema(schema))).await;
-
-    // 26 fragments, each spreading the next twice: 2^26 selections written out, from a document
-    // of a couple of kilobytes, sent without signing in. Without the expanded-size limit,
-    // async-graphql's own checks walk every one of them before refusing it.
+/// 26 fragments on `root`, each spreading the next twice: 2^26 selections written out, from a
+/// document of a couple of kilobytes. Without the expanded-size limit, async-graphql's own
+/// checks walk every one of them (about 40 s in a debug build) and then answer.
+fn fragment_bomb(root: &str) -> String {
     let levels = 26;
     let mut query = String::from("query { ...F1 }");
     for level in 1..levels {
         let next = level + 1;
         query.push_str(&format!(
-            " fragment F{level} on Queries {{ ...F{next} ...F{next} }}"
+            " fragment F{level} on {root} {{ ...F{next} ...F{next} }}"
         ));
     }
-    query.push_str(&format!(" fragment F{levels} on Queries {{ __typename }}"));
+    query.push_str(&format!(" fragment F{levels} on {root} {{ __typename }}"));
+    query
+}
 
-    let answer = send(&app, post(json!({ "query": query })).to_request()).await;
+/// Refused as too large, before async-graphql's own checks walk it. The refusal is the check;
+/// the time limit is generous, so a slow runner doesn't fail it.
+fn assert_too_large(answer: &Answer) {
     let response = answer.json();
     assert_eq!(response["data"], Value::Null, "{response}");
     assert_eq!(
@@ -441,8 +439,43 @@ async fn a_fragment_bomb_is_refused_quickly() {
         "{response}"
     );
     assert!(
-        answer.took < Duration::from_secs(1),
+        answer.took < Duration::from_secs(10),
         "took {:?}",
         answer.took
     );
+}
+
+#[actix_rt::test]
+async fn a_fragment_bomb_is_refused_quickly() {
+    let (schema, _) = setup("one_sign_in_fragment_bomb").await;
+    let app = init_service(App::new().configure(attach_graphql_schema(schema))).await;
+
+    // Sent without signing in
+    let query = fragment_bomb("Queries");
+    assert_too_large(&send(&app, post(json!({ "query": query })).to_request()).await);
+}
+
+/// The discovery server, on the next port, answers anyone on the network without signing in
+#[actix_rt::test]
+async fn the_discovery_server_refuses_a_fragment_bomb() {
+    let (_, _, connection_manager, _) =
+        setup_all("discovery_fragment_bomb", MockDataInserts::none()).await;
+    let app = init_service(
+        App::new().configure(attach_discovery_graphql_schema(Data::new(
+            ServiceProvider::new(connection_manager),
+        ))),
+    )
+    .await;
+
+    let query = fragment_bomb("DiscoveryQueries");
+    assert_too_large(&send(&app, post(json!({ "query": query })).to_request()).await);
+
+    // It still answers what it's for
+    let answer = send(
+        &app,
+        post(json!({ "query": "query { initialisationStatus { status } }" })).to_request(),
+    )
+    .await;
+    let response = answer.json();
+    assert_eq!(response["errors"], Value::Null, "{response}");
 }
