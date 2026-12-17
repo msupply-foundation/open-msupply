@@ -4378,6 +4378,7 @@ dependencies = [
  "serde",
  "serde_json",
  "service",
+ "tempfile",
  "tokio",
  "tungstenite",
  "util",
