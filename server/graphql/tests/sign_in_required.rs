@@ -9,15 +9,18 @@
 //! sign-in check fails this test, and so does a listed one that starts asking for a session
 //! (take it off the list).
 //!
+//! [`every_subscription_needs_a_session_unless_listed`] does the same for the operational
+//! schema's subscriptions, which are served over the WebSocket, so it runs them on the schema
+//! directly.
+//!
 //! The initialisation and migration schemas aren't covered: they're served only before a site
-//! is set up or while its database migrates, when there are no users to sign in. Nor are the
-//! operational schema's subscriptions (`ping`, and the sync and initialisation updates, which
-//! check the session themselves), or the discovery server, a separate port that tells devices on
-//! the network where the server is. The REST routes have their own table in
-//! `server/server/src/sign_in_required_routes.rs`.
+//! is set up or while its database migrates, when there are no users to sign in. Nor is the
+//! discovery server, a separate port that tells devices on the network where the server is. The
+//! REST routes have their own table in `server/server/src/sign_in_required_routes.rs`.
 use std::{
     collections::{BTreeMap, HashMap},
     sync::{Arc, Mutex, RwLock},
+    time::Duration,
 };
 
 use actix_web::{
@@ -29,9 +32,10 @@ use async_graphql::parser::{
     parse_schema,
     types::{BaseType, Type, TypeKind, TypeSystemDefinition},
 };
+use futures::StreamExt;
 use graphql::{
-    GraphSchemaData, GraphqlSchema, OperationalStatus, attach_graphql_schema,
-    operational_schema_sdl,
+    GraphSchemaData, GraphqlSchema, Mutations, OperationalSchema, OperationalStatus, Queries,
+    Subscriptions, attach_graphql_schema, operational_schema_sdl,
 };
 use graphql_core::loader::{LoaderRegistry, get_loaders};
 use repository::{KeyType, KeyValueStoreRepository, mock::MockDataInserts, test_db::setup_all};
@@ -73,6 +77,12 @@ const ANSWERS_WITHOUT_SIGNING_IN: &[(&str, &str)] = &[
     ("Mutations.initialiseSite", INITIALISATION),
     ("Mutations.initialiseAsCentralServer", INITIALISATION),
 ];
+
+/// The subscriptions that answer without a session, and why.
+const SUBSCRIBES_WITHOUT_SIGNING_IN: &[(&str, &str)] = &[(
+    "ping",
+    "checks the WebSocket connects; answers \"pong\" and nothing else",
+)];
 
 /// The schema's type definitions by name, and which input objects are `@oneOf`.
 struct SchemaTypes {
@@ -274,11 +284,9 @@ async fn every_operation_needs_a_session_unless_listed() {
     CentralServerConfig::set_standalone_central();
     test_util_set_is_initialised(true);
 
+    let base_dir = tempfile::tempdir().unwrap();
     let mut settings = service::settings::test_settings(database_settings, None);
-    settings.server.base_dir = std::env::temp_dir()
-        .join("oms_sign_in_required")
-        .to_string_lossy()
-        .to_string();
+    settings.server.base_dir = base_dir.path().to_string_lossy().to_string();
     let service_provider = Data::new(ServiceProvider::new(connection_manager.clone()));
     let loaders = get_loaders(&connection_manager, service_provider.clone()).await;
     let auth = Data::new(AuthData {
@@ -339,6 +347,124 @@ async fn every_operation_needs_a_session_unless_listed() {
         "{} operation(s) answered without signing in. Check for a session (validate_auth), or \
          list the operation in ANSWERS_WITHOUT_SIGNING_IN with the reason:\n{}",
         answered_unlisted.len(),
+        answered_unlisted.join("\n")
+    );
+}
+
+/// The subscription root's fields, from the schema, each as a document that subscribes to it
+fn subscriptions() -> Vec<(String, String)> {
+    let document = parse_schema(operational_schema_sdl()).expect("the schema parses");
+    let mut root = "Subscription".to_string();
+    let mut types = HashMap::new();
+    for definition in document.definitions {
+        match definition {
+            TypeSystemDefinition::Schema(schema) => {
+                if let Some(name) = &schema.node.subscription {
+                    root = name.node.to_string();
+                }
+            }
+            TypeSystemDefinition::Type(definition) => {
+                let definition = definition.node;
+                types.insert(definition.name.node.to_string(), definition.kind);
+            }
+            TypeSystemDefinition::Directive(_) => {}
+        }
+    }
+    let Some(TypeKind::Object(object)) = types.remove(&root) else {
+        panic!("{root} is not an object type");
+    };
+    object
+        .fields
+        .iter()
+        .map(|field| {
+            let name = field.node.name.node.to_string();
+            let composite = matches!(
+                types.get(&SchemaTypes::named(&field.node.ty.node)),
+                Some(TypeKind::Object(_) | TypeKind::Interface(_) | TypeKind::Union(_))
+            );
+            let document = if composite {
+                format!("subscription {{ {name} {{ __typename }} }}")
+            } else {
+                format!("subscription {{ {name} }}")
+            };
+            (name, document)
+        })
+        .collect()
+}
+
+#[actix_rt::test]
+async fn every_subscription_needs_a_session_unless_listed() {
+    let (_, _, connection_manager, database_settings) =
+        setup_all("subscription_sign_in_required", MockDataInserts::none()).await;
+    let base_dir = tempfile::tempdir().unwrap();
+    let mut settings = service::settings::test_settings(database_settings, None);
+    settings.server.base_dir = base_dir.path().to_string_lossy().to_string();
+    let service_provider = Data::new(ServiceProvider::new(connection_manager.clone()));
+    let loaders = get_loaders(&connection_manager, service_provider.clone()).await;
+    // The data the server gives the operational schema, without a session: the WebSocket adds
+    // one only when the connection carries a token
+    let schema =
+        OperationalSchema::build(Queries::new(), Mutations::new(), Subscriptions::default())
+            .data(Data::new(connection_manager.clone()))
+            .data(Data::new(LoaderRegistry { loaders }))
+            .data(service_provider)
+            .data(Data::new(AuthData {
+                session_store: Arc::new(RwLock::new(SessionStore::new())),
+                cookie_suffix: "test".to_string(),
+                no_ssl: true,
+                debug_no_access_control: false,
+            }))
+            .data(Data::new(settings.clone()))
+            .data(Data::new(Mutex::new(
+                ValidatedPluginBucket::new(&settings.server.base_dir).unwrap(),
+            )))
+            .data(Data::new(
+                tokio::sync::broadcast::channel::<service::subscription::ResolvedSubscription>(1).0,
+            ))
+            .finish();
+
+    let listed: BTreeMap<&str, &str> = SUBSCRIBES_WITHOUT_SIGNING_IN.iter().copied().collect();
+    let subscriptions = subscriptions();
+    let mut answered_unlisted = Vec::new();
+    let mut refused_listed = Vec::new();
+    for (name, document) in &subscriptions {
+        // A refused subscription answers with its error at once. One that let the caller in
+        // waits for an update, which never comes here, so silence counts as answering
+        let first = tokio::time::timeout(
+            Duration::from_secs(2),
+            schema.execute_stream(document.as_str()).next(),
+        )
+        .await;
+        let refused = matches!(
+            &first,
+            Ok(Some(response)) if response.errors.iter().any(|error| error.message == "Unauthenticated")
+        );
+        let is_listed = listed.contains_key(name.as_str());
+        if refused && is_listed {
+            refused_listed.push(name.clone());
+        }
+        if !refused && !is_listed {
+            answered_unlisted.push(format!("    {name}: {first:?}"));
+        }
+    }
+
+    let not_in_schema: Vec<&&str> = listed
+        .keys()
+        .filter(|name| !subscriptions.iter().any(|(s, _)| s == *name))
+        .collect();
+    assert!(
+        not_in_schema.is_empty(),
+        "Listed as subscribing without signing in, but not in the schema: {not_in_schema:?}"
+    );
+    assert!(
+        refused_listed.is_empty(),
+        "Listed as subscribing without signing in, but refused (take them off the list): {refused_listed:?}"
+    );
+    assert!(
+        answered_unlisted.is_empty(),
+        "Subscriptions that let a caller in without signing in. Check for a session \
+         (validate_auth), or list the subscription in SUBSCRIBES_WITHOUT_SIGNING_IN with the \
+         reason:\n{}",
         answered_unlisted.join("\n")
     );
 }

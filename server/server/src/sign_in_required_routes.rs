@@ -12,10 +12,13 @@
 //!   and its answer must contain `refusal`, so the route got as far as checking the
 //!   credentials. v6 routes ask legacy central, a mock here that refuses every site; v7 routes
 //!   and tus send a token central never gave out.
-//! - `Public(reason)`: answers without signing in, with the reason. Not called.
+//! - `Public(reason)`: answers without signing in, with the reason. Called only to check the
+//!   route exists.
 //!
-//! [`every_route_is_listed`] counts the route definitions in each source file, so a new route
-//! that isn't in the table fails the test.
+//! An address no route serves gets `418` from the test's default service, so every row is
+//! checked to be a real route: the first two classes by their answer, `Public` ones by not
+//! getting `418` or `405`. [`every_route_is_listed`] counts the route definitions in each source
+//! file, so a new route that isn't in the table fails the test too.
 use std::{
     collections::BTreeMap,
     path::Path,
@@ -23,13 +26,13 @@ use std::{
 };
 
 use actix_web::{
-    App,
+    App, HttpResponse,
     http::{
         Method, StatusCode,
         header::{AUTHORIZATION, CONTENT_TYPE},
     },
     test::{self, TestRequest},
-    web::Data,
+    web::{self, Data},
 };
 use httpmock::MockServer;
 use repository::{KeyType, KeyValueStoreRepository, mock::MockDataInserts, test_db::setup_all};
@@ -128,7 +131,8 @@ const ROUTES: &[Route] = &[
     route("tender_files/quote_template.rs", Method::GET, "/tender_quote_template/placeholder/generic/placeholder", Body::None, SignInRequired),
     route("tender_files/quote_template.rs", Method::GET, "/tender_quote_template/placeholder/placeholder", Body::None, SignInRequired),
     route("tender_files/quote_upload.rs", Method::POST, "/tender_returned_quote_template/placeholder/placeholder", Body::File("file"), SignInRequired),
-    route("cold_chain/mod.rs", Method::POST, "/coldchain/v1/login", Body::Json(r#"{"username":"placeholder","password":"placeholder"}"#), Public(SIGNS_IN)),
+    // Public rows are called only to check they exist, so this one has no body and stops at parsing
+    route("cold_chain/mod.rs", Method::POST, "/coldchain/v1/login", Body::None, Public(SIGNS_IN)),
     route("cold_chain/mod.rs", Method::PUT, "/coldchain/v1/sensor", Body::Json("[]"), SignInRequired),
     route("cold_chain/mod.rs", Method::PUT, "/coldchain/v1/temperature-log", Body::Json("[]"), SignInRequired),
     route("cold_chain/mod.rs", Method::PUT, "/coldchain/v1/temperature-breach", Body::Json("[]"), SignInRequired),
@@ -363,31 +367,54 @@ async fn routes_answer_without_signing_in_only_when_listed() {
         no_ssl: true,
         debug_no_access_control: false,
     };
-    let app = test::init_service(
+    let service_provider = Data::new(ServiceProvider::new(connection_manager));
+    let settings_data = Data::new(settings.clone());
+    let auth_data = Data::new(auth_data);
+    let plugin_bucket = Data::new(Mutex::new(
+        ValidatedPluginBucket::new(&settings.server.base_dir).unwrap(),
+    ));
+    // `with_front_end` adds the front end's routes, which catch every other `GET`
+    let app = |with_front_end: bool| {
         App::new()
-            .app_data(Data::new(ServiceProvider::new(connection_manager)))
-            .app_data(Data::new(settings.clone()))
-            .app_data(Data::new(auth_data))
-            .app_data(Data::new(Mutex::new(
-                ValidatedPluginBucket::new(&settings.server.base_dir).unwrap(),
-            )))
+            .app_data(service_provider.clone())
+            .app_data(settings_data.clone())
+            .app_data(auth_data.clone())
+            .app_data(plugin_bucket.clone())
             .app_data(get_default_directory(&settings))
             .configure(config_rest_routes)
-            .configure(config_serve_frontend),
-    )
-    .await;
+            .configure(move |cfg| {
+                if with_front_end {
+                    config_serve_frontend(cfg)
+                }
+            })
+            .default_service(web::to(|| async {
+                HttpResponse::new(StatusCode::IM_A_TEAPOT)
+            }))
+    };
+    let server = test::init_service(app(true)).await;
+    let rest_only = test::init_service(app(false)).await;
 
     let mut failures = Vec::new();
     for route in ROUTES {
-        // Answers without signing in by design: nothing to check but the reason
+        let name = format!("{} {}", route.method, route.uri);
+        // Answers without signing in by design: check only that the route exists. Outside the
+        // front end's own file, without the front end's routes, so its catch-all can't answer
         if let Public(reason) = route.class {
-            assert!(!reason.is_empty(), "{} {}", route.method, route.uri);
+            assert!(!reason.is_empty(), "{name}");
+            let response = if route.source == "serve_frontend.rs" {
+                test::call_service(&server, request(route).to_request()).await
+            } else {
+                test::call_service(&rest_only, request(route).to_request()).await
+            };
+            let status = response.status();
+            if status == StatusCode::IM_A_TEAPOT || status == StatusCode::METHOD_NOT_ALLOWED {
+                failures.push(format!("    {name}: {status}, no such route"));
+            }
             continue;
         }
-        let response = test::call_service(&app, request(route).to_request()).await;
+        let response = test::call_service(&server, request(route).to_request()).await;
         let status = response.status();
         let body = test::read_body(response).await;
-        let name = format!("{} {}", route.method, route.uri);
         match route.class {
             SignInRequired if status != StatusCode::UNAUTHORIZED => failures.push(format!(
                 "    {name}: {status}, expected 401 without a session"
@@ -409,7 +436,7 @@ async fn routes_answer_without_signing_in_only_when_listed() {
     }
     assert!(
         failures.is_empty(),
-        "Routes answered without signing in:\n{}",
+        "Routes answered without signing in, or don't exist:\n{}",
         failures.join("\n")
     );
 }

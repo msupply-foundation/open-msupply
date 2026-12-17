@@ -89,6 +89,10 @@ pub mod print;
 use serve_frontend_plugins::config_server_frontend_plugins;
 use upload::{config_upload, get_default_directory};
 
+// Only import discovery for non android features (otherwise build for android targets would fail due to local-ip-address)
+#[cfg(any(target_os = "macos", target_os = "windows"))]
+mod discovery;
+
 /// Every REST route but the front end's, which is configured last to catch the rest. Shared with
 /// the test that checks which routes answer without signing in (`sign_in_required_routes`).
 pub(crate) fn config_rest_routes(cfg: &mut web::ServiceConfig) {
@@ -102,9 +106,6 @@ pub(crate) fn config_rest_routes(cfg: &mut web::ServiceConfig) {
     config_custom_translations(cfg);
     config_upload(cfg);
 }
-// Only import discovery for non android features (otherwise build for android targets would fail due to local-ip-address)
-#[cfg(any(target_os = "macos", target_os = "windows"))]
-mod discovery;
 
 /// Starts the server
 ///
