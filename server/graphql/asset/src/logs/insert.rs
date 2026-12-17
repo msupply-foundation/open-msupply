@@ -22,7 +22,9 @@ pub fn insert_asset_log(
     let user = validate_auth(
         ctx,
         &ResourceAccessRequest {
-            resource: Resource::EditAsset,
+            // A status or temperature mapping entry: "Change asset status" is enough,
+            // "Add / edit assets" also works (#2522)
+            resource: Resource::MutateAssetStatus,
             store_id: Some(store_id.to_string()),
             require_central_standalone: false,
         },

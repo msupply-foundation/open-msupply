@@ -2974,6 +2974,8 @@
   "messages.supply-to-approved": "Tem certeza de que gostaria de definir todas as linhas a emitir com a quantidade aprovada?",
   "messages.supply-to-requested": "Você tem certeza de que gostaria de definir a quantidade fornecida como a quantidade solicitada para todas as linhas?",
   "messages.swipe-to-see-more": "Deslize para ver mais",
+  "messages.sync-admins-only-on-central": "No servidor central, a opção Sincronizar agora é reservada aos administradores do servidor. O servidor central sincroniza automaticamente com o mSupply em intervalos regulares. Isso traz as mudanças feitas no mSupply e os dados dos sites que ainda sincronizam através do mSupply.",
+  "messages.sync-now-server-admins-only": "Apenas os administradores do servidor podem sincronizar agora no servidor central",
   "messages.temperature": "{{temperature}} °C",
   "messages.template-download-text": "Não tens certeza de como começar? ",
   "messages.tender-finalised-notice": "Este concurso está finalizado e não pode mais ser alterado.",

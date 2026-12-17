@@ -55,6 +55,10 @@ import { KeyboardHost } from '../keyboard/KeyboardHost';
 import { createDocumentTitle, screenTitleKey } from '../documentTitle';
 import { startSyncWatch, stopSyncWatch } from '../api/syncStore';
 import { createSyncIndicator } from '../sections/sync-modal/syncIndicator';
+import {
+  canTriggerSync,
+  syncWithheldReason,
+} from '../sections/sync-modal/syncTrigger';
 import { StoreSwitchModal } from '../store/StoreSwitchModal';
 
 // The sync modal is the sync-modal vertical's chunk — loaded on first open,
@@ -328,6 +332,10 @@ export const ShellLayout: Component<RouteSectionProps> = props => {
         syncStatus={syncAvailable() ? syncIndicator.status() : undefined}
         syncing={syncIndicator.syncing()}
         onSyncNow={syncAvailable() ? syncNow : undefined}
+        /* On a central server only a server admin can start a sync (issue
+           #3352). For anyone else the status line opens the modal, which says
+           why, rather than doing nothing (OMS-REG-FTR-03.29). */
+        syncLineOpensDetails={!canTriggerSync()}
         onSyncDetails={openSync}
         storeName={storeName()}
         onStoreClick={() => setStoreSwitchOpen(true)}
@@ -347,6 +355,7 @@ export const ShellLayout: Component<RouteSectionProps> = props => {
           onSyncNow={syncNow}
           onSyncOpen={openSync}
           syncAvailable={syncAvailable}
+          syncWithheldReason={syncWithheldReason}
           onLogoutRequest={() => setLogoutConfirmOpen(true)}
           breadcrumbParent={parentCrumb.current}
         />

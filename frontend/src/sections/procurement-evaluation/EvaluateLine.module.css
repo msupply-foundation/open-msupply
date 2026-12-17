@@ -350,7 +350,7 @@
 .note .noteTrigger.noteFilled:active {
   border-color: var(--secondary-main);
   background: color-mix(in srgb, var(--secondary-main) 12%, transparent);
-  color: var(--secondary-main);
+  color: var(--secondary-text);
 }
 
 /* The box the Note opens (a Stack): the comment, the common comments, then

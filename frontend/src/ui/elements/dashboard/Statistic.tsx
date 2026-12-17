@@ -67,6 +67,9 @@ export const Statistic = (props: StatisticProps) => {
       <span class={styles.value}>
         <Num value={shown()} />
       </span>
+      {/* A space between the two, though the gap already lays them apart:
+          without it the link's text reads "0Units", which doesn't contain
+          its aria-label "0 Units" (WCAG 2.5.3 Label in Name, #3221). */}{' '}
       <span class={styles.label}>{props.label}</span>
     </>
   );

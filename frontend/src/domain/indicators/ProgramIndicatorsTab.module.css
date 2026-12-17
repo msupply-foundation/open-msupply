@@ -51,7 +51,7 @@
 
 .lineButton[data-selected] {
   background: color-mix(in srgb, var(--primary-main) 10%, transparent);
-  color: var(--primary-main);
+  color: var(--primary-text);
   font-weight: var(--weight-bold);
 }
 

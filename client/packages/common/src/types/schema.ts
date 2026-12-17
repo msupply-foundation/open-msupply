@@ -13736,6 +13736,11 @@ export type Queries = {
    * `totalCount` counts groups.
    */
   stockLineGroups: StockLineGroupsResponse;
+  /**
+   * Ids of the stock lines on this site's active stores whose ledger doesn't match their
+   * stock on hand.
+   */
+  stockLineLedgerDiscrepancies: Array<Scalars['String']['output']>;
   /** Query for "stock_line" entries */
   stockLines: StockLinesResponse;
   stockRelocation: StockRelocationResponse;

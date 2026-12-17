@@ -17,7 +17,7 @@ pub fn manual_sync(ctx: &Context<'_>, with_auth: bool) -> Result<String> {
         validate_auth(
             ctx,
             &ResourceAccessRequest {
-                resource: Resource::ManualSync,
+                resource: manual_sync_resource(),
                 store_id: None,
                 require_central_standalone: false,
             },
@@ -71,14 +71,171 @@ pub fn manual_sync(ctx: &Context<'_>, with_auth: bool) -> Result<String> {
     Ok("Sync triggered".to_string())
 }
 
+/// On a central server only a server admin can start a sync (#3352). Every run ends with each
+/// open tab re-reading its data, and on a busy central most presses came from ordinary users
+/// pressing again while waiting for a record. The scheduled sync brings the same data in.
+/// A remote site's users can still sync whenever they need to.
+fn manual_sync_resource() -> Resource {
+    if CentralServerConfig::is_central_server() {
+        Resource::ServerAdmin
+    } else {
+        Resource::ManualSync
+    }
+}
+
 #[cfg(test)]
 mod test {
-    use graphql_core::{assert_standard_graphql_error, test_helpers::setup_graphql_test};
-    use repository::mock::MockDataInserts;
+    use std::sync::Arc;
+
+    use graphql_core::{
+        assert_standard_graphql_error,
+        test_helpers::{TestGraphqlSettings, run_test_gql_query, setup_graphql_test},
+    };
+    use repository::{
+        PermissionType, StorageConnection, StorageConnectionManager, UserAccountRow,
+        UserAccountRowRepository, UserPermissionRow, UserPermissionRowRepository,
+        mock::{MockDataInserts, mock_store_a},
+    };
     use serde_json::json;
-    use service::sync::CentralServerConfig;
+    use service::{
+        auth::{AuthError, AuthService, AuthServiceTrait, ResourceAccessRequest, ValidatedUser},
+        auth_data::AuthData,
+        service_provider::{ServiceContext, ServiceProvider},
+        sync::{CentralServerConfig, test_util_set_is_central_server},
+    };
 
     use crate::{GeneralMutations, GeneralQueries};
+
+    const SERVER_ADMIN: &str = "server_admin";
+    const NOT_ADMIN: &str = "not_admin";
+    const MANUAL_SYNC: &str = r#"mutation { manualSync }"#;
+
+    /// The server's own permission check, with access control on, for one user
+    struct CheckedAuth {
+        auth: AuthService,
+        auth_data: AuthData,
+        user_id: &'static str,
+    }
+
+    impl AuthServiceTrait for CheckedAuth {
+        fn validate(
+            &self,
+            context: &ServiceContext,
+            _: &AuthData,
+            auth_token: &Option<String>,
+            _: &Option<String>,
+            resource_request: &ResourceAccessRequest,
+        ) -> Result<ValidatedUser, AuthError> {
+            self.auth.validate(
+                context,
+                &self.auth_data,
+                auth_token,
+                &Some(self.user_id.to_string()),
+                resource_request,
+            )
+        }
+    }
+
+    fn checked_as(
+        connection_manager: &StorageConnectionManager,
+        user_id: &'static str,
+    ) -> ServiceProvider {
+        let mut service_provider = ServiceProvider::new(connection_manager.clone());
+        service_provider.validation_service = Box::new(CheckedAuth {
+            auth: AuthService::new(),
+            auth_data: AuthData {
+                session_store: Arc::new(Default::default()),
+                cookie_suffix: "test".to_string(),
+                no_ssl: true,
+                debug_no_access_control: false,
+            },
+            user_id,
+        });
+        service_provider
+    }
+
+    fn add_user(connection: &StorageConnection, user_id: &str, permission: PermissionType) {
+        UserAccountRowRepository::new(connection)
+            .upsert_one(&UserAccountRow {
+                id: user_id.to_string(),
+                username: user_id.to_string(),
+                ..Default::default()
+            })
+            .unwrap();
+        UserPermissionRowRepository::new(connection)
+            .upsert_one(&UserPermissionRow {
+                id: format!("{user_id}_{permission:?}"),
+                user_id: user_id.to_string(),
+                store_id: Some(mock_store_a().id),
+                permission,
+                context_id: None,
+            })
+            .unwrap();
+    }
+
+    /// The first error a trigger from this user gets
+    async fn first_error(
+        settings: &TestGraphqlSettings<GeneralQueries, GeneralMutations>,
+        connection_manager: &StorageConnectionManager,
+        user_id: &'static str,
+    ) -> serde_json::Value {
+        let response = run_test_gql_query(
+            settings,
+            MANUAL_SYNC,
+            &None,
+            Some(checked_as(connection_manager, user_id)),
+        )
+        .await;
+        response["errors"][0].clone()
+    }
+
+    fn assert_refused(error: &serde_json::Value) {
+        assert_eq!(error["message"], "Forbidden", "{error:#}");
+    }
+
+    /// Got past the permission check. The test site isn't initialised, so the trigger stops at
+    /// the next check instead.
+    fn assert_permitted(error: &serde_json::Value) {
+        assert_eq!(
+            error["extensions"]["details"], "Cannot trigger sync in pre initialisation state",
+            "{error:#}"
+        );
+    }
+
+    #[actix_rt::test]
+    async fn test_graphql_manual_sync_needs_server_admin_on_central() {
+        // covers: OMS-REG-SYNC-03.38
+        let (_, connection, connection_manager, settings) = setup_graphql_test(
+            GeneralQueries,
+            GeneralMutations,
+            "test_graphql_manual_sync_needs_server_admin_on_central",
+            MockDataInserts::none().names().stores(),
+        )
+        .await;
+        // Process-wide state: nextest runs each test in its own process.
+        test_util_set_is_central_server(true);
+        add_user(&connection, SERVER_ADMIN, PermissionType::ServerAdmin);
+        add_user(&connection, NOT_ADMIN, PermissionType::StoreAccess);
+
+        assert_refused(&first_error(&settings, &connection_manager, NOT_ADMIN).await);
+        assert_permitted(&first_error(&settings, &connection_manager, SERVER_ADMIN).await);
+    }
+
+    #[actix_rt::test]
+    async fn test_graphql_manual_sync_open_to_any_user_on_remote_site() {
+        // covers: OMS-REG-SYNC-03.39
+        let (_, connection, connection_manager, settings) = setup_graphql_test(
+            GeneralQueries,
+            GeneralMutations,
+            "test_graphql_manual_sync_open_to_any_user_on_remote_site",
+            MockDataInserts::none().names().stores(),
+        )
+        .await;
+        test_util_set_is_central_server(false);
+        add_user(&connection, NOT_ADMIN, PermissionType::StoreAccess);
+
+        assert_permitted(&first_error(&settings, &connection_manager, NOT_ADMIN).await);
+    }
 
     #[actix_rt::test]
     async fn test_graphql_manual_sync_refused_on_standalone_central() {

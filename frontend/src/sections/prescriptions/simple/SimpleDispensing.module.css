@@ -163,7 +163,7 @@
   inline-size: 1.75rem;
   block-size: 1.75rem;
   border-radius: 50%;
-  background: var(--primary-main);
+  background: var(--primary-fill);
   color: var(--primary-contrast);
   font-weight: var(--weight-bold);
   font-variant-numeric: tabular-nums;

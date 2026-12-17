@@ -20,13 +20,22 @@ pub fn compress() -> actix_web::middleware::Compress {
     actix_web::middleware::Compress::default()
 }
 
+/// Request log for everything except `/graphql`, which `GraphQLRequestLogger` logs with its own
+/// duration (malformed `/graphql` requests and the playground's `GET` get no line from either).
+/// `%D` is milliseconds from when the request reaches this middleware until the last byte of the
+/// response is handed to the network, so it includes the client's download time: a large sync
+/// pull to a site on a slow link looks slow here even when the server was quick. Not comparable
+/// with the GraphQL duration, which is server work only. For `/graphql/ws` it is how long the
+/// WebSocket stayed open, not a response time.
 pub fn logger() -> actix_web::middleware::Logger {
-    actix_web::middleware::Logger::new(r#""%{request}xi" FROM: "%{referer}xi" STATUS: %s"#)
-        .custom_request_replace("request", request_line)
-        .custom_request_replace("referer", referer)
-        .log_level(Level::Info)
-        .log_target("request_log")
-        .exclude("/graphql")
+    actix_web::middleware::Logger::new(
+        r#""%{request}xi" FROM: "%{referer}xi" STATUS: %s DURATION: %Dms"#,
+    )
+    .custom_request_replace("request", request_line)
+    .custom_request_replace("referer", referer)
+    .log_level(Level::Info)
+    .log_target("request_log")
+    .exclude("/graphql")
 }
 
 /// What `%r` logs, with a `/files` download's id hidden.
@@ -178,9 +187,14 @@ mod tests {
 
         // Only this test's line: other tests' requests may be logged at the same time
         let lines: Vec<String> = REQUEST_LOG.0.lock().unwrap().clone();
-        let ours: Vec<&String> = lines
+        let ours: Vec<&str> = lines
             .iter()
             .filter(|line| line.contains("central:8000"))
+            // The duration differs run to run, so only its shape is checked
+            .map(|line| match line.split_once(" DURATION: ") {
+                Some((before, duration)) if duration.ends_with("ms") => before,
+                _ => line.as_str(),
+            })
             .collect();
         assert_eq!(
             ours,

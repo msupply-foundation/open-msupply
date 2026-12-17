@@ -11742,6 +11742,11 @@ type Queries {
 	): CurrenciesResponse!
 	databaseSettings: DatabaseSettingsNode!
 	"""
+	Ids of the stock lines on this site's active stores whose ledger doesn't match their
+	stock on hand.
+	"""
+	stockLineLedgerDiscrepancies: [String!]!
+	"""
 	Generates new supplier return lines in memory, based on either stock line ids, or an item id.
 	Optionally includes existing supplier return lines for a specific item in a return.
 	Provides an friendly shape to edit these lines before calling the insert/update mutations.

@@ -2189,6 +2189,8 @@
   "messages.success-printing-label": "تمت طباعة ملصق المعدات بنجاح.",
   "messages.supply-to-approved": "هل أنت متأكد من أنك تريد ضبط كمية توريد جميع الخطوط على الكمية المعتمدة؟",
   "messages.supply-to-requested": "هل أنت متأكد من أنك تريد ضبط كمية توريد جميع الخطوط على الكمية المطلوبة؟",
+  "messages.sync-admins-only-on-central": "على الخادم المركزي، ”مزامنة الآن“ مخصصة لمسؤولي الخادم. يُجري الخادم المركزي المزامنة مع mSupply تلقائياً على فترات منتظمة. ويجلب ذلك التغييرات التي أُجريت في mSupply، وبيانات المواقع التي لا تزال تُجري المزامنة من خلاله.",
+  "messages.sync-now-server-admins-only": "على الخادم المركزي، يقتصر استخدام ”مزامنة الآن“ على مسؤولي الخادم",
   "messages.temperature": "{{temperature}} درجة مئوية °C",
   "messages.template-download-text": "لست متأكداً من كيفية البدء؟ ",
   "messages.tender-finalised-notice": "تم إنهاء هذه المناقصة ولم يعد بالإمكان تغييرها.",

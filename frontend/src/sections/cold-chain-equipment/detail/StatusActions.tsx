@@ -16,13 +16,12 @@ import { TemperatureMappingModal } from './TemperatureMappingModal';
 // mapping is not something it records (OMS-REG-CCE-06.32).
 //
 // Recording a status needs ASSET_MUTATE **or** ASSET_STATUS_MUTATE. The second
-// is a client-side concept: `insertAssetLog` itself asks only for the first, so
-// a user holding only ASSET_STATUS_MUTATE is offered the dialog and then
-// refused by the server — captured as-is from the reference app (contract ›
-// permissions). Holding neither, the action stays on screen, disabled with the
-// reason beside it (ui-standards/validation § permission gating,
-// OMS-REG-CCE-06.49) — the split button's caret too: both of its options
-// record a status entry.
+// is enough on its own: `insertAssetLog` accepts either (#2522), so a user
+// holding only ASSET_STATUS_MUTATE records the entry. It doesn't let them
+// edit the equipment itself (contract › permissions). Holding neither, the
+// action stays on screen, disabled with the reason beside it
+// (ui-standards/validation § permission gating, OMS-REG-CCE-06.49) — the split
+// button's caret too: both of its options record a status entry.
 
 type Action = 'update-status' | 'record-mapping';
 

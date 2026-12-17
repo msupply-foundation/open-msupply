@@ -39,7 +39,12 @@ import {
   toSyncOverview,
   type SyncBackfill,
 } from './syncStatus';
-import { syncNow, triggerActive } from './syncTrigger';
+import {
+  canTriggerSync,
+  syncNow,
+  syncWithheldReason,
+  triggerActive,
+} from './syncTrigger';
 import { syncErrorSummary } from './syncErrors';
 import { syncStepIcon } from './syncStepIcons';
 import styles from './SyncModal.module.css';
@@ -203,8 +208,11 @@ export const SyncModal: Component<{
             loading={busy()}
             // Disabled, not merely no-op, while paused: the server refuses
             // the trigger, so the control must read as unavailable. Not in
-            // maintenance mode, where the server forces the run (#840).
-            disabled={syncBlocked()}
+            // maintenance mode, where the server forces the run (#840). The
+            // same on central for a user who isn't a server admin
+            // (SYNC-03.37), with the notice below saying why.
+            disabled={syncBlocked() || !canTriggerSync()}
+            disabledReason={syncWithheldReason()}
             onClick={syncNow}
             data-testid="sync-now-button"
           >
@@ -314,6 +322,14 @@ export const SyncModal: Component<{
               </Alert>
             );
           }}
+        </Show>
+
+        {/* Central, for a user who isn't a server admin: why Sync now is
+            unavailable, and that the data still arrives (SYNC-03.37). */}
+        <Show when={!canTriggerSync()}>
+          <Alert severity="info" testId="sync-admins-only-alert">
+            {t('messages.sync-admins-only-on-central')}
+          </Alert>
         </Show>
 
         {/* Last-successful notice — only when idle and error-free (SYNC-03.21). The

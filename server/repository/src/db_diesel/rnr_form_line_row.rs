@@ -233,7 +233,10 @@ impl Delete for RnRFormLineDelete {
             ChangelogSyncType::SyncTypeV7 { changelog_row } => changelog_row,
         };
 
-        diesel::delete(rnr_form_line.filter(id.eq(&self.0))).execute(con.lock().connection())?;
+        diesel::delete(
+            rnr_form_line_with_links::table.filter(rnr_form_line_with_links::id.eq(&self.0)),
+        )
+        .execute(con.lock().connection())?;
         ChangelogRepository::new(con).insert(&changelog)?;
         Ok(())
     }
@@ -276,5 +279,78 @@ impl Upsert for RnRFormLineRow {
             RnRFormLineRowRepository::new(con).find_one_by_id(&self.id),
             Ok(Some(self.clone()))
         )
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    // An R&R form line deleted on another site is deleted here when the delete arrives by
+    // sync (legacy or v7), and a changelog row is written so the delete carries on to the
+    // other sites that hold the line.
+    #[actix_rt::test]
+    async fn sync_delete_removes_the_line_and_writes_a_changelog_row() {
+        use super::{RnRFormLineDelete, RnRFormLineRowRepository};
+        use crate::{
+            ChangeLogInsertRow, ChangelogCondition, ChangelogRepository, ChangelogSyncType,
+            ChangelogTableName, CursorAndLimit, Delete, RowActionType,
+            mock::{
+                MockDataInserts, mock_rnr_form_a, mock_rnr_form_a_line_a, mock_rnr_form_b_line_a,
+            },
+            test_db::setup_all,
+        };
+
+        let (_, connection, _, _) =
+            setup_all("rnr_form_line_sync_delete", MockDataInserts::all()).await;
+
+        let legacy_line = mock_rnr_form_a_line_a();
+        let v7_line = mock_rnr_form_b_line_a();
+        let deletes = [
+            (
+                legacy_line.id,
+                ChangelogSyncType::SyncTypeV5V6 {
+                    source_site_id: Some(1),
+                },
+            ),
+            (
+                v7_line.id.clone(),
+                ChangelogSyncType::SyncTypeV7 {
+                    changelog_row: ChangeLogInsertRow {
+                        table_name: ChangelogTableName::RnrFormLine,
+                        record_id: v7_line.id,
+                        row_action: RowActionType::Delete,
+                        store_id: Some(mock_rnr_form_a().store_id),
+                        source_site_id: Some(1),
+                        ..Default::default()
+                    },
+                },
+            ),
+        ];
+
+        for (line_id, sync_type) in deletes {
+            let cursor_before = ChangelogRepository::new(&connection).max_cursor().unwrap() as i64;
+
+            RnRFormLineDelete(line_id.clone())
+                .delete_sync(&connection, sync_type)
+                .unwrap();
+
+            assert_eq!(
+                RnRFormLineRowRepository::new(&connection).find_one_by_id(&line_id),
+                Ok(None)
+            );
+            let changelogs = ChangelogRepository::new(&connection)
+                .query(
+                    ChangelogCondition::True(),
+                    CursorAndLimit {
+                        cursor: cursor_before,
+                        limit: 10,
+                    },
+                )
+                .unwrap()
+                .rows;
+            assert_eq!(changelogs.len(), 1, "one changelog row for {line_id}");
+            assert_eq!(changelogs[0].table_name, ChangelogTableName::RnrFormLine);
+            assert_eq!(changelogs[0].record_id, line_id);
+            assert_eq!(changelogs[0].row_action, RowActionType::Delete);
+        }
     }
 }

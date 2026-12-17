@@ -162,13 +162,14 @@ mod test {
         InvoiceRowRepository, InvoiceStatus, InvoiceType, LocationRow, StockLineRow,
         StockLineRowRepository,
         mock::{
-            MockData, MockDataInserts, mock_item_a, mock_item_b_lines, mock_location_on_hold,
-            mock_name_store_a, mock_outbound_shipment_a, mock_outbound_shipment_a_invoice_lines,
-            mock_outbound_shipment_b_invoice_lines, mock_outbound_shipment_c,
-            mock_outbound_shipment_c_invoice_lines, mock_outbound_shipment_no_stock_line,
-            mock_patient, mock_prescription_a_invoice_lines, mock_stock_line_a, mock_stock_line_b,
-            mock_stock_line_ci_c, mock_stock_line_location_is_on_hold, mock_stock_line_on_hold,
-            mock_store_a, mock_store_b, mock_store_c, mock_vvm_status_a, mock_vvm_status_b,
+            MockData, MockDataInserts, currency_b, mock_item_a, mock_item_b_lines,
+            mock_location_on_hold, mock_name_store_a, mock_outbound_shipment_a,
+            mock_outbound_shipment_a_invoice_lines, mock_outbound_shipment_b_invoice_lines,
+            mock_outbound_shipment_c, mock_outbound_shipment_c_invoice_lines,
+            mock_outbound_shipment_no_stock_line, mock_patient, mock_prescription_a_invoice_lines,
+            mock_stock_line_a, mock_stock_line_b, mock_stock_line_ci_c,
+            mock_stock_line_location_is_on_hold, mock_stock_line_on_hold, mock_store_a,
+            mock_store_b, mock_store_c, mock_vvm_status_a, mock_vvm_status_b,
             stock_line_with_volume,
         },
         test_db::{setup_all, setup_all_with_data},
@@ -1199,6 +1200,59 @@ mod test {
             updated_invoice_line.prescribed_quantity,
             updated_prescribed_quantity
         );
+    }
+
+    #[actix_rt::test]
+    async fn update_stock_out_line_foreign_price_follows_total() {
+        // #2997: a line's foreign price follows its new total at the shipment's rate
+        let (_, connection, connection_manager, _) = setup_all_with_data(
+            "update_stock_out_line_foreign_price_follows_total",
+            MockDataInserts::all(),
+            MockData {
+                // The stock the line issues, moved into the shipment's store
+                stock_lines: vec![StockLineRow {
+                    store_id: mock_store_c().id,
+                    ..mock_stock_line_ci_c()[0].clone()
+                }],
+                ..Default::default()
+            },
+        )
+        .await;
+
+        InvoiceRowRepository::new(&connection)
+            .upsert_one(&InvoiceRow {
+                currency_id: Some(currency_b().id),
+                currency_rate: 2.0,
+                ..mock_outbound_shipment_c()
+            })
+            .unwrap();
+
+        let service_provider = ServiceProvider::new(connection_manager);
+        let context = service_provider
+            .context(mock_store_c().id, "".to_string())
+            .unwrap();
+        let line_id = mock_outbound_shipment_c_invoice_lines()[0].id.clone();
+
+        service_provider
+            .invoice_line_service
+            .update_stock_out_line(
+                &context,
+                UpdateStockOutLine {
+                    id: line_id.clone(),
+                    number_of_packs: Some(2.0),
+                    total_before_tax: Some(18.0),
+                    r#type: Some(StockOutType::OutboundShipment),
+                    ..Default::default()
+                },
+            )
+            .unwrap();
+
+        let line = InvoiceLineRowRepository::new(&connection)
+            .find_one_by_id(&line_id)
+            .unwrap()
+            .unwrap();
+        assert_eq!(line.total_before_tax, 18.0);
+        assert_eq!(line.foreign_currency_price_before_tax, Some(9.0));
     }
 
     // spec/prescriptions contract › editing a dispensed visit: changing a

@@ -233,7 +233,7 @@
   padding: 0;
   border: 0;
   background: none;
-  color: var(--secondary-main);
+  color: var(--secondary-text);
   font: inherit;
   text-decoration: underline;
   cursor: pointer;

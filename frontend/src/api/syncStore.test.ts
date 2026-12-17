@@ -32,9 +32,7 @@ vi.mock('../store/storeContext', () => ({
   refetchStoreContext: vi.fn(),
   currentStoreId: () => undefined,
 }));
-vi.mock('../domain/masterList/masterListResource', () => ({
-  masterListsResource: { refetch: vi.fn() },
-}));
+vi.mock('./sharedCaches', () => ({ invalidateSharedCaches: vi.fn() }));
 vi.mock('../intl', () => ({ invalidateCustomTranslations: vi.fn() }));
 
 const doc = Object.assign(new EventTarget(), {
@@ -125,5 +123,44 @@ describe('live channel reconnect', () => {
     // The pending backoff timer was cancelled, not left to open a second one.
     vi.advanceTimersByTime(60_000);
     expect(subs).toHaveLength(3);
+  });
+});
+
+describe('after a run completes', () => {
+  // OMS-REG-SYNC-03.31: what a run delivered shows without a reload — a
+  // reason added in mSupply reaches every Reason list (#2828).
+  const frame = (isSyncing: boolean) => ({
+    syncInfoUpdated: {
+      numberOfRecordsInPushQueue: 0,
+      isSyncPaused: false,
+      isMaintenanceMode: false,
+      isSyncApiPaused: false,
+      syncStatus: { isSyncing },
+    },
+  });
+
+  it('refreshes the shared caches once per completed run, and only then', async () => {
+    await load();
+    const { invalidateSharedCaches } = await import('./sharedCaches');
+    // The hook loads the cache list on demand; let that import land before
+    // each assertion.
+    const send = async (isSyncing: boolean) => {
+      subs[0].onData(frame(isSyncing));
+      await vi.dynamicImportSettled();
+    };
+    subs[0].onEstablished?.();
+
+    await send(false);
+    expect(invalidateSharedCaches).not.toHaveBeenCalled();
+
+    await send(true);
+    await send(true);
+    expect(invalidateSharedCaches).not.toHaveBeenCalled();
+
+    await send(false);
+    expect(invalidateSharedCaches).toHaveBeenCalledTimes(1);
+
+    await send(false);
+    expect(invalidateSharedCaches).toHaveBeenCalledTimes(1);
   });
 });

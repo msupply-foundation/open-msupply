@@ -2007,6 +2007,8 @@
   "messages.success-printing-label": "Etiqueta de inventario impresa exitosamente.",
   "messages.supply-to-approved": "¿Estás seguro de que deseas establecer la cantidad de suministro como aprobada para todas las líneas?",
   "messages.supply-to-requested": "¿Estás seguro de que quieres establecer la cantidad de suministro de todas las líneas en la cantidad solicitada?",
+  "messages.sync-admins-only-on-central": "En el servidor central, el botón '¡Sincronizar ahora!' es solo para los administradores del servidor. El servidor central se sincroniza automáticamente con mSupply a intervalos regulares. Así se reciben los cambios realizados en mSupply y los datos de los sitios que aún se sincronizan a través de mSupply.",
+  "messages.sync-now-server-admins-only": "Solo los administradores del servidor pueden sincronizar ahora en el servidor central",
   "messages.temperature": "{{temperature}} °C",
   "messages.template-download-text": "¿No estás seguro de cómo empezar? ",
   "messages.tender-finalised-notice": "Esta licitación está finalizada y ya no se puede modificar.",
