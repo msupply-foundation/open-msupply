@@ -156,7 +156,7 @@ fn check_no_transaction_allowed(connection: &StorageConnection) -> anyhow::Resul
     Err(anyhow!(
         "Refusing to integrate without the outer transaction: this database has synced and \
          maintenance mode is off, so processors, push and remote pulls could read a \
-         half-integrated batch. Turn on maintenance mode in Admin > Sync settings, or pass \
+         half-integrated batch. Turn on maintenance mode in Settings > Synchronisation, or pass \
          --use-transaction"
     ))
 }
@@ -188,8 +188,8 @@ fn reset_sync_buffer(
         // Ignored rows also carry an integration_error (the ignore message), so exclude IGNORED to
         // retry genuine errors only. Rows from before 3.0 have no integration_result, and 2.x
         // marked its ignored rows with an "Ignored: " error prefix instead.
-        // A failed row with a newer version of the same record already integrated is skipped, so
-        // the retry can't write old data over it (or bring back a deleted record).
+        // A failed row with a newer V5/V6 version of the same record already integrated, from any
+        // site, is skipped so the retry can't write old data over it (or bring back a deleted record).
         clauses.push(
             "integration_error IS NOT NULL \
              AND (integration_result != 'IGNORED' \
@@ -198,7 +198,6 @@ fn reset_sync_buffer(
                  WHERE newer.cursor > sync_buffer.cursor \
                  AND newer.table_name = sync_buffer.table_name \
                  AND newer.record_id = sync_buffer.record_id \
-                 AND newer.source_site_id = sync_buffer.source_site_id \
                  AND newer.sync_version = sync_buffer.sync_version \
                  AND newer.is_integrated AND newer.integration_error IS NULL)"
                 .into(),
@@ -364,10 +363,15 @@ mod test {
             // A newer version that failed too doesn't stop the retry
             row("newer_also_failed", "item", 1, v5),
             row("newer_also_failed", "item", 1, v5),
-            // Newer versions from another site or table are a different record
-            row("newer_elsewhere", "item", 1, v5),
-            row("newer_elsewhere", "item", 2, v5),
-            row("newer_elsewhere", "name", 1, v5),
+            // A newer version from another site is the same record
+            row("newer_from_other_site", "item", 1, v5),
+            row("newer_from_other_site", "item", 2, v5),
+            // A newer row in another table is a different record
+            row("newer_other_table", "item", 1, v5),
+            row("newer_other_table", "name", 1, v5),
+            // An older integrated version doesn't stop the newer one's retry
+            row("older_integrated", "item", 1, v5),
+            row("older_integrated", "item", 1, v5),
         ])
         .unwrap();
         let rows = repo.get_all().unwrap();
@@ -378,17 +382,19 @@ mod test {
                 .unwrap()
                 .cursor
         };
-        let (superseded, newer_failed_old, newer_failed_new, elsewhere) = (
-            cursor("superseded", 0),
-            cursor("newer_also_failed", 0),
-            cursor("newer_also_failed", 1),
-            cursor("newer_elsewhere", 0),
-        );
+        let superseded = cursor("superseded", 0);
+        let newer_failed_old = cursor("newer_also_failed", 0);
+        let newer_failed_new = cursor("newer_also_failed", 1);
+        let other_site = cursor("newer_from_other_site", 0);
+        let other_table = cursor("newer_other_table", 0);
+        let older_ok = cursor("older_integrated", 0);
+        let newer_failed = cursor("older_integrated", 1);
         connection_manager
             .execute(&format!(
                 "UPDATE sync_buffer SET is_integrated = true; \
                  UPDATE sync_buffer SET integration_error = 'boom', integration_result = 'ERROR' \
-                 WHERE cursor IN ({superseded}, {newer_failed_old}, {newer_failed_new}, {elsewhere});"
+                 WHERE cursor IN ({superseded}, {newer_failed_old}, {newer_failed_new}, \
+                 {other_site}, {other_table}, {newer_failed});"
             ))
             .unwrap();
 
@@ -398,6 +404,9 @@ mod test {
         assert!(is_failed(by_cursor(superseded)));
         assert!(is_waiting(by_cursor(newer_failed_old)));
         assert!(is_waiting(by_cursor(newer_failed_new)));
-        assert!(is_waiting(by_cursor(elsewhere)));
+        assert!(is_failed(by_cursor(other_site)));
+        assert!(is_waiting(by_cursor(other_table)));
+        assert!(by_cursor(older_ok).is_integrated);
+        assert!(is_waiting(by_cursor(newer_failed)));
     }
 }

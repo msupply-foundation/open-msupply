@@ -305,11 +305,11 @@ enum Action {
         #[clap(long)]
         skip_buffer_reset: bool,
         /// Only reintegrate records that previously errored: the buffer reset clears integration
-        /// state for rows with an integration_error (excluding deliberately-ignored rows, including 2.x's, and rows
-        /// whose record has a newer version already integrated) and leaves successfully-integrated
-        /// rows alone. Rows still waiting to be integrated are
-        /// integrated as well. Errored rows are integrated (not pending), so this requires a
-        /// reset — it conflicts with --skip-buffer-reset.
+        /// state for rows with an integration_error and leaves successfully-integrated rows alone.
+        /// It skips ignored rows (2.x marked them with an "Ignored:" error) and rows whose record
+        /// has a newer V5/V6 version, from any site, already integrated. Rows still waiting to be
+        /// integrated are integrated as well. Errored rows are integrated (not pending), so this
+        /// requires a reset — it conflicts with --skip-buffer-reset.
         #[clap(short, long, conflicts_with = "skip_buffer_reset")]
         errors_only: bool,
         /// Only reopen already-integrated rows in these sync buffer tables (comma-separated,

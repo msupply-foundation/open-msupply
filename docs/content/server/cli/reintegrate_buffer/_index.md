@@ -37,11 +37,17 @@ SELECT value_int FROM key_value_store WHERE id = 'SETTINGS_SYNC_CENTRAL_SERVER_S
 The default `1` is only right when that id is `1`. With a wrong id the reset matches no rows, and
 the command doesn't warn you: it only integrates rows that were already waiting.
 
-On central, run the command once for each site that has failures. This query lists them:
+On central, run the command once for each site that has failures, with `--as-central` (unless the
+config sets `server.override_is_central_server: true`). Without it the command translates the way a
+remote site does, so central-only data (custom fields, merges, patient `name_store_join`s, `site`)
+comes out wrong. This query lists the sites with failures, leaving out ignored rows as
+`--errors-only` does:
 
 ```
 SELECT source_site_id, count(*) FROM sync_buffer
 WHERE sync_version = 'V5_V6' AND integration_error IS NOT NULL
+  AND (integration_result != 'IGNORED'
+       OR (integration_result IS NULL AND integration_error NOT LIKE 'Ignored:%'))
 GROUP BY 1;
 ```
 
@@ -112,12 +118,16 @@ omSupply-cli reintegrate-buffer --source-site-id <site id>
 If the buffer is already in the database (e.g. on a site whose records failed to integrate), just
 reintegrate — no restore needed:
 
-`NOTE` On a live central server, turn on maintenance mode (Admin > Sync settings) before running
-it, even with `--use-transaction`. Otherwise the run can integrate a site's push that has only
-partly arrived.
+`NOTE` On a live central server, turn on maintenance mode (Settings > Synchronisation) before
+running it, even with `--use-transaction`, and pass `--as-central` (unless the config sets
+`server.override_is_central_server: true`). Without maintenance mode the run can integrate a site's
+push that has only partly arrived.
 
 ```
 cargo run --bin remote_server_cli --features postgres -- reintegrate-buffer --source-site-id <site id>
+
+# On central
+omSupply-cli reintegrate-buffer --source-site-id <site id> --as-central --errors-only
 ```
 
 If the fix shipped a database migration, add `--migrate` to apply pending migrations to the
@@ -152,7 +162,7 @@ before, so a scoped run can fail or produce incomplete data if one of those is a
 | `--use-transaction` | Wrap integration in a transaction (outer batch, plus a nested transaction per write on Postgres) so the whole batch is atomic. Off by default for speed. Without it, a database that has synced must be in maintenance mode, otherwise the command refuses: processors, push and remote pulls could read a half-integrated batch. A replay database that has never synced is exempt. |
 | `--migrate` | Run pending database migrations before reintegrating. |
 | `--skip-buffer-reset` | Skip resetting the buffer's integration state — only retry rows that are still pending. |
-| `-e`, `--errors-only` | Only retry records of the `--source-site-id` site that previously errored — the reset clears integration state for rows with an `integration_error` (excluding deliberately-ignored rows, which also carry an error message — from 2.x one starting `Ignored:` — and rows whose record has a newer version that has already integrated, so an old version is never written over a newer one) and leaves successful rows untouched. Rows still waiting to be integrated are integrated as well. Errored rows are already integrated (not pending), so this needs a reset and therefore **conflicts with `--skip-buffer-reset`**. |
+| `-e`, `--errors-only` | Only retry records of the `--source-site-id` site that previously errored — the reset clears integration state for rows with an `integration_error` (excluding deliberately-ignored rows, which also carry an error message — from 2.x one starting `Ignored:` — and rows whose record has a newer V5/V6 version, from any site, that has already integrated, so the retry doesn't write an old version over it) and leaves successful rows untouched. Rows still waiting to be integrated are integrated as well. Errored rows are already integrated (not pending), so this needs a reset and therefore **conflicts with `--skip-buffer-reset`**. |
 | `--tables` | Only reopen rows in these comma-separated `sync_buffer.table_name` values (e.g. `item,name`); rows still waiting in other tables are integrated as well. Defaults to all tables. |
 | `--as-central` | Translate and integrate as the central server. Many translators branch on `CentralServerConfig::is_central_server()` (custom fields, categories, merges, patient `name_store_join`s, `site`, ...), so a buffer dumped from a central server must be replayed as central to reproduce what central produced. Also enabled by `server.override_is_central_server: true` in the config file, matching the server. Defaults to remote-site behaviour. The effective mode is logged at the start of the run. |
 
