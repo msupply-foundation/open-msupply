@@ -72,9 +72,7 @@ vi.mock('../../store/storeContext', () => ({
   refetchStoreContext: vi.fn(),
   currentStoreId: () => undefined,
 }));
-vi.mock('../../domain/masterList/masterListResource', () => ({
-  masterListsResource: { refetch: vi.fn() },
-}));
+vi.mock('../../api/sharedCaches', () => ({ invalidateSharedCaches: vi.fn() }));
 vi.mock('../../intl', () => ({ invalidateCustomTranslations: vi.fn() }));
 
 // Signed in with the live channel up and the pre-run status read, then Sync

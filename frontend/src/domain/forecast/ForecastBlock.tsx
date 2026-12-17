@@ -147,7 +147,7 @@ const FigureRow = (props: {
   caption?: string;
   testId?: string;
 }): JSX.Element => (
-  <FieldRow label={props.label} readOnly>
+  <FieldRow label={props.label} labelWidth="fill" readOnly>
     <span class={styles.figure} data-testid={props.testId}>
       {props.value}
       <Show when={props.caption}>
@@ -157,7 +157,18 @@ const FigureRow = (props: {
   </FieldRow>
 );
 
-export const ForecastBlock = (props: ForecastBlockProps): JSX.Element => {
+type ForecastMethodRowProps = Pick<
+  ForecastBlockProps,
+  'line' | 'options' | 'ownMethod' | 'onMethodChange' | 'disabled'
+>;
+
+/**
+ * The line's forecast method: a select when `options` are given (each
+ * unavailable method disabled with its reason), else the method as text.
+ */
+export const ForecastMethodRow = (
+  props: ForecastMethodRowProps
+): JSX.Element => {
   const selectOptions = () =>
     FORECAST_METHODS.map(method => {
       const option = props.options?.find(o => o.method === method);
@@ -181,137 +192,179 @@ export const ForecastBlock = (props: ForecastBlockProps): JSX.Element => {
       };
     });
 
+  return (
+    <Show
+      when={props.options}
+      fallback={
+        <FigureRow
+          label={t('label.forecast-method')}
+          value={forecastMethodLabel(props.line.forecastMethod)}
+          testId="forecast-method"
+        />
+      }
+    >
+      <FieldRow label={t('label.forecast-method')}>
+        <Select
+          label={t('label.forecast-method')}
+          hideLabel
+          testId="forecast-method-select"
+          value={props.line.forecastMethod}
+          options={selectOptions()}
+          disabled={props.disabled}
+          onValueChange={value => {
+            if (value !== props.line.forecastMethod)
+              props.onMethodChange?.(value as ForecastMethod);
+          }}
+        />
+      </FieldRow>
+    </Show>
+  );
+};
+
+type ForecastCalculationProps = Pick<
+  ForecastBlockProps,
+  'line' | 'unitName' | 'itemName'
+> & {
+  /**
+   * Each course / principal as a plain titled group rather than its own
+   * collapsible section — for a host that already folds the whole
+   * calculation away (the internal-order editor's Forecast calculation), where
+   * a fold inside the fold only adds clicks. Omitted → collapsible sections,
+   * all open to start.
+   */
+  flat?: boolean;
+};
+
+// One course's or principal's working, titled. Collapsible sections by
+// default, independent and all open to start — the steps are the forecast's
+// working; plain titled groups when the host already folds the calculation.
+const CalculationGroups = (props: {
+  groups: { title: string; steps: CalculationStep[] }[];
+  flat?: boolean;
+  /** Section key prefix, `course` / `principal`. */
+  kind: string;
+  testId: string;
+}): JSX.Element => (
+  <Show
+    when={!props.flat}
+    fallback={
+      <For each={props.groups}>
+        {group => (
+          <section class={styles.group}>
+            <h4 class={styles.groupTitle}>{group.title}</h4>
+            <CalculationSteps steps={group.steps} testId={props.testId} />
+          </section>
+        )}
+      </For>
+    }
+  >
+    <Accordion
+      multiple
+      variant="card"
+      defaultValue={props.groups.map((_, index) => `${props.kind}-${index}`)}
+    >
+      <For each={props.groups}>
+        {(group, index) => (
+          <AccordionItem value={`${props.kind}-${index()}`}>
+            <AccordionTrigger>{group.title}</AccordionTrigger>
+            <AccordionContent>
+              <CalculationSteps steps={group.steps} testId={props.testId} />
+            </AccordionContent>
+          </AccordionItem>
+        )}
+      </For>
+    </Accordion>
+  </Show>
+);
+
+/**
+ * The working behind the monthly demand: a Population forecast's population
+ * served and one group per course, an Ancillary-ratio forecast's one group
+ * per principal. Nothing for an AMC forecast (forecast.ts ›
+ * hasForecastCalculation).
+ */
+export const ForecastCalculation = (
+  props: ForecastCalculationProps
+): JSX.Element => {
+  const unitName = () => props.unitName ?? null;
+
+  return (
+    <Switch>
+      <Match
+        when={
+          props.line.forecastBreakdown.__typename ===
+            'PopulationForecastNode' && props.line.forecastBreakdown
+        }
+      >
+        {population => (
+          <>
+            <Show when={population().populationServed}>
+              {served => (
+                <FigureRow
+                  label={t('label.population-served')}
+                  value={formatNumber(served())}
+                />
+              )}
+            </Show>
+            {/* Re-derived on read so the figures re-format if the locale
+                changes while the editor is open. */}
+            <CalculationGroups
+              flat={props.flat}
+              kind="course"
+              testId="forecast-course"
+              groups={population().courses.map(course => ({
+                title: courseTitle(course),
+                steps: populationSteps(course, unitName()),
+              }))}
+            />
+          </>
+        )}
+      </Match>
+      <Match
+        when={
+          props.line.forecastBreakdown.__typename ===
+            'AncillaryRatioForecastNode' && props.line.forecastBreakdown
+        }
+      >
+        {ancillary => (
+          <CalculationGroups
+            flat={props.flat}
+            kind="principal"
+            testId="forecast-principal"
+            groups={ancillary().principals.map(principal => ({
+              title: principalItemLabel(principal),
+              steps: principalSteps(principal, unitName(), props.itemName),
+            }))}
+          />
+        )}
+      </Match>
+    </Switch>
+  );
+};
+
+type ForecastFiguresProps = Pick<
+  ForecastBlockProps,
+  'line' | 'targetMonths' | 'targetIntervalAndBuffer' | 'formatQuantity'
+>;
+
+/**
+ * The forecast's result — the monthly demand — and the step into stock, the
+ * same for every method: monthly demand × target months = target stock.
+ */
+export const ForecastFigures = (props: ForecastFiguresProps): JSX.Element => {
   // Monthly demand and target stock to the same configured places, so the
   // caption's arithmetic reads true (a whole-number demand rounded up would
   // not).
   const quantity = (units: number) => props.formatQuantity(units);
   const monthlyDemand = () => quantity(props.line.forecastMonthlyConsumption);
 
-  const unitName = () => props.unitName ?? null;
-
   return (
-    <FormSection
-      title={t('heading.forecast')}
-      headingLevel="h3"
-      heading="group"
-      class={styles.block}
-      data-testid={props.testId}
-    >
-      <Show
-        when={props.options}
-        fallback={
-          <FigureRow
-            label={t('label.forecast-method')}
-            value={forecastMethodLabel(props.line.forecastMethod)}
-            testId="forecast-method"
-          />
-        }
-      >
-        <FieldRow label={t('label.forecast-method')}>
-          <Select
-            label={t('label.forecast-method')}
-            hideLabel
-            testId="forecast-method-select"
-            value={props.line.forecastMethod}
-            options={selectOptions()}
-            disabled={props.disabled}
-            onValueChange={value => {
-              if (value !== props.line.forecastMethod)
-                props.onMethodChange?.(value as ForecastMethod);
-            }}
-          />
-        </FieldRow>
-      </Show>
-
-      <Switch>
-        <Match
-          when={
-            props.line.forecastBreakdown.__typename ===
-              'PopulationForecastNode' && props.line.forecastBreakdown
-          }
-        >
-          {population => (
-            <>
-              <Show when={population().populationServed}>
-                {served => (
-                  <FigureRow
-                    label={t('label.population-served')}
-                    value={formatNumber(served())}
-                  />
-                )}
-              </Show>
-              {/* Independent sections — each course opens on its own, all
-                open to start: the steps are the forecast's working. */}
-              <Accordion
-                multiple
-                variant="card"
-                defaultValue={population().courses.map(
-                  (_, index) => `course-${index}`
-                )}
-              >
-                <For each={population().courses}>
-                  {(course, index) => (
-                    <AccordionItem value={`course-${index()}`}>
-                      <AccordionTrigger>{courseTitle(course)}</AccordionTrigger>
-                      <AccordionContent>
-                        {/* Re-derived on read so the figures re-format if
-                          the locale changes while the editor is open. */}
-                        <CalculationSteps
-                          steps={populationSteps(course, unitName())}
-                          testId="forecast-course"
-                        />
-                      </AccordionContent>
-                    </AccordionItem>
-                  )}
-                </For>
-              </Accordion>
-            </>
-          )}
-        </Match>
-        <Match
-          when={
-            props.line.forecastBreakdown.__typename ===
-              'AncillaryRatioForecastNode' && props.line.forecastBreakdown
-          }
-        >
-          {ancillary => (
-            <Accordion
-              multiple
-              variant="card"
-              defaultValue={ancillary().principals.map(
-                (_, index) => `principal-${index}`
-              )}
-            >
-              <For each={ancillary().principals}>
-                {(principal, index) => (
-                  <AccordionItem value={`principal-${index()}`}>
-                    <AccordionTrigger>
-                      {principalItemLabel(principal)}
-                    </AccordionTrigger>
-                    <AccordionContent>
-                      <CalculationSteps
-                        steps={principalSteps(
-                          principal,
-                          unitName(),
-                          props.itemName
-                        )}
-                        testId="forecast-principal"
-                      />
-                    </AccordionContent>
-                  </AccordionItem>
-                )}
-              </For>
-            </Accordion>
-          )}
-        </Match>
-      </Switch>
-
+    <>
       <FigureRow
         label={t('label.monthly-demand')}
         value={monthlyDemand()}
         testId="forecast-monthly-demand"
       />
-      {/* The step into stock, the same for every method. */}
       <FigureRow
         label={t('label.target-stock')}
         value={quantity(props.line.targetStock)}
@@ -326,6 +379,41 @@ export const ForecastBlock = (props: ForecastBlockProps): JSX.Element => {
         }
         testId="forecast-target-stock"
       />
-    </FormSection>
+    </>
   );
 };
+
+/**
+ * The whole forecast in one ruled section — method, working, figures — as
+ * the requisitions editor's Customer tab shows the customer's forecast. The
+ * internal-order editor lays the same pieces out itself: the method and
+ * figures in its forecast panel, the working in a collapsed section below.
+ */
+export const ForecastBlock = (props: ForecastBlockProps): JSX.Element => (
+  <FormSection
+    title={t('heading.forecast')}
+    headingLevel="h3"
+    heading="group"
+    class={styles.block}
+    data-testid={props.testId}
+  >
+    <ForecastMethodRow
+      line={props.line}
+      options={props.options}
+      ownMethod={props.ownMethod}
+      onMethodChange={props.onMethodChange}
+      disabled={props.disabled}
+    />
+    <ForecastCalculation
+      line={props.line}
+      unitName={props.unitName}
+      itemName={props.itemName}
+    />
+    <ForecastFigures
+      line={props.line}
+      targetMonths={props.targetMonths}
+      targetIntervalAndBuffer={props.targetIntervalAndBuffer}
+      formatQuantity={props.formatQuantity}
+    />
+  </FormSection>
+);

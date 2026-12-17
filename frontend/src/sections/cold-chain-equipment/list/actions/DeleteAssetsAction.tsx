@@ -1,7 +1,6 @@
 import { createSignal, Match, Show, Switch, type Component } from 'solid-js';
 import { t, tPlural } from '@/intl';
-import { graphqlFetch, reportPermissionDenied } from '@/api/graphql';
-import { hasPermission } from '@/store/storeContext';
+import { graphqlFetch } from '@/api/graphql';
 import { Dialog } from '@/ui/elements/feedback/Dialog';
 import { Alert } from '@/ui/elements/feedback/Alert';
 import { Button } from '@/ui/elements/buttons/Button';
@@ -27,20 +26,12 @@ export interface DeleteAssetsActionProps {
   selectedIds: () => string[];
   /** Deletion finished — the list clears its selection and re-queries. */
   onDeleted: () => void;
+  /** Why deleting is withheld: the missing change permission (OMS-REG-CCE-07.23). */
+  disabledReason?: string | undefined;
 }
 
 export const DeleteAssetsAction: Component<DeleteAssetsActionProps> = props => {
   const [open, setOpen] = createSignal(false);
-
-  const onClick = () => {
-    // Deleting needs ASSET_MUTATE; without it the user is told rather than
-    // shown a dead control (OMS-REG-CCE-07.23).
-    if (!hasPermission('ASSET_MUTATE')) {
-      reportPermissionDenied(['AssetMutate']);
-      return;
-    }
-    setOpen(true);
-  };
 
   return (
     <>
@@ -48,7 +39,9 @@ export const DeleteAssetsAction: Component<DeleteAssetsActionProps> = props => {
         variant="danger"
         icon={<TrashIcon />}
         data-testid="delete-lines-button"
-        onClick={onClick}
+        disabled={!!props.disabledReason}
+        disabledReason={props.disabledReason}
+        onClick={() => setOpen(true)}
       >
         {t('button.delete-lines')}
       </Button>

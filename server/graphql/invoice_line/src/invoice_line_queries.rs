@@ -8,7 +8,9 @@ use graphql_core::{
     generic_inputs::{PrintReportSortInput, report_sort_to_typed_sort},
     map_filter,
     pagination::PaginationInput,
-    standard_graphql_error::{StandardGraphqlError, list_error_to_gql_err, validate_auth},
+    standard_graphql_error::{
+        StandardGraphqlError, has_access, list_error_to_gql_err, validate_auth,
+    },
 };
 use graphql_types::types::{
     DraftStockOutItemData, EqualFilterInvoiceStatusInput, EqualFilterInvoiceTypeInput,
@@ -20,7 +22,10 @@ use repository::{
     StringFilter,
 };
 use service::{
-    auth::{Resource, ResourceAccessRequest, invoice_lines_resources},
+    auth::{
+        Resource, ResourceAccessRequest, invoice_lines_resources, invoice_view_resource,
+        stock_out_edit_resource, store_invoice,
+    },
     invoice_line::query::GetInvoiceLinesError,
 };
 
@@ -226,20 +231,69 @@ pub fn draft_outbound_lines(
     item_id: &str,
     invoice_id: &str,
 ) -> Result<DraftStockOutItemData> {
-    let user = validate_auth(
+    // Store access first: the permission below is worked out by looking the invoice up, and
+    // the refusal names it, so it would tell someone without access what kind of record an ID
+    // is (see `store_invoice_view_resources`).
+    validate_auth(
         ctx,
         &ResourceAccessRequest {
-            resource: Resource::MutateOutboundShipment,
+            resource: Resource::StoreAccess,
             store_id: Some(store_id.to_string()),
             require_central_standalone: false,
         },
     )?;
 
+    // Only reads the line's batches, so it needs the permission to view the invoice, by the
+    // invoice's own kind, not to edit it: a view-only user opens a line read-only (#2454).
+    // Saving checks the edit permission. An ID that isn't an invoice in this store falls back
+    // to the outbound permission, and the service then returns not found.
+    let invoice = {
+        let connection = ctx.service_provider().connection()?;
+        store_invoice(&connection, store_id, invoice_id)?
+    };
+    let resource = invoice
+        .as_ref()
+        .map(invoice_view_resource)
+        .unwrap_or(Resource::QueryOutboundShipment);
+
+    let user = validate_auth(
+        ctx,
+        &ResourceAccessRequest {
+            resource,
+            store_id: Some(store_id.to_string()),
+            require_central_standalone: false,
+        },
+    )?;
+
+    // The store's other batches, with their stock and prices, are there to pick from, so only
+    // a user who can change the lines gets them. One who can only view gets the batches the
+    // invoice issued, which is all the read-only view shows (#2454).
+    let include_available_stock = match invoice
+        .as_ref()
+        .and_then(|invoice| stock_out_edit_resource(&invoice.r#type))
+    {
+        Some(edit_resource) => has_access(
+            ctx,
+            &ResourceAccessRequest {
+                resource: edit_resource,
+                store_id: Some(store_id.to_string()),
+                require_central_standalone: false,
+            },
+        )?,
+        None => false,
+    };
+
     let service_provider = ctx.service_provider();
     let service_ctx = service_provider.context(store_id.to_string(), user.user_id)?;
     let service = &service_provider.invoice_line_service;
 
-    let result = service.get_draft_stock_out_lines(&service_ctx, store_id, item_id, invoice_id);
+    let result = service.get_draft_stock_out_lines(
+        &service_ctx,
+        store_id,
+        item_id,
+        invoice_id,
+        include_available_stock,
+    );
 
     if let Ok((draft_lines, item_data)) = result {
         Ok(DraftStockOutItemData {

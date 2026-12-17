@@ -14,6 +14,7 @@ Documentation for our GitHub Actions workflows. See also:
 
 - [Nightly Automated Builds](@/github-actions/nightly-builds/_index.md)
 - [Client Code Checks](@/github-actions/client-code-checks/_index.md)
+- [RC merge chain](@/github-actions/rc-integration/_index.md) — how a fix merged into an RC reaches `develop` on its own
 - [Self-hosted Linux runner setup](@/github-actions/self-hosted-runners/_index.md) — the Linux build/deploy lanes and the deploy box
 - [Docker](@/docker/_index.md) — the image build, releases and deployments
 

@@ -2,6 +2,9 @@ import { describe, expect, it } from 'vitest';
 import { setDictionaries, setLocale } from '@/intl/intl';
 import commonEn from '@/intl/locales/en/common.json';
 import {
+  customFieldLabel,
+  customFieldLookup,
+  customFieldText,
   describeChange,
   movedLineText,
   valueLines,
@@ -9,6 +12,7 @@ import {
   type ChangeLine,
   type LogType,
 } from './changeDetails';
+import type { CustomFieldDef } from '../customFields/parse';
 import { localisedDate, localisedDateTime } from '@/intl/formatDateTime';
 
 setDictionaries({ en: commonEn });
@@ -465,5 +469,168 @@ describe("covers OMS-REG-PRCM-06.2: only a tender entry's coded values read as t
     expect(valueLines('status', 'CONFIRMED', 'TENDER_CONFIRMED')).toEqual([
       'Confirmed',
     ]);
+  });
+});
+
+// A prescription request's built-in Weight and Category, as the definitions
+// query returns them.
+const WEIGHT: CustomFieldDef = {
+  id: 'prescription_request_weight',
+  key: 'prescription_request_weight',
+  name: 'Weight',
+  valueType: 'REAL',
+  kind: 'BUILTIN',
+  displayMode: 'PROMINENT',
+  options: [],
+};
+const CATEGORY: CustomFieldDef = {
+  id: 'prescription_request_category',
+  key: 'prescription_request_category',
+  name: 'Category',
+  valueType: 'MULTI_OPTION',
+  kind: 'BUILTIN',
+  displayMode: 'PROMINENT',
+  options: [
+    {
+      id: 'prescription_request_category__pregnant',
+      key: 'pregnant',
+      name: 'Pregnant',
+      parentOptionId: null,
+      deletedDatetime: null,
+    },
+    {
+      id: 'prescription_request_category__destitute',
+      key: 'destitute',
+      name: 'Destitute',
+      parentOptionId: null,
+      deletedDatetime: null,
+    },
+  ],
+};
+const FIELDS = customFieldLookup([WEIGHT, CATEGORY]);
+
+describe('covers OMS-REG-DIS-10.19: a changed custom field is a line of its own, under its name', () => {
+  it('splits a first value into a line per field', () => {
+    expect(
+      describeChange(
+        '{"custom_fields":null}',
+        '{"custom_fields":{"prescription_request_weight":45.4}}',
+        { splitCustomFields: true }
+      )
+    ).toEqual([
+      {
+        key: 'prescription_request_weight',
+        kind: 'value',
+        value: 45.4,
+        customField: true,
+      },
+    ]);
+  });
+
+  it('lists only the fields that differ, as changed, set or removed', () => {
+    // The server logs the whole object on each side: Category is on both
+    // unchanged, so it says nothing.
+    expect(
+      describeChange(
+        '{"custom_fields":{"prescription_request_weight":40,"prescription_request_patient_unit":"Ward 2","prescription_request_category":["prescription_request_category__pregnant"]}}',
+        '{"custom_fields":{"prescription_request_weight":45.4,"prescription_request_occupation":"Farmer","prescription_request_category":["prescription_request_category__pregnant"]}}',
+        { splitCustomFields: true }
+      )
+    ).toEqual([
+      {
+        key: 'prescription_request_weight',
+        kind: 'changed',
+        before: 40,
+        after: 45.4,
+        customField: true,
+      },
+      {
+        key: 'prescription_request_occupation',
+        kind: 'value',
+        value: 'Farmer',
+        customField: true,
+      },
+      {
+        key: 'prescription_request_patient_unit',
+        kind: 'removed',
+        before: 'Ward 2',
+        customField: true,
+      },
+    ]);
+  });
+
+  it('splits the kebab-case key too', () => {
+    expect(
+      describeChange(
+        null,
+        '{"custom-fields":{"prescription_request_weight":3}}',
+        {
+          splitCustomFields: true,
+        }
+      )
+    ).toEqual([
+      {
+        key: 'prescription_request_weight',
+        kind: 'value',
+        value: 3,
+        customField: true,
+      },
+    ]);
+  });
+
+  it('leaves the custom fields as one value without the option', () => {
+    expect(
+      describeChange(
+        null,
+        '{"custom_fields":{"prescription_request_weight":3}}'
+      )
+    ).toEqual([
+      {
+        key: 'custom_fields',
+        kind: 'value',
+        // eslint-disable-next-line camelcase -- the field's stored key
+        value: { prescription_request_weight: 3 },
+      },
+    ]);
+  });
+
+  it('names a field as its definition does, never by its stored key', () => {
+    expect(customFieldLabel('prescription_request_weight', FIELDS)).toBe(
+      'Weight'
+    );
+    expect(customFieldLabel('prescription_request_category', FIELDS)).toBe(
+      'Category'
+    );
+  });
+
+  it('falls back to the key for a field the log has no definition for', () => {
+    expect(customFieldLabel('site_extra', FIELDS)).toBe('site_extra');
+    expect(customFieldLabel('site_extra', undefined)).toBe('site_extra');
+  });
+});
+
+describe("covers OMS-REG-DIS-10.20: a custom field's value reads as the Custom fields tab reads it", () => {
+  it('shows a number as a number', () => {
+    expect(customFieldText('prescription_request_weight', 45.4, FIELDS)).toBe(
+      '45.4'
+    );
+  });
+
+  it("shows an option field by its options' names, not their ids", () => {
+    const text = customFieldText(
+      'prescription_request_category',
+      [
+        'prescription_request_category__pregnant',
+        'prescription_request_category__destitute',
+      ],
+      FIELDS
+    );
+    expect(text).toContain('Pregnant');
+    expect(text).toContain('Destitute');
+    expect(text).not.toContain('prescription_request');
+  });
+
+  it('reads a field with no definition as any other value', () => {
+    expect(customFieldText('site_extra', 'x', FIELDS)).toBe('x');
   });
 });

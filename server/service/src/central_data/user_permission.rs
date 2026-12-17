@@ -526,6 +526,14 @@ fn upsert_failure(
                 format!("{username} already has this permission, through {other_id}"),
             )
             .into(),
+        UpsertUserPermissionError::ProgramDeleted { program_name } => row
+            .error(
+                row.reference_column(CONTEXT_NAME, CONTEXT_ID),
+                format!(
+                    "{program_name} isn't an active program, so a permission within it would do nothing. Make its master list active and a program first"
+                ),
+            )
+            .into(),
         // Finding the record makes a changed key a conflict first.
         UpsertUserPermissionError::RecordChanged => row
             .error(

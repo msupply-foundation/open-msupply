@@ -66,6 +66,9 @@ export default defineConfig({
       // The e2e scripts' own tests: the nightly workflow's helpers
       // (nightly-lib.mjs) and e2e:affected (affected.mjs).
       'scripts/**/*.test.mjs',
+      // The e2e harness's own helpers (the request recorder). Playwright
+      // only reads e2e/specs, so these never run as e2e tests.
+      'e2e/helpers/**/*.test.ts',
       '../plugins/*/src/**/*.test.ts',
       '../private/plugins/*/src/**/*.test.ts',
       // A form plugin's own tests sit beside its document types under

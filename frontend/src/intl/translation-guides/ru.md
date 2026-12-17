@@ -123,3 +123,4 @@ Found while seeding this guide. The skill doesn't fix these.
 - `label.search` has no Russian translation.
 - `messages.import-error-on-upload` ends _…и перезапустите_ ("restart") for "re-upload".
 - `label.refused` = _Отказался_ ("he refused"), not a status.
+- `label.site` is _Сайт:_ (reads as "website"); every other sync-site string uses _участок_.

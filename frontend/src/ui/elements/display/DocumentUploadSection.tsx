@@ -17,6 +17,15 @@ export interface DocumentUploadSectionProps {
   /** Leave out the "Upload documents" heading (the panel's
    * `headingsHidden`). */
   headingHidden?: boolean;
+  /**
+   * Why nothing can be uploaded — for a permission, the one the user lacks
+   * (the panel's `disabledReason`). Set, the zone is disabled and the reason
+   * describes its Browse button, from a hidden element, for a screen reader.
+   * Nothing extra shows on screen: a record the user can't change says why
+   * once, in the read-only notice at the top of its page
+   * (ui-standards/validation § permission gating).
+   */
+  disabledReason?: string;
 }
 
 /*
@@ -47,6 +56,14 @@ export const DocumentUploadSection = (
   const accepts = () =>
     acceptedFilesText({ accept: props.accept, maxSize: props.maxSize });
   const acceptsId = createUniqueId();
+  const reasonId = createUniqueId();
+  const describedBy = () =>
+    [
+      props.disabledReason ? reasonId : undefined,
+      accepts() ? acceptsId : undefined,
+    ]
+      .filter(Boolean)
+      .join(' ') || undefined;
 
   return (
     <>
@@ -63,8 +80,16 @@ export const DocumentUploadSection = (
         multiple
         inputTestId="document-upload-input"
         testId="document-upload-zone"
-        describedBy={accepts() ? acceptsId : undefined}
+        disabled={!!props.disabledReason}
+        describedBy={describedBy()}
       />
+      <Show when={props.disabledReason}>
+        {reason => (
+          <span id={reasonId} hidden>
+            {reason()}
+          </span>
+        )}
+      </Show>
       <AcceptedFilesDescription
         id={acceptsId}
         accept={props.accept}

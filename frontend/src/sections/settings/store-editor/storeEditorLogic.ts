@@ -517,6 +517,8 @@ const BOOL_PREFERENCE_KEYS = [
   'externalInboundShipmentLinesMustBeAuthorised',
   'doNotPrintPlaceholderLineLabels',
   'canChangeTargetMonthsOfStock',
+  'showActivityInInternalOrders',
+  'showForecastingInInternalOrders',
   'promptForBatchAndExpiryOnInboundShipments',
   'canConfirmOwnTender',
 ] as const satisfies readonly PreferenceKeyOf<boolean>[];

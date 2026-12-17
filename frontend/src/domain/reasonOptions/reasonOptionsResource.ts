@@ -19,8 +19,8 @@ export type ReasonOption =
 // keeps the inventory adjustment types).
 export const reasonOptionsResource = createStoreScopedResource<ReasonOption>(
   currentStoreId,
-  async () => {
-    const result = await graphqlFetch(ReasonOptions, {});
+  async (_storeId, { background }) => {
+    const result = await graphqlFetch(ReasonOptions, {}, { background });
     return result.kind === 'success'
       ? result.data.reasonOptions.nodes
       : undefined;
