@@ -74,6 +74,11 @@ export interface AppShellProps {
    */
   onSyncNow?: () => void;
   /**
+   * The user can't start a sync, so the status line opens the sync modal
+   * instead of calling `onSyncNow` (issue #3352, OMS-REG-FTR-03.29).
+   */
+  syncLineOpensDetails?: boolean;
+  /**
    * Open the sync modal, from the status cell's details button (spec/chrome §
    * sync status: it opens in place and MUST NOT navigate).
    */
@@ -377,6 +382,7 @@ export const AppShell = (props: AppShellProps) => {
                       dimmed={props.syncStatus?.dimmed}
                       syncing={props.syncing}
                       onSync={() => props.onSyncNow?.()}
+                      opensDetails={props.syncLineOpensDetails}
                       onDetails={() => props.onSyncDetails?.()}
                     />
                   </Show>

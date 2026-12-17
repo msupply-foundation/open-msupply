@@ -285,10 +285,6 @@ export const ShellLayout: Component<RouteSectionProps> = props => {
   // empty status: a central switched to standalone after syncing still reports
   // its last, frozen run.
   const syncAvailable = () => !isCentralStandalone();
-  // On a central server only a server admin can start a sync (issue #3352).
-  // For anyone else the status line's click opens the modal, which says why,
-  // rather than doing nothing (OMS-REG-FTR-03.29).
-  const syncLineClick = () => (canTriggerSync() ? syncNow() : openSync());
 
   // The store editor (spec/settings § S5, OMS-REG-SET-05.17/.18): the store
   // picker's Edit action opens it on its Properties tab, for every signed-in
@@ -325,7 +321,11 @@ export const ShellLayout: Component<RouteSectionProps> = props => {
         onHome={() => navigate(storeHref(''))}
         syncStatus={syncAvailable() ? syncIndicator.status() : undefined}
         syncing={syncIndicator.syncing()}
-        onSyncNow={syncAvailable() ? syncLineClick : undefined}
+        onSyncNow={syncAvailable() ? syncNow : undefined}
+        /* On a central server only a server admin can start a sync (issue
+           #3352). For anyone else the status line opens the modal, which says
+           why, rather than doing nothing (OMS-REG-FTR-03.29). */
+        syncLineOpensDetails={!canTriggerSync()}
         onSyncDetails={openSync}
         storeName={storeName()}
         onStoreClick={() => setStoreSwitchOpen(true)}
