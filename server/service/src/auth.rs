@@ -196,6 +196,24 @@ pub enum Resource {
 
     MutateSites,
     ImportExportCentralData,
+
+    // Central records, edited one at a time on a central server that owns its central data
+    // (`service::central_records`)
+    QueryCentralRecords,
+    /// Units, items, item categories, item warnings, item directions and store item settings.
+    MutateCentralItems,
+    /// Master lists, their lines and the stores they are joined to.
+    MutateCentralMasterLists,
+    /// Names and the stores that see them.
+    MutateCentralNames,
+    /// Stores and their preferences.
+    MutateCentralStores,
+    /// Currencies, reasons, VVM statuses, abbreviations, diagnoses and location types.
+    MutateCentralReferenceData,
+    QueryCentralUsers,
+    /// Users and the stores they can log in to.
+    MutateCentralUsers,
+    MutateCentralUserPermissions,
 }
 
 impl Resource {
@@ -248,7 +266,16 @@ impl Resource {
             | Resource::MutateContactTrace
             // Number counters aren't synced, so another site would hand out duplicate numbers
             | Resource::AllocatePatientNumber
-            | Resource::AllocateProgramNumber => true,
+            | Resource::AllocateProgramNumber
+            // Central records are edited from one of the central server's own stores: the
+            // permission held in a store on another site doesn't count
+            | Resource::MutateCentralItems
+            | Resource::MutateCentralMasterLists
+            | Resource::MutateCentralNames
+            | Resource::MutateCentralStores
+            | Resource::MutateCentralReferenceData
+            | Resource::MutateCentralUsers
+            | Resource::MutateCentralUserPermissions => true,
 
             // Reads, allowed for any store
             Resource::RouteMe
@@ -340,7 +367,9 @@ impl Resource {
             | Resource::MutateCustomFieldConfig
             | Resource::MutateHelpDocuments
             | Resource::MutateSites
-            | Resource::ImportExportCentralData => false,
+            | Resource::ImportExportCentralData
+            | Resource::QueryCentralRecords
+            | Resource::QueryCentralUsers => false,
         }
     }
 }
@@ -1140,6 +1169,37 @@ fn all_permissions() -> HashMap<Resource, PermissionDSL> {
         Resource::ImportExportCentralData,
         PermissionDSL::HasPermission(PermissionType::EditCentralData),
     );
+
+    // Central records: the same permissions as their sheets in the central data import
+    for resource in [
+        Resource::QueryCentralRecords,
+        Resource::MutateCentralItems,
+        Resource::MutateCentralMasterLists,
+        Resource::MutateCentralNames,
+        Resource::MutateCentralStores,
+        Resource::MutateCentralReferenceData,
+    ] {
+        map.insert(
+            resource,
+            PermissionDSL::And(vec![
+                PermissionDSL::HasStoreAccess,
+                PermissionDSL::HasPermission(PermissionType::EditCentralData),
+            ]),
+        );
+    }
+    for resource in [
+        Resource::QueryCentralUsers,
+        Resource::MutateCentralUsers,
+        Resource::MutateCentralUserPermissions,
+    ] {
+        map.insert(
+            resource,
+            PermissionDSL::And(vec![
+                PermissionDSL::HasStoreAccess,
+                PermissionDSL::HasPermission(PermissionType::ServerAdmin),
+            ]),
+        );
+    }
 
     map
 }

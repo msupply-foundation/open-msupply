@@ -265,7 +265,7 @@ export const DevicesSection = () => {
         <HStack justify="end" gap="md">
           <LinkButton
             variant="secondary"
-            href={`/${params.storeId}/settings/test-scanner`}
+            href={`/${params.storeId}/configure/devices/test-scanner`}
             data-testid="test-scanner"
           >
             {t('label.barcode-scanner-test')}

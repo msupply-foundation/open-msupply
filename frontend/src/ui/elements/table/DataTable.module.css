@@ -130,6 +130,14 @@
   --frozen-right: 0;
 }
 
+/* A read-only table that scrolls takes a tab stop (DataTable's
+   syncScrollTabStop); the ring sits inside the box, which the frame on .root
+   would otherwise clip. */
+.tableScroll:focus-visible {
+  outline: 2px solid var(--secondary-main);
+  outline-offset: -2px;
+}
+
 /* fitContent (card view only): the table stops owning a scroll box and lays
    out at its content height, so the HOST's scroller moves the cards and
    anything the host renders beneath them as one. `overflow: clip` on the root
@@ -1745,7 +1753,7 @@ tr[data-accent='error'] > :first-child::before {
 .controlButtonActive,
 .controlButtonActive:hover {
   background: color-mix(in srgb, var(--secondary-main) 8%, transparent);
-  color: var(--secondary-main);
+  color: var(--secondary-text);
 }
 
 /* Open popover trigger takes the same active tint (spec .mrt-ib.active), keyed
@@ -1754,7 +1762,7 @@ tr[data-accent='error'] > :first-child::before {
    the :hover rule so it wins while an open trigger is also hovered. */
 .controlButton[aria-expanded='true'] {
   background: color-mix(in srgb, var(--secondary-main) 8%, transparent);
-  color: var(--secondary-main);
+  color: var(--secondary-text);
 }
 
 /* The two control popovers (Columns / Settings) — the spec's dense .mrt-pop
@@ -2346,7 +2354,7 @@ tr[data-accent='error'] > :first-child::before {
      the shared .cardGroupCaption inside, so it matches the plain caption). */
   gap: var(--space-2);
   padding-block: var(--space-1);
-  color: var(--secondary-main);
+  color: var(--secondary-text);
   font-size: var(--text-sm);
   font-weight: var(--weight-medium);
 }
@@ -2354,7 +2362,7 @@ tr[data-accent='error'] > :first-child::before {
 /* The reused caption lead sets its own body colour; in a disclosure it takes
    the trigger's brand-blue link colour instead. */
 .card .cardDisclosureTrigger .cardGroupCaption {
-  color: var(--secondary-main);
+  color: var(--secondary-text);
 }
 
 .card .cardDisclosureTrigger:hover {
@@ -2426,7 +2434,7 @@ tr[data-accent='error'] > :first-child::before {
 }
 
 .sortMenuItem[data-active] {
-  color: var(--secondary-main);
+  color: var(--secondary-text);
   font-weight: var(--weight-medium);
 }
 

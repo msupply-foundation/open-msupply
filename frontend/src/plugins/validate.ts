@@ -5,6 +5,7 @@ import {
 import { HOST_NAV_SECTION_IDS, HOST_WARNING_IDS } from '../plugin-sdk/types';
 import type { PluginModule, SlotId } from '../plugin-sdk/types';
 import {
+  CONFIGURE_LEGACY_PATHS,
   DASHBOARD_LEGACY_PATH,
   DISPENSING_LEGACY_PATH,
   navDestinations,
@@ -203,6 +204,9 @@ const HOST_RESERVED_PATHS: readonly string[] = [
   ...navSections.map(section => section.path),
   DASHBOARD_LEGACY_PATH,
   DISPENSING_LEGACY_PATH,
+  // Settings, Manage and Programs moved into Configure (#3326); their old
+  // addresses redirect there, so they stay the host's.
+  ...CONFIGURE_LEGACY_PATHS,
 ];
 
 // The two gates share one shape wherever they appear (a page, a nav section),

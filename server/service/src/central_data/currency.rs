@@ -256,6 +256,7 @@ fn user_name(user: CurrencyUser) -> &'static str {
     match user {
         CurrencyUser::Invoice => "an invoice",
         CurrencyUser::PurchaseOrder => "a purchase order",
+        CurrencyUser::TenderQuote => "a tender quote",
     }
 }
 

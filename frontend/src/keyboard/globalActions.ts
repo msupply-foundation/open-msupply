@@ -21,6 +21,13 @@ export interface GlobalActionHandlers {
    * inert (OMS-REG-FTR-03.28).
    */
   syncAvailable: () => boolean;
+  /**
+   * Why this user can't start a sync, or undefined while they can. Set on a
+   * central server for a user who isn't a server admin (OMS-REG-KBD-01.37):
+   * `sync` stays listed as unavailable with this reason and its key does
+   * nothing (KB-R3); `Sync details` still opens the window.
+   */
+  syncWithheldReason: () => string | undefined;
   /** Log out, asking to confirm first (OMS-REG-KBD-01.11). */
   requestLogout: () => void;
   /**
@@ -61,6 +68,7 @@ export const createGlobalActions = (handlers: GlobalActionHandlers): void => {
     shortcut: ALT_SHIFT_S,
     run: handlers.syncNow,
     disabled: syncUnavailable,
+    disabledReason: handlers.syncWithheldReason,
   });
   createAction({
     name: 'button.sync-details',

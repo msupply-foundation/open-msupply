@@ -1,0 +1,35 @@
+/* DetailCanvas — grey page, one centred column of panels (DetailCanvas.tsx). */
+
+.canvas {
+  padding: var(--space-5);
+  background: var(--bg-group-main);
+}
+
+.canvas[data-scroll] {
+  flex: 1;
+  min-block-size: 0;
+  overflow-y: auto;
+}
+
+.column {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  max-inline-size: 52rem;
+  margin-inline: auto;
+}
+
+/* The panels: flat, medium corners, small titles. */
+.column section[data-surface] {
+  gap: var(--space-2);
+  padding: var(--space-4) var(--space-5);
+  border: 1px solid var(--color-border-value);
+  border-radius: var(--radius-md);
+  background: var(--surface-raised);
+  box-shadow: none;
+}
+
+.column section[data-surface] h2 {
+  font-size: var(--text-sm);
+  font-weight: var(--weight-semibold);
+}

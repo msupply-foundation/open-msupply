@@ -6,9 +6,9 @@
    link. */
 
 .link[data-kind='po'] {
-  color: var(--secondary-main);
+  color: var(--secondary-text);
 }
 
 .link[data-kind='io'] {
-  color: var(--primary-main);
+  color: var(--primary-text);
 }

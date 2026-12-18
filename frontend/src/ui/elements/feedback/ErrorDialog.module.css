@@ -29,7 +29,7 @@
   padding-block: var(--space-2);
   list-style: none;
   cursor: pointer;
-  color: var(--secondary-main);
+  color: var(--secondary-text);
 }
 
 .details summary::-webkit-details-marker {

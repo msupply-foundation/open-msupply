@@ -497,7 +497,7 @@
   border: none;
   border-radius: 6px;
   background: transparent;
-  color: var(--primary-main);
+  color: var(--primary-text);
   cursor: pointer;
 }
 

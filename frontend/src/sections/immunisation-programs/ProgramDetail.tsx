@@ -111,7 +111,7 @@ const ProgramDetail: Component = () => {
   const found = () => gated(program);
   const programName = () => found()?.name ?? '';
   const backToList = () =>
-    navigate(`/${params.storeId}/programs/immunisations`);
+    navigate(`/${params.storeId}/configure/immunisations`);
 
   const variables = createMemo(() =>
     courseListVariables(params.programId, query())
@@ -195,7 +195,7 @@ const ProgramDetail: Component = () => {
   const crumbs = () => [
     {
       label: t('label.programs-immunisations'),
-      to: `/${params.storeId}/programs/immunisations`,
+      to: `/${params.storeId}/configure/immunisations`,
     },
     { label: programName() },
   ];

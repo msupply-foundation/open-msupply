@@ -265,7 +265,7 @@ const ScanEntryRow: Component<{
 const TestScannerPage: Component = () => {
   const params = useParams<{ storeId: string }>();
   const navigate = useNavigate();
-  const settingsPath = () => `/${params.storeId}/settings`;
+  const settingsPath = () => `/${params.storeId}/configure/devices`;
 
   // --- The test section ------------------------------------------------------
 
@@ -430,7 +430,7 @@ const TestScannerPage: Component = () => {
         <Header>
           <Breadcrumb
             crumbs={[
-              { label: t('settings'), to: settingsPath() },
+              { label: t('heading.devices'), to: settingsPath() },
               { label: t('label.barcode-scanner-test') },
             ]}
           />

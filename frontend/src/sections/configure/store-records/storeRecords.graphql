@@ -1,0 +1,182 @@
+# Configure › Store › Stores — the central server's stores: add one, change
+# its name, code, site, mode and supplying store, disable it (a store is never
+# deleted: remote sites cannot apply a delete), and set its 17 legacy store
+# preferences (the store_preference row legacy mSupply used to own).
+#
+# `storeId` is always the entered store: it authorises the call
+# (EDIT_CENTRAL_DATA in that store). A store being edited is named inside the
+# input (`input.id`, or `forStoreId` / `input.storeId` for its preferences).
+
+fragment CentralStoreRow on CentralStoreNode {
+  id
+  code
+  name
+  nameId
+  siteId
+  siteName
+  storeMode
+  isDisabled
+  createdDate
+  supplyingStoreId
+  supplyingStoreCode
+  supplyingStoreName
+}
+
+# Every store, disabled ones too, by code. A small list: loaded whole and
+# searched in the client.
+query centralStores($storeId: String!) {
+  centralServer {
+    store {
+      stores(storeId: $storeId) {
+        totalCount
+        nodes {
+          ...CentralStoreRow
+        }
+      }
+    }
+  }
+}
+
+# One store, for its record page. `null` for an id not on this server.
+query centralStore($storeId: String!, $id: String!) {
+  centralServer {
+    store {
+      store(storeId: $storeId, id: $id) {
+        ...CentralStoreRow
+      }
+    }
+  }
+}
+
+# The sites a store can be on, for the site picker. Sites are few: the first
+# 1000 by name are all of them.
+query centralStoreSites {
+  centralServer {
+    site {
+      sites(page: { first: 1000 }, sort: [{ key: name }]) {
+        ... on SiteConnector {
+          nodes {
+            id
+            code
+            name
+          }
+        }
+      }
+    }
+  }
+}
+
+# Add a store, and with it its name. The id is client-supplied (a fresh uuid).
+mutation insertCentralStore(
+  $storeId: String!
+  $input: InsertCentralStoreInput!
+) {
+  centralServer {
+    store {
+      insertStore(storeId: $storeId, input: $input) {
+        __typename
+        ... on CentralStoreNode {
+          id
+        }
+        ... on InsertCentralStoreError {
+          error {
+            __typename
+            description
+          }
+        }
+      }
+    }
+  }
+}
+
+# Change a store. A field left out keeps its saved value; `isDisabled`
+# disables a store or enables it again.
+mutation updateCentralStore(
+  $storeId: String!
+  $input: UpdateCentralStoreInput!
+) {
+  centralServer {
+    store {
+      updateStore(storeId: $storeId, input: $input) {
+        __typename
+        ... on CentralStoreNode {
+          ...CentralStoreRow
+        }
+        ... on UpdateCentralStoreError {
+          error {
+            __typename
+            description
+          }
+        }
+      }
+    }
+  }
+}
+
+fragment CentralStorePreferenceRow on CentralStorePreferenceNode {
+  storeId
+  packToOne
+  responseRequisitionRequiresAuthorisation
+  requestRequisitionRequiresAuthorisation
+  omProgramModule
+  vaccineModule
+  issueInForeignCurrency
+  monthlyConsumptionLookBackPeriod
+  monthsLeadTime
+  monthsOverstock
+  monthsUnderstock
+  monthsItemsExpire
+  stocktakeFrequency
+  extraFieldsInRequisition
+  keepRequisitionLinesWithZeroRequestedQuantityOnFinalised
+  useConsumptionAndStockFromCustomersForInternalOrders
+  manuallyLinkInternalOrderToInboundShipment
+  editPrescribedQuantityOnPrescription
+}
+
+# A store's legacy preferences: the defaults when it has none saved, `null`
+# for a store not on this server.
+query centralStorePreferences($storeId: String!, $forStoreId: String!) {
+  centralServer {
+    storePreference {
+      storePreferences(storeId: $storeId, forStoreId: $forStoreId) {
+        ...CentralStorePreferenceRow
+      }
+    }
+  }
+}
+
+# Change some of a store's legacy preferences: a field left out keeps its
+# saved value. `MonthsNegative` names the field it is about.
+mutation updateCentralStorePreferences(
+  $storeId: String!
+  $input: UpdateCentralStorePreferencesInput!
+) {
+  centralServer {
+    storePreference {
+      updateStorePreferences(storeId: $storeId, input: $input) {
+        __typename
+        ... on CentralStorePreferenceNode {
+          ...CentralStorePreferenceRow
+        }
+        ... on UpdateCentralStorePreferencesError {
+          # One branch per error the interface can carry, so the generated
+          # type is the full union and not only the branch with `field`.
+          error {
+            __typename
+            description
+            ... on CentralStorePreferenceMonthsNegative {
+              field
+            }
+            ... on CentralStorePreferenceLookBackBelowOne {
+              __typename
+            }
+            ... on RecordNotFound {
+              __typename
+            }
+          }
+        }
+      }
+    }
+  }
+}

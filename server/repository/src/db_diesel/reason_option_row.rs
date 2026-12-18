@@ -1,8 +1,8 @@
 use super::StorageConnection;
 
 use crate::{
-    ChangelogRepository, ChangelogSyncType, Delete, RowActionType, SourceSiteId, Upsert,
-    repository_error::RepositoryError,
+    ChangelogRepository, ChangelogSyncType, Delete, RowActionType, SourceSiteId, Upsert, lower,
+    repository_error::RepositoryError, trim, trim_spaces,
 };
 
 use diesel::prelude::*;
@@ -114,6 +114,26 @@ impl<'a> ReasonOptionRowRepository<'a> {
     pub fn find_many_by_id(&self, ids: &[String]) -> Result<Vec<ReasonOptionRow>, RepositoryError> {
         Ok(reason_option::table
             .filter(reason_option::id.eq_any(ids))
+            .load(self.connection.lock().connection())?)
+    }
+
+    /// Every reason, inactive ones too.
+    pub fn find_all(&self) -> Result<Vec<ReasonOptionRow>, RepositoryError> {
+        Ok(reason_option::table
+            .order((reason_option::reason.asc(), reason_option::id.asc()))
+            .load(self.connection.lock().connection())?)
+    }
+
+    /// Reasons of `type` whose text is `reason`, whatever spaces surround it or its letter case.
+    pub fn find_by_type_and_trimmed_reason_any_case(
+        &self,
+        r#type: &ReasonOptionType,
+        reason: &str,
+    ) -> Result<Vec<ReasonOptionRow>, RepositoryError> {
+        Ok(reason_option::table
+            .filter(reason_option::type_.eq(r#type.clone()))
+            .filter(lower(trim(reason_option::reason)).eq(lower(trim_spaces(reason))))
+            .order(reason_option::id.asc())
             .load(self.connection.lock().connection())?)
     }
 

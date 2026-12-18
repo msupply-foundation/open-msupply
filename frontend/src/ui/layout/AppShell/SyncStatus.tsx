@@ -54,6 +54,13 @@ export interface SyncStatusProps {
    */
   onSync: () => void;
   /**
+   * The user can't start a sync (on a central server, only a server admin can:
+   * issue #3352), so the status line opens the sync modal instead, which says
+   * why. It does so even mid-run, and is named "Sync details" rather than
+   * "Sync now" (OMS-REG-FTR-03.29).
+   */
+  opensDetails?: boolean;
+  /**
    * Open the sync modal — the full run detail, behind its own small button so
    * the one-click path above stays unambiguous.
    */
@@ -67,9 +74,11 @@ export interface SyncStatusProps {
  * for it, and the bar can carry the status in words rather than a bare badge.
  *
  * Two controls, deliberately split: the status line starts a sync on one click,
- * and the details button opens the modal. Making the line itself open the modal
- * would put a dialog between the user and the thing they came for; making the
- * whole cell sync would leave the run detail unreachable.
+ * and the details button opens the modal. Making the line itself open the
+ * modal would put a dialog between the user and the thing they came for;
+ * making the whole cell sync would leave the run detail unreachable. (For a
+ * user who can't start a sync, the line opens the modal too: see
+ * `opensDetails`.)
  */
 
 /*
@@ -103,9 +112,10 @@ export const SyncStatus = (props: SyncStatusProps) => (
       type="button"
       class={styles.cell}
       onClick={() => {
-        if (!props.syncing) props.onSync();
+        if (props.opensDetails) props.onDetails();
+        else if (!props.syncing) props.onSync();
       }}
-      aria-disabled={props.syncing ? 'true' : undefined}
+      aria-disabled={props.syncing && !props.opensDetails ? 'true' : undefined}
       data-testid="footer-sync-now"
     >
       {/* The animated state rides a wrapper rather than the <svg> itself: the
@@ -142,7 +152,9 @@ export const SyncStatus = (props: SyncStatusProps) => (
           </Match>
         </Switch>
       </span>
-      <span class={styles.srOnly}>{`${t('button.sync-now')}: `}</span>
+      <span
+        class={styles.srOnly}
+      >{`${t(props.opensDetails ? 'button.sync-details' : 'button.sync-now')}: `}</span>
       <span class={styles.label}>{props.label}</span>
       <Show when={props.detail}>
         {/* The comma is read, not seen: on screen the lighter weight and the

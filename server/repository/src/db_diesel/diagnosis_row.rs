@@ -1,11 +1,19 @@
 use super::diagnosis_row::diagnosis::dsl::*;
 use crate::{
     ChangelogRepository, ChangelogSyncType, Delete, RepositoryError, RowActionType, SourceSiteId,
-    StorageConnection, Upsert,
+    StorageConnection, Upsert, trim, trim_spaces,
 };
 use chrono::NaiveDate;
 use diesel::prelude::*;
 use serde::{Deserialize, Serialize};
+
+/// A kind of record that can refer to a diagnosis.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub enum DiagnosisUser {
+    /// A prescription.
+    Invoice,
+    PrescriptionRequest,
+}
 
 table! {
     diagnosis (id) {
@@ -63,6 +71,45 @@ impl<'a> DiagnosisRowRepository<'a> {
     pub fn find_all(&self) -> Result<Vec<DiagnosisRow>, RepositoryError> {
         let result = diagnosis.load(self.connection.lock().connection())?;
         Ok(result)
+    }
+
+    /// Diagnoses whose code is `lookup_code`, whatever spaces surround it. Letter case counts.
+    pub fn find_by_trimmed_code(
+        &self,
+        lookup_code: &str,
+    ) -> Result<Vec<DiagnosisRow>, RepositoryError> {
+        let result = diagnosis
+            .filter(trim(code).eq(trim_spaces(lookup_code)))
+            .order(id.asc())
+            .load(self.connection.lock().connection())?;
+        Ok(result)
+    }
+
+    /// The first kind of record that refers to it, if any.
+    pub fn used_by(&self, lookup_id: &str) -> Result<Option<DiagnosisUser>, RepositoryError> {
+        use super::{
+            invoice_row::invoice_with_links,
+            prescription_request_row::prescription_request_with_links,
+        };
+        use diesel::dsl::exists;
+        let mut guard = self.connection.lock();
+        let connection = guard.connection();
+        if diesel::select(exists(
+            invoice_with_links::table.filter(invoice_with_links::diagnosis_id.eq(lookup_id)),
+        ))
+        .get_result(connection)?
+        {
+            return Ok(Some(DiagnosisUser::Invoice));
+        }
+        if diesel::select(exists(
+            prescription_request_with_links::table
+                .filter(prescription_request_with_links::diagnosis_id.eq(lookup_id)),
+        ))
+        .get_result(connection)?
+        {
+            return Ok(Some(DiagnosisUser::PrescriptionRequest));
+        }
+        Ok(None)
     }
 
     pub fn find_one_by_id(

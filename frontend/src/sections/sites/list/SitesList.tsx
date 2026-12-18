@@ -158,7 +158,7 @@ const SitesList: Component = () => {
   // The Manage section, then Sites (ui-surface S1 § layout). Manage is a nav
   // section, not a screen of its own, so it is a plain crumb rather than a
   // link.
-  const crumbs = () => [{ label: t('manage') }, { label: t('sites') }];
+  const crumbs = () => [{ label: t('configure') }, { label: t('sites') }];
 
   return (
     <Page

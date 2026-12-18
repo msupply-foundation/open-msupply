@@ -101,7 +101,7 @@ const EquipmentList: Component = () => {
   // Which destination is mounted, read off the path this tree was mounted at.
   // The two are the same route tree, so there is nothing else to read it from.
   const destination = () =>
-    location.pathname.includes('/manage/') ? 'all-stores' : 'store';
+    location.pathname.includes('/configure/') ? 'all-stores' : 'store';
   // The Store column and filter belong to the wider view on a central server
   // (OMS-REG-CCE-04.17). On any other site Manage › Equipment is just as unscoped, without
   // them — captured as-is (OMS-REG-CCE-04.18).

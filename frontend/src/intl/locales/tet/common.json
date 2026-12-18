@@ -975,6 +975,8 @@
   "messages.service-charges-description": "Total cobrancas serbisu ba lina Stock sira. Persentajem taxa ne'ebe kalkula mak persentajem taxa ne'ebe kalkula, liu husi fahe taxa total ba cobrancas serbisu.",
   "messages.stock-charges-description": "Total cobrancas serbisu ba lina Stock sira. Persentajem taxa ne'ebe kalkula mak persentajem taxa ne'ebe kalkula, liu husi fahe taxa total ba lina stock.",
   "messages.supply-to-requested": "Ita certeja hakarak Regula Linas Hotu husi Kuantidade distribuisaun nian ba Iha Pedidu?",
+  "messages.sync-admins-only-on-central": "Iha servedor sentral, 'Sinkroniza Agora!' ba administradór servedor deit. Servedor sentral sinkroniza ho mSupply automatikamente iha intervalu regulár. Ida ne'e lori mai mudansa sira ne'ebe halo iha mSupply, no dadus husi sitio sira ne'ebe sei sinkroniza liuhusi mSupply.",
+  "messages.sync-now-server-admins-only": "Administradór servedor deit mak bele sinkroniza agora iha servedor sentral",
   "messages.tender-finalised-notice": "Tender ida ne'e finaliza ona no labele muda tan.",
   "messages.tender-mark-as-sent-reminder": "Bainhira ita manda ona tender ne'e ba distribuidór sira, marka nudar manda ona atu nune'e bele karrega sira nia kotasaun.",
   "messages.tender-mark-as-sent-reminder_bid": "Bainhira ita manda ona tender ne'e ba distribuidór sira, marka nudar manda ona atu nune'e bele karrega sira nia proposta.",

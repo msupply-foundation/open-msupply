@@ -150,7 +150,7 @@
 }
 
 .table [data-row-link]:hover {
-  color: var(--primary-main);
+  color: var(--primary-text);
   text-decoration-color: currentcolor;
 }
 

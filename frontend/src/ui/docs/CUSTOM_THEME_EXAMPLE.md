@@ -50,7 +50,7 @@ For the full role list and the rules, see [CUSTOM_THEMES.md](./CUSTOM_THEMES.md)
       // Errors: error messages, the outline and glow on a field that
       // failed validation, "Cancelled" status. (Destructive buttons are
       // brand-coloured, not this — see "brand" above.)
-      "base": "#e63535",
+      "base": "#cc2929",
 
       // The pale fill behind an error message. Derived if omitted.
       "background": "#ffcdce"

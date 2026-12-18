@@ -8,12 +8,12 @@
 // components in App.tsx are the thin wiring around them.
 
 /**
- * Everything in an address after its path: the `?query=…` that carries a list's
- * filter, sort and page (see list/urlQueryState) and any `#fragment`. Rebuilding
- * a destination from path params alone drops it, which answers a link to a
- * filtered list with the unfiltered one — so it is carried across verbatim, in
- * the leading-`?`/`#` form `useLocation` reports (both empty strings when absent,
- * which is why they need no separator).
+ * Everything in an address after its path: the `?query=…` that carries a
+ * list's filter, sort and page (see list/urlQueryState) and any `#fragment`.
+ * Rebuilding a destination from path params alone drops it, which answers a
+ * link to a filtered list with the unfiltered one — so it is carried across
+ * verbatim, in the leading-`?`/`#` form `useLocation` reports (both empty
+ * strings when absent, which is why they need no separator).
  */
 export type AddressTail = { search?: string; hash?: string };
 
@@ -43,3 +43,17 @@ export const storeHomeHref = (
   storeId: string,
   address: AddressTail = {}
 ): string => `/${storeId}${tail(address)}`;
+
+/**
+ * Settings, the Manage section and Programs › Immunisations moved into the
+ * Configure area (#3326). `target` is the page's path under `configure/`
+ * (the registry's redirects, sections/configure/configurePages.ts); `rest`
+ * is whatever followed the old path — a record id — carried across untouched.
+ */
+export const configureHref = (
+  storeId: string,
+  target: string,
+  rest?: string,
+  address: AddressTail = {}
+): string =>
+  `/${storeId}/configure/${target}${rest ? `/${rest}` : ''}${tail(address)}`;

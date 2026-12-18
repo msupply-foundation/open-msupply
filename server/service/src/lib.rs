@@ -34,6 +34,7 @@ pub mod backend_plugin;
 pub mod barcode;
 pub mod catalogue;
 pub mod central_data;
+pub mod central_records;
 pub mod clinician;
 pub mod cold_chain;
 mod common;

@@ -31,15 +31,28 @@ vi.mock('@/api/serverInfo', () => ({
 }));
 
 const { navConfig } = await import('@/nav/navConfig');
-const { gateNav, routeAccess } = await import('@/nav/navGates');
+const { gateNav, routeAccess: navRouteAccess } = await import('@/nav/navGates');
+const { CONFIGURE_PAGES, offeredPages, pageAccess, pageForPath } =
+  await import('@/sections/configure/configurePages');
 
-const PATH = 'programs/immunisations';
-
-const offeredPaths = () =>
-  gateNav(navConfig).flatMap(item => [
+// The menu's destinations plus the Configure pages (#3326), where this screen
+// moved from Programs; a Configure page's URL is judged by the Configure
+// registry.
+const offeredPaths = () => [
+  ...gateNav(navConfig).flatMap(item => [
     item.path,
     ...(item.children ?? []).map(child => child.path),
-  ]);
+  ]),
+  ...offeredPages().map(page => `configure/${page.slug}`),
+];
+const routeAccess = (path: string) => {
+  const page = pageForPath(path);
+  return page ? pageAccess(page) : navRouteAccess(path);
+};
+const configureEntry = (path: string) =>
+  CONFIGURE_PAGES.find(page => `configure/${page.slug}` === path);
+
+const PATH = 'configure/immunisations';
 
 beforeEach(() => {
   state.central = false;
@@ -48,12 +61,11 @@ beforeEach(() => {
 });
 
 describe('the registry rows (navigation § central administration destinations)', () => {
-  it('sits in the central-gated Programs section, gated on the vaccine module, with no permission', () => {
-    const programs = navConfig.find(item => item.path === 'programs');
-    expect(programs?.gate).toBe('central');
-    const entry = programs?.children?.find(child => child.path === PATH);
+  it('is a Configure › Master data page, gated on central and the vaccine module, with no permission', () => {
+    const entry = configureEntry(PATH);
+    expect(entry?.group).toBe('master-data');
     expect(entry?.labelKey).toBe('label.programs-immunisations');
-    expect(entry?.gate).toBe('vaccineModule');
+    expect(entry?.gates).toEqual(['central', 'vaccineModule']);
     expect(entry?.permission).toBeUndefined();
   });
 });
@@ -65,10 +77,9 @@ describe('where the destination is offered', () => {
     expect(offeredPaths()).not.toContain(PATH);
   });
 
-  it('is withheld on a central server whose store has the vaccine module off — and the whole Programs section with it', () => {
+  it('is withheld on a central server whose store has the vaccine module off', () => {
     state.central = true;
     expect(offeredPaths()).not.toContain(PATH);
-    expect(offeredPaths()).not.toContain('programs');
   });
 
   it('is offered to EVERY user on a central server with the vaccine module on — reading needs no permission (OMS-REG-IMM-01.74)', () => {
