@@ -47,6 +47,7 @@ import {
   type StoreOption,
 } from './nameEditor';
 import { createCardEditor, NameCard } from './NameCard';
+import { storeGeneralPath } from '../store-pages/storeQuery';
 
 /*
  * The cards of a name's record page (NameRecordPage.tsx), one per group of
@@ -120,7 +121,7 @@ export const DetailsCard = (props: CardProps) => {
                 <LinkButton
                   variant="secondary"
                   size="small"
-                  href={`/${props.storeId}/configure/store-records/${storeId()}`}
+                  href={`/${props.storeId}/${storeGeneralPath(storeId(), props.storeId)}`}
                   data-testid="name-open-store-link"
                 >
                   {t('configure.customers-suppliers.open-store')}

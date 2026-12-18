@@ -42,7 +42,11 @@ export type NavCapability =
   // on a central server that owns its central data — the Configure area's
   // central-record pages (Units, Currencies, Items…), which edit records that
   // legacy mSupply would otherwise own.
-  | 'standaloneCentralData';
+  | 'standaloneCentralData'
+  // A central server that shares its central data with legacy mSupply (not
+  // independent): the pages Independent open mSupply leaves out, such as
+  // Immunisations and Indicators & demographics, stay there.
+  | 'legacyCentral';
 
 export type NavItem = {
   labelKey: LocaleKey;

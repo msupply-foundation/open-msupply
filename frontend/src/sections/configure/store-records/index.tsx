@@ -21,6 +21,7 @@ import { CentralStores } from './storeRecords.generated';
 import { filterStores, type CentralStore } from './storeEditor';
 import { modeLabel, StoreStatusBadge } from './StoreFields';
 import { AddStoreDialog } from './AddStoreDialog';
+import { storeGeneralPath } from '../store-pages/storeQuery';
 
 /*
  * Configure › Store › Stores (#3326) — every store on this central server,
@@ -59,7 +60,7 @@ const StoreRecordsPage: Component = () => {
   const rows = createMemo(() => filterStores(stores(), query().search));
 
   const recordPath = (id: string) =>
-    storePath(params.storeId, `configure/store-records/${id}`);
+    storePath(params.storeId, storeGeneralPath(id, params.storeId));
 
   const openAdd = () => setAdding(true);
   createAddAction({

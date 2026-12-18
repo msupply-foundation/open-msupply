@@ -123,13 +123,13 @@ describe('who sees which page', () => {
     // Any user of a central server: what Manage offered without admin.
     state.central = true;
     expect(offered()).toEqual(
-      expect.arrayContaining(['stores', 'general', 'activities'])
+      expect.arrayContaining(['store-general', 'general', 'activities'])
     );
     expect(offered()).not.toContain('sites');
     expect(offered()).not.toContain('immunisations');
 
-    // The vaccine module adds Immunisations and Indicators; Equipment also
-    // needs its read permission.
+    // The vaccine module adds Immunisations and Indicators (on a central with
+    // legacy mSupply: see below); Equipment also needs its read permission.
     state.vaccineModule = true;
     expect(offered()).toEqual(
       expect.arrayContaining(['immunisations', 'indicators-demographics'])
@@ -212,6 +212,27 @@ describe("a page's URL", () => {
   });
 });
 
+describe('left out of Independent open mSupply', () => {
+  it('drops Immunisations and Indicators & demographics on an independent central, as programs are', () => {
+    state.central = true;
+    state.vaccineModule = true;
+    state.standalone = true;
+    state.permissions = new Set(['SERVER_ADMIN', 'EDIT_CENTRAL_DATA']);
+    expect(offered()).not.toContain('immunisations');
+    expect(offered()).not.toContain('indicators-demographics');
+    expect(pageAccess(page('immunisations')).kind).toBe('blocked');
+    expect(pageAccess(page('indicators-demographics')).kind).toBe('blocked');
+  });
+
+  it('keeps them on a central with legacy mSupply', () => {
+    state.central = true;
+    state.vaccineModule = true;
+    expect(offered()).toEqual(
+      expect.arrayContaining(['immunisations', 'indicators-demographics'])
+    );
+  });
+});
+
 describe('old addresses', () => {
   const target = (from: string) =>
     CONFIGURE_REDIRECTS.find(redirect => redirect.from === from)?.to;
@@ -219,7 +240,7 @@ describe('old addresses', () => {
   it('sends each old Settings, Manage and Programs page to its Configure page', () => {
     expect(target('settings')).toBe('preferences');
     expect(target('settings/test-scanner')).toBe('devices/test-scanner');
-    expect(target('manage/stores')).toBe('stores');
+    expect(target('manage/stores')).toBe('store-general');
     expect(target('manage/global-preferences')).toBe('general');
     expect(target('manage/campaigns')).toBe('activities');
     expect(target('manage/equipment')).toBe('equipment');

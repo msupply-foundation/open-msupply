@@ -530,6 +530,21 @@ const NUMBER_PREFERENCE_KEYS = [
   'secondThresholdForExpiringItems',
 ] as const satisfies readonly PreferenceKeyOf<number>[];
 
+/** Every store preference this editor saves, by its served key: what the
+ *  Configure › Store pages must each place on a card (#3326). */
+export const SAVED_STORE_PREFERENCE_KEYS: readonly StorePreference['key'][] = [
+  ...BOOL_PREFERENCE_KEYS,
+  ...NUMBER_PREFERENCE_KEYS,
+  'storeCustomColour',
+  'warnWhenMissingRecentStocktake',
+  'invoiceStatusOptions',
+  'authorisePurchaseOrder',
+  'dispensingScreen',
+  'useUnnamedPatient',
+  'startWithUnnamedPatient',
+  'askForPatientType',
+];
+
 /**
  * Compile-time exhaustiveness net: `pnpm codegen` flows a new server store
  * preference into the generated input, and the panel then renders it a live

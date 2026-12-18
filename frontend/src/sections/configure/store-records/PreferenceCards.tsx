@@ -37,6 +37,9 @@ interface PreferenceCardProps {
   forStoreId: string;
   preferences: StorePreferences;
   onSaved: (preferences: StorePreferences) => void;
+  /** The card's title, where the page it is on gives it a better one than
+   *  its group's name. */
+  title?: string;
 }
 
 /** One panel's edit state: its draft while open, the save, and the message a
@@ -222,7 +225,7 @@ export const FeaturesCard = (props: PreferenceCardProps) => {
   const editor = createPreferencesEditor(props);
   return (
     <PreferencePanel
-      title={t('configure.store-records.group.features')}
+      title={props.title ?? t('configure.store-records.group.features')}
       testId="store-features-card"
       editor={editor}
     >
@@ -252,7 +255,7 @@ export const OrderingCard = (props: PreferenceCardProps) => {
   const editor = createPreferencesEditor(props);
   return (
     <PreferencePanel
-      title={t('title.ordering')}
+      title={props.title ?? t('title.ordering')}
       testId="store-ordering-card"
       editor={editor}
     >
@@ -373,7 +376,7 @@ export const StockCard = (props: PreferenceCardProps) => {
   const editor = createPreferencesEditor(props);
   return (
     <PreferencePanel
-      title={t('configure.store-records.group.stock')}
+      title={props.title ?? t('configure.store-records.group.stock')}
       testId="store-stock-card"
       editor={editor}
     >
@@ -416,7 +419,7 @@ export const ShipmentsCard = (props: PreferenceCardProps) => {
   const editor = createPreferencesEditor(props);
   return (
     <PreferencePanel
-      title={t('configure.store-records.group.shipments')}
+      title={props.title ?? t('configure.store-records.group.shipments')}
       testId="store-shipments-card"
       editor={editor}
     >
@@ -450,7 +453,7 @@ export const DispensingCard = (props: PreferenceCardProps) => {
   const editor = createPreferencesEditor(props);
   return (
     <PreferencePanel
-      title={t('dispensing')}
+      title={props.title ?? t('dispensing')}
       testId="store-dispensing-card"
       editor={editor}
     >

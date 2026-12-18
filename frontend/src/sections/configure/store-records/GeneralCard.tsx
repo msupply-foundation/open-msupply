@@ -15,7 +15,6 @@ import {
   draftFromStore,
   savedStore,
   storeChanged,
-  storePropertiesPath,
   supplyingStoreChoices,
   updateInput,
   updateStoreOutcome,
@@ -34,10 +33,10 @@ import {
 import { EditableCard } from './EditableCard';
 
 /*
- * The store page's General panel: the store's name, code, site, mode, the
+ * Store › General's store card: the store's name, code, site, mode, the
  * store that supplies it, and whether it is disabled — edited in place, saved
- * on Save. Links to the store's facility properties (Store properties) and to
- * its name record (address, phone and so on), which are edited there.
+ * on Save. Links to its name record (address, phone and so on), which is
+ * edited there; its facility properties are a card of their own beside it.
  */
 export const GeneralCard = (props: {
   /** The store the admin is signed in to: it authorises the save. */
@@ -128,7 +127,7 @@ export const GeneralCard = (props: {
 
   return (
     <EditableCard
-      title={t('label.general')}
+      title={t('label.store')}
       testId="store-general-card"
       editing={draft() !== undefined}
       saving={saving()}
@@ -206,14 +205,6 @@ export const GeneralCard = (props: {
         )}
       </Show>
       <HStack gap="sm" wrap>
-        <LinkButton
-          variant="ghost"
-          size="small"
-          href={storePath(props.storeId, storePropertiesPath(props.store.code))}
-          data-testid="store-properties-link"
-        >
-          {t('configure.store-records.properties-link')}
-        </LinkButton>
         <LinkButton
           variant="ghost"
           size="small"

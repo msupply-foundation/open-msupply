@@ -1,7 +1,8 @@
 import { lazy, type Component, type JSX } from 'solid-js';
-import { Route } from '@solidjs/router';
+import { Navigate, Route, useParams } from '@solidjs/router';
+import { storePath } from '@/nav/storeRelativePath';
 import type { ConfigureSlug } from './configurePages';
-import { facilityRegisterRoutes } from '../names';
+import { storeGeneralPath } from './store-pages/storeQuery';
 import { coldChainEquipmentRoutes } from '../cold-chain-equipment';
 import { helpDocumentsRoutes } from '../help';
 import { sitesRoutes } from '../sites';
@@ -24,6 +25,20 @@ import { masterListsRoutes } from './master-lists/routes';
  * does not compile. Screens are lazy: each page is its own chunk.
  */
 
+/** `store-records/:id` (a store's page before #3326 split it) → its General
+ *  page. */
+const StoreRecordRedirect: Component = () => {
+  const params = useParams<{ storeId: string; id: string }>();
+  return (
+    <Navigate
+      href={storePath(
+        params.storeId,
+        storeGeneralPath(params.id, params.storeId)
+      )}
+    />
+  );
+};
+
 /** A page that is one screen, nothing beneath it. */
 const onePage = (component: Component) => () => (
   <Route path="/" component={component} />
@@ -42,9 +57,8 @@ const ConfigurationPage = lazy(
   () => import('./settings-pages/ConfigurationPage')
 );
 const HshPage = lazy(() => import('./settings-pages/HshPage'));
-// Store › Stores: the list, and a store's page beneath it.
+// Store › Stores: the list. A store opens on its Store pages.
 const StoreRecordsList = lazy(() => import('./store-records'));
-const StoreRecordPage = lazy(() => import('./store-records/StoreRecordPage'));
 
 export const PAGE_ROUTES: Record<ConfigureSlug, () => JSX.Element> = {
   preferences: onePage(PreferencesPage),
@@ -61,10 +75,19 @@ export const PAGE_ROUTES: Record<ConfigureSlug, () => JSX.Element> = {
   'store-records': () => (
     <>
       <Route path="/" component={StoreRecordsList} />
-      <Route path="/:id" component={StoreRecordPage} />
+      {/* A store's own page before it was split into the Store pages: a
+          bookmark lands on its General page. */}
+      <Route path="/:id" component={StoreRecordRedirect} />
     </>
   ),
-  stores: facilityRegisterRoutes,
+  'store-general': onePage(lazy(() => import('./store-pages/GeneralPage'))),
+  'store-features': onePage(lazy(() => import('./store-pages/FeaturesPage'))),
+  'store-stock': onePage(lazy(() => import('./store-pages/StockPage'))),
+  'store-ordering': onePage(lazy(() => import('./store-pages/OrderingPage'))),
+  'store-shipments': onePage(lazy(() => import('./store-pages/ShipmentsPage'))),
+  'store-dispensing': onePage(
+    lazy(() => import('./store-pages/DispensingPage'))
+  ),
   general: globalPreferencesRoutes,
   'custom-fields': customFieldsRoutes,
   plugins: pluginManagementRoutes,
