@@ -209,6 +209,7 @@ export const SyncSection = (props: {
           <MaintenanceMode
             onChanged={onMaintenanceChanged}
             onState={setMaintenanceOn}
+            ownSync={props.showOwnSync}
           />
         </Show>
         <Show when={props.showOwnSync}>
