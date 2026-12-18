@@ -36,8 +36,8 @@ fn mask_passwords(value: &mut async_graphql::Value) {
 }
 
 /// The variables a password is passed in: any variable given to an argument or input field called
-/// `password` (or `adminPassword` and the like), whatever the variable itself is called (#2839). A request can name its variables
-/// anything, as in `authToken(username: $u, password: $first)`.
+/// `password` (or `adminPassword` and the like), whatever the variable itself is called (#2839).
+/// A request can name its variables anything, as in `authToken(username: $u, password: $first)`.
 fn password_variables(document: &ExecutableDocument) -> HashSet<Name> {
     fn collect(key: &str, value: &Value, found: &mut HashSet<Name>) {
         match value {

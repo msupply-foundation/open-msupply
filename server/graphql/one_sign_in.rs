@@ -89,8 +89,8 @@ impl Extension for OneSignInExtension {
 /// How many `authToken` fields the operation the request runs would resolve, up to 2.
 ///
 /// Follows fragment spreads, inline fragments and fields' own selections, so aliases,
-/// fragments, the same fragment spread twice and sign-ins below the root all count. Fields under `@skip`/`@include` count too: this runs before those
-/// are applied.
+/// fragments, the same fragment spread twice and sign-ins below the root all count. Fields under
+/// `@skip`/`@include` count too: this runs before those are applied.
 fn sign_ins(document: &ExecutableDocument, operation_name: Option<&str>) -> usize {
     let Some(operation) = executed_operation(document, operation_name) else {
         // No operation to run: async-graphql refuses the request itself
