@@ -27,6 +27,10 @@ export {
   type CurrencySaveResult,
 } from './CurrencyModal';
 export {
+  foreignCurrencyTotal,
+  formatForeignTotal,
+} from './foreignCurrencyTotal';
+export {
   filterByStatusPreference,
   trackStages,
   currentStep,

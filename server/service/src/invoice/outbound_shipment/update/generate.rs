@@ -82,6 +82,7 @@ pub(crate) fn generate(
     update_invoice.tax_percentage = input_tax
         .map(|tax| tax.percentage)
         .unwrap_or(update_invoice.tax_percentage);
+    let currency_changed = input_currency_id.is_some() || input_currency_rate.is_some();
     update_invoice.currency_id = input_currency_id.or(update_invoice.currency_id);
     update_invoice.currency_rate = input_currency_rate.unwrap_or(update_invoice.currency_rate);
     update_invoice.shipping_method_id = shipping_method_id
@@ -139,11 +140,12 @@ pub(crate) fn generate(
         None
     };
 
-    let update_lines = if update_invoice.tax_percentage.is_some() || input_currency_rate.is_some() {
+    let update_lines = if update_invoice.tax_percentage.is_some() || currency_changed {
         Some(generate_update_for_lines(
             connection,
             &update_invoice.id,
             update_invoice.tax_percentage,
+            currency_changed,
             update_invoice.currency_id.clone(),
             &update_invoice.currency_rate,
         )?)
@@ -280,24 +282,33 @@ fn set_new_status_datetime(
     }
 }
 
+/// The shipment's tax rate applies to its stock lines; a service charge keeps its
+/// own. A new currency or rate re-prices every line, service charges included
+/// (#2997): the foreign currency total adds up the lines' foreign prices.
 fn generate_update_for_lines(
     connection: &StorageConnection,
     invoice_id: &str,
     tax_percentage: Option<f64>,
+    currency_changed: bool,
     currency_id: Option<String>,
     currency_rate: &f64,
 ) -> Result<Vec<InvoiceLineRow>, UpdateOutboundShipmentError> {
+    let line_types = if currency_changed {
+        vec![InvoiceLineType::StockOut, InvoiceLineType::Service]
+    } else {
+        vec![InvoiceLineType::StockOut]
+    };
     let invoice_lines = InvoiceLineRepository::new(connection).query_by_filter(
         InvoiceLineFilter::new()
             .invoice_id(EqualFilter::equal_to(invoice_id.to_string()))
-            .r#type(InvoiceLineType::StockOut.equal_to()),
+            .r#type(EqualFilter::equal_any(line_types)),
     )?;
 
     let mut result = Vec::new();
     for invoice_line in invoice_lines {
-        let mut invoice_line_row = invoice_line.invoice_line_row;
+        let mut invoice_line_row = invoice_line.invoice_line_row.clone();
 
-        if tax_percentage.is_some() {
+        if tax_percentage.is_some() && invoice_line_row.r#type == InvoiceLineType::StockOut {
             invoice_line_row.tax_percentage = tax_percentage;
             invoice_line_row.total_after_tax =
                 calculate_total_after_tax(invoice_line_row.total_before_tax, tax_percentage);
@@ -310,7 +321,10 @@ fn generate_update_for_lines(
             currency_rate,
         )?;
 
-        result.push(invoice_line_row);
+        // Only write lines that change, so a save doesn't rewrite (and sync) every line
+        if invoice_line_row != invoice_line.invoice_line_row {
+            result.push(invoice_line_row);
+        }
     }
 
     Ok(result)

@@ -810,10 +810,13 @@ export const Dialog = (props: DialogProps) => {
       // on `title` above warns about). A caller passing an explicit
       // `undefined` gets a dangling idref, which assistive tech ignores.
       aria-describedby={'description' in props ? descriptionId : undefined}
-      // Escape arrives as `cancel` before the dialog closes — a blocking
-      // dialog swallows it here, so the element never closes underneath the
-      // parent's `open` state.
+      // A blocking dialog never closes underneath the parent's `open` state.
+      // Escape arrives as `cancel`, which it swallows — but only once per user
+      // activation: a second Escape closes the dialog regardless. So it also
+      // opts out of close requests (`closedby`), with a reopen in onClose
+      // below for a browser that doesn't support that.
       onCancel={event => props.dismissable === false && event.preventDefault()}
+      closedby={props.dismissable === false ? 'none' : undefined}
       // A focused control that is disabled or removed while the dialog is
       // open — a confirm turning into its busy spinner, a Cancel hidden for
       // the length of a run — drops focus to <body>, OUTSIDE the dialog. Keys
@@ -870,14 +873,19 @@ export const Dialog = (props: DialogProps) => {
         event.stopPropagation();
         enterTarget()?.activate();
       }}
-      // Native close paths (Escape now; browser `closedby` UI later) land
-      // here — report them so the parent's `open` stays the source of truth.
+      // Native close paths (Escape, or a browser's own close UI) land here —
+      // report them so the parent's `open` stays the source of truth.
       // The event arrives a task after the close, so one from a dialog since
       // unmounted, or since opened again, is stale and says nothing
       // (OMS-REG-PLG-DJ-03.30).
       onClose={() => {
-        if (disposed || dialog.open) return;
-        if (props.open) props.onClose();
+        if (disposed || dialog.open || !props.open) return;
+        // A browser without `closedby` can still close a blocking dialog
+        // natively; reopen it instead of reporting a dismiss.
+        if (props.dismissable === false) {
+          dialog.showModal();
+          props.initialFocus?.focus();
+        } else props.onClose();
       }}
       // Scrim-click dismiss, for a dialog that opts in (`scrimDismiss`). An
       // event whose target is the <dialog> itself hit the ::backdrop: the

@@ -1,5 +1,7 @@
 use diesel::{prelude::*, sql_types::BigInt};
 
+use super::Version;
+
 use crate::{
     ChangelogCondition, ChangelogRepository, ChangelogTableName, Description, FilterBuilder,
     RepositoryError, StorageConnection, db_diesel::changelog::changelog::changelog_with_links,
@@ -72,6 +74,38 @@ pub(crate) fn pull_has_started(connection: &StorageConnection) -> anyhow::Result
     Ok(v5v6.is_some())
 }
 
+/// True if the fragment `identifier` has run on this database in any of `versions`.
+/// Lets a copy of a fragment in a later version skip work an earlier copy already did.
+/// Pass every earlier copy's migration version, from the migration itself, e.g.
+/// `&[V3_03_04.version(), V3_04_03.version()]`.
+pub(crate) fn fragment_has_run(
+    connection: &StorageConnection,
+    versions: &[Version],
+    identifier: &str,
+) -> anyhow::Result<bool> {
+    #[derive(QueryableByName)]
+    struct Count {
+        #[diesel(sql_type = BigInt)]
+        count: i64,
+    }
+
+    if versions.is_empty() {
+        return Ok(false);
+    }
+    let keys = versions
+        .iter()
+        .map(|version| format!("'{version}-{identifier}'"))
+        .collect::<Vec<_>>()
+        .join(", ");
+
+    let result: Count = diesel::sql_query(format!(
+        "SELECT COUNT(*) AS count FROM migration_fragment_log \
+         WHERE version_and_identifier IN ({keys})"
+    ))
+    .get_result(connection.lock().connection())?;
+    Ok(result.count > 0)
+}
+
 /// Seed a `sync_request` that re-pulls every row of `table_name` (from cursor 0)
 /// on the next sync tick. Used by migrations to backfill records that existing
 /// v7 sites would otherwise miss — their v7 pull cursor was seeded from the v6
@@ -119,6 +153,61 @@ pub(crate) fn seed_sync_request(
     Ok(())
 }
 
+/// Seed a `sync_request` that pushes this site's rows matching `push_filter`, shown under
+/// `table_name`.
+pub(crate) fn seed_sync_push_request(
+    connection: &StorageConnection,
+    table_name: ChangelogTableName,
+    push_filter: ChangelogCondition::Inner,
+) -> anyhow::Result<()> {
+    use diesel::sql_query;
+
+    let description = Description::TableName {
+        table_name: table_name.to_string(),
+    };
+    let now = chrono::Utc::now().naive_utc();
+
+    sql_query(
+        "INSERT INTO sync_request \
+         (id, reference_id, description, pull_filter, push_filter, \
+          created_datetime, finished_datetime) \
+         VALUES ($1, NULL, $2, NULL, $3, $4, NULL)",
+    )
+    .bind::<diesel::sql_types::Text, _>(util::uuid::uuid())
+    .bind::<diesel::sql_types::Text, _>(serde_json::to_string(&description)?)
+    .bind::<diesel::sql_types::Nullable<diesel::sql_types::Text>, _>(Some(serde_json::to_string(
+        &push_filter,
+    )?))
+    .bind::<diesel::sql_types::Timestamp, _>(now)
+    .execute(connection.lock().connection())?;
+
+    Ok(())
+}
+
+// Inline keys: on Postgres the id column is an enum. A subquery so a missing row is null.
+/// The sync version this site has stored, if any.
+pub(crate) fn sync_version(connection: &StorageConnection) -> anyhow::Result<Option<String>> {
+    Ok(diesel::select(diesel::dsl::sql::<
+        diesel::sql_types::Nullable<diesel::sql_types::Text>,
+    >(
+        "(SELECT value_string FROM key_value_store WHERE id = 'SETTINGS_SYNC_VERSION')",
+    ))
+    .get_result(connection.lock().connection())?)
+}
+
+/// An integer from `key_value_store`, if the key has a row.
+pub(crate) fn key_value_int(
+    connection: &StorageConnection,
+    key: &'static str,
+) -> anyhow::Result<Option<i32>> {
+    Ok(diesel::select(diesel::dsl::sql::<
+        diesel::sql_types::Nullable<diesel::sql_types::Integer>,
+    >(&format!(
+        "(SELECT value_int FROM key_value_store WHERE id = '{key}')"
+    )))
+    .get_result(connection.lock().connection())?)
+}
+
 #[cfg(test)]
 #[actix_rt::test]
 async fn check_change_log_update() {
@@ -160,4 +249,37 @@ async fn check_change_log_update() {
         cursor,
         ChangelogRepository::new(&connection).max_cursor().unwrap()
     );
+}
+
+#[cfg(test)]
+#[actix_rt::test]
+async fn fragment_has_run_once_logged() {
+    use crate::test_db::*;
+    use diesel::connection::SimpleConnection;
+
+    let SetupResult { connection, .. } = setup_test(SetupOption {
+        db_name: "fragment_has_run_once_logged",
+        ..Default::default()
+    })
+    .await;
+
+    let earlier = Version::from_str("9.9.8");
+    let other = Version::from_str("9.9.7");
+    let fragment = "made_up_fragment";
+    assert!(!fragment_has_run(&connection, &[other.clone(), earlier.clone()], fragment).unwrap());
+
+    connection
+        .lock()
+        .connection()
+        .batch_execute(
+            "INSERT INTO migration_fragment_log (version_and_identifier, datetime) \
+             VALUES ('9.9.8-made_up_fragment', '2026-01-01 00:00:00');",
+        )
+        .unwrap();
+
+    // Logged in one of the versions asked about
+    assert!(fragment_has_run(&connection, &[other.clone(), earlier], fragment).unwrap());
+    // The same fragment in another version is a different fragment
+    assert!(!fragment_has_run(&connection, &[other], fragment).unwrap());
+    assert!(!fragment_has_run(&connection, &[], fragment).unwrap());
 }
