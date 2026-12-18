@@ -22,6 +22,7 @@ use crate::{
     auth_data::AuthData,
     service_provider::{ServiceContext, ServiceProvider},
     sync::{CentralServerConfig, maintenance_mode::is_locked_out},
+    sync_v7::api::Common,
     user_account::{StorePermissions, UserAccountService, VerifyPasswordError},
 };
 
@@ -341,7 +342,18 @@ impl LoginService {
         let mut central_verified = false;
         let mut connection_failure = false;
 
-        match central_user_login(&input.central_server_url, &input.username, &input.password).await
+        // Lets central name this site in its request log; a site without a v7 token yet
+        // asks without them
+        let site_headers = Common::load(service_provider)
+            .and_then(|common| common.to_auth_headers())
+            .ok();
+        match central_user_login(
+            &input.central_server_url,
+            &input.username,
+            &input.password,
+            site_headers,
+        )
+        .await
         {
             Ok(()) => central_verified = true,
             Err(CentralUserLoginError::InvalidCredentials) => {
@@ -1362,6 +1374,81 @@ mod test {
                 result,
                 Err(LoginError::LoginFailure(LoginFailure::NoSiteAccess))
             );
+        }
+    }
+
+    /// #3385: a v7 site sends its sync headers with the login check, so central's request log
+    /// can name the site; a site with no v7 token yet asks without them
+    #[actix_rt::test]
+    async fn central_login_v7_sends_the_site_sync_headers() {
+        let (_, _, connection_manager, _) = setup_all(
+            "central_login_v7_sends_the_site_sync_headers",
+            MockDataInserts::none()
+                .names()
+                .stores()
+                .user_accounts()
+                .user_store_joins(),
+        )
+        .await;
+        let service_provider = ServiceProvider::new(connection_manager);
+        let context = service_provider.basic_context().unwrap();
+        SyncVersion::set(&context.connection, SyncVersion::V7).unwrap();
+        seed_user_with_real_hash(&service_provider);
+        let key_value_store = KeyValueStoreRepository::new(&context.connection);
+        key_value_store
+            .set_i32(
+                KeyType::SettingsSyncSiteId,
+                Some(repository::mock::mock_store_a().site_id),
+            )
+            .unwrap();
+        let auth_data = AuthData {
+            session_store: Arc::new(RwLock::new(SessionStore::new())),
+            cookie_suffix: "test".to_string(),
+            no_ssl: true,
+            debug_no_access_control: false,
+        };
+        let login = |central_server_url: String| {
+            LoginService::login(
+                &service_provider,
+                &auth_data,
+                LoginInput {
+                    username: mock_user_account_a().username,
+                    password: "password".to_string(),
+                    central_server_url,
+                },
+                0,
+            )
+        };
+
+        // No v7 token yet: no Authorization header
+        {
+            let mock_server = MockServer::start();
+            let mock = mock_server.mock(|when, then| {
+                when.method(POST)
+                    .path("/central/user/login")
+                    .header_missing("authorization");
+                then.status(200);
+            });
+            login(mock_server.base_url()).await.unwrap();
+            mock.assert();
+        }
+
+        key_value_store
+            .set_string(KeyType::SettingsSyncV7Token, Some("site_token".to_string()))
+            .unwrap();
+        {
+            let mock_server = MockServer::start();
+            let mock = mock_server.mock(|when, then| {
+                when.method(POST)
+                    .path("/central/user/login")
+                    .header("authorization", "Bearer site_token")
+                    .header_exists("hardware-id")
+                    .header_exists("app-version")
+                    .header_exists("app-name");
+                then.status(200);
+            });
+            login(mock_server.base_url()).await.unwrap();
+            mock.assert();
         }
     }
 

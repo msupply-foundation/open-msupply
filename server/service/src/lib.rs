@@ -92,6 +92,7 @@ pub mod reason_option;
 pub(crate) mod record_key;
 pub mod repack;
 pub mod report;
+pub mod request_log;
 pub mod requisition;
 pub mod requisition_line;
 pub mod rnr_form;
