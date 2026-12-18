@@ -21,9 +21,10 @@ import {
   TruckIcon,
 } from '../../ui/icons';
 import { hasPermission } from '../../store/storeContext';
-import { isCentralServer } from '../../api/serverInfo';
+import { isCentralServer, isCentralStandalone } from '../../api/serverInfo';
 import {
   showCentralSyncControls,
+  showOwnSyncSettings,
   visibleSections,
   type SettingsAccess,
 } from './sectionVisibility';
@@ -99,6 +100,7 @@ const SettingsPage: Component = () => {
               <AccordionContent>
                 <SyncSection
                   showCentralControls={showCentralSyncControls(access())}
+                  showOwnSync={showOwnSyncSettings(isCentralStandalone())}
                 />
               </AccordionContent>
             </AccordionItem>

@@ -584,6 +584,7 @@
   "configure.master-lists.store-count_one": "{{count}} store",
   "configure.master-lists.store-count_other": "{{count}} stores",
   "configure.page.abbreviations": "Abbreviations",
+  "configure.page.appearance": "Appearance",
   "configure.page.backups-support": "Backups & support",
   "configure.page.customers-suppliers": "Customers & suppliers",
   "configure.page.diagnoses": "Diagnoses",

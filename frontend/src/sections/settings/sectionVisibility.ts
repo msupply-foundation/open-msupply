@@ -14,6 +14,7 @@ export type SettingsAccess = {
 export type SettingsSectionKey =
   | 'display-settings'
   | 'synchronisation'
+  | 'appearance'
   | 'support'
   | 'devices'
   | 'configuration'
@@ -25,7 +26,10 @@ export const visibleSections = (
   access: SettingsAccess
 ): SettingsSectionKey[] => {
   const sections: SettingsSectionKey[] = ['display-settings'];
-  if (access.serverAdmin) sections.push('synchronisation', 'support');
+  // Appearance holds the server's Custom theme and Custom logo, which apply
+  // for everyone using it (OMS-REG-SET-01.14).
+  if (access.serverAdmin)
+    sections.push('synchronisation', 'appearance', 'support');
   sections.push('devices');
   // Configuration needs BOTH: central server and Server Admin — neither alone
   // is enough (OMS-REG-SET-05.24).
@@ -46,10 +50,13 @@ export const visibleSections = (
 export const showCentralSyncControls = (access: SettingsAccess): boolean =>
   access.centralServer && access.serverAdmin;
 
-// Within Display settings: Language is always usable; the Custom theme and
-// Custom logo rows are Server Admin only (rules § Display settings).
-export const showThemeAndLogoRows = (access: SettingsAccess): boolean =>
-  access.serverAdmin;
+// Within Synchronisation: this server's own sync — the Pause sync switch and
+// the connection form (central server URL, site name, password, interval,
+// batch size) — is for a server that syncs with a server above it. A
+// standalone central has none, so it never runs a sync of its own and is shown
+// only the switches it serves its remote sites with (OMS-REG-SET-02.17).
+export const showOwnSyncSettings = (standaloneCentral: boolean): boolean =>
+  !standaloneCentral;
 
 // Within Devices there is no permission gate at all: the label printer
 // (OMS-REG-SET-05.20 — deliberately NO Server Admin requirement) and the

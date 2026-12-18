@@ -53,6 +53,10 @@ export const SyncSection = (props: {
    * maintenance mode (#840), the sync API pause (#717) and the processor pause
    * (#840). */
   showCentralControls: boolean;
+  /** This server's own sync: the Pause sync switch and the connection form.
+   * Absent on a standalone central, which has no server above it to sync with
+   * (OMS-REG-SET-02.17). */
+  showOwnSync: boolean;
 }) => {
   // Stored settings (never includes the password). Non-suspending read —
   // this section lives inside an already-open page (kdd/solid-reactivity-
@@ -207,26 +211,28 @@ export const SyncSection = (props: {
             onState={setMaintenanceOn}
           />
         </Show>
-        <ToggleSwitch
-          label={t('label.pause-sync')}
-          variant="caution"
-          checked={paused()}
-          disabled={pauseBusy() || saving() || maintenanceOn()}
-          onChange={next => void setPaused(next)}
-          labelInfo={
-            <InfoTooltip
-              text={t(
-                isCentralServer()
-                  ? 'label.pause-sync-info-central'
-                  : 'label.pause-sync-info-remote'
-              )}
-              triggerTestId="sync-settings-pause-info"
-            />
-          }
-          testId="sync-settings-pause"
-        />
-        <Show when={pauseError()}>
-          {message => <Alert severity="error">{message()}</Alert>}
+        <Show when={props.showOwnSync}>
+          <ToggleSwitch
+            label={t('label.pause-sync')}
+            variant="caution"
+            checked={paused()}
+            disabled={pauseBusy() || saving() || maintenanceOn()}
+            onChange={next => void setPaused(next)}
+            labelInfo={
+              <InfoTooltip
+                text={t(
+                  isCentralServer()
+                    ? 'label.pause-sync-info-central'
+                    : 'label.pause-sync-info-remote'
+                )}
+                triggerTestId="sync-settings-pause-info"
+              />
+            }
+            testId="sync-settings-pause"
+          />
+          <Show when={pauseError()}>
+            {message => <Alert severity="error">{message()}</Alert>}
+          </Show>
         </Show>
         {/* The pauses sit together: this server's own sync above, then the
             sync API it serves to remote sites and its processors (central
@@ -235,95 +241,99 @@ export const SyncSection = (props: {
           <SyncApiPause version={pauseVersion} disabled={maintenanceOn()} />
           <ProcessorsPause version={pauseVersion} disabled={maintenanceOn()} />
         </Show>
-        {/* The standard form layout (kdd/form-layout): stacked full-width
-          fields carrying their own labels, with the two numbers paired in a
-          FormRow. The accordion header titles the group, so there is no
-          FormSection of its own. */}
-        <TextField
-          label={t('label.settings-url')}
-          value={form().url}
-          error={validation.errorFor('url')}
-          onInput={e => edit({ url: e.currentTarget.value })}
-          disabled={saving()}
-          data-testid="sync-settings-url"
-        />
-        <TextField
-          label={t('label.settings-username')}
-          value={form().username}
-          error={validation.errorFor('username')}
-          onInput={e => edit({ username: e.currentTarget.value })}
-          disabled={saving()}
-          data-testid="sync-settings-username"
-        />
-        <PasswordField
-          label={t('label.settings-password')}
-          autocomplete="off"
-          value={form().password}
-          error={validation.errorFor('password')}
-          onInput={e => edit({ password: e.currentTarget.value })}
-          disabled={saving()}
-          data-testid="sync-settings-password"
-        />
-        <NumberField
-          label={t('label.settings-interval')}
-          min={1}
-          value={form().intervalSeconds}
-          error={validation.errorFor('intervalSeconds')}
-          onChange={intervalSeconds => edit({ intervalSeconds })}
-          disabled={saving()}
-          data-testid="sync-settings-interval"
-        />
-        {/* The batch size is an optional override behind a collapsed advanced
-          disclosure — the same affordance, in the same place in the form, as
-          site initialisation's (spec/startup/rules § initialisation). */}
-        <HStack justify="end">
-          <DisclosureToggle
-            expanded={showAdvanced()}
-            controls={ADVANCED_REGION_ID}
-            onClick={() => setShowAdvanced(previous => !previous)}
-            data-testid="sync-settings-advanced-toggle"
-          >
-            {showAdvanced()
-              ? t('label.hide-advanced-options')
-              : t('label.show-advanced-options')}
-          </DisclosureToggle>
-        </HStack>
-        <Show when={showAdvanced()}>
-          <div id={ADVANCED_REGION_ID}>
-            <NumberField
-              label={t('label.settings-batch-size')}
-              helperText={t('label.settings-batch-size-helper')}
-              min={1}
-              value={form().batchSize}
-              onChange={batchSize => edit({ batchSize })}
-              disabled={saving()}
-              data-testid="sync-settings-batch-size"
-            />
-          </div>
+        {/* This server's own sync settings: absent on a standalone central
+          (OMS-REG-SET-02.17). */}
+        <Show when={props.showOwnSync}>
+          {/* The standard form layout (kdd/form-layout): stacked full-width
+            fields carrying their own labels, with the two numbers paired in a
+            FormRow. The accordion header titles the group, so there is no
+            FormSection of its own. */}
+          <TextField
+            label={t('label.settings-url')}
+            value={form().url}
+            error={validation.errorFor('url')}
+            onInput={e => edit({ url: e.currentTarget.value })}
+            disabled={saving()}
+            data-testid="sync-settings-url"
+          />
+          <TextField
+            label={t('label.settings-username')}
+            value={form().username}
+            error={validation.errorFor('username')}
+            onInput={e => edit({ username: e.currentTarget.value })}
+            disabled={saving()}
+            data-testid="sync-settings-username"
+          />
+          <PasswordField
+            label={t('label.settings-password')}
+            autocomplete="off"
+            value={form().password}
+            error={validation.errorFor('password')}
+            onInput={e => edit({ password: e.currentTarget.value })}
+            disabled={saving()}
+            data-testid="sync-settings-password"
+          />
+          <NumberField
+            label={t('label.settings-interval')}
+            min={1}
+            value={form().intervalSeconds}
+            error={validation.errorFor('intervalSeconds')}
+            onChange={intervalSeconds => edit({ intervalSeconds })}
+            disabled={saving()}
+            data-testid="sync-settings-interval"
+          />
+          {/* The batch size is an optional override behind a collapsed advanced
+            disclosure — the same affordance, in the same place in the form, as
+            site initialisation's (spec/startup/rules § initialisation). */}
+          <HStack justify="end">
+            <DisclosureToggle
+              expanded={showAdvanced()}
+              controls={ADVANCED_REGION_ID}
+              onClick={() => setShowAdvanced(previous => !previous)}
+              data-testid="sync-settings-advanced-toggle"
+            >
+              {showAdvanced()
+                ? t('label.hide-advanced-options')
+                : t('label.show-advanced-options')}
+            </DisclosureToggle>
+          </HStack>
+          <Show when={showAdvanced()}>
+            <div id={ADVANCED_REGION_ID}>
+              <NumberField
+                label={t('label.settings-batch-size')}
+                helperText={t('label.settings-batch-size-helper')}
+                min={1}
+                value={form().batchSize}
+                onChange={batchSize => edit({ batchSize })}
+                disabled={saving()}
+                data-testid="sync-settings-batch-size"
+              />
+            </div>
+          </Show>
+          <Show when={saved()}>
+            <Alert severity="success">{t('success.sync-settings')}</Alert>
+          </Show>
+          <Show when={saveError()}>
+            {error => (
+              <Alert severity="error">
+                <div>{error().message}</div>
+                <Show when={error().detail}>
+                  {detail => <ErrorDetails detail={detail()} />}
+                </Show>
+              </Alert>
+            )}
+          </Show>
+          <HStack justify="end" gap="md">
+            <Button
+              type="submit"
+              icon={<SaveIcon />}
+              loading={saving()}
+              data-testid="sync-settings-save"
+            >
+              {t('button.save')}
+            </Button>
+          </HStack>
         </Show>
-        <Show when={saved()}>
-          <Alert severity="success">{t('success.sync-settings')}</Alert>
-        </Show>
-        <Show when={saveError()}>
-          {error => (
-            <Alert severity="error">
-              <div>{error().message}</div>
-              <Show when={error().detail}>
-                {detail => <ErrorDetails detail={detail()} />}
-              </Show>
-            </Alert>
-          )}
-        </Show>
-        <HStack justify="end" gap="md">
-          <Button
-            type="submit"
-            icon={<SaveIcon />}
-            loading={saving()}
-            data-testid="sync-settings-save"
-          >
-            {t('button.save')}
-          </Button>
-        </HStack>
       </Stack>
     </form>
   );

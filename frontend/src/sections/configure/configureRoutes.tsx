@@ -37,6 +37,7 @@ const TestScannerPage = lazy(
   () => import('../settings/devices/TestScannerPage')
 );
 const SyncPage = lazy(() => import('./settings-pages/SyncPage'));
+const AppearancePage = lazy(() => import('./settings-pages/AppearancePage'));
 const SupportPage = lazy(() => import('./settings-pages/SupportPage'));
 const ConfigurationPage = lazy(
   () => import('./settings-pages/ConfigurationPage')
@@ -55,6 +56,7 @@ export const PAGE_ROUTES: Record<ConfigureSlug, () => JSX.Element> = {
     </>
   ),
   sync: onePage(SyncPage),
+  appearance: onePage(AppearancePage),
   'backups-support': onePage(SupportPage),
   configuration: onePage(ConfigurationPage),
   'health-supply-hub': onePage(HshPage),
