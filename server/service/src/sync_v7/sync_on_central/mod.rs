@@ -19,6 +19,7 @@ use crate::{
     apis::patient_v4::PatientV4,
     processors::ProcessorType,
     programs::patient::patient_updated::activate_patient_name_store_join,
+    request_log,
     service_provider::{ServiceContext, ServiceProvider},
     static_files::{StaticFile, StaticFileService},
     sync::{
@@ -66,7 +67,7 @@ pub async fn get_token(
     }
 
     let sp = service_provider.clone();
-    let (site, input) = tokio::task::spawn_blocking(move || {
+    let (site, input) = request_log::spawn_blocking(move || {
         let ctx = sp.basic_context()?;
 
         let site = get_site_by_name(&ctx.connection, &input.name)?
@@ -91,6 +92,7 @@ pub async fn get_token(
         if !valid {
             return Err(SyncError::InvalidSiteNameOrPassword);
         }
+        request_log::record_site(site.id);
 
         Ok((site, input))
     })
@@ -99,7 +101,7 @@ pub async fn get_token(
 
     let site = ensure_site_is_v7(&service_provider, site, &input).await?;
 
-    tokio::task::spawn_blocking(move || {
+    request_log::spawn_blocking(move || {
         let ctx = service_provider.basic_context()?;
 
         // name + password were verified above; relaxing here lets a site re-pair from a new machine.
@@ -293,6 +295,8 @@ fn validate(
 
     let site =
         get_site_by_token(&ctx.connection, &common.token)?.ok_or(SyncError::TokenNotFound)?;
+    // Before the checks below, so a refused request still names the site whose token it sent
+    request_log::record_site(site.id);
 
     // The token above already identified the site; the hardware-id match is the
     // relaxable part — bypassed by the relax flag or a multi device site.
@@ -361,6 +365,17 @@ fn sync_api_paused_error(remote_version: &Version) -> SyncError {
     }
 }
 
+/// Names the site whose token `common` carries in the request log, for a request that doesn't
+/// otherwise authenticate a site (the central user login check). Refuses nothing.
+pub fn record_v7_site_for_request_log(service_provider: &ServiceProvider, common: &Common) {
+    let Ok(ctx) = service_provider.basic_context() else {
+        return;
+    };
+    if let Ok(Some(site)) = get_site_by_token(&ctx.connection, &common.token) {
+        request_log::record_site(site.id);
+    }
+}
+
 /// Validate v7 bearer-token site auth for endpoints living outside this module's
 /// route scope (e.g. the tus file upload in the server crate). Same checks as
 /// every v7 endpoint; local to central's DB, no legacy server involved.
@@ -380,7 +395,7 @@ pub async fn download_file(
     input: download_file::Input,
     base_dir: String,
 ) -> Result<(actix_files::NamedFile, StaticFile), SyncError> {
-    tokio::task::spawn_blocking(move || {
+    request_log::spawn_blocking(move || {
         let (_site, ctx) = validate_unpaused(&service_provider, &common)?;
 
         log::info!(
@@ -411,7 +426,7 @@ pub async fn site_status(
     service_provider: Arc<ServiceProvider>,
     common: Common,
 ) -> status::Response {
-    tokio::task::spawn_blocking(move || {
+    request_log::spawn_blocking(move || {
         let (site, ctx) = validate(&service_provider, &common)?;
         let central_site_id = SourceSiteId::CurrentSiteId
             .get_id(&ctx.connection)?
@@ -433,7 +448,7 @@ pub async fn pull(
     common: Common,
     input: pull::Input,
 ) -> pull::Response {
-    tokio::task::spawn_blocking(move || {
+    request_log::spawn_blocking(move || {
         let (site, ctx) = validate_unpaused(&service_provider, &common)?;
 
         let base = if site.is_multi_device {
@@ -489,7 +504,7 @@ pub async fn patient_search(
     common: Common,
     input: patient_search::Input,
 ) -> patient_search::Response {
-    tokio::task::spawn_blocking(move || {
+    request_log::spawn_blocking(move || {
         let (_, ctx) = validate_unpaused(&service_provider, &common)?;
 
         let patient_search::Input {
@@ -603,7 +618,7 @@ pub async fn patient_data_for_site(
     common: Common,
     input: patient_data_for_site::Input,
 ) -> patient_data_for_site::Response {
-    tokio::task::spawn_blocking(move || {
+    request_log::spawn_blocking(move || {
         let (site, ctx) = validate_unpaused(&service_provider, &common)?;
 
         let patient_data_for_site::Input {
@@ -664,7 +679,7 @@ pub async fn push(
     input: push::Input,
 ) -> push::Response {
     let sp = service_provider.clone();
-    let (records_in_this_batch, remaining, site_id) = tokio::task::spawn_blocking(move || {
+    let (records_in_this_batch, remaining, site_id) = request_log::spawn_blocking(move || {
         let (site, ctx) = validate_unpaused(&sp, &common)?;
         let site_id = site.id;
 
@@ -721,6 +736,7 @@ fn spawn_integration(service_provider: Arc<ServiceProvider>, site_id: i32) {
         return;
     }
 
+    // Outlives the push that started it, so not part of that request's log line
     tokio::task::spawn_blocking(move || {
         set_site_lock(site_id, Some(SiteLockError::IntegrationInProgress));
         // Release the lock on every exit path, including a panic in integration —
@@ -981,6 +997,91 @@ mod tests {
 
         assert_eq!(output.site_id, 1);
         assert!(!output.token.is_empty());
+    }
+
+    /// #3385: central's request log names the site behind each sync request, refused ones
+    /// included, once the site has shown its password or token
+    #[actix_rt::test]
+    async fn the_request_log_names_the_site_that_sent_the_request() {
+        use crate::request_log::{self, RequestLogFields};
+
+        let (_, connection, connection_manager, _) = setup_all(
+            "the_request_log_names_the_site_that_sent_the_request",
+            MockDataInserts::none(),
+        )
+        .await;
+        test_util_set_is_central_server(true);
+        KeyValueStoreRepository::new(&connection)
+            .set_i32(KeyType::SettingsSyncSiteId, Some(CENTRAL_SITE_ID))
+            .unwrap();
+        test_site(&connection, None);
+        let sp = Arc::new(ServiceProvider::new(connection_manager));
+
+        async fn logged_site<F: std::future::Future>(f: F) -> Option<i32> {
+            let fields = RequestLogFields::default();
+            request_log::scope(fields.clone(), f).await;
+            fields.caller().site_id
+        }
+
+        let mut wrong_password = input();
+        wrong_password.password_sha256 = "wrong".to_string();
+        assert_eq!(
+            logged_site(get_token(sp.clone(), wrong_password)).await,
+            None
+        );
+
+        let fields = RequestLogFields::default();
+        let token = request_log::scope(fields.clone(), get_token(sp.clone(), input()))
+            .await
+            .unwrap()
+            .token;
+        assert_eq!(fields.caller().site_id, Some(1));
+
+        let common = Common {
+            token,
+            hardware_id: HARDWARE_ID.to_string(),
+            version: Version::from_package_json(),
+            app_name: "Open mSupply Desktop".to_string(),
+        };
+        let pull_input = || pull::Input {
+            cursor: 0,
+            batch_size: 10,
+            is_initialising: false,
+            filter: None,
+        };
+
+        // Through the blocking thread every v7 endpoint checks the token on
+        assert_eq!(
+            logged_site(pull(sp.clone(), common.clone(), pull_input())).await,
+            Some(1)
+        );
+        // Refused, but the token still says which site sent it
+        let wrong_hardware = Common {
+            hardware_id: "wrong_hw".to_string(),
+            ..common.clone()
+        };
+        assert_eq!(
+            logged_site(pull(sp.clone(), wrong_hardware, pull_input())).await,
+            Some(1)
+        );
+        let wrong_token = Common {
+            token: "wrong_token".to_string(),
+            ..common.clone()
+        };
+        assert_eq!(
+            logged_site(pull(sp.clone(), wrong_token.clone(), pull_input())).await,
+            None
+        );
+
+        // The user login check, which only looks the token up
+        assert_eq!(
+            logged_site(async { record_v7_site_for_request_log(&sp, &common) }).await,
+            Some(1)
+        );
+        assert_eq!(
+            logged_site(async { record_v7_site_for_request_log(&sp, &wrong_token) }).await,
+            None
+        );
     }
 
     #[actix_rt::test]
