@@ -101,13 +101,21 @@ export const StatusIndicator = (props: StatusIndicatorProps): JSX.Element => {
       when={showHistory()}
       fallback={<div class={statusClass(props.class)}>{row}</div>}
     >
+      {/* Named by its own words, with "Order history" before them in hidden
+          text: an aria-label of "Order history" alone hid the statuses the
+          button shows, so a voice user saying what they see ("click New")
+          couldn't reach it (WCAG 2.5.3 Label in Name, #3221). */}
       <Popover
         openOnHover
-        triggerLabel={t('label.order-history')}
         triggerClass={statusClass(props.class)}
         triggerTestId="status-crumbs"
         placement="top-start"
-        trigger={row}
+        trigger={
+          <>
+            <span class={styles.srOnly}>{t('label.order-history')}: </span>
+            {row}
+          </>
+        }
       >
         <div class={styles.history} data-testid="status-history">
           <p class={styles.historyTitle}>{t('label.order-history')}</p>

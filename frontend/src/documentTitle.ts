@@ -10,6 +10,7 @@ import { t, type LocaleKey } from './intl';
 import { navTrail } from './nav/navConfig';
 import { pluginScreenLabelKey } from './plugins/pluginPages';
 import { findLeafByPath } from './ui/layout/AppShell/navModel';
+import { pageForPath } from './sections/configure/configurePages';
 
 /**
  * "<Screen> | Open mSupply" — the screen leads, because a tab strip truncates
@@ -31,6 +32,8 @@ export const pageTitle = (screenKey: LocaleKey | undefined): string =>
 export const screenTitleKey = (relativePath: string): LocaleKey | undefined => {
   const trail = navTrail(relativePath);
   return (
+    // A Configure page is named by the page, not by the area (#3326).
+    pageForPath(relativePath)?.labelKey ??
     trail[trail.length - 1]?.labelKey ??
     findLeafByPath(relativePath)?.labelKey ??
     // A plugin-contributed page's own label, from the registry's plugin half

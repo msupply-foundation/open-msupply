@@ -7,7 +7,7 @@ import {
 } from 'solid-js';
 import type { Component } from 'solid-js';
 import { useLocation, useNavigate, useParams } from '@solidjs/router';
-import { graphqlFetch, reportPermissionDenied } from '@/api/graphql';
+import { graphqlFetch } from '@/api/graphql';
 import { gated } from '@/api/gated';
 import { isCentralServer } from '@/api/serverInfo';
 import { hasPermission } from '@/store/storeContext';
@@ -21,6 +21,7 @@ import { ContentFooter } from '@/ui/layout/ContentFooter/ContentFooter';
 import { ContentFooterActions } from '@/ui/layout/ContentFooter/ContentFooterActions';
 import { Tabs, TabList, TabPanel, type TabDef } from '@/ui/elements/tabs/Tabs';
 import { Button } from '@/ui/elements/buttons/Button';
+import { Alert } from '@/ui/elements/feedback/Alert';
 import { Dialog } from '@/ui/elements/feedback/Dialog';
 import { ConfirmDialog } from '@/ui/elements/feedback/ConfirmDialog';
 import { LabelledValue } from '@/ui/elements/typography/LabelledValue';
@@ -196,15 +197,15 @@ const EquipmentDetailView: Component = () => {
     navigate(listPath());
   };
 
-  const onDelete = () => {
-    // Deleting needs ASSET_MUTATE; without it the user is told rather than
-    // shown a dead control (OMS-REG-CCE-07.23).
-    if (!hasPermission('ASSET_MUTATE')) {
-      reportPermissionDenied(['AssetMutate']);
-      return;
-    }
-    setConfirmingDelete(true);
-  };
+  // Editing, saving and deleting all need ASSET_MUTATE (rules ›
+  // permissions). Without it the fields are closed and Delete and Save stay on
+  // screen, disabled with this reason beside them (ui-standards/validation §
+  // permission gating; the fields and Save OMS-REG-CCE-06.53, Delete
+  // OMS-REG-CCE-07.23).
+  const editReason = () =>
+    hasPermission('ASSET_MUTATE')
+      ? undefined
+      : t('messages.edit-equipment-not-allowed');
 
   // Print the asset's label (ui-surface S2, OMS-REG-CCE-01.5). Not gated on a
   // configured printer: an unconfigured one is an outcome the dialog explains,
@@ -321,27 +322,49 @@ const EquipmentDetailView: Component = () => {
                           : t('button.print-asset-label')}
                     </Button>
                   </HeaderButtons>
-                  {/* The catalogue item's identity — absent entirely for a
-                    non-catalogue asset, which has none (ui-surface S2). */}
-                  <Show when={record().catalogueItem}>
-                    {item => (
-                      <HeaderToolbar>
-                        <LabelledValue
-                          size="small"
-                          layout="inline"
-                          label={t('label.manufacturer')}
-                        >
-                          {item().manufacturer ?? ''}
-                        </LabelledValue>
-                        <LabelledValue
-                          size="small"
-                          layout="inline"
-                          label={t('label.model')}
-                        >
-                          {item().model}
-                        </LabelledValue>
-                      </HeaderToolbar>
-                    )}
+                  {/* The catalogue item's identity — absent for a non-catalogue
+                    asset, which has none (ui-surface S2) — and, without the
+                    asset change permission, the read-only notice: the page's
+                    fields, Save, Delete and documents are all closed, so it
+                    says why once, at the top (ui-standards/validation §
+                    permission gating; OMS-REG-CCE-06.53). */}
+                  <Show when={record().catalogueItem || editReason()}>
+                    <HeaderToolbar
+                      alert={
+                        <Show when={editReason()}>
+                          {reason => (
+                            <Alert
+                              severity="info"
+                              compact
+                              testId="no-edit-permission-notice"
+                            >
+                              {reason()}
+                            </Alert>
+                          )}
+                        </Show>
+                      }
+                    >
+                      <Show when={record().catalogueItem}>
+                        {item => (
+                          <>
+                            <LabelledValue
+                              size="small"
+                              layout="inline"
+                              label={t('label.manufacturer')}
+                            >
+                              {item().manufacturer ?? ''}
+                            </LabelledValue>
+                            <LabelledValue
+                              size="small"
+                              layout="inline"
+                              label={t('label.model')}
+                            >
+                              {item().model}
+                            </LabelledValue>
+                          </>
+                        )}
+                      </Show>
+                    </HeaderToolbar>
                   </Show>
                   {/* The tab strip claims the header's BOTTOM EDGE — a TabList as
                     the Header's last child (src/ui/CLAUDE.md), which is why
@@ -367,7 +390,9 @@ const EquipmentDetailView: Component = () => {
                       variant="danger"
                       icon={<TrashIcon />}
                       data-testid="delete-button"
-                      onClick={onDelete}
+                      disabled={!!editReason()}
+                      disabledReason={editReason()}
+                      onClick={() => setConfirmingDelete(true)}
                     >
                       {t('button.delete')}
                     </Button>
@@ -377,8 +402,9 @@ const EquipmentDetailView: Component = () => {
                     <Button
                       variant="primary"
                       data-testid="save-button"
+                      disabledReason={editReason()}
                       loading={saving()}
-                      disabled={!dirty() || saving()}
+                      disabled={!dirty() || saving() || !!editReason()}
                       onClick={() => setConfirmingSave(true)}
                     >
                       {t('button.save')}
@@ -396,7 +422,7 @@ const EquipmentDetailView: Component = () => {
                       form={draft()}
                       onChange={onChange}
                       isCentral={central()}
-                      disabled={saving()}
+                      disabled={saving() || editReason() !== undefined}
                     />
                   )}
                 </Show>
@@ -408,7 +434,7 @@ const EquipmentDetailView: Component = () => {
                       asset={record()}
                       form={draft()}
                       onChange={onChange}
-                      disabled={saving()}
+                      disabled={saving() || editReason() !== undefined}
                     />
                   )}
                 </Show>
@@ -424,6 +450,7 @@ const EquipmentDetailView: Component = () => {
               <TabPanel value="documents">
                 <DocumentsTab
                   asset={record()}
+                  editReason={editReason()}
                   onChanged={() => void refetch()}
                 />
               </TabPanel>

@@ -1,0 +1,345 @@
+# Configure › Master data › Master lists — the central server's master lists:
+# which items are on each list, and which stores (names) it is joined to. A
+# list is never deleted, only made inactive, so the list shows both.
+#
+# `storeId` is the entered store: it authorises the call (EDIT_CENTRAL_DATA in
+# that store) and scopes nothing.
+
+fragment CentralMasterListFields on CentralMasterListNode {
+  id
+  name
+  code
+  description
+  isActive
+  isDefaultPriceList
+  discountPercentage
+  isProgram
+  lineCount
+  nameCount
+}
+
+# Every list, inactive ones too, by name. `filter.text` is part of the name
+# or code; `filter.isActive` narrows to active or inactive lists.
+query centralMasterLists(
+  $storeId: String!
+  $filter: CentralMasterListFilterInput
+) {
+  centralServer {
+    masterList {
+      masterLists(storeId: $storeId, filter: $filter) {
+        totalCount
+        nodes {
+          ...CentralMasterListFields
+        }
+      }
+    }
+  }
+}
+
+# One list, for its record page; null when there is no list with that id.
+query centralMasterList($storeId: String!, $id: String!) {
+  centralServer {
+    masterList {
+      masterList(storeId: $storeId, id: $id) {
+        ...CentralMasterListFields
+      }
+    }
+  }
+}
+
+# Add a list (it starts active). The id is client-supplied (a fresh uuid). A
+# rejection names the rule it broke; a taken value says which field
+# (`UniqueValueViolation.field`: name or code).
+mutation insertCentralMasterList(
+  $storeId: String!
+  $input: InsertCentralMasterListInput!
+) {
+  centralServer {
+    masterList {
+      insertMasterList(storeId: $storeId, input: $input) {
+        __typename
+        ... on CentralMasterListNode {
+          id
+        }
+        ... on InsertCentralMasterListError {
+          error {
+            __typename
+            description
+            # A branch per rule, so the field a taken value concerns comes
+            # with it and every rule's typename stays in the generated type.
+            ... on UniqueValueViolation {
+              field
+            }
+            ... on CentralMasterListNameRequired {
+              __typename
+            }
+            ... on CentralMasterListDiscountOutOfRange {
+              __typename
+            }
+            ... on CentralMasterListDefaultPriceListTaken {
+              __typename
+            }
+            ... on RecordAlreadyExist {
+              __typename
+            }
+          }
+        }
+      }
+    }
+  }
+}
+
+# Change a list. A field left out keeps its saved value; `isActive: false`
+# makes it inactive (there is no delete).
+mutation updateCentralMasterList(
+  $storeId: String!
+  $input: UpdateCentralMasterListInput!
+) {
+  centralServer {
+    masterList {
+      updateMasterList(storeId: $storeId, input: $input) {
+        __typename
+        ... on CentralMasterListNode {
+          ...CentralMasterListFields
+        }
+        ... on UpdateCentralMasterListError {
+          error {
+            __typename
+            description
+            ... on UniqueValueViolation {
+              field
+            }
+            ... on CentralMasterListNameRequired {
+              __typename
+            }
+            ... on CentralMasterListDiscountOutOfRange {
+              __typename
+            }
+            ... on CentralMasterListDefaultPriceListTaken {
+              __typename
+            }
+            ... on CentralMasterListProtected {
+              __typename
+            }
+            ... on RecordNotFound {
+              __typename
+            }
+          }
+        }
+      }
+    }
+  }
+}
+
+# A page of the items on a list: searched, sorted and paged on the server.
+query centralMasterListLines(
+  $storeId: String!
+  $masterListId: String!
+  $page: PaginationInput
+  $filter: CentralMasterListLineFilterInput
+  $sort: CentralMasterListLineSortInput
+) {
+  centralServer {
+    masterList {
+      masterListLines(
+        storeId: $storeId
+        masterListId: $masterListId
+        page: $page
+        filter: $filter
+        sort: $sort
+      ) {
+        totalCount
+        nodes {
+          id
+          masterListId
+          itemId
+          itemCode
+          itemName
+          unit
+          pricePerUnit
+        }
+      }
+    }
+  }
+}
+
+mutation insertCentralMasterListLine(
+  $storeId: String!
+  $input: InsertCentralMasterListLineInput!
+) {
+  centralServer {
+    masterList {
+      insertMasterListLine(storeId: $storeId, input: $input) {
+        __typename
+        ... on CentralMasterListLineNode {
+          id
+        }
+        ... on InsertCentralMasterListLineError {
+          error {
+            __typename
+            description
+          }
+        }
+      }
+    }
+  }
+}
+
+# A line's price per unit — the only thing about a line that changes.
+mutation updateCentralMasterListLine(
+  $storeId: String!
+  $input: UpdateCentralMasterListLineInput!
+) {
+  centralServer {
+    masterList {
+      updateMasterListLine(storeId: $storeId, input: $input) {
+        __typename
+        ... on CentralMasterListLineNode {
+          id
+        }
+        ... on UpdateCentralMasterListLineError {
+          error {
+            __typename
+            description
+          }
+        }
+      }
+    }
+  }
+}
+
+mutation deleteCentralMasterListLine(
+  $storeId: String!
+  $input: DeleteCentralMasterListLineInput!
+) {
+  centralServer {
+    masterList {
+      deleteMasterListLine(storeId: $storeId, input: $input) {
+        __typename
+        ... on DeleteResponse {
+          id
+        }
+        ... on DeleteCentralMasterListLineError {
+          error {
+            __typename
+            description
+          }
+        }
+      }
+    }
+  }
+}
+
+# Every name the list is joined to, by name. In practice stores; a join to a
+# name that is not a store is listed too.
+query centralMasterListNameJoins($storeId: String!, $masterListId: String!) {
+  centralServer {
+    masterList {
+      masterListNameJoins(storeId: $storeId, masterListId: $masterListId) {
+        totalCount
+        nodes {
+          id
+          masterListId
+          nameId
+          nameCode
+          nameName
+          isStore
+          storeId
+          storeCode
+        }
+      }
+    }
+  }
+}
+
+mutation insertCentralMasterListNameJoin(
+  $storeId: String!
+  $input: InsertCentralMasterListNameJoinInput!
+) {
+  centralServer {
+    masterList {
+      insertMasterListNameJoin(storeId: $storeId, input: $input) {
+        __typename
+        ... on CentralMasterListNameJoinNode {
+          id
+        }
+        ... on InsertCentralMasterListNameJoinError {
+          error {
+            __typename
+            description
+          }
+        }
+      }
+    }
+  }
+}
+
+mutation deleteCentralMasterListNameJoin(
+  $storeId: String!
+  $input: DeleteCentralMasterListNameJoinInput!
+) {
+  centralServer {
+    masterList {
+      deleteMasterListNameJoin(storeId: $storeId, input: $input) {
+        __typename
+        ... on DeleteResponse {
+          id
+        }
+        ... on DeleteCentralMasterListNameJoinError {
+          error {
+            __typename
+            description
+          }
+        }
+      }
+    }
+  }
+}
+
+# The item picker for Add item: a page of active items matching the search.
+query masterListItemOptions(
+  $storeId: String!
+  $page: PaginationInput
+  $codeOrName: String
+) {
+  centralServer {
+    item {
+      items(
+        storeId: $storeId
+        page: $page
+        filter: { codeOrName: $codeOrName, isActive: true }
+        sort: { key: name }
+      ) {
+        totalCount
+        nodes {
+          id
+          code
+          name
+          unit {
+            id
+            name
+          }
+        }
+      }
+    }
+  }
+}
+
+# The store picker for Join store: every store (a site has tens, not
+# thousands), each with the name a join is made to.
+query masterListStoreOptions($storeId: String!) {
+  centralServer {
+    store {
+      stores(storeId: $storeId) {
+        totalCount
+        nodes {
+          id
+          code
+          name
+          nameId
+          isDisabled
+        }
+      }
+    }
+  }
+}

@@ -1,6 +1,14 @@
 import { hasTranslation, t, type LocaleKey } from '@/intl';
 import { isCalendarDate } from '@/intl/calendarDate';
 import { localisedDate, localisedDateTime } from '@/intl/formatDateTime';
+// The pure modules, not the domain's index: this file is logic only, and the
+// index brings the custom-field components with it.
+import { customFieldFormText } from '../customFields/display';
+import {
+  parseCustomField,
+  type CustomFieldDef,
+  type ParsedCustomField,
+} from '../customFields/parse';
 import type { ActivityLogFragment } from './activityLog.generated';
 
 // An entry's event type: which record's log it belongs to.
@@ -8,11 +16,19 @@ export type LogType = ActivityLogFragment['type'];
 
 // The Details column's lines from an entry's `from`/`to`; null when neither
 // side is a JSON object. A `moved` line is one line of a "Tender lines moved"
-// entry: the line's item code with its number before and after the move.
+// entry: the line's item code with its number before and after the move. A
+// `customField` line is one field of the record's custom fields, keyed by the
+// field's key (see `describeChange`'s `splitCustomFields`).
 export type ChangeLine =
-  | { key: string; kind: 'value'; value: unknown }
-  | { key: string; kind: 'changed'; before: unknown; after: unknown }
-  | { key: string; kind: 'removed'; before: unknown }
+  | { key: string; kind: 'value'; value: unknown; customField?: true }
+  | {
+      key: string;
+      kind: 'changed';
+      before: unknown;
+      after: unknown;
+      customField?: true;
+    }
+  | { key: string; kind: 'removed'; before: unknown; customField?: true }
   | {
       key: string;
       kind: 'moved';
@@ -80,14 +96,64 @@ const tryParseObject = (
 // already say in words.
 const HIDDEN_KEYS = new Set(['document-id']);
 
+// The key a record's custom fields are logged under: `custom_fields` from a
+// row logged as stored, `custom-fields` from one logged in kebab case.
+const CUSTOM_FIELDS_KEYS = new Set(['custom_fields', 'custom-fields']);
+
+const isRecordOrEmpty = (
+  value: unknown
+): value is Record<string, unknown> | null | undefined =>
+  value == null || isRecord(value);
+
+// A custom-fields value as one line per field that differs. The server diffs
+// a record's top-level keys only, so an entry carries the whole object on each
+// side; this is the comparison it didn't make. Null when either side isn't an
+// object, so the value reads as any other.
+const customFieldLines = (
+  before: unknown,
+  after: unknown
+): ChangeLine[] | null => {
+  if (!isRecordOrEmpty(before) || !isRecordOrEmpty(after)) return null;
+  const keys = new Set([
+    ...Object.keys(after ?? {}),
+    ...Object.keys(before ?? {}),
+  ]);
+  const lines: ChangeLine[] = [];
+  for (const key of keys) {
+    const was = before?.[key];
+    const now = after?.[key];
+    if (JSON.stringify(was) === JSON.stringify(now)) continue;
+    if (was != null && now != null)
+      lines.push({
+        key,
+        kind: 'changed',
+        before: was,
+        after: now,
+        customField: true,
+      });
+    else if (was != null)
+      lines.push({ key, kind: 'removed', before: was, customField: true });
+    else if (now != null)
+      lines.push({ key, kind: 'value', value: now, customField: true });
+  }
+  return lines;
+};
+
+/**
+ * An entry's `from`/`to` as Details lines (null when neither side is an
+ * object). `splitCustomFields` reads the record's custom fields as one line
+ * per field — for a log that can name each field from its definition — rather
+ * than as one value holding them all.
+ */
 export const describeChange = (
   from: string | null,
-  to: string | null
+  to: string | null,
+  options: { splitCustomFields?: boolean } = {}
 ): ChangeLine[] | null => {
   const fromObj = tryParseObject(from);
   const toObj = tryParseObject(to);
   // A deletion snapshot reads like a creation: the event label says which
-  if (!toObj) return fromObj ? describeChange(null, from) : null;
+  if (!toObj) return fromObj ? describeChange(null, from, options) : null;
 
   // `to` leads: the keys that name the record are written there first
   const keys = new Set([...Object.keys(toObj), ...Object.keys(fromObj ?? {})]);
@@ -98,6 +164,13 @@ export const describeChange = (
     const before = fromObj?.[key];
     const after = toObj[key];
     if (JSON.stringify(before) === JSON.stringify(after)) continue;
+    if (options.splitCustomFields && CUSTOM_FIELDS_KEYS.has(key)) {
+      const fields = customFieldLines(before, after);
+      if (fields) {
+        lines.push(...fields);
+        continue;
+      }
+    }
     const moved = key === 'lines' ? movedLines(key, before, after) : null;
     if (moved) lines.push(...moved);
     else if (before != null && after != null)
@@ -136,6 +209,41 @@ export const fieldLabel = (key: string): string => {
   const localeKey = `label.${key}` as LocaleKey;
   if (hasTranslation(localeKey)) return t(localeKey);
   return Object.hasOwn(LABEL_KEY, key) ? t(LABEL_KEY[key]!) : key;
+};
+
+// A log's custom-field definitions, by field key.
+export type CustomFieldLookup = ReadonlyMap<string, ParsedCustomField>;
+
+export const customFieldLookup = (
+  definitions: readonly CustomFieldDef[]
+): CustomFieldLookup =>
+  new Map(definitions.map(def => [def.key, parseCustomField(def)]));
+
+/**
+ * A custom-field line's label: the name its definition gives it, as the
+ * record's Custom fields tab shows it, else (a field the log has no
+ * definition for) its key.
+ */
+export const customFieldLabel = (
+  key: string,
+  fields: CustomFieldLookup | undefined
+): string => fields?.get(key)?.def.name ?? key;
+
+/**
+ * A custom-field line's value as the Custom fields tab reads it — an option by
+ * its name, a yes or no — else, with no definition, as any other value reads.
+ * (The tab's reader takes the record's whole custom-fields object and finds
+ * the field by its key, so the one value goes in under its key.)
+ */
+export const customFieldText = (
+  key: string,
+  value: unknown,
+  fields: CustomFieldLookup | undefined
+): string => {
+  const field = fields?.get(key);
+  return field
+    ? customFieldFormText(field, { [key]: value })
+    : valueText(key, value, undefined);
 };
 
 // The words for the coded values a tender's entries hold, by the detail's key:

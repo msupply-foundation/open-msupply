@@ -45,6 +45,8 @@ pub struct CurrencyRow {
 pub enum CurrencyUser {
     Invoice,
     PurchaseOrder,
+    /// A supplier's quote on a tender, which the evaluation converts at 1 in the home currency.
+    TenderQuote,
 }
 
 pub struct CurrencyRowRepository<'a> {
@@ -116,6 +118,7 @@ impl<'a> CurrencyRowRepository<'a> {
     pub fn used_by(&self, currency_id: &str) -> Result<Option<CurrencyUser>, RepositoryError> {
         use super::{
             invoice_row::invoice_with_links, purchase_order_row::purchase_order_with_links,
+            tender::tender_quote_row::tender_quote_with_links,
         };
         use diesel::dsl::exists;
         let mut guard = self.connection.lock();
@@ -134,6 +137,14 @@ impl<'a> CurrencyRowRepository<'a> {
         .get_result(connection)?
         {
             return Ok(Some(CurrencyUser::PurchaseOrder));
+        }
+        if diesel::select(exists(
+            tender_quote_with_links::table
+                .filter(tender_quote_with_links::currency_id.eq(currency_id)),
+        ))
+        .get_result(connection)?
+        {
+            return Ok(Some(CurrencyUser::TenderQuote));
         }
         Ok(None)
     }

@@ -45,21 +45,30 @@ async fn upload(
 ) -> HttpResponse {
     // The upload writes sensors, logs and breaches, so it needs the sensor mutations'
     // permission in the store it writes into
-    if let Err(error) = validate_store_resource_access(
+    let user = match validate_store_resource_access(
         &request,
         &service_provider,
         &auth_data,
         Resource::MutateSensor,
         &url_params.store_id,
     ) {
-        return auth_error_response(
-            error,
-            "You don't have permission to import fridge tag data in this store",
-        )
-        .error_response();
-    }
+        Ok(user) => user,
+        Err(error) => {
+            return auth_error_response(
+                error,
+                "You don't have permission to import fridge tag data in this store",
+            )
+            .error_response();
+        }
+    };
 
-    match upload_fridge_tag(form, url_params.into_inner(), &settings, &service_provider) {
+    match upload_fridge_tag(
+        form,
+        url_params.into_inner(),
+        &user.user_id,
+        &settings,
+        &service_provider,
+    ) {
         Ok(result) => HttpResponse::Ok().json(result),
         Err(error) => {
             log::error!("{}", format_error(&error.deref()));
@@ -72,6 +81,7 @@ async fn upload(
 fn upload_fridge_tag(
     UploadForm { file }: UploadForm,
     url_params: UrlParams,
+    user_id: &str,
     settings: &Settings,
     service_provider: &ServiceProvider,
 ) -> anyhow::Result<ReadSensor> {
@@ -81,8 +91,11 @@ fn upload_fridge_tag(
 
     let file_service = StaticFileService::new(&settings.server.base_dir)?;
 
-    let static_file =
-        file_service.move_temp_file(&file[0], &StaticFileCategory::Temporary, None)?;
+    let static_file = file_service.move_temp_file(
+        &file[0],
+        &StaticFileCategory::Temporary(user_id.to_string()),
+        None,
+    )?;
 
     ctx.connection
         .transaction_sync(|con| {

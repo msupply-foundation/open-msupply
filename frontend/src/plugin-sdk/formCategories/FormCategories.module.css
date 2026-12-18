@@ -26,7 +26,7 @@
   border: none;
   border-radius: var(--radius-pill);
   background: var(--bg-icon);
-  color: var(--secondary-main);
+  color: var(--secondary-text);
   font: inherit;
   cursor: pointer;
   transition: background-color var(--motion-fast) ease;

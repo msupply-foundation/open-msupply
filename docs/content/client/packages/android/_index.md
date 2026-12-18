@@ -32,7 +32,7 @@ Download and install Android studio (Ladybug at time of writing 15/11/24) (Instr
 
 Install NDK (26.1.10909125 at the time of writing on the 8/4/24) (Instructions [here](https://developer.android.com/studio/projects/install-ndk#specific-version))
 
-![omSupply Android NDK](./images/omSupply_android_ndk.png)
+![omSupply Android NDK](omSupply_android_ndk.png)
 
 ### 3. Add the required build targets to Rust
 
@@ -87,7 +87,7 @@ You should see a dropdown to select 'Default Gradle JDK'.
 That dropdown should have an option to use a JDK called '21.0.9-temurin' - select that one.
 Here's a screenshot of what that should look like (the sidebar shows you what you should click on to get to this part of the settings):
 
-![choosing OMS Android Gradle JDK](./images/choosing_OMS_Android_Gradle_JDK.png)
+![choosing OMS Android Gradle JDK](choosing_OMS_Android_Gradle_JDK.png)
 
 You may also see prompts in Android Studio to sync - keep an eye out for these and run the sync as needed.
 
@@ -296,13 +296,13 @@ Miss step 2 and the JS side's `registerPlugin('YourPlugin')` proxy throws `Unimp
 
 The current custom plugins:
 
-| Plugin            | Name           | Used by      | What it does                                                              |
-| ----------------- | -------------- | ------------ | ------------------------------------------------------------------------- |
-| `NativeApi`       | `NativeApi`    | old UI       | Server discovery, connection, log read, file save, database save          |
-| `HoneywellScanner`| `HoneywellScanner` | old UI  | Honeywell hardware barcode scanner                                        |
-| `SaveFilePlugin`  | `SaveFile`     | new front end | "Save as" through the SAF `ACTION_CREATE_DOCUMENT` picker                |
-| `PrintPlugin`     | `Print`        | new front end | Hands HTML to Android's `PrintManager` (the server can't render PDFs on a tablet — it drives headless Chrome) |
-| `ReadLogPlugin`   | `ReadLog`      | new front end | Reads `<filesDir>/logs/remote_server.log` for the pre-login "save log" affordance |
+| Plugin             | Name               | Used by       | What it does                                                                                                  |
+| ------------------ | ------------------ | ------------- | ------------------------------------------------------------------------------------------------------------- |
+| `NativeApi`        | `NativeApi`        | old UI        | Server discovery, connection, log read, file save, database save                                              |
+| `HoneywellScanner` | `HoneywellScanner` | old UI        | Honeywell hardware barcode scanner                                                                            |
+| `SaveFilePlugin`   | `SaveFile`         | new front end | "Save as" through the SAF `ACTION_CREATE_DOCUMENT` picker                                                     |
+| `PrintPlugin`      | `Print`            | new front end | Hands HTML to Android's `PrintManager` (the server can't render PDFs on a tablet — it drives headless Chrome) |
+| `ReadLogPlugin`    | `ReadLog`          | new front end | Reads `<filesDir>/logs/remote_server.log` for the pre-login "save log" affordance                             |
 
 The new front end (`frontend/` in this repo, built and bundled by `yarn stage-frontend` — see `server/README.md`, "Serving front-end") consumes these from its `frontend/src/platform/` modules, via `registerPlugin` against the page the embedded server serves. Its plugin needs are what drive this list, so check `frontend/src/platform/` when changing them.
 

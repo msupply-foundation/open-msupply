@@ -99,29 +99,61 @@ pub fn validate_auth(
         &ctx.get_override_user_id(),
         access_request,
     );
-    result.map_err(|err| {
-        let graphql_error = match err {
-            AuthError::Denied(kind) => match kind {
-                AuthDeniedKind::NotAuthenticated(_) => {
-                    StandardGraphqlError::Unauthenticated(format!("{kind:?}"))
-                }
-                AuthDeniedKind::InsufficientPermission {
-                    msg,
-                    required_permissions,
-                } => StandardGraphqlError::Forbidden(format!(
-                    "{}, Required permissions: {:?}, Store: {:?}",
-                    msg, required_permissions, access_request.store_id
-                )),
-                AuthDeniedKind::StoreNotActiveOnSite { store_id } => {
-                    StandardGraphqlError::Forbidden(format!(
-                        "Store is not active on this site, Store: {store_id}"
-                    ))
-                }
-            },
-            AuthError::InternalError(err) => StandardGraphqlError::InternalError(err),
-        };
-        graphql_error.extend()
-    })
+    result.map_err(|err| auth_error_to_gql_err(err, access_request))
+}
+
+fn auth_error_to_gql_err(
+    err: AuthError,
+    access_request: &ResourceAccessRequest,
+) -> async_graphql::Error {
+    let graphql_error = match err {
+        AuthError::Denied(kind) => match kind {
+            AuthDeniedKind::NotAuthenticated(_) => {
+                StandardGraphqlError::Unauthenticated(format!("{kind:?}"))
+            }
+            AuthDeniedKind::InsufficientPermission {
+                msg,
+                required_permissions,
+            } => StandardGraphqlError::Forbidden(format!(
+                "{}, Required permissions: {:?}, Store: {:?}",
+                msg, required_permissions, access_request.store_id
+            )),
+            AuthDeniedKind::StoreNotActiveOnSite { store_id } => StandardGraphqlError::Forbidden(
+                format!("Store is not active on this site, Store: {store_id}"),
+            ),
+        },
+        AuthError::InternalError(err) => StandardGraphqlError::InternalError(err),
+    };
+    graphql_error.extend()
+}
+
+/// Whether the user may use the resource, without refusing the request when they can't: for
+/// showing what a user can do, or holding back what only some users get. "No" covers both a
+/// missing permission and a write to a store hosted on another site, since that write is refused
+/// too, and so does a request that needs a standalone central server on any other site. A user
+/// who isn't signed in is still refused.
+pub fn has_access(ctx: &Context<'_>, access_request: &ResourceAccessRequest) -> Result<bool> {
+    if access_request.require_central_standalone && !CentralServerConfig::is_standalone_central() {
+        return Ok(false);
+    }
+
+    let service_provider = ctx.service_provider();
+    let service_ctx = service_provider.basic_context()?;
+
+    match service_provider.validation_service.validate(
+        &service_ctx,
+        ctx.get_auth_data(),
+        &ctx.get_auth_token(),
+        &ctx.get_override_user_id(),
+        access_request,
+    ) {
+        Ok(_) => Ok(true),
+        Err(AuthError::Denied(
+            AuthDeniedKind::InsufficientPermission { .. }
+            | AuthDeniedKind::StoreNotActiveOnSite { .. },
+        )) => Ok(false),
+        Err(err) => Err(auth_error_to_gql_err(err, access_request)),
+    }
 }
 
 pub fn list_error_to_gql_err(err: ListError) -> async_graphql::Error {

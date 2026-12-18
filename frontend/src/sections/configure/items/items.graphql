@@ -1,0 +1,197 @@
+# Configure › Master data › Items — every item on the central server, active
+# and inactive, not narrowed to what a store sees. `storeId` is the entered
+# store: it authorises the call (EDIT_CENTRAL_DATA in that store) and scopes
+# nothing.
+
+# One page of the list. Paged, searched and sorted on the server: a central
+# server can hold thousands of items.
+query centralItems(
+  $storeId: String!
+  $page: PaginationInput
+  $filter: CentralItemFilterInput
+  $sort: CentralItemSortInput
+) {
+  centralServer {
+    item {
+      items(storeId: $storeId, page: $page, filter: $filter, sort: $sort) {
+        totalCount
+        nodes {
+          id
+          code
+          name
+          type
+          isActive
+          unit {
+            id
+            name
+          }
+        }
+      }
+    }
+  }
+}
+
+fragment CentralItemRecord on CentralItemNode {
+  id
+  code
+  name
+  type
+  isActive
+  unitId
+  unit {
+    id
+    name
+  }
+  defaultPackSize
+  venCategory
+  strength
+  isVaccine
+  vaccineDoses
+  volumePerPack
+  restrictedLocationTypeId
+  universalCode
+  categories {
+    id
+    name
+    isDeleted
+  }
+  warnings {
+    id
+    warningId
+    priority
+    warning {
+      id
+      code
+      warningText
+    }
+  }
+  directions {
+    id
+    directions
+    priority
+  }
+}
+
+# One item, for its page; `null` when there is none.
+query centralItem($storeId: String!, $id: String!) {
+  centralServer {
+    item {
+      item(storeId: $storeId, id: $id) {
+        ...CentralItemRecord
+      }
+    }
+  }
+}
+
+# The units, for the Add item dialog's unit picker.
+query centralItemUnits($storeId: String!) {
+  centralServer {
+    unit {
+      units(storeId: $storeId) {
+        nodes {
+          id
+          name
+          index
+          isActive
+        }
+      }
+    }
+  }
+}
+
+# Everything the item page's pickers offer, in one call: all small lists.
+query centralItemPickers($storeId: String!) {
+  centralServer {
+    unit {
+      units(storeId: $storeId) {
+        nodes {
+          id
+          name
+          index
+          isActive
+        }
+      }
+    }
+    locationType {
+      locationTypes(storeId: $storeId) {
+        nodes {
+          id
+          code
+          name
+        }
+      }
+    }
+    itemCategory {
+      categories(storeId: $storeId) {
+        nodes {
+          id
+          name
+          isDeleted
+        }
+      }
+    }
+    itemWarning {
+      warnings(storeId: $storeId) {
+        nodes {
+          id
+          code
+          warningText
+        }
+      }
+    }
+    store {
+      stores(storeId: $storeId) {
+        nodes {
+          id
+          code
+          name
+          isDisabled
+        }
+      }
+    }
+  }
+}
+
+# Add an item. The id is client-supplied (a fresh uuid). A rejection is an
+# error object whose `__typename` names the rule it broke (itemEditor.ts maps
+# it to the field it concerns).
+mutation insertCentralItem($storeId: String!, $input: InsertCentralItemInput!) {
+  centralServer {
+    item {
+      insertItem(storeId: $storeId, input: $input) {
+        __typename
+        ... on CentralItemNode {
+          id
+        }
+        ... on CentralItemError {
+          error {
+            __typename
+            description
+          }
+        }
+      }
+    }
+  }
+}
+
+# Change an item. A field left out keeps its saved value, so each card sends
+# only its own changed fields. Its type cannot change; there is no delete: an
+# item is made inactive.
+mutation updateCentralItem($storeId: String!, $input: UpdateCentralItemInput!) {
+  centralServer {
+    item {
+      updateItem(storeId: $storeId, input: $input) {
+        __typename
+        ... on CentralItemNode {
+          id
+        }
+        ... on CentralItemError {
+          error {
+            __typename
+            description
+          }
+        }
+      }
+    }
+  }
+}

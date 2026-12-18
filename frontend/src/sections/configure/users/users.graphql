@@ -1,0 +1,267 @@
+# Configure › Access › Users — the central server's users, the stores each can
+# log in to and their permissions in each store (#3326).
+#
+# `storeId` is the entered store: it authorises the call (a server admin with
+# EDIT_CENTRAL_DATA there) and scopes nothing. A store being given, taken away
+# or set up is named inside `input`.
+
+fragment CentralUserRow on CentralUserNode {
+  id
+  username
+  firstName
+  lastName
+  isActive
+  stores {
+    storeId
+    code
+    name
+    isDefault
+  }
+}
+
+fragment CentralUserDetail on CentralUserNode {
+  id
+  username
+  email
+  language
+  firstName
+  lastName
+  phoneNumber
+  jobTitle
+  isActive
+  isProtected
+  stores {
+    storeId
+    code
+    name
+    isDefault
+    permissions
+  }
+}
+
+# The list: paged, searched, filtered and sorted on the server (a site can have
+# hundreds of users). Inactive users come back too unless the filter says not.
+query centralUsers(
+  $storeId: String!
+  $page: PaginationInput
+  $filter: CentralUserFilterInput
+  $sort: CentralUserSortInput
+) {
+  centralServer {
+    user {
+      users(storeId: $storeId, page: $page, filter: $filter, sort: $sort) {
+        totalCount
+        nodes {
+          ...CentralUserRow
+        }
+      }
+    }
+  }
+}
+
+# One user, for their page. `null` for a user never saved, or deleted.
+query centralUser($storeId: String!, $id: String!) {
+  centralServer {
+    user {
+      user(storeId: $storeId, id: $id) {
+        ...CentralUserDetail
+      }
+    }
+  }
+}
+
+# Every permission that can be given in a store (store access is not one: having
+# the store is having it).
+query centralUserPermissionTypes($storeId: String!) {
+  centralServer {
+    user {
+      permissionTypes(storeId: $storeId)
+    }
+  }
+}
+
+# Every store, for the store filter and for giving a user another store.
+query centralUserStoreOptions($storeId: String!) {
+  centralServer {
+    store {
+      stores(storeId: $storeId) {
+        nodes {
+          id
+          code
+          name
+          isDisabled
+        }
+      }
+    }
+  }
+}
+
+mutation insertCentralUser($storeId: String!, $input: InsertCentralUserInput!) {
+  centralServer {
+    user {
+      insertUser(storeId: $storeId, input: $input) {
+        __typename
+        ... on CentralUserNode {
+          id
+        }
+        ... on SaveCentralUserError {
+          error {
+            __typename
+            description
+          }
+        }
+      }
+    }
+  }
+}
+
+# A field left out keeps its saved value: the same mutation changes the details
+# and makes the user inactive or active again.
+mutation updateCentralUser($storeId: String!, $input: UpdateCentralUserInput!) {
+  centralServer {
+    user {
+      updateUser(storeId: $storeId, input: $input) {
+        __typename
+        ... on CentralUserNode {
+          ...CentralUserDetail
+        }
+        ... on SaveCentralUserError {
+          error {
+            __typename
+            description
+          }
+        }
+      }
+    }
+  }
+}
+
+mutation setCentralUserPassword(
+  $storeId: String!
+  $input: SetCentralUserPasswordInput!
+) {
+  centralServer {
+    user {
+      setUserPassword(storeId: $storeId, input: $input) {
+        __typename
+        ... on CentralUserNode {
+          id
+        }
+        ... on SaveCentralUserError {
+          error {
+            __typename
+            description
+          }
+        }
+      }
+    }
+  }
+}
+
+mutation deleteCentralUser($storeId: String!, $input: DeleteCentralUserInput!) {
+  centralServer {
+    user {
+      deleteUser(storeId: $storeId, input: $input) {
+        __typename
+        ... on DeleteResponse {
+          id
+        }
+        ... on SaveCentralUserError {
+          error {
+            __typename
+            description
+          }
+        }
+      }
+    }
+  }
+}
+
+mutation grantCentralUserStoreAccess(
+  $storeId: String!
+  $input: GrantCentralUserStoreAccessInput!
+) {
+  centralServer {
+    user {
+      grantUserStoreAccess(storeId: $storeId, input: $input) {
+        __typename
+        ... on CentralUserNode {
+          ...CentralUserDetail
+        }
+        ... on CentralUserStoreAccessError {
+          error {
+            __typename
+            description
+          }
+        }
+      }
+    }
+  }
+}
+
+mutation revokeCentralUserStoreAccess(
+  $storeId: String!
+  $input: CentralUserStoreInput!
+) {
+  centralServer {
+    user {
+      revokeUserStoreAccess(storeId: $storeId, input: $input) {
+        __typename
+        ... on CentralUserNode {
+          ...CentralUserDetail
+        }
+        ... on CentralUserStoreAccessError {
+          error {
+            __typename
+            description
+          }
+        }
+      }
+    }
+  }
+}
+
+mutation setCentralUserDefaultStore(
+  $storeId: String!
+  $input: CentralUserStoreInput!
+) {
+  centralServer {
+    user {
+      setUserDefaultStore(storeId: $storeId, input: $input) {
+        __typename
+        ... on CentralUserNode {
+          ...CentralUserDetail
+        }
+        ... on CentralUserStoreAccessError {
+          error {
+            __typename
+            description
+          }
+        }
+      }
+    }
+  }
+}
+
+# Replaces the user's permissions in the store with the ones given.
+mutation setCentralUserStorePermissions(
+  $storeId: String!
+  $input: SetCentralUserStorePermissionsInput!
+) {
+  centralServer {
+    user {
+      setUserStorePermissions(storeId: $storeId, input: $input) {
+        __typename
+        ... on CentralUserNode {
+          ...CentralUserDetail
+        }
+        ... on SetCentralUserStorePermissionsError {
+          error {
+            __typename
+            description
+          }
+        }
+      }
+    }
+  }
+}

@@ -48,11 +48,20 @@ export interface KeyAction {
   readonly shortcut?: Shortcut;
   readonly run: () => void;
   /**
-   * Inert AND unlisted while true. One field, because the spec has no
-   * listed-but-inert action — and a disabled dialog Save must still be visible
-   * with its badge, which is the button's business, not the registry's.
+   * Inert AND unlisted while true — the action is not available here (a record
+   * read-only, a list still loading; KB-R1). A disabled dialog Save must still
+   * be visible with its badge, which is the button's business, not the
+   * registry's.
    */
   readonly disabled?: () => boolean;
+  /**
+   * The reason the action is withheld for want of a permission, or undefined
+   * while the user has it (KB-R3). Unlike `disabled`, the action stays LISTED:
+   * the palette shows it as unavailable with this reason (KB-P6), and its
+   * shortcut is claimed but runs nothing, so the key can't fall through to an
+   * action beneath. `disabled` wins when both apply.
+   */
+  readonly disabledReason?: () => string | undefined;
   /**
    * Unregister. An OWNED action cleans itself up; this is for the ownerless
    * case (a bare call in a test), matching createFocusTarget's contract.
@@ -91,6 +100,11 @@ export type KeyActionSpec = (ListedSpec | UnlistedSpec) & {
    * cannot compile and silently freeze at its creation-time value.
    */
   disabled?: () => boolean;
+  /**
+   * MUST be an accessor, like `disabled`. Pass the same text as the control's
+   * own `disabledReason`, so the palette and the button give one reason.
+   */
+  disabledReason?: () => string | undefined;
 };
 
 // Insertion-ordered by construction, which gives last-registered-first
@@ -128,6 +142,9 @@ export const createAction = (spec: KeyActionSpec): KeyAction => {
     ...(spec.keywords !== undefined ? { keywords: spec.keywords } : {}),
     ...(spec.shortcut !== undefined ? { shortcut: spec.shortcut } : {}),
     ...(disabled !== undefined ? { disabled } : {}),
+    ...(spec.disabledReason !== undefined
+      ? { disabledReason: spec.disabledReason }
+      : {}),
     run: spec.run,
     dispose: () => registry.delete(action),
   };
@@ -184,6 +201,9 @@ export const resolveShortcut = (
     // evaluating one per registered binding per character typed is work nobody
     // asked for. Order is otherwise identical: a disabled action still declines
     // the binding and the search continues to the rung beneath it.
+    //
+    // A withheld action (`disabledReason`) is NOT skipped: it still claims its
+    // key (KB-R3), and the dispatcher declines to run it.
     if (!matches(action.shortcut, event)) continue;
     if (action.disabled?.() === true) continue;
     return action;
@@ -235,6 +255,7 @@ if (import.meta.env.DEV && typeof window !== 'undefined') {
       name: action.name === undefined ? '(unlisted)' : actionName(action),
       shortcut: action.shortcut,
       disabled: action.disabled?.() === true,
+      disabledReason: action.disabledReason?.(),
       run: action.run,
     }));
 }
@@ -269,10 +290,14 @@ export const createAddAction = (spec: {
   name: LocaleKey;
   run: () => void;
   disabled?: () => boolean;
+  disabledReason?: () => string | undefined;
 }): KeyAction =>
   createAction({
     name: spec.name,
     shortcut: ALT_N,
     run: spec.run,
     ...(spec.disabled !== undefined ? { disabled: spec.disabled } : {}),
+    ...(spec.disabledReason !== undefined
+      ? { disabledReason: spec.disabledReason }
+      : {}),
   });

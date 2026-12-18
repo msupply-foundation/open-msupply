@@ -21,15 +21,29 @@ vi.mock('../../api/serverInfo', () => ({
 }));
 
 const { navConfig } = await import('../../nav/navConfig');
-const { gateNav, routeAccess } = await import('../../nav/navGates');
+const { gateNav, routeAccess: navRouteAccess } =
+  await import('../../nav/navGates');
+const { CONFIGURE_PAGES, offeredPages, pageAccess, pageForPath } =
+  await import('@/sections/configure/configurePages');
 
-const PATH = 'manage/custom-fields';
-
-const offeredPaths = () =>
-  gateNav(navConfig).flatMap(item => [
+// The menu's destinations plus the Configure pages (#3326), where this screen
+// moved from Manage; a Configure page's URL is judged by the Configure
+// registry.
+const offeredPaths = () => [
+  ...gateNav(navConfig).flatMap(item => [
     item.path,
     ...(item.children ?? []).map(child => child.path),
-  ]);
+  ]),
+  ...offeredPages().map(page => `configure/${page.slug}`),
+];
+const routeAccess = (path: string) => {
+  const page = pageForPath(path);
+  return page ? pageAccess(page) : navRouteAccess(path);
+};
+const configureEntry = (path: string) =>
+  CONFIGURE_PAGES.find(page => `configure/${page.slug}` === path);
+
+const PATH = 'configure/custom-fields';
 
 beforeEach(() => {
   state.central = false;
@@ -37,13 +51,13 @@ beforeEach(() => {
 });
 
 describe('only a server admin on the central server reaches it (OMS-REG-CF-02.1)', () => {
-  it('registers the destination in the Manage group', () => {
-    const manage = navConfig.find(item => item.path === 'manage');
-    const entry = manage?.children?.find(child => child.path === PATH);
+  it('registers the page in Configure › All stores', () => {
+    const entry = configureEntry(PATH);
+    expect(entry?.group).toBe('all-stores');
     expect(entry?.labelKey).toBe('custom-fields');
     // Admin plumbing hides like a capability rather than refusing like a
     // permission gate (spec/navigation § central administration).
-    expect(entry?.gate).toBe('centralAdmin');
+    expect(entry?.gates).toEqual(['centralAdmin']);
   });
 
   it('withholds the nav entry on a remote site, admin or not', () => {

@@ -70,8 +70,9 @@ pub trait InvoiceLineServiceTrait: Sync + Send {
         store_id: &str,
         item_id: &str,
         invoice_id: &str,
+        include_available_stock: bool,
     ) -> Result<(Vec<DraftStockOutLine>, DraftStockOutItemData), ListError> {
-        get_draft_stock_out_lines(ctx, store_id, item_id, invoice_id)
+        get_draft_stock_out_lines(ctx, store_id, item_id, invoice_id, include_available_stock)
     }
 
     // Stock out: Outbound Shipment/Supplier Return/Prescription

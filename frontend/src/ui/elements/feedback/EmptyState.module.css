@@ -25,7 +25,7 @@
   margin: 0;
   font-size: var(--text-xl);
   font-weight: var(--weight-bold);
-  color: var(--gray-light);
+  color: var(--gray-main);
 }
 
 /* Message + CTA on ONE line (matching the current app): the body line, then the

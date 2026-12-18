@@ -34,7 +34,7 @@
   display: flex;
   align-items: center;
   gap: var(--space-2);
-  color: var(--gray-light);
+  color: var(--gray-main);
   font-size: var(--text-sm);
   font-weight: var(--weight-medium);
 }
@@ -54,12 +54,22 @@
   white-space: nowrap;
 }
 
+/* The trigger's "Order history:" prefix, read but not shown. */
+.srOnly {
+  position: absolute;
+  inline-size: 1px;
+  block-size: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
 .step[data-reached] {
   color: var(--text-body);
 }
 
 .step[data-current] {
-  color: var(--primary-main);
+  color: var(--primary-text);
   font-weight: var(--weight-bold);
 }
 
@@ -89,7 +99,7 @@
 
 @keyframes step-arrive-colour {
   from {
-    color: var(--gray-light);
+    color: var(--gray-main);
   }
 }
 

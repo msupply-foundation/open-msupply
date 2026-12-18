@@ -239,3 +239,206 @@ export type StockLinesResult = {
 export const StockLines = {
   query: "query stockLines($storeId: String!, $filter: StockLineFilterInput, $sort: [StockLineSortInput!], $page: PaginationInput) {\n  stockLines(storeId: $storeId, filter: $filter, sort: $sort, page: $page) {\n    ... on StockLineConnector {\n      __typename\n      totalCount\n      nodes {\n        ...StockLineRow\n      }\n    }\n  }\n}\n\nfragment StockLineRow on StockLineNode {\n  id\n  itemId\n  itemName\n  batch\n  expiryDate\n  manufactureDate\n  packSize\n  totalNumberOfPacks\n  availableNumberOfPacks\n  costPricePerPack\n  sellPricePerPack\n  onHold\n  supplierName\n  locationName\n  volumePerPack\n  totalVolume\n  location {\n    id\n    code\n    name\n  }\n  vvmStatus {\n    id\n    description\n  }\n  item {\n    id\n    code\n    unitName\n    isVaccine\n    doses\n    masterLists(storeId: $storeId) {\n      id\n      name\n    }\n  }\n  manufacturer(storeId: $storeId) {\n    id\n    name\n  }\n  campaign {\n    id\n    name\n  }\n}",
 } as TypedDocument<StockLinesResult, StockLinesVariables>;
+
+export type StockLineGroupsVariables = {
+  storeId: string;
+  filter?: {
+    expiryDate?: {
+    equalTo?: string | null;
+    beforeOrEqualTo?: string | null;
+    afterOrEqualTo?: string | null;
+  } | null;
+    id?: {
+    equalTo?: string | null;
+    equalAny?: Array<string> | null;
+    notEqualTo?: string | null;
+    equalAnyOrNull?: Array<string> | null;
+    notEqualAll?: Array<string> | null;
+  } | null;
+    code?: {
+    equalTo?: string | null;
+    like?: string | null;
+    startsWith?: string | null;
+  } | null;
+    name?: {
+    equalTo?: string | null;
+    like?: string | null;
+    startsWith?: string | null;
+  } | null;
+    isAvailable?: boolean | null;
+    itemCodeOrName?: {
+    equalTo?: string | null;
+    like?: string | null;
+    startsWith?: string | null;
+  } | null;
+    search?: {
+    equalTo?: string | null;
+    like?: string | null;
+    startsWith?: string | null;
+  } | null;
+    itemId?: {
+    equalTo?: string | null;
+    equalAny?: Array<string> | null;
+    notEqualTo?: string | null;
+    equalAnyOrNull?: Array<string> | null;
+    notEqualAll?: Array<string> | null;
+  } | null;
+    locationId?: {
+    equalTo?: string | null;
+    equalAny?: Array<string> | null;
+    notEqualTo?: string | null;
+    equalAnyOrNull?: Array<string> | null;
+    notEqualAll?: Array<string> | null;
+  } | null;
+    vvmStatusId?: {
+    equalTo?: string | null;
+    equalAny?: Array<string> | null;
+    notEqualTo?: string | null;
+    equalAnyOrNull?: Array<string> | null;
+    notEqualAll?: Array<string> | null;
+  } | null;
+    storeId?: {
+    equalTo?: string | null;
+    equalAny?: Array<string> | null;
+    notEqualTo?: string | null;
+    equalAnyOrNull?: Array<string> | null;
+    notEqualAll?: Array<string> | null;
+  } | null;
+    hasPacksInStore?: boolean | null;
+    location?: {
+    name?: {
+    equalTo?: string | null;
+    like?: string | null;
+    startsWith?: string | null;
+  } | null;
+    code?: {
+    equalTo?: string | null;
+    like?: string | null;
+    startsWith?: string | null;
+  } | null;
+    codeOrName?: {
+    equalTo?: string | null;
+    like?: string | null;
+    startsWith?: string | null;
+  } | null;
+    onHold?: boolean | null;
+    assignedToAsset?: boolean | null;
+    storeId?: {
+    equalTo?: string | null;
+    equalAny?: Array<string> | null;
+    notEqualTo?: string | null;
+    equalAnyOrNull?: Array<string> | null;
+    notEqualAll?: Array<string> | null;
+  } | null;
+    id?: {
+    equalTo?: string | null;
+    equalAny?: Array<string> | null;
+    notEqualTo?: string | null;
+    equalAnyOrNull?: Array<string> | null;
+    notEqualAll?: Array<string> | null;
+  } | null;
+    locationTypeId?: {
+    equalTo?: string | null;
+    equalAny?: Array<string> | null;
+    notEqualTo?: string | null;
+    equalAnyOrNull?: Array<string> | null;
+    notEqualAll?: Array<string> | null;
+  } | null;
+  } | null;
+    masterList?: {
+    id?: {
+    equalTo?: string | null;
+    equalAny?: Array<string> | null;
+    notEqualTo?: string | null;
+    equalAnyOrNull?: Array<string> | null;
+    notEqualAll?: Array<string> | null;
+  } | null;
+    name?: {
+    equalTo?: string | null;
+    like?: string | null;
+    startsWith?: string | null;
+  } | null;
+    code?: {
+    equalTo?: string | null;
+    like?: string | null;
+    startsWith?: string | null;
+  } | null;
+    description?: {
+    equalTo?: string | null;
+    like?: string | null;
+    startsWith?: string | null;
+  } | null;
+    existsForName?: {
+    equalTo?: string | null;
+    like?: string | null;
+    startsWith?: string | null;
+  } | null;
+    existsForNameId?: {
+    equalTo?: string | null;
+    equalAny?: Array<string> | null;
+    notEqualTo?: string | null;
+    equalAnyOrNull?: Array<string> | null;
+    notEqualAll?: Array<string> | null;
+  } | null;
+    existsForStoreId?: {
+    equalTo?: string | null;
+    equalAny?: Array<string> | null;
+    notEqualTo?: string | null;
+    equalAnyOrNull?: Array<string> | null;
+    notEqualAll?: Array<string> | null;
+  } | null;
+    isProgram?: boolean | null;
+    itemId?: {
+    equalTo?: string | null;
+    equalAny?: Array<string> | null;
+    notEqualTo?: string | null;
+    equalAnyOrNull?: Array<string> | null;
+    notEqualAll?: Array<string> | null;
+  } | null;
+  } | null;
+    isActive?: boolean | null;
+    isProgramStockLine?: boolean | null;
+    campaignId?: {
+    equalTo?: string | null;
+    equalAny?: Array<string> | null;
+    notEqualTo?: string | null;
+    equalAnyOrNull?: Array<string> | null;
+    notEqualAll?: Array<string> | null;
+  } | null;
+    onHold?: boolean | null;
+    isExpired?: boolean | null;
+  } | null;
+  sort?: Array<{
+    key: "itemName" | "itemCode" | "lineCount" | "stockOnHand" | "availableStockOnHand" | "totalValue";
+    desc?: boolean | null;
+  }> | null;
+  lineSort?: Array<{
+    key: "expiryDate" | "manufactureDate" | "numberOfPacks" | "itemCode" | "itemName" | "batch" | "packSize" | "supplierName" | "locationCode" | "costPricePerPack" | "sellPricePerPack" | "vvmStatusThenExpiry" | "campaign" | "onHold";
+    desc?: boolean | null;
+  }> | null;
+  page?: {
+    first?: number | null;
+    offset?: number | null;
+  } | null;
+};
+
+export type StockLineGroupsResult = {
+  stockLineGroups: ({
+  __typename: "StockLineGroupConnector";
+} & {
+  totalCount: number;
+  nodes: Array<{
+  itemId: string;
+  stockOnHand: number;
+  availableStockOnHand: number;
+  totalValue: number;
+  lines: {
+  nodes: Array<StockLineRowFragment>;
+};
+}>;
+});
+};
+
+export const StockLineGroups = {
+  query: "query stockLineGroups($storeId: String!, $filter: StockLineFilterInput, $sort: [StockLineGroupSortInput!], $lineSort: [StockLineSortInput!], $page: PaginationInput) {\n  stockLineGroups(storeId: $storeId, filter: $filter, sort: $sort, page: $page) {\n    ... on StockLineGroupConnector {\n      __typename\n      totalCount\n      nodes {\n        itemId\n        stockOnHand\n        availableStockOnHand\n        totalValue\n        lines(sort: $lineSort) {\n          nodes {\n            ...StockLineRow\n          }\n        }\n      }\n    }\n  }\n}\n\nfragment StockLineRow on StockLineNode {\n  id\n  itemId\n  itemName\n  batch\n  expiryDate\n  manufactureDate\n  packSize\n  totalNumberOfPacks\n  availableNumberOfPacks\n  costPricePerPack\n  sellPricePerPack\n  onHold\n  supplierName\n  locationName\n  volumePerPack\n  totalVolume\n  location {\n    id\n    code\n    name\n  }\n  vvmStatus {\n    id\n    description\n  }\n  item {\n    id\n    code\n    unitName\n    isVaccine\n    doses\n    masterLists(storeId: $storeId) {\n      id\n      name\n    }\n  }\n  manufacturer(storeId: $storeId) {\n    id\n    name\n  }\n  campaign {\n    id\n    name\n  }\n}",
+} as TypedDocument<StockLineGroupsResult, StockLineGroupsVariables>;

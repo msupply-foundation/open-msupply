@@ -37,7 +37,12 @@ export type NavCapability =
   | 'vaccineModule'
   | 'central'
   | 'centralAdmin'
-  | 'standaloneCentralAdmin';
+  | 'standaloneCentralAdmin'
+  // A user who may edit central data (EDIT_CENTRAL_DATA in the entered store)
+  // on a central server that owns its central data — the Configure area's
+  // central-record pages (Units, Currencies, Items…), which edit records that
+  // legacy mSupply would otherwise own.
+  | 'standaloneCentralData';
 
 export type NavItem = {
   labelKey: LocaleKey;
@@ -86,6 +91,17 @@ export type NavItem = {
    */
   cmdkKey?: LocaleKey;
 };
+
+/** The Configure area's own address (#3326). */
+export const CONFIGURE_PATH = 'configure';
+
+/**
+ * The addresses Configure took over: the old Settings page, and the Manage and
+ * Programs sections. App.tsx redirects each old page to its Configure page
+ * (the registry's `legacyPath`s, every one under one of these), so they stay
+ * the host's: plugin validation reserves them like the registry's own paths.
+ */
+export const CONFIGURE_LEGACY_PATHS = ['settings', 'manage', 'programs'];
 
 export const navConfig: NavItem[] = [
   // Home — the store root itself (see the empty-path note above). `label.home`
@@ -263,18 +279,6 @@ export const navConfig: NavItem[] = [
     ],
   },
   {
-    labelKey: 'programs',
-    path: 'programs',
-    gate: 'central',
-    children: [
-      {
-        labelKey: 'label.programs-immunisations',
-        path: 'programs/immunisations',
-        gate: 'vaccineModule',
-      },
-    ],
-  },
-  {
     labelKey: 'catalogue',
     path: 'catalogue',
     children: [
@@ -294,70 +298,17 @@ export const navConfig: NavItem[] = [
     ],
   },
   {
-    labelKey: 'manage',
-    path: 'manage',
-    gate: 'central',
-    children: [
-      { labelKey: 'stores', path: 'manage/stores' },
-      {
-        labelKey: 'indicators-demographics',
-        path: 'manage/indicators-demographics',
-        gate: 'vaccineModule',
-      },
-      {
-        labelKey: 'global-preferences',
-        path: 'manage/global-preferences',
-      },
-      {
-        // The same register as Cold chain › Equipment, unscoped by store — so
-        // it takes the same read permission. Without it the entry offers a
-        // real screen to a user whose first query the server refuses.
-        labelKey: 'manage-equipment',
-        path: 'manage/equipment',
-        gate: 'vaccineModule',
-        permission: 'ASSET_QUERY',
-      },
-      { labelKey: 'label.activities', path: 'manage/campaigns' },
-      {
-        labelKey: 'custom-fields',
-        path: 'manage/custom-fields',
-        gate: 'centralAdmin',
-      },
-      { labelKey: 'sites', path: 'manage/sites', gate: 'centralAdmin' },
-      {
-        labelKey: 'central-data',
-        path: 'manage/central-data',
-        gate: 'standaloneCentralAdmin',
-      },
-      {
-        labelKey: 'reports',
-        path: 'manage/reports',
-        gate: 'centralAdmin',
-        // Shares `labelKey` with the top-level Reports destination, and a
-        // server admin is offered both — two identical palette rows going to
-        // different screens. The menu's column tells them apart; the palette
-        // needs the name to.
-        cmdkKey: 'cmdk.goto-manage-reports',
-      },
-      {
-        labelKey: 'sync-message',
-        path: 'manage/sync-message',
-        gate: 'centralAdmin',
-      },
-      { labelKey: 'plugins', path: 'manage/plugins', gate: 'centralAdmin' },
-      {
-        labelKey: 'help-documents',
-        path: 'manage/help-documents',
-        gate: 'centralAdmin',
-      },
-    ],
-  },
-  {
     labelKey: 'reports',
     path: 'reports',
     permission: 'REPORT',
   },
-  { labelKey: 'settings', path: 'settings' },
+  // Configure (#3326): settings and centrally managed data in one place. It
+  // replaced the Settings entry and the Manage and Programs sections; its
+  // pages, their gates and the redirects from those old addresses are the
+  // Configure registry's (src/sections/configure/configurePages.ts). Open to
+  // every user — Preferences and Devices are for anyone signed in. It takes
+  // the whole page: ShellLayout draws no menu or bottom bar around it.
+  { labelKey: 'configure', path: CONFIGURE_PATH },
   { labelKey: 'help', path: 'help' },
 ];
 

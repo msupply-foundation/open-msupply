@@ -196,11 +196,11 @@ circle.line {
 }
 
 .tooltipName[data-series='0'] {
-  color: var(--secondary-main);
+  color: var(--secondary-text);
 }
 
 .tooltipName[data-series='1'] {
-  color: var(--primary-main);
+  color: var(--primary-text);
 }
 
 .tooltipName[data-series='2'] {
