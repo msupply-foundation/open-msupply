@@ -6,12 +6,12 @@ use graphql_core::{
     },
     standard_graphql_error::{
         StandardGraphqlError::{self, InternalError},
-        validate_auth,
+        has_access, validate_auth,
     },
 };
 use repository::TenderRow;
 use service::{
-    auth::{AuthDeniedKind, AuthError, Resource, ResourceAccessRequest},
+    auth::{Resource, ResourceAccessRequest},
     tender::{ConfirmTenderError as ServiceError, ConfirmTenderInput as ServiceInput},
 };
 
@@ -146,17 +146,7 @@ pub fn get_tender_confirm_permission(
     let service_provider = ctx.service_provider();
     let service_context = service_provider.context(store_id.to_string(), user.user_id)?;
 
-    let has_ability = match service_provider.validation_service.validate(
-        &service_context,
-        ctx.get_auth_data(),
-        &ctx.get_auth_token(),
-        &ctx.get_override_user_id(),
-        &confirm_access(store_id),
-    ) {
-        Ok(_) => true,
-        Err(AuthError::Denied(AuthDeniedKind::InsufficientPermission { .. })) => false,
-        Err(error) => return Err(InternalError(format!("{error:?}")).extend()),
-    };
+    let has_ability = has_access(ctx, &confirm_access(store_id))?;
 
     let own_tender_blocked = match service_provider.tender_service.own_tender_confirm_blocked(
         &service_context,

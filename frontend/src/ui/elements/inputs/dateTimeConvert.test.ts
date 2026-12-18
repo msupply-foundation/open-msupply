@@ -3,6 +3,7 @@ import { setLocale } from '../../../intl';
 import { SUPPORTED_LOCALES } from '../../../intl/locales';
 import { calendarDateToInstant } from '../../../intl/calendarDate';
 import {
+  dayPeriodAria,
   addDays,
   defaultDateFormat,
   formatCalendarDate,
@@ -246,5 +247,48 @@ describe('OMS-REG-I18N-01.42 — dates typed in the locale’s own digits', () =
     } finally {
       setLocale('en');
     }
+  });
+});
+
+// Kobalte gives the AM/PM segment aria-valuenow="PM" over 0–59, which is
+// invalid ARIA (axe aria-valid-attr-value, #3221). It reads 0/1 instead.
+describe('dayPeriodAria — the AM/PM segment as a 0/1 spin button', () => {
+  it('reads 0 for a morning hour and 1 for an afternoon one', () => {
+    expect(dayPeriodAria('dayPeriod', 9)).toEqual({
+      'aria-valuemin': 0,
+      'aria-valuemax': 1,
+      'aria-valuenow': 0,
+    });
+    expect(dayPeriodAria('dayPeriod', 12)['aria-valuenow']).toBe(1);
+    expect(dayPeriodAria('dayPeriod', 23)['aria-valuenow']).toBe(1);
+  });
+
+  it('leaves the value out while there is no time', () => {
+    expect(dayPeriodAria('dayPeriod', undefined)['aria-valuenow']).toBe(
+      undefined
+    );
+  });
+
+  it('adds nothing to the hour and minute segments', () => {
+    expect(dayPeriodAria('hour', 9)).toEqual({});
+    expect(dayPeriodAria('minute', 9)).toEqual({});
+  });
+});
+
+describe('OMS-REG-INV-03.112 — digits typed with no separators', () => {
+  it('reads them by the format’s widths, with a four- or two-digit year', () => {
+    expect(parseDateInput('01012020')).toBe('2020-01-01');
+    expect(parseDateInput('010120')).toBe('2020-01-01');
+    expect(parseDateInput('31122030')).toBe('2030-12-31');
+    expect(parseDateInput('20200102', 'yyyy/MM/dd')).toBe('2020-01-02');
+    expect(parseDateInput('01022020', 'MM/dd/yyyy')).toBe('2020-01-02');
+    expect(parseDateInput('102026', 'MMM yyyy')).toBe('2026-10-01');
+  });
+
+  it('refuses any other length and an impossible day', () => {
+    expect(parseDateInput('0101202')).toBeUndefined();
+    expect(parseDateInput('1012020')).toBeUndefined();
+    expect(parseDateInput('2020')).toBeUndefined();
+    expect(parseDateInput('31022020')).toBeUndefined();
   });
 });

@@ -35,11 +35,7 @@ import { routerBase } from './nav/storeRelativePath';
 import { DashboardPage } from './sections/dashboard';
 import { stocktakesRoutes } from './sections/stocktakes';
 import { stockMovementsRoutes } from './sections/stock-movements';
-import {
-  customersRoutes,
-  suppliersRoutes,
-  facilityRegisterRoutes,
-} from './sections/names';
+import { customersRoutes, suppliersRoutes } from './sections/names';
 import { locationsRoutes } from './sections/locations';
 import { customerReturnsRoutes } from './sections/customer-returns';
 import { supplierReturnsRoutes } from './sections/supplier-returns';
@@ -63,19 +59,10 @@ import { coldChainEquipmentRoutes } from './sections/cold-chain-equipment';
 import { prescriptionsRoutes } from './sections/prescriptions';
 import { prescriptionRequestsRoutes } from './sections/prescription-requests';
 import { masterListsRoutes } from './sections/master-lists';
-import { campaignsRoutes } from './sections/campaigns';
-import { manageReportsRoutes } from './sections/manage-reports';
 import { reportsRoutes } from './sections/reports';
-import { settingsRoutes } from './sections/settings';
-import { sitesRoutes } from './sections/sites';
-import { centralDataRoutes } from './sections/central-data';
-import { helpRoutes, helpDocumentsRoutes } from './sections/help';
-import { globalPreferencesRoutes } from './sections/global-preferences';
-import { customFieldsRoutes } from './sections/custom-fields';
-import { demographicsRoutes } from './sections/demographics';
-import { immunisationProgramsRoutes } from './sections/immunisation-programs';
-import { syncMessageRoutes } from './sections/sync-message';
-import { pluginManagementRoutes } from './sections/plugin-management';
+import { helpRoutes } from './sections/help';
+import { configureRoutes, ConfigureRedirect } from './sections/configure';
+import { CONFIGURE_REDIRECTS } from './sections/configure/configurePages';
 import { ShellLayout } from './nav/ShellLayout';
 import { EntryPage } from './nav/EntryPage';
 import { LoginPage } from './auth/LoginPage';
@@ -142,30 +129,16 @@ const sectionRoutes: Record<string, () => JSX.Element> = {
   // only in whether the list is pinned to the active store (spec/cold-chain-
   // equipment › rules § the two destinations).
   'cold-chain/equipment': coldChainEquipmentRoutes,
-  'manage/equipment': coldChainEquipmentRoutes,
   'cold-chain/sensors': coldChainSensorsRoutes,
   'cold-chain/monitoring': coldChainMonitoringRoutes,
   'dispensary/dispensing': prescriptionsRoutes,
   'dispensary/prescription-request': prescriptionRequestsRoutes,
   reports: reportsRoutes,
-  settings: settingsRoutes,
-  'manage/sites': sitesRoutes,
-  'manage/central-data': centralDataRoutes,
-  'manage/global-preferences': globalPreferencesRoutes,
   help: helpRoutes,
-  'manage/campaigns': campaignsRoutes,
-  'manage/reports': manageReportsRoutes,
-  'manage/help-documents': helpDocumentsRoutes,
-  'manage/custom-fields': customFieldsRoutes,
-  'manage/indicators-demographics': demographicsRoutes,
-  // The central server's immunisation catalogue (spec/immunisation-programs):
-  // the program list and each program's course list, under Programs.
-  'programs/immunisations': immunisationProgramsRoutes,
-  'manage/sync-message': syncMessageRoutes,
-  'manage/plugins': pluginManagementRoutes,
-  // The central server's facility register (spec/names S5) — the third list
-  // over the name entity, under Manage rather than a store-scoped section.
-  'manage/stores': facilityRegisterRoutes,
+  // Settings, the Manage section and Programs › Immunisations, gathered into
+  // one area (#3326) with its own page registry and index
+  // (sections/configure/configurePages.ts).
+  configure: configureRoutes,
 };
 
 /**
@@ -346,9 +319,10 @@ export const App: Component = () => {
                       than the screen the user asked for. */}
                       <Route
                         /* The shared constant, not a literal: validate.ts
-                         reserves this path against plugin pages through the
-                         same export, so the redirect and the reservation
-                         cannot drift apart. */
+                         * reserves this path against plugin pages through the
+                         * same export, so the redirect and the reservation
+                         * cannot drift apart.
+                         */
                         path={`/${DASHBOARD_LEGACY_PATH}`}
                         component={DashboardRedirect}
                       />
@@ -363,6 +337,22 @@ export const App: Component = () => {
                         path={`/${DISPENSING_LEGACY_PATH}`}
                         component={DispensingRedirect}
                       />
+                      {/* The addresses Configure took over (#3326) — each old
+                      page, and any record beneath it, lands on its Configure
+                      page. Derived from the Configure registry, whose
+                      redirect paths sit under CONFIGURE_LEGACY_PATHS, which
+                      plugin validation reserves. */}
+                      <For each={CONFIGURE_REDIRECTS}>
+                        {redirect => (
+                          <Route
+                            path={[
+                              `/${redirect.from}`,
+                              `/${redirect.from}/*rest`,
+                            ]}
+                            component={ConfigureRedirect(redirect.to)}
+                          />
+                        )}
+                      </For>
                       <For each={Object.entries(sectionRoutes)}>
                         {([path, routes]) => (
                           <Route path={`/${path}`}>{routes()}</Route>
@@ -394,11 +384,13 @@ export const App: Component = () => {
                         {route => (
                           <Route
                             /* Exact path AND everything below it: paths below a
-                             page are the page's own to interpret (sdk-contract
-                             § Paths) — a plugin's record screen at
-                             `.../count/item-7` must mount the page, not fall
-                             through to the not-found catch-all the highlight
-                             and tab title already disown. */
+                             * page are the page's own to interpret
+                             * (sdk-contract § Paths) — a plugin's record
+                             * screen at `.../count/item-7` must mount the
+                             * page, not fall through to the not-found
+                             * catch-all the highlight and tab title already
+                             * disown.
+                             */
                             path={[`/${route.path}`, `/${route.path}/*`]}
                             component={route.Component}
                           />

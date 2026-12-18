@@ -1,0 +1,89 @@
+# Configure › Master data › Location types — the kinds of storage location
+# (fridge, freezer, room temperature) with the temperature range each keeps.
+#
+# `storeId` is the entered store: it authorises the call (EDIT_CENTRAL_DATA in
+# that store) and scopes nothing.
+query centralLocationTypes($storeId: String!) {
+  centralServer {
+    locationType {
+      locationTypes(storeId: $storeId) {
+        totalCount
+        nodes {
+          id
+          code
+          name
+          minTemperature
+          maxTemperature
+        }
+      }
+    }
+  }
+}
+
+# Add a location type. The id is client-supplied (a fresh uuid). A rejection's
+# `__typename` names the rule it broke (locationTypeEditor.ts maps it).
+mutation insertCentralLocationType(
+  $storeId: String!
+  $input: InsertCentralLocationTypeInput!
+) {
+  centralServer {
+    locationType {
+      insertLocationType(storeId: $storeId, input: $input) {
+        __typename
+        ... on CentralLocationTypeNode {
+          id
+        }
+        ... on InsertCentralLocationTypeError {
+          error {
+            __typename
+            description
+          }
+        }
+      }
+    }
+  }
+}
+
+# Change a location type. A field left out keeps its saved value.
+mutation updateCentralLocationType(
+  $storeId: String!
+  $input: UpdateCentralLocationTypeInput!
+) {
+  centralServer {
+    locationType {
+      updateLocationType(storeId: $storeId, input: $input) {
+        __typename
+        ... on CentralLocationTypeNode {
+          id
+        }
+        ... on UpdateCentralLocationTypeError {
+          error {
+            __typename
+            description
+          }
+        }
+      }
+    }
+  }
+}
+
+# Delete a location type — refused while a location, item, item variant or
+# requisition line refers to it (CentralLocationTypeInUse).
+mutation deleteCentralLocationType($storeId: String!, $id: String!) {
+  centralServer {
+    locationType {
+      deleteLocationType(storeId: $storeId, id: $id) {
+        __typename
+        ... on DeleteResponse {
+          id
+        }
+        ... on DeleteCentralLocationTypeError {
+          error {
+            __typename
+            description
+          }
+        }
+      }
+    }
+  }
+}

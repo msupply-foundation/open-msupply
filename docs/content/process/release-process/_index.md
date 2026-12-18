@@ -21,17 +21,17 @@ On top of managing the milestone and creating the release, the release team will
 
 ## Daily bug triage
 
-Bugs are created with the `needs daily triage` and `needs triage` labels. Each day, someone from the release team should review all bugs with the `needs daily triage` label assigned.
+Bugs are created with the `needs triage` label. The Priority field may already be set, by the issue triage skill or when the issue was created, but that doesn't mean the release team has looked at the bug. Each day, someone from the release team should read all new bugs with a Priority of High or Urgent.
 
 If the bug is critical and requires a hot fix:
-- The `Severity: Hotfix` label should be assigned
+- The Priority field should be set to Urgent
 - Milestone should be assigned (either patch or current RC)
 - A team should be assigned to implement the fix immediately
-- Both the `needs daily triage` and `needs triage` labels should be removed
+- The `needs triage` label should be removed
 
-For non-critical bugs:
-- Assign a preliminary severity label to help the triage team
-- Remove the `needs daily triage` label, keep `needs triage`
+For other High priority bugs:
+- Check the Priority and milestone are right for the current release
+- Keep `needs triage`
 - The bug will be properly triaged by the triage team at the next weekly meeting
 
 

@@ -35,7 +35,7 @@
 
 .navBtn:hover {
   background: color-mix(in srgb, var(--secondary-main) 12%, transparent);
-  color: var(--secondary-main);
+  color: var(--secondary-text);
 }
 
 .navBtn:focus-visible {
@@ -108,7 +108,7 @@
 }
 
 .pickCell[data-selected] {
-  background: var(--secondary-main);
+  background: var(--secondary-fill);
   color: var(--primary-contrast);
   font-weight: var(--weight-semibold);
 }
@@ -173,7 +173,7 @@
 
 /* Selected: brand fill, contrast text. */
 .day[data-selected] {
-  background: var(--secondary-main);
+  background: var(--secondary-fill);
   color: var(--primary-contrast);
   font-weight: var(--weight-semibold);
 }
@@ -186,7 +186,7 @@
 
 .day[data-range-start],
 .day[data-range-end] {
-  background: var(--secondary-main);
+  background: var(--secondary-fill);
   color: var(--primary-contrast);
   font-weight: var(--weight-semibold);
 }

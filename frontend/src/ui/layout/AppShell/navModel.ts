@@ -8,7 +8,6 @@ import {
   ThermometerIcon,
   FileIcon,
   CatalogueIcon,
-  SlidersIcon,
   ReportsIcon,
   SettingsIcon,
   HelpIcon,
@@ -66,11 +65,9 @@ const SECTION_ICONS: Record<string, Component<IconProps>> = {
   distribution: TruckIcon,
   dispensary: CustomersIcon,
   'cold-chain': ThermometerIcon,
-  programs: FileIcon,
   catalogue: CatalogueIcon,
-  manage: SlidersIcon,
   reports: ReportsIcon,
-  settings: SettingsIcon,
+  configure: SettingsIcon,
   help: HelpIcon,
 };
 
@@ -91,7 +88,7 @@ export const sectionIconForPath = (
 // everything else scrolls in the upper list. Reports stays in the upper list,
 // as its last entry (spec/chrome § sidebar order: … Dispensary · Reports ·
 // Catalogue).
-const LOWER_IDS = new Set(['catalogue', 'manage', 'settings', 'help']);
+const LOWER_IDS = new Set(['catalogue', 'configure', 'help']);
 
 const toNavItem = (item: NavConfigItem): NavItem => ({
   // `id` names the entry (menu highlight, `nav-<id>` testid); `to` routes it.

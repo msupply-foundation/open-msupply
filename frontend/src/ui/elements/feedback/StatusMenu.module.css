@@ -108,7 +108,7 @@
   flex-shrink: 0;
   justify-content: center;
   inline-size: 1rem;
-  color: var(--secondary-main);
+  color: var(--secondary-text);
 }
 
 .indicator {

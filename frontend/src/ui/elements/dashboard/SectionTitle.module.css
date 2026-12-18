@@ -6,7 +6,7 @@
   font-size: var(--text-xs);
   font-weight: var(--weight-medium);
   line-height: var(--line-tight);
-  color: var(--secondary-main);
+  color: var(--secondary-text);
 }
 
 /* Leading box icon — inherits the title colour, sized to the text. */

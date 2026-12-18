@@ -44,7 +44,7 @@ add an arm to.
 |---|------|--------------|
 | 1 | `repository/src/migrations/v3_00_00/add_widget_table.rs` *(new)* | `CREATE TABLE widget` (no changelog enum change needed — see step 1) |
 | 2 | `repository/src/migrations/v3_00_00/mod.rs` | register the migration fragment |
-| 3 | `repository/src/db_diesel/widget_row.rs` *(new)* | `table!`, `WidgetRow`, `WidgetRowRepository`, `Upsert`/`Delete` impls |
+| 3 | `repository/src/db_diesel/widget_row.rs` *(new)* | `table!`, `WidgetRow`, `WidgetRowRepository` (with a soft delete), `Upsert` impl |
 | 4 | `repository/src/db_diesel/mod.rs` | `pub mod widget_row;` + `pub use widget_row::*;` |
 | 5 | `repository/src/db_diesel/changelog/changelog.rs` | add `Widget` to the `ChangelogTableName` enum |
 | 6 | `repository/src/db_diesel/changelog/generate_changelog.rs` | `impl WidgetRow { fn generate_changelog(..) }` |
@@ -52,7 +52,7 @@ add an arm to.
 | 8 | `repository/src/db_diesel/changelog/batch_query.rs` | add `Widget(WidgetRow)` to the `Row` enum **and** a `fetch_rows_for_table` arm (for push) |
 | 9 | `repository/src/syncv7/integration_order.rs` | insert `Widget` into `INTEGRATION_ORDER` in FK order |
 | 10 | `service/src/sync_v7/serde.rs` | add arms to `serialize()` (push) and `deserialize()` (pull) |
-| 11 | `service/src/sync_v7/validate_translate_integrate.rs` | add a `translate_delete()` arm (if the table supports deletes) |
+| 11 | `service/src/sync_v7/validate_translate_integrate.rs` | add the table to `translate_delete()` (an arm only if it hard deletes) |
 | 12 | `repository/src/migrations/v3_00_00/seed_sync_request_<table>.rs` *(new — only if v7 sites already exist)* | seed a `sync_request` (via `helpers::seed_sync_request_for_table`) so already-migrated sites re-pull historic rows |
 
 Two compile-time/test guards will tell you if you missed something:
@@ -90,7 +90,8 @@ impl MigrationFragment for Migrate {
                 id TEXT NOT NULL PRIMARY KEY,
                 name TEXT NOT NULL,
                 store_id TEXT REFERENCES store(id),
-                created_datetime {DATETIME} NOT NULL
+                created_datetime {DATETIME} NOT NULL,
+                deleted_datetime {DATETIME}
             );
             "#
         )?;
@@ -145,11 +146,14 @@ impl Migration for V3_00_00 {
 
 ## Step 2 — Row definition & repository
 
+`widget` soft deletes. For how to choose and write a table's delete, see
+[Soft vs hard delete](../soft-vs-hard-delete/).
+
 `repository/src/db_diesel/widget_row.rs` *(new file)*
 
 ```rust
 use crate::{
-    ChangelogRepository, ChangelogSyncType, Delete, RepositoryError, RowActionType, RowOrId,
+    ChangelogRepository, ChangelogSyncType, RepositoryError, RowActionType, RowOrId,
     SourceSiteId, StorageConnection, Upsert,
 };
 use chrono::NaiveDateTime;
@@ -162,6 +166,7 @@ table! {
         name -> Text,
         store_id -> Nullable<Text>,
         created_datetime -> Timestamp,
+        deleted_datetime -> Nullable<Timestamp>,
     }
 }
 
@@ -175,6 +180,7 @@ pub struct WidgetRow {
     pub name: String,
     pub store_id: Option<String>,
     pub created_datetime: NaiveDateTime,
+    pub deleted_datetime: Option<NaiveDateTime>,
 }
 
 pub struct WidgetRowRepository<'a> {
@@ -225,18 +231,37 @@ impl<'a> WidgetRowRepository<'a> {
             .load(self.connection.lock().connection())?)
     }
 
-    pub fn _delete(&self, id: &str) -> Result<(), RepositoryError> {
-        diesel::delete(widget::table.filter(widget::id.eq(id)))
+    // Soft delete: keep the row and set `deleted_datetime`. Like `_upsert_one`,
+    // this is the raw DB write only — no changelog.
+    pub fn _mark_deleted(&self, id: &str) -> Result<(), RepositoryError> {
+        diesel::update(widget::table.filter(widget::id.eq(id)))
+            .set(widget::deleted_datetime.eq(Some(chrono::Utc::now().naive_utc())))
             .execute(self.connection.lock().connection())?;
+        Ok(())
+    }
+
+    // The public soft delete. A soft delete syncs as an upsert, so the
+    // changelog row is an Upsert, not a Delete.
+    pub fn mark_deleted(&self, id: &str) -> Result<(), RepositoryError> {
+        self._mark_deleted(id)?;
+        let changelog = WidgetRow::generate_changelog(
+            RowOrId::Id(id),
+            self.connection,
+            RowActionType::Upsert,
+            SourceSiteId::CurrentSiteId,
+        )?;
+        ChangelogRepository::new(self.connection).insert(&changelog)?;
         Ok(())
     }
 }
 
 // --- Sync traits -----------------------------------------------------------
-// `Upsert`/`Delete` are how the sync integration writes rows. The crucial bit
-// is the `ChangelogSyncType` match: V7 hands you a fully-formed changelog row
+// `Upsert` is how the sync integration writes rows. The crucial bit is the
+// `ChangelogSyncType` match: V7 hands you a fully-formed changelog row
 // (already classified upstream), V5/V6 asks you to generate one. A V7-only
 // table still implements both arms — the V5/V6 arm is just unused.
+// `widget` soft deletes, so its deletes sync as upserts too and it has no
+// `Delete` impl.
 
 impl Upsert for WidgetRow {
     fn upsert_sync(
@@ -266,7 +291,31 @@ impl Upsert for WidgetRow {
         )
     }
 }
+```
 
+Wire the module into `repository/src/db_diesel/mod.rs`:
+
+```rust
+pub mod widget_row;      // alphabetical with the other `pub mod *_row;`
+// ...
+pub use widget_row::*;   // alphabetical with the other re-exports
+```
+
+### If the table hard deletes
+
+`widget` soft deletes, which suits most tables. Only hard delete if it's safe for your table,
+as Soft vs hard delete explains. For a hard delete, leave out `deleted_datetime` and the two
+`mark_deleted` functions, add `Delete` to the imports, and add these instead:
+
+```rust
+// In `WidgetRowRepository`:
+pub fn _delete(&self, id: &str) -> Result<(), RepositoryError> {
+    diesel::delete(widget::table.filter(widget::id.eq(id)))
+        .execute(self.connection.lock().connection())?;
+    Ok(())
+}
+
+// After the `Upsert` impl:
 #[derive(Debug, Clone)]
 pub struct WidgetRowDelete(pub String);
 impl Delete for WidgetRowDelete {
@@ -297,19 +346,6 @@ impl Delete for WidgetRowDelete {
     }
 }
 ```
-
-Wire the module into `repository/src/db_diesel/mod.rs`:
-
-```rust
-pub mod widget_row;      // alphabetical with the other `pub mod *_row;`
-// ...
-pub use widget_row::*;   // alphabetical with the other re-exports
-```
-
-> **Hard vs soft delete.** The example above is a hard delete. Many central tables (e.g.
-> `campaign`) instead carry a `deleted_datetime` column and "delete" by upserting with that
-> set (`mark_deleted`). If you go soft-delete, you don't implement `Delete` — you just
-> upsert. Pick based on how the table behaves elsewhere.
 
 ---
 
@@ -524,15 +560,21 @@ let upsert = match table_name {
 ## Step 7 — V7 delete translation
 
 `service/src/sync_v7/validate_translate_integrate.rs` → `translate_delete()` maps a
-`ChangelogTableName` + record id to a boxed `Delete`. If your table supports hard deletes, add
-an arm:
+`ChangelogTableName` + record id to a boxed `Delete`. The match has no catch-all, so every
+table needs an entry.
+
+`widget` soft deletes, so its deletes sync as upserts and never reach here. Add it to the list
+under `// Tables without a delete translator / do not delete`:
+
+```rust
+| ChangelogTableName::Widget
+```
+
+If your table hard deletes, add an arm instead:
 
 ```rust
 ChangelogTableName::Widget => Box::new(WidgetRowDelete(id)),
 ```
-
-If your table is **soft-delete only** (no `Delete` impl), it never produces a delete
-changelog, so you don't add anything here — but confirm that's actually true for your table.
 
 ---
 
@@ -620,7 +662,7 @@ cd server
 cargo nextest run integration_order        # FK order / completeness guard
 cargo nextest run sync_v7                   # V7 sync tests
 cargo build --features postgres             # catches missing enum arms
-cargo nextest run --features postgres migration_3_00_00   # migrations actually run on PG
+cargo nextest run -p repository --features postgres   # repository tests, incl. migrations, on PG
 ```
 
 The compiler is your friend here: a missing `Row` / `serialize` / `deserialize` /
@@ -631,8 +673,8 @@ the rest. If those four pass, the table is fully wired for V7.
 
 - **Copying the old `ALTER TYPE changelog_table_name ADD VALUE` from a pre-v3 migration** —
   green on SQLite, and the Postgres *build* is fine too; it fails when migrations actually
-  run, because v3 dropped that type. Caught by `cargo nextest run --features postgres
-  migration_3_00_00`, which is why that test is in the verify list.
+  run, because v3 dropped that type. Caught by `cargo nextest run -p repository --features
+  postgres`, which is why that command is in the verify list.
 - **Wrong `sync_style` transport/distribution** — the table compiles and "syncs" but rows go
   to the wrong sites (or nowhere). Copy from the closest existing table.
 - **Placing the table wrong in `INTEGRATION_ORDER`** — caught by the test, but only against

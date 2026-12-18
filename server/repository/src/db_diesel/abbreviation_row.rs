@@ -1,7 +1,7 @@
 use super::abbreviation_row::abbreviation::dsl::*;
 use crate::{
     ChangelogRepository, ChangelogSyncType, Delete, RepositoryError, RowActionType, SourceSiteId,
-    StorageConnection, Upsert,
+    StorageConnection, Upsert, lower, trim, trim_spaces,
 };
 use diesel::prelude::*;
 use serde::{Deserialize, Serialize};
@@ -57,6 +57,19 @@ impl<'a> AbbreviationRowRepository<'a> {
 
     pub fn find_all(&self) -> Result<Vec<AbbreviationRow>, RepositoryError> {
         let result = abbreviation.load(self.connection.lock().connection())?;
+        Ok(result)
+    }
+
+    /// Abbreviations whose text is `lookup_text`, whatever spaces surround it or its letter case,
+    /// as directions are expanded.
+    pub fn find_by_trimmed_text_any_case(
+        &self,
+        lookup_text: &str,
+    ) -> Result<Vec<AbbreviationRow>, RepositoryError> {
+        let result = abbreviation
+            .filter(lower(trim(text)).eq(lower(trim_spaces(lookup_text))))
+            .order(id.asc())
+            .load(self.connection.lock().connection())?;
         Ok(result)
     }
 

@@ -8,7 +8,7 @@ import {
 } from 'solid-js';
 import { createStore, type Store } from 'solid-js/store';
 import type { Rejection } from '@/api/rejection';
-import { guardCentralDataEdit } from '@/store/storeContext';
+import { centralDataEditReason } from '@/store/storeContext';
 import { generateUUID } from '@/uuid';
 import {
   loadDemographics,
@@ -53,6 +53,9 @@ export interface DemographicsEditor {
   /** The draft has an edit or an added row since the last load. */
   dirty: Accessor<boolean>;
   saving: Accessor<boolean>;
+  /** Why the user can't change the grid (no central-data permission), or
+   *  undefined when they can. */
+  editReason: () => string | undefined;
   /** The last Save's domain rejection, until the next Save or Cancel. */
   rejection: Accessor<Rejection | undefined>;
   /** The general population row's current population. */
@@ -61,11 +64,13 @@ export interface DemographicsEditor {
   setShare: (id: string, share: number | undefined) => void;
   setBaseline: (baseline: number | undefined) => void;
   setRate: (year: Year, rate: number | undefined) => void;
-  /** New indicator — refused up front without the permission. */
+  /** New indicator — does nothing without the permission (the button is
+   *  disabled with `editReason`). */
   addIndicator: () => void;
   /** Discard the draft: back to the last loaded values, new rows gone. */
   cancel: () => void;
-  /** Save — refused up front without the permission; reloads on success. */
+  /** Save — sends nothing without the permission (the button is disabled
+   *  with `editReason`); reloads on success. */
   save: () => Promise<void>;
 }
 
@@ -120,12 +125,13 @@ export const createDemographicsEditor = (
   const loadFailed = () =>
     loaded.state === 'ready' && loaded.latest === undefined;
 
-  // The standing-capability mirror (rules § access; startup § permission
-  // denied): a user without the central-data permission is refused at the
-  // click, with the same modal the server's own refusal raises, and nothing is
-  // added or sent. The server stays the real guard. Shared with the other
-  // central-administration screen (store/storeContext § guardCentralDataEdit).
-  const permitted = guardCentralDataEdit;
+  // The standing-capability mirror (rules § access): why a user can't change
+  // the grid, or undefined when they can. The page disables New indicator,
+  // Save and every cell with it, the two buttons showing it beside them; the
+  // writes below also refuse on it, so nothing is added or sent. The server
+  // stays the real guard (store/storeContext § centralDataEditReason).
+  // The server checks demographic writes against all the user's stores.
+  const editReason = () => centralDataEditReason('any-store');
 
   const baseline = () => baselineOf(draft.indicators);
 
@@ -166,7 +172,7 @@ export const createDemographicsEditor = (
   // Appends a blank row at the END of the grid (rules § editing the draft) —
   // not re-sorted into name order until a save's reload places it.
   const addIndicator = () => {
-    if (!permitted()) return;
+    if (editReason() !== undefined) return;
     setDraft('indicators', rows => [
       ...rows,
       newIndicator(generateUUID(), draft.newRowBaseYear),
@@ -200,7 +206,7 @@ export const createDemographicsEditor = (
   // raised its global modal, so only the busy state is released.
   const save = async () => {
     if (saving() || !dirty()) return;
-    if (!permitted()) return;
+    if (editReason() !== undefined) return;
     setSaving(true);
     setRejection(undefined);
     const outcome = await saveDemographics(
@@ -229,6 +235,7 @@ export const createDemographicsEditor = (
     loadFailed,
     dirty,
     saving,
+    editReason,
     rejection,
     baseline,
     setName,

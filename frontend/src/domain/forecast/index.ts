@@ -13,6 +13,7 @@ export {
   ancillaryRatio,
   principalItemLabel,
   targetStockCaption,
+  hasForecastCalculation,
   type ForecastMethod,
   type ForecastMethodOption,
   type ForecastMethodUnavailableReason,
@@ -27,4 +28,10 @@ export type {
   ForecastLineFragment,
   SupplyIntervalAndBufferFragment,
 } from './forecast.generated';
-export { ForecastBlock, type ForecastBlockProps } from './ForecastBlock';
+export {
+  ForecastBlock,
+  ForecastMethodRow,
+  ForecastCalculation,
+  ForecastFigures,
+  type ForecastBlockProps,
+} from './ForecastBlock';

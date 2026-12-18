@@ -135,7 +135,7 @@ const ProgramsList: Component = () => {
 
   // A row opens the program's detail (S2) — its course list.
   const rowHref = (row: ProgramRow) =>
-    `/${params.storeId}/programs/immunisations/${row.id}`;
+    `/${params.storeId}/configure/immunisations/${row.id}`;
   const openRow = (row: ProgramRow) => navigate(rowHref(row));
 
   return (
@@ -174,10 +174,11 @@ const ProgramsList: Component = () => {
         config={tableConfig.config()}
         setConfig={tableConfig.setConfig}
         onSaveGlobalDefault={
-          tableConfig.canSaveGlobalDefault()
+          tableConfig.offerGlobalDefault()
             ? tableConfig.saveGlobalTableConfig
             : undefined
         }
+        saveGlobalDefaultReason={tableConfig.globalDefaultReason()}
         pagination={{
           offset: query().offset,
           pageSize: query().first,

@@ -70,6 +70,7 @@ async fn generate(name: &str, invoice: Value, language: &str, format: PrintForma
     let file_id = report_service
         .generate_html_report(
             &base_dir,
+            "test_user",
             &report,
             json!({ "invoice": invoice, "store": { "id": "store_a", "storeName": "Health centre" } }),
             None,
@@ -81,7 +82,10 @@ async fn generate(name: &str, invoice: Value, language: &str, format: PrintForma
         .unwrap();
     StaticFileService::new(&base_dir)
         .unwrap()
-        .find_file(&file_id, StaticFileCategory::Temporary)
+        .find_file(
+            &file_id,
+            StaticFileCategory::Temporary("test_user".to_string()),
+        )
         .unwrap()
         .expect("the generated file is stored")
         .path

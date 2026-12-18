@@ -5,7 +5,7 @@ import styles from './PickerField.module.css';
 
 export interface PickerFieldProps {
   label: string;
-  /** Names the button via `aria-label` instead of rendering a visible label. */
+  /** Names the button with the label in hidden text instead of showing it. */
   hideLabel?: boolean;
   /** The chosen value's text; the placeholder shows while there's none. */
   value?: string;
@@ -35,12 +35,20 @@ export interface PickerFieldProps {
  */
 export const PickerField = (props: PickerFieldProps): JSX.Element => {
   const labelId = createUniqueId();
+  const valueId = createUniqueId();
   // Resolved once: the owner often passes its own <Show>, which may render
   // nothing, and then the wrapper shouldn't render either.
   const endAction = children(() => props.endAction);
   return (
     <div class={styles.field} data-size={props.size ?? 'default'}>
-      <Show when={!props.hideLabel}>
+      <Show
+        when={!props.hideLabel}
+        fallback={
+          <span id={labelId} class={styles.srOnly}>
+            {props.label}
+          </span>
+        }
+      >
         <span id={labelId} class={styles.label}>
           {props.label}
           <Show when={props.required}>
@@ -57,14 +65,17 @@ export const PickerField = (props: PickerFieldProps): JSX.Element => {
           class={styles.trigger}
           disabled={props.disabled}
           aria-haspopup="dialog"
-          aria-labelledby={props.hideLabel ? undefined : labelId}
-          aria-label={props.hideLabel ? props.label : undefined}
+          // Named by the label AND the value it shows ("Patient John Smith"):
+          // the label alone left out the words on the button, so a voice user
+          // saying what they see couldn't reach it (WCAG 2.5.3, #3221).
+          aria-labelledby={`${labelId} ${valueId}`}
           aria-required={props.required ? 'true' : undefined}
           data-testid={props.testId}
           onClick={() => props.onOpen()}
         >
           <SearchIcon class={styles.icon} aria-hidden="true" />
           <span
+            id={valueId}
             class={styles.value}
             data-placeholder-shown={props.value ? undefined : ''}
           >

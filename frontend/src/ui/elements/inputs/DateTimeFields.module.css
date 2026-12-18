@@ -269,6 +269,13 @@
 /* Each editable segment (hour / minute) — brand highlight on focus, mirroring
    the selected calendar day; the separator (colon) is inert. */
 .timeSeg {
+  /* At least 24×24 CSS px to tap (WCAG 2.2 SC 2.5.8, #3221): a bare
+     two-digit segment was about 11×22. The colon between them stays bare. */
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-inline-size: 1.5rem;
+  min-block-size: 1.5rem;
   padding: 0 0.1em;
   border-radius: var(--radius-sm);
   font-variant-numeric: tabular-nums;
@@ -280,12 +287,13 @@
 }
 
 .timeSeg[data-separator] {
+  min-inline-size: 0;
   padding: 0;
   color: var(--text-secondary);
 }
 
 .timeSeg:focus {
-  background: var(--secondary-main);
+  background: var(--secondary-fill);
   color: var(--primary-contrast);
 }
 
@@ -444,7 +452,7 @@
 
 .rangeSideClear:hover {
   background: color-mix(in srgb, var(--secondary-main) 12%, transparent);
-  color: var(--secondary-main);
+  color: var(--secondary-text);
 }
 
 .rangeClear {
@@ -453,7 +461,7 @@
   border: none;
   border-radius: var(--radius-sm);
   background: none;
-  color: var(--secondary-main);
+  color: var(--secondary-text);
   font: inherit;
   cursor: pointer;
 }

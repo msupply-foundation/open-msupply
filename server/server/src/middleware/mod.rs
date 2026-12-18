@@ -3,7 +3,8 @@ use std::fmt::Write;
 use actix_web::{
     App, Error, HttpMessage, HttpRequest,
     body::MessageBody,
-    dev::{ServiceFactory, ServiceRequest, ServiceResponse},
+    dev::{ServiceFactory, ServiceRequest, ServiceResponse, Url},
+    http::{Uri, header::REFERER},
     middleware::{Next, from_fn},
 };
 use log::Level;
@@ -42,12 +43,58 @@ pub fn compress() -> actix_web::middleware::Compress {
 /// was found still names its site.
 pub fn logger() -> actix_web::middleware::Logger {
     actix_web::middleware::Logger::new(
-        r#""%r" FROM: "%{Referer}i" STATUS: %s DURATION: %Dms SENT: %bB %{Content-Encoding}o%{CALLER}xo"#,
+        r#""%{request}xi" FROM: "%{referer}xi" STATUS: %s DURATION: %Dms SENT: %bB %{Content-Encoding}o%{CALLER}xo"#,
     )
+    .custom_request_replace("request", request_line)
+    .custom_request_replace("referer", referer)
     .custom_response_replace("CALLER", |res| caller(res.request()))
     .log_level(Level::Info)
     .log_target("request_log")
     .exclude("/graphql")
+}
+
+/// What `%r` logs, with a `/files` download's id hidden.
+fn request_line(request: &ServiceRequest) -> String {
+    let target = match request.query_string() {
+        "" => request.path().to_string(),
+        query => format!("{}?{query}", request.path()),
+    };
+    format!(
+        "{} {} {:?}",
+        request.method(),
+        without_file_id(&target),
+        request.version()
+    )
+}
+
+/// What `%{Referer}i` logs, with a `/files` download's id hidden: a page opened from a
+/// download sends its address as the referer of the requests it makes.
+fn referer(request: &ServiceRequest) -> String {
+    match request.headers().get(REFERER).map(|value| value.to_str()) {
+        Some(Ok(referer)) => without_file_id(referer),
+        Some(Err(_)) => "<not text>".to_string(),
+        None => "-".to_string(),
+    }
+}
+
+/// The id is all a download needs besides the session, so the log keeps only that there
+/// was one.
+fn without_file_id(url: &str) -> String {
+    let Some((path, _)) = url.split_once('?') else {
+        return url.to_string();
+    };
+    // Decoded as routing decodes it, so `/%66iles` counts too. One that can't be read is hidden.
+    let is_download = match path.parse::<Uri>() {
+        Ok(uri) => Url::new(uri)
+            .path()
+            .trim_end_matches('/')
+            .ends_with("/files"),
+        Err(_) => true,
+    };
+    match is_download {
+        true => format!("{path}?id=<redacted>"),
+        false => url.to_string(),
+    }
 }
 
 /// ` SITE: 12 USER: abc`, or the part of it that is known, for the end of a request log line
@@ -134,34 +181,144 @@ pub fn limit_content_length() -> content_length_limit::ContentLengthLimit {
 }
 
 #[cfg(test)]
-mod test {
+mod tests {
+    use super::*;
+    use actix_web::{
+        HttpResponse,
+        http::header::ACCEPT_ENCODING,
+        test::{self, TestRequest, call_service, init_service, read_body},
+        web,
+    };
+    use repository::database_settings::DatabaseSettings;
+    use service::settings::test_settings;
     use std::sync::Mutex;
 
-    use actix_web::{App, HttpResponse, http::header::ACCEPT_ENCODING, test, web};
-    use repository::database_settings::DatabaseSettings;
-    use service::{request_log, settings::test_settings};
-
-    use super::wrap_main_server;
-
-    static REQUEST_LOG: Mutex<Vec<String>> = Mutex::new(Vec::new());
-
-    struct CaptureRequestLog;
-    impl log::Log for CaptureRequestLog {
+    /// The request log's lines, as the server would write them
+    struct RequestLog(Mutex<Vec<String>>);
+    static REQUEST_LOG: RequestLog = RequestLog(Mutex::new(Vec::new()));
+    impl log::Log for RequestLog {
         fn enabled(&self, metadata: &log::Metadata) -> bool {
             metadata.target() == "request_log"
         }
         fn log(&self, record: &log::Record) {
             if self.enabled(record.metadata()) {
-                REQUEST_LOG.lock().unwrap().push(record.args().to_string());
+                self.0.lock().unwrap().push(record.args().to_string());
             }
         }
         fn flush(&self) {}
     }
 
+    /// Installs the capture once per process, as tests share one under `cargo test`
+    fn capture_request_log() {
+        static INSTALL: std::sync::Once = std::sync::Once::new();
+        INSTALL.call_once(|| {
+            log::set_logger(&REQUEST_LOG).expect("no other logger is installed");
+            log::set_max_level(log::LevelFilter::Info);
+        });
+    }
+
+    /// Through the logger itself, so its format's labels must name the replacements: a typo
+    /// would log `-` in their place.
+    #[actix_rt::test]
+    async fn the_request_log_hides_a_download_id() {
+        capture_request_log();
+        let app = init_service(
+            App::new()
+                .wrap(logger())
+                .route("/files", web::get().to(HttpResponse::Ok)),
+        )
+        .await;
+
+        let request = TestRequest::get()
+            .uri("/files?id=secret-id")
+            .insert_header((REFERER, "https://central:8000/files?id=secret-id"))
+            .to_request();
+        // The line is written once the body has been sent
+        read_body(call_service(&app, request).await).await;
+
+        // Only this test's line: other tests' requests may be logged at the same time
+        let lines: Vec<String> = REQUEST_LOG.0.lock().unwrap().clone();
+        let ours: Vec<&str> = lines
+            .iter()
+            .filter(|line| line.contains("central:8000"))
+            // The duration differs run to run, so only its shape is checked
+            .map(|line| match line.split_once(" DURATION: ") {
+                Some((before, rest)) if rest.contains("ms SENT: ") => before,
+                _ => line.as_str(),
+            })
+            .collect();
+        assert_eq!(
+            ours,
+            [
+                r#""GET /files?id=<redacted> HTTP/1.1" FROM: "https://central:8000/files?id=<redacted>" STATUS: 200"#
+            ]
+        );
+    }
+
+    /// However the path is written, if routing could take it to `/files`
+    #[test]
+    fn a_download_id_is_hidden_however_the_path_is_written() {
+        for uri in [
+            "/files/?id=x",
+            "/%66iles?id=x",
+            "/fil%65s/?id=x",
+            "//files?id=x",
+        ] {
+            let request = TestRequest::get().uri(uri).to_srv_request();
+            let line = request_line(&request);
+            assert!(line.ends_with("?id=<redacted> HTTP/1.1"), "{uri}: {line}");
+        }
+        for referer in [
+            "https://central:8000/files/?id=x",
+            "https://central:8000/%66iles?id=x",
+            "not a url?id=x",
+        ] {
+            let request = TestRequest::get()
+                .uri("/")
+                .insert_header((REFERER, referer))
+                .to_srv_request();
+            assert!(
+                super::referer(&request).ends_with("?id=<redacted>"),
+                "{referer}"
+            );
+        }
+    }
+
+    #[test]
+    fn a_download_is_logged_without_its_file_id() {
+        let request = TestRequest::get()
+            .uri("/files?id=01a234ef-5678")
+            .insert_header((REFERER, "https://central:8000/files?id=01a234ef-5678"))
+            .to_srv_request();
+
+        assert_eq!(request_line(&request), "GET /files?id=<redacted> HTTP/1.1");
+        assert_eq!(
+            referer(&request),
+            "https://central:8000/files?id=<redacted>"
+        );
+    }
+
+    #[test]
+    fn other_requests_are_logged_as_they_came() {
+        let request = TestRequest::get()
+            .uri("/sync_files/asset/a1/f1?x=1")
+            .insert_header((REFERER, "https://central:8000/reports?id=r1"))
+            .to_srv_request();
+        assert_eq!(
+            request_line(&request),
+            "GET /sync_files/asset/a1/f1?x=1 HTTP/1.1"
+        );
+        assert_eq!(referer(&request), "https://central:8000/reports?id=r1");
+
+        let request = TestRequest::post().uri("/upload").to_srv_request();
+        assert_eq!(request_line(&request), "POST /upload HTTP/1.1");
+        assert_eq!(referer(&request), "-");
+    }
+
     /// The request log's line for `path`
     fn logged_line(path: &str) -> String {
         let prefix = format!("\"POST {path} ");
-        let lines = REQUEST_LOG.lock().unwrap();
+        let lines = REQUEST_LOG.0.lock().unwrap();
         let matching: Vec<_> = lines.iter().filter(|l| l.starts_with(&prefix)).collect();
         assert_eq!(matching.len(), 1, "one line for {path} in {lines:?}");
         matching[0].clone()
@@ -172,9 +329,7 @@ mod test {
     /// back to them
     #[actix_rt::test]
     async fn request_log_line_names_the_caller_and_bytes_sent() {
-        // nextest runs each test in its own process, so this is the only logger
-        let _ = log::set_logger(&CaptureRequestLog);
-        log::set_max_level(log::LevelFilter::Info);
+        capture_request_log();
 
         let settings = test_settings(
             DatabaseSettings {

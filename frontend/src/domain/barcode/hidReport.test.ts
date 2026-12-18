@@ -23,6 +23,16 @@ const CAPTURED = {
 };
 
 /*
+ * The EAN-13 again, 2026-12-10, from what is thought to be the same Zebra
+ * with its setup or firmware changed: "]E0" now, and the symbology code at
+ * byte 60 rather than 61.
+ */
+const CAPTURED_CODE_AT_60 = {
+  ean13:
+    '0d 00 5d 45 30 39 33 30 30 36 35 37 32 37 30 35 32 30 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 64 00 00',
+};
+
+/*
  * The same labels through the desktop app, 2026-09-25: node-hid keeps the
  * report ID (02) that WebHID strips. Otherwise byte-identical to CAPTURED —
  * and the plain DataMatrix label here ends "/D" where CAPTURED's ends "/C",
@@ -59,7 +69,7 @@ describe('the captured framing, with a report ID in front', () => {
   });
 });
 
-describe('the captured framing', () => {
+describe('the framing with the symbology code at byte 61', () => {
   it('reads the label, and only the label', () => {
     // The same label in keyboard-emulation mode, character for character.
     expect(decodeHidReport(hex(CAPTURED.gs1DataMatrix))).toEqual({
@@ -85,6 +95,27 @@ describe('the captured framing', () => {
     );
   });
 
+  it('holds a label of up to 56 bytes, not 57', () => {
+    const frame = (length: number) => {
+      const bytes = new Array<number>(63).fill(0);
+      bytes.splice(0, 5, length, 0x00, 0x5d, 0x64, 0x31);
+      for (let i = 0; i < length; i++) bytes[5 + i] = 0x31;
+      bytes[61] = 0x77;
+      return bytes;
+    };
+    expect(decodeHidReport(frame(56)).framed).toBe(true);
+    // 57 bytes would run into the code at byte 61.
+    expect(decodeHidReport(frame(57)).framed).toBe(false);
+  });
+
+  // Every capture carries one; without it, a byte-60 code could be read as
+  // the last character of a 56-byte label.
+  it('does not apply the framing to a report with no symbology code', () => {
+    const bytes = hex(CAPTURED.ean13);
+    bytes[61] = 0;
+    expect(decodeHidReport(bytes).framed).toBe(false);
+  });
+
   // A length byte that disagrees with the padding means the report is not
   // in this framing, whatever it resembles.
   it('does not apply the framing to a report that does not match it', () => {
@@ -92,6 +123,44 @@ describe('the captured framing', () => {
     bytes[0] = 0x05; // claims 5 bytes; "7052/C" follows
     expect(decodeHidReport(bytes).framed).toBe(false);
     expect(decodeHidReport(hex(CAPTURED.ean13).slice(0, 40)).framed).toBe(false);
+  });
+});
+
+describe('the framing with the symbology code at byte 60', () => {
+  it('reads the label, and only the label', () => {
+    expect(decodeHidReport(hex(CAPTURED_CODE_AT_60.ean13))).toEqual({
+      text: '9300657270520',
+      aimId: ']E0',
+      framed: true,
+    });
+    expect(decodeHidReport(hex(`02 ${CAPTURED_CODE_AT_60.ean13}`))).toEqual(
+      decodeHidReport(hex(CAPTURED_CODE_AT_60.ean13))
+    );
+  });
+
+  it('holds a label of up to 55 bytes, not 56', () => {
+    const frame = (length: number) => {
+      const bytes = new Array<number>(63).fill(0);
+      bytes.splice(0, 5, length, 0x00, 0x5d, 0x45, 0x30);
+      for (let i = 0; i < length; i++) bytes[5 + i] = 0x31;
+      bytes[60] = 0x64;
+      return bytes;
+    };
+    expect(decodeHidReport(frame(55)).framed).toBe(true);
+    // 56 bytes would run into the code at byte 60.
+    expect(decodeHidReport(frame(56)).framed).toBe(false);
+  });
+
+  it('does not apply the framing to a report with no symbology code', () => {
+    const bytes = hex(CAPTURED_CODE_AT_60.ean13);
+    bytes[60] = 0;
+    expect(decodeHidReport(bytes).framed).toBe(false);
+  });
+
+  it('does not accept a symbology code at both positions', () => {
+    const bytes = hex(CAPTURED_CODE_AT_60.ean13);
+    bytes[61] = 0x64;
+    expect(decodeHidReport(bytes).framed).toBe(false);
   });
 });
 

@@ -20,6 +20,8 @@ export interface DeleteStockMovementsActionProps {
   selectedIds: () => string[];
   /** Deletion succeeded — the list clears its selection and re-queries. */
   onDeleted: () => void;
+  /** Why the user may not delete — the stock-edit permission they lack. */
+  disabledReason?: string | undefined;
 }
 
 // The list's bulk delete — button + confirm → deleting → error dialog
@@ -53,6 +55,8 @@ export const DeleteStockMovementsAction: Component<
         variant="danger"
         icon={<TrashIcon />}
         data-testid="delete-lines-button"
+        disabled={!!props.disabledReason}
+        disabledReason={props.disabledReason}
         onClick={() => setOpen(true)}
       >
         {t('button.delete-lines')}

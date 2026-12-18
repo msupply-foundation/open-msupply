@@ -47,6 +47,7 @@ export const ConsumptionHistoryChart = (props: {
     >
       <div class={styles.chartBlock}>
         <SvgPlot
+          label={t('heading.consumption-history')}
           count={data().length}
           maxValue={maxValue()}
           width={props.width}

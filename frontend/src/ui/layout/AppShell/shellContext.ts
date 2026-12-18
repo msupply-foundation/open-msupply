@@ -107,6 +107,12 @@ export const useShellSection = () => useContext(ShellSectionContext);
  */
 export interface ShellOverlay {
   setPanelOverlay: (active: boolean) => void;
+  /**
+   * A panel is covering the viewport now. For a region that stands outside
+   * the Page but is not the shell's own, and so must go inert itself (the
+   * Configure index, which takes the menu bar's place).
+   */
+  panelOverlay: Accessor<boolean>;
 }
 
 export const ShellOverlayContext = createContext<ShellOverlay>();

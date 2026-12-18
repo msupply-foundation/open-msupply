@@ -33,6 +33,11 @@ export interface KeyboardHostProps {
   onSyncOpen: () => void;
   /** False on a standalone central server, which has no sync — both sync rows leave the palette and the binding does nothing (OMS-REG-FTR-03.28). */
   syncAvailable: () => boolean;
+  /**
+   * Why this user can't start a sync, or undefined while they can — set on a
+   * central server for a user who isn't a server admin (OMS-REG-KBD-01.37).
+   */
+  syncWithheldReason: () => string | undefined;
   /** Ask to confirm, then log out (OMS-REG-KBD-01.11). */
   onLogoutRequest: () => void;
   /** The page breadcrumb's parent link, if any — where KB-X5 goes. */
@@ -79,6 +84,7 @@ export const KeyboardHost = (props: KeyboardHostProps) => {
     syncNow: () => props.onSyncNow(),
     openSync: () => props.onSyncOpen(),
     syncAvailable: () => props.syncAvailable(),
+    syncWithheldReason: () => props.syncWithheldReason(),
     requestLogout: () => props.onLogoutRequest(),
     // KB-X4: exit full screen if engaged, and report it so the tail stops there
     // rather than also navigating.

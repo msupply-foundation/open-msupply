@@ -154,13 +154,33 @@ export const formatCalendarDate = (
 };
 
 /**
+ * Digits typed with no separators (`01012020`, `010120`) → one part per
+ * component, in the format's order: day and month two digits each, the year
+ * four or two. Any other length → null.
+ */
+const splitDigits = (
+  digits: string,
+  order: ('d' | 'M' | 'y')[]
+): string[] | null => {
+  const yearLength = digits.length - 2 * (order.length - 1);
+  if (yearLength !== 4 && yearLength !== 2) return null;
+  let at = 0;
+  return order.map(kind => {
+    const width = kind === 'y' ? yearLength : 2;
+    at += width;
+    return digits.slice(at - width, at);
+  });
+};
+
+/**
  * Typed date text → ISO `YYYY-MM-DD`, interpreting the day/month/year ORDER
  * from `format`. Lenient about separators (`/ - .`, spaces), month form
  * (numeric or a localised name) and digit system (Latin, Arabic-Indic or
- * extended Arabic). A format with no day token (`MMM yyyy`, a month-only
- * field) reads a month and year as that month's 1st. '' → null
- * (cleared); anything unparseable or out-of-range → undefined (invalid — the
- * caller keeps the text for a fix).
+ * extended Arabic); digits with no separators split by the format's widths
+ * (`01012020` → 01/01/2020 in `dd/MM/yyyy`). A format with no day token
+ * (`MMM yyyy`, a month-only field) reads a month and year as that month's
+ * 1st. '' → null (cleared); anything unparseable or out-of-range →
+ * undefined (invalid — the caller keeps the text for a fix).
  */
 export const parseDateInput = (
   text: string,
@@ -191,9 +211,11 @@ export const parseDateInput = (
   // names additionally lose a TRAILING dot (`oct.`, `ຕລ.`, the abbreviation
   // mark). A separator between digits stands (`23.04.2023` must stay three
   // parts).
-  const parts = s
+  let parts: string[] | null = s
     .replace(/(?<=[\p{L}\p{M}])[.,'’](?=[\p{L}\p{M}])/gu, '')
     .match(/[\p{L}\p{M}]+|\d+/gu);
+  if (parts?.length === 1 && /^\d+$/.test(parts[0]))
+    parts = splitDigits(parts[0], order);
   if (!parts || parts.length !== order.length) return undefined;
 
   const names = monthNames().map(n => ({
@@ -263,3 +285,21 @@ export const timeToHhmm = (t: TimeValue | null | undefined): string | null => {
   if (!t || t.hour == null || t.minute == null) return null;
   return `${pad(t.hour)}:${pad(t.minute)}`;
 };
+
+/**
+ * ARIA for Kobalte's AM/PM segment. Kobalte gives it the hour's spin-button
+ * values: `aria-valuenow="PM"` (not a number, so invalid ARIA) over a 0–59
+ * range. As a spin button between two values it reads 0 (AM) or 1 (PM), with
+ * the words in `aria-valuetext` (#3221). Other segments get nothing extra.
+ */
+export const dayPeriodAria = (
+  segment: string,
+  hour: number | undefined
+): Record<string, string | number | undefined> =>
+  segment === 'dayPeriod'
+    ? {
+        'aria-valuemin': 0,
+        'aria-valuemax': 1,
+        'aria-valuenow': hour === undefined ? undefined : hour >= 12 ? 1 : 0,
+      }
+    : {};

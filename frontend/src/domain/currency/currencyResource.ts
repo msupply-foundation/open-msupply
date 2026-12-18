@@ -16,8 +16,8 @@ export type Currency = Extract<
 // shared one, although the list itself carries no store argument.
 export const currenciesResource = createStoreScopedResource<Currency>(
   currentStoreId,
-  async () => {
-    const result = await graphqlFetch(ActiveCurrencies, {});
+  async (_storeId, { background }) => {
+    const result = await graphqlFetch(ActiveCurrencies, {}, { background });
     if (result.kind !== 'success') return undefined;
     return result.data.currencies.__typename === 'CurrencyConnector'
       ? result.data.currencies.nodes

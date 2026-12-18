@@ -121,6 +121,9 @@ const OWN_PERMISSIONS: &str = "the signed-in user's own permissions in a store";
 const NAME_IN_STORE: &str = "reads a shared name or program order type as a given store sees it";
 const EXCLUDED_FROM_COUNT: &str = "only leaves an order out of a count of the store's own orders";
 const PLUGIN_REFERENCE: &str = "a plugin's own reference, to whatever record the plugin chooses";
+const CENTRAL_RECORDS: &str = "central record pages edit any store's central records, on a central \
+     server that owns its central data (needs EditCentralData or ServerAdmin in one of its own stores)";
+const ITEM_STORE_LOCATION: &str = "the default location of an item in the store its input names: the save checks it is that store's";
 
 /// Every id argument, grouped by operation (`Type.field`), one line per argument path.
 #[rustfmt::skip]
@@ -1384,6 +1387,8 @@ const CLASSIFICATION: &[(&str, &[(&str, Class)])] = &[
         ("input.canCreateInternalOrderFromARequisition.storeId", Exempt(CENTRAL_DATA)),
         ("input.selectDestinationStoreForAnInternalOrder.storeId", Exempt(CENTRAL_DATA)),
         ("input.canChangeTargetMonthsOfStock.storeId", Exempt(CENTRAL_DATA)),
+        ("input.showActivityInInternalOrders.storeId", Exempt(CENTRAL_DATA)),
+        ("input.showForecastingInInternalOrders.storeId", Exempt(CENTRAL_DATA)),
         ("input.externalInboundShipmentLinesMustBeAuthorised.storeId", Exempt(CENTRAL_DATA)),
         ("input.numberOfMonthsToCheckForConsumptionWhenCalculatingOutOfStockProducts.storeId", Exempt(CENTRAL_DATA)),
         ("input.numberOfMonthsThresholdToShowLowStockAlertsForProducts.storeId", Exempt(CENTRAL_DATA)),
@@ -1629,6 +1634,254 @@ const CLASSIFICATION: &[(&str, &[(&str, Class)])] = &[
         ("input.tenderId", StoreOwned(K::Tender)),
         ("input.id", StoreOwned(K::TenderLine)),
     ]),
+    // Central records, edited one at a time on a central server that owns its central data
+    ("CentralAbbreviationMutations.deleteAbbreviation", &[
+        ("id", Shared),
+    ]),
+    ("CentralAbbreviationMutations.insertAbbreviation", &[
+        ("input.id", NewRecordId),
+    ]),
+    ("CentralAbbreviationMutations.updateAbbreviation", &[
+        ("input.id", Shared),
+    ]),
+    ("CentralCurrencyMutations.insertCurrency", &[
+        ("input.id", NewRecordId),
+    ]),
+    ("CentralCurrencyMutations.updateCurrency", &[
+        ("input.id", Shared),
+    ]),
+    ("CentralDiagnosisMutations.deleteDiagnosis", &[
+        ("id", Shared),
+    ]),
+    ("CentralDiagnosisMutations.insertDiagnosis", &[
+        ("input.id", NewRecordId),
+    ]),
+    ("CentralDiagnosisMutations.updateDiagnosis", &[
+        ("input.id", Shared),
+    ]),
+    ("CentralItemCategoryMutations.assignItemCategory", &[
+        ("input.categoryId", Shared),
+        ("input.itemId", Shared),
+    ]),
+    ("CentralItemCategoryMutations.insertCategory", &[
+        ("input.id", NewRecordId),
+        ("input.parentId", Shared),
+    ]),
+    ("CentralItemCategoryMutations.unassignItemCategory", &[
+        ("input.categoryId", Shared),
+        ("input.itemId", Shared),
+    ]),
+    ("CentralItemCategoryMutations.updateCategory", &[
+        ("input.id", Shared),
+        ("input.parentId", Shared),
+    ]),
+    ("CentralItemDirectionMutations.deleteItemDirection", &[
+        ("id", Shared),
+    ]),
+    ("CentralItemDirectionMutations.insertItemDirection", &[
+        ("input.id", NewRecordId),
+        ("input.itemId", Shared),
+    ]),
+    ("CentralItemDirectionMutations.updateItemDirection", &[
+        ("input.id", Shared),
+    ]),
+    ("CentralItemDirectionQueries.itemDirections", &[
+        ("itemId", Shared),
+    ]),
+    ("CentralItemMutations.insertItem", &[
+        ("input.id", NewRecordId),
+        ("input.restrictedLocationTypeId", Shared),
+        ("input.unitId", Shared),
+    ]),
+    ("CentralItemMutations.updateItem", &[
+        ("input.id", Shared),
+        ("input.restrictedLocationTypeId", Shared),
+        ("input.unitId", Shared),
+    ]),
+    ("CentralItemQueries.item", &[
+        ("id", Shared),
+    ]),
+    ("CentralItemStoreJoinMutations.deleteItemStoreJoin", &[
+        ("id", Exempt(CENTRAL_RECORDS)),
+    ]),
+    ("CentralItemStoreJoinMutations.insertItemStoreJoin", &[
+        ("input.defaultLocationId", Exempt(ITEM_STORE_LOCATION)),
+        ("input.id", NewRecordId),
+        ("input.itemId", Shared),
+        ("input.storeId", Exempt(CENTRAL_RECORDS)),
+    ]),
+    ("CentralItemStoreJoinMutations.updateItemStoreJoin", &[
+        ("input.defaultLocationId", Exempt(ITEM_STORE_LOCATION)),
+        ("input.id", Exempt(CENTRAL_RECORDS)),
+    ]),
+    ("CentralItemStoreJoinQueries.itemStoreJoins", &[
+        ("itemId", Shared),
+    ]),
+    ("CentralItemWarningMutations.insertItemWarningJoin", &[
+        ("input.id", NewRecordId),
+        ("input.itemId", Shared),
+        ("input.warningId", Shared),
+    ]),
+    ("CentralItemWarningMutations.insertWarning", &[
+        ("input.id", NewRecordId),
+    ]),
+    ("CentralItemWarningMutations.updateItemWarningJoin", &[
+        ("input.id", Shared),
+    ]),
+    ("CentralItemWarningMutations.updateWarning", &[
+        ("input.id", Shared),
+    ]),
+    ("CentralLocationTypeMutations.deleteLocationType", &[
+        ("id", Shared),
+    ]),
+    ("CentralLocationTypeMutations.insertLocationType", &[
+        ("input.id", NewRecordId),
+    ]),
+    ("CentralLocationTypeMutations.updateLocationType", &[
+        ("input.id", Shared),
+    ]),
+    ("CentralMasterListMutations.deleteMasterListLine", &[
+        ("input.id", Shared),
+    ]),
+    ("CentralMasterListMutations.deleteMasterListNameJoin", &[
+        ("input.id", Shared),
+    ]),
+    ("CentralMasterListMutations.insertMasterList", &[
+        ("input.id", NewRecordId),
+    ]),
+    ("CentralMasterListMutations.insertMasterListLine", &[
+        ("input.id", NewRecordId),
+        ("input.itemId", Shared),
+        ("input.masterListId", Shared),
+    ]),
+    ("CentralMasterListMutations.insertMasterListNameJoin", &[
+        ("input.id", NewRecordId),
+        ("input.masterListId", Shared),
+        ("input.nameId", Shared),
+    ]),
+    ("CentralMasterListMutations.updateMasterList", &[
+        ("input.id", Shared),
+    ]),
+    ("CentralMasterListMutations.updateMasterListLine", &[
+        ("input.id", Shared),
+    ]),
+    ("CentralMasterListQueries.masterList", &[
+        ("id", Shared),
+    ]),
+    ("CentralMasterListQueries.masterListLines", &[
+        ("masterListId", Shared),
+    ]),
+    ("CentralMasterListQueries.masterListNameJoins", &[
+        ("masterListId", Shared),
+    ]),
+    ("CentralNameMutations.deleteName", &[
+        ("id", Shared),
+    ]),
+    ("CentralNameMutations.deleteNameStoreJoin", &[
+        ("id", Exempt(CENTRAL_RECORDS)),
+    ]),
+    ("CentralNameMutations.insertName", &[
+        ("input.currencyId", Shared),
+        ("input.id", NewRecordId),
+        ("input.supplyingStoreId", Exempt(CENTRAL_RECORDS)),
+    ]),
+    ("CentralNameMutations.insertNameStoreJoin", &[
+        ("input.id", NewRecordId),
+        ("input.nameId", Shared),
+        ("input.storeId", Exempt(CENTRAL_RECORDS)),
+    ]),
+    ("CentralNameMutations.setNameVisibility", &[
+        ("input.nameId", Shared),
+        ("input.storeIds", Exempt(CENTRAL_RECORDS)),
+    ]),
+    ("CentralNameMutations.updateName", &[
+        ("input.currencyId", Shared),
+        ("input.id", Shared),
+        ("input.supplyingStoreId", Exempt(CENTRAL_RECORDS)),
+    ]),
+    ("CentralNameMutations.updateNameStoreJoin", &[
+        ("input.id", Exempt(CENTRAL_RECORDS)),
+    ]),
+    ("CentralNameQueries.name", &[
+        ("id", Shared),
+    ]),
+    ("CentralNameQueries.nameStores", &[
+        ("nameId", Shared),
+    ]),
+    ("CentralReasonOptionMutations.insertReasonOption", &[
+        ("input.id", NewRecordId),
+    ]),
+    ("CentralReasonOptionMutations.updateReasonOption", &[
+        ("input.id", Shared),
+    ]),
+    ("CentralStoreMutations.insertStore", &[
+        ("input.id", NewRecordId),
+        ("input.nameId", NewRecordId),
+        ("input.siteId", Shared),
+        ("input.supplyingStoreId", Exempt(CENTRAL_RECORDS)),
+    ]),
+    ("CentralStoreMutations.updateStore", &[
+        ("input.id", Shared),
+        ("input.siteId", Shared),
+        ("input.supplyingStoreId", Exempt(CENTRAL_RECORDS)),
+    ]),
+    ("CentralStorePreferenceMutations.updateStorePreferences", &[
+        ("input.storeId", Exempt(CENTRAL_RECORDS)),
+    ]),
+    ("CentralStorePreferenceQueries.storePreferences", &[
+        ("forStoreId", Exempt(CENTRAL_RECORDS)),
+    ]),
+    ("CentralStoreQueries.store", &[
+        ("id", Shared),
+    ]),
+    ("CentralUnitMutations.insertUnit", &[
+        ("input.id", NewRecordId),
+    ]),
+    ("CentralUnitMutations.updateUnit", &[
+        ("input.id", Shared),
+    ]),
+    ("CentralUserMutations.deleteUser", &[
+        ("input.id", Shared),
+    ]),
+    ("CentralUserMutations.grantUserStoreAccess", &[
+        ("input.storeId", Exempt(CENTRAL_RECORDS)),
+        ("input.userId", Shared),
+    ]),
+    ("CentralUserMutations.insertUser", &[
+        ("input.id", NewRecordId),
+    ]),
+    ("CentralUserMutations.revokeUserStoreAccess", &[
+        ("input.storeId", Exempt(CENTRAL_RECORDS)),
+        ("input.userId", Shared),
+    ]),
+    ("CentralUserMutations.setUserDefaultStore", &[
+        ("input.storeId", Exempt(CENTRAL_RECORDS)),
+        ("input.userId", Shared),
+    ]),
+    ("CentralUserMutations.setUserPassword", &[
+        ("input.id", Shared),
+    ]),
+    ("CentralUserMutations.setUserStorePermissions", &[
+        ("input.storeId", Exempt(CENTRAL_RECORDS)),
+        ("input.userId", Shared),
+    ]),
+    ("CentralUserMutations.updateUser", &[
+        ("input.id", Shared),
+    ]),
+    ("CentralUserQueries.user", &[
+        ("id", Shared),
+    ]),
+    ("CentralUserQueries.users", &[
+        ("filter.storeId", Exempt(CENTRAL_RECORDS)),
+    ]),
+    ("CentralVVMStatusMutations.insertVvmStatus", &[
+        ("input.id", NewRecordId),
+        ("input.reasonId", Shared),
+    ]),
+    ("CentralVVMStatusMutations.updateVvmStatus", &[
+        ("input.id", Shared),
+        ("input.reasonId", Shared),
+    ]),
 ];
 
 /// `StoreOwned` ids that no test here executes yet, with the kind of record each names. Each
@@ -1637,7 +1890,6 @@ const CLASSIFICATION: &[(&str, &[(&str, Class)])] = &[
 #[rustfmt::skip]
 const NOT_YET_EXECUTED: &[(&str, &str, Kind)] = &[
     ("Queries.invoice", "id", K::Invoice),
-    ("Queries.draftStockOutLines", "invoiceId", K::Invoice),
     ("Queries.stocktake", "id", K::Stocktake),
     ("Queries.stocktakeLines", "stocktakeId", K::Stocktake),
     ("Queries.items", "filter.notInRecord.id", K::Record),
@@ -1850,7 +2102,7 @@ const NOT_YET_EXECUTED: &[(&str, &str, Kind)] = &[
 ];
 
 /// The most entries [`NOT_YET_EXECUTED`] may have. Lower it as entries are removed.
-const NOT_YET_EXECUTED_MAX: usize = 211;
+const NOT_YET_EXECUTED_MAX: usize = 210;
 
 #[derive(Debug, Clone, Copy)]
 enum Expect {
@@ -1932,6 +2184,12 @@ fn mock_ids() -> Vec<(&'static str, String)> {
 /// The `StoreOwned` ids this test calls with store B's record, from store A.
 #[rustfmt::skip]
 const EXECUTED: &[Case] = &[
+    Case {
+        field: "Queries.draftStockOutLines",
+        arg: "invoiceId",
+        query: r#"query { draftStockOutLines(storeId: "store_a", itemId: "@item_a", invoiceId: "@b_prescription") { __typename } }"#,
+        expect: Expect::Refused("Invoice not found"),
+    },
     Case {
         field: "Mutations.updateLocation",
         arg: "input.id",

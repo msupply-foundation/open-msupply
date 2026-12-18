@@ -9,15 +9,11 @@ import {
 } from 'solid-js';
 import type { Component } from 'solid-js';
 import { useNavigate, useParams } from '@solidjs/router';
-import {
-  graphqlFetch,
-  isForbidden,
-  reportPermissionDenied,
-  type TypedDocument,
-} from '@/api/graphql';
+import { graphqlFetch, isForbidden, type TypedDocument } from '@/api/graphql';
 import { gated } from '@/api/gated';
 import { displayNumber, t, tPlural, type LocaleKey } from '@/intl';
 import { hasPermission, storeContext } from '@/store/storeContext';
+import { inboundEditReason } from '@/sections/inbound-shipments/inboundShipmentScope';
 import { CardGrid } from '@/ui/layout/CardGrid/CardGrid';
 import { DashboardCard } from '@/ui/elements/dashboard/DashboardCard';
 import { StatsPanel } from '@/ui/elements/dashboard/StatsPanel';
@@ -350,27 +346,27 @@ export const DashboardBuiltInBody: Component = () => {
   const [prescriptionCreateOpen, setPrescriptionCreateOpen] =
     createSignal(false);
 
-  const newInboundShipment = () => {
-    if (!hasPermission('INBOUND_SHIPMENT_MUTATE')) {
-      reportPermissionDenied(['InboundShipmentMutate']);
-      return;
-    }
-    setInboundCreateOpen(true);
-  };
-  const newOutboundShipment = () => {
-    if (!hasPermission('OUTBOUND_SHIPMENT_MUTATE')) {
-      reportPermissionDenied(['OutboundShipmentMutate']);
-      return;
-    }
-    setOutboundCreateOpen(true);
-  };
-  const newPrescription = () => {
-    if (!hasPermission('PRESCRIPTION_REQUEST_MUTATE')) {
-      reportPermissionDenied(['PrescriptionRequestMutate']);
-      return;
-    }
-    setPrescriptionCreateOpen(true);
-  };
+  // Each shortcut needs its create permission. Without it the button is
+  // disabled with the reason beside it (ui-standards/validation § permission
+  // gating), so its handler never runs for a user who lacks it.
+  // The shortcut makes a manual shipment, so a user who edits only those
+  // from purchase orders is told it's the manual kind they can't edit.
+  const inboundReason = () => inboundEditReason('INBOUND_SHIPMENT');
+  const outboundReason = () =>
+    hasPermission('OUTBOUND_SHIPMENT_MUTATE')
+      ? undefined
+      : t('messages.edit-outbound-shipments-not-allowed');
+  const prescriptionReason = () =>
+    hasPermission('PRESCRIPTION_REQUEST_MUTATE')
+      ? undefined
+      : t('messages.edit-prescriptions-not-allowed');
+  const orderMoreReason = () =>
+    hasPermission('REQUISITION_MUTATE')
+      ? undefined
+      : t('messages.edit-internal-orders-not-allowed');
+  const newInboundShipment = () => setInboundCreateOpen(true);
+  const newOutboundShipment = () => setOutboundCreateOpen(true);
+  const newPrescription = () => setPrescriptionCreateOpen(true);
   // Order more hands off to the internal-orders vertical's create flow —
   // including its recent-stocktake warning gate and the plugin
   // warning-suppression consult, both inside the shared gate decision
@@ -386,10 +382,6 @@ export const DashboardBuiltInBody: Component = () => {
     storeContext()?.preferences.warnWhenMissingRecentStocktake;
 
   const orderMore = async () => {
-    if (!hasPermission('REQUISITION_MUTATE')) {
-      reportPermissionDenied(['RequisitionMutate']);
-      return;
-    }
     const warn = warnStocktake();
     if (!warn?.enabled) {
       setInternalOrderCreateOpen(true);
@@ -502,6 +494,8 @@ export const DashboardBuiltInBody: Component = () => {
             footer={
               <Button
                 icon={<PlusCircleIcon />}
+                disabled={!!inboundReason()}
+                disabledReason={inboundReason()}
                 onClick={newInboundShipment}
                 data-testid="dashboard-create-replenishment"
               >
@@ -691,6 +685,8 @@ export const DashboardBuiltInBody: Component = () => {
             footer={
               <Button
                 icon={<PlusCircleIcon />}
+                disabled={!!outboundReason()}
+                disabledReason={outboundReason()}
                 onClick={newOutboundShipment}
                 data-testid="dashboard-create-distribution"
               >
@@ -812,6 +808,8 @@ export const DashboardBuiltInBody: Component = () => {
               <Button
                 icon={<PlusCircleIcon />}
                 loading={orderMoreChecking()}
+                disabled={!!orderMoreReason()}
+                disabledReason={orderMoreReason()}
                 onClick={() => void orderMore()}
                 data-testid="dashboard-create-inventory"
               >
@@ -1102,6 +1100,8 @@ export const DashboardBuiltInBody: Component = () => {
             footer={
               <Button
                 icon={<PlusCircleIcon />}
+                disabled={!!prescriptionReason()}
+                disabledReason={prescriptionReason()}
                 onClick={newPrescription}
                 data-testid="dashboard-create-prescriptions"
               >

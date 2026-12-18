@@ -78,6 +78,14 @@
     0 0 0 4px var(--tag-colour);
 }
 
+/* "No colour": the empty dashed ring, as on an untagged trigger. */
+.swatchNone {
+  --tag-colour: var(--gray-main);
+
+  border: 1px dashed var(--gray-main);
+  background: transparent;
+}
+
 @media (pointer: coarse) {
   .swatch {
     inline-size: var(--touch-target);

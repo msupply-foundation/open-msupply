@@ -54,6 +54,26 @@ export const InsetPanelShowcase = () => (
             </FieldRow>
           </InsetPanel>
         </FormPreview>
+        <Lead>
+          A panel of read-only figures (a line editor's statistics) sets{' '}
+          <code>labelWidth="fill"</code> on its rows: the label takes the free
+          space and the figure only its own width, so a long label stays on one
+          line in a narrow panel.
+        </Lead>
+        <FormPreview>
+          <InsetPanel>
+            <FieldRow label="Our stock on hand" labelWidth="fill" readOnly>
+              120 tablets
+            </FieldRow>
+            <FieldRow
+              label="Months of stock (forecast demand)"
+              labelWidth="fill"
+              readOnly
+            >
+              2.4 months
+            </FieldRow>
+          </InsetPanel>
+        </FormPreview>
       </DashboardCard>
     </Stack>
   </ContentContainer>

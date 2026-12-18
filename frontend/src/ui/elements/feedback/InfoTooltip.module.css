@@ -18,12 +18,12 @@
    Rules from here on ascend in specificity — stylelint enforces it. */
 .wrapper[data-tone='primary'] .trigger {
   padding: 0.125rem var(--space-1);
-  color: var(--primary-main);
+  color: var(--primary-text);
 }
 
 /* Quiet → louder, the treatment shared with Comment and the field-icon set. */
 .wrapper[data-tone='default'] .trigger:hover {
-  color: var(--primary-main);
+  color: var(--primary-text);
 }
 
 /* Nothing is louder than primary to shift the glyph to, so hover tints its own
@@ -35,9 +35,13 @@
   background: color-mix(in srgb, var(--primary-main) 12%, transparent);
 }
 
-/* The gloss can run a couple of lines — cap the bubble and let it wrap. */
+/* The gloss can run a couple of lines — cap the bubble and let it wrap.
+   The panel is a DOM child of wherever the mark sits, so it inherits that
+   spot's white-space: a table cell's nowrap would cut the text at the cap
+   instead of wrapping it. */
 .panel {
   max-width: 22rem;
+  white-space: normal;
 }
 
 .body {

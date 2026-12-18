@@ -42,7 +42,11 @@ import { nextSelection, type CatalogueSelection } from './selection';
 import type { CatalogueRow } from './catalogueToCsv';
 import { ExportCatalogueAction } from './actions/ExportCatalogueAction';
 import { ImportCatalogueModal } from '../import/ImportCatalogueModal';
-import { CATALOGUE_WRITE, guardWrite, writesOffered } from '../access';
+import {
+  catalogueAddReason,
+  catalogueDeleteReason,
+  writesOffered,
+} from '../access';
 import { DeleteSelectedAction, outcomeOf } from '@/domain/selection';
 
 // Catalogue › Assets — the catalogue list (spec/asset-catalogue S1), on the
@@ -146,9 +150,11 @@ const CatalogueList: Component = () => {
     clearSelection();
   };
 
-  const openImport = () => {
-    if (guardWrite(CATALOGUE_WRITE)) setImportOpen(true);
-  };
+  // Without the catalogue's two write permissions, Import, the empty state's
+  // create and Delete stay on screen, disabled, with this reason beside them
+  // (rules § access).
+  const editReason = catalogueAddReason;
+  const openImport = () => setImportOpen(true);
 
   const deleteOne = async (item: CatalogueSelection) =>
     outcomeOf(
@@ -214,6 +220,8 @@ const CatalogueList: Component = () => {
               <Button
                 icon={<ImportIcon />}
                 data-testid="import-catalogue-button"
+                disabled={!!editReason()}
+                disabledReason={editReason()}
                 onClick={openImport}
               >
                 {t('button.import')}
@@ -245,7 +253,7 @@ const CatalogueList: Component = () => {
             </strong>
             <DeleteSelectedAction
               selected={selection}
-              guard={() => guardWrite(CATALOGUE_WRITE)}
+              disabledReason={catalogueDeleteReason()}
               deleteOne={deleteOne}
               nameOf={item => item.code}
               confirmMessage={records =>
@@ -293,6 +301,8 @@ const CatalogueList: Component = () => {
             <Button
               variant="ghost"
               data-testid="nothing-here-create-button"
+              disabled={!!editReason()}
+              disabledReason={editReason()}
               onClick={openImport}
             >
               {t('button.create-a-new-one')}
@@ -305,10 +315,11 @@ const CatalogueList: Component = () => {
         config={tableConfig.config()}
         setConfig={tableConfig.setConfig}
         onSaveGlobalDefault={
-          tableConfig.canSaveGlobalDefault()
+          tableConfig.offerGlobalDefault()
             ? tableConfig.saveGlobalTableConfig
             : undefined
         }
+        saveGlobalDefaultReason={tableConfig.globalDefaultReason()}
         pagination={{
           offset: query().offset,
           pageSize: query().first,

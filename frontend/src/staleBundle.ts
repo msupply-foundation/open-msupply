@@ -38,11 +38,45 @@ export const reloadForStaleBundle = (): void => {
   location.reload();
 };
 
+// Imports started by loadInBackground and not yet settled. The failure event
+// doesn't say which import failed, so any failure while one is in flight is
+// treated as the background one's: quiet, no reload and no modal. A screen
+// the user opens in that same moment on a stale tab is treated quietly too;
+// it needs a stale tab, a background load and a navigation within the same
+// fetch, so that is accepted.
+let backgroundLoads = 0;
+
+/**
+ * Load code the user didn't ask for (the post-sync cache refresh) without the
+ * stale-build recovery: on a tab whose build the server no longer serves, a
+ * failed fetch resolves to `undefined` instead of reloading the page, which
+ * could land in the middle of an edit. The tab still recovers the usual way
+ * the next time the user opens a screen it hasn't loaded.
+ */
+export const loadInBackground = async <T>(
+  load: () => Promise<T>
+): Promise<T | undefined> => {
+  backgroundLoads++;
+  try {
+    // Undefined when the handler below marked the failure handled; a plain
+    // rejection (no build wrapper, e.g. the dev server) lands in the catch.
+    return await load();
+  } catch {
+    return undefined;
+  } finally {
+    backgroundLoads--;
+  }
+};
+
 // Called once from App.tsx's onMount (mirroring startActivityTracking) rather
 // than registered as an import-time side effect, so importing this module
 // (e.g. from a test) never touches `window` on its own.
 export const startStaleBundleWatch = (): (() => void) => {
   const onPreloadError = (event: Event) => {
+    if (backgroundLoads > 0) {
+      event.preventDefault();
+      return;
+    }
     if (!sessionStorage.getItem(RELOAD_FLAG)) {
       sessionStorage.setItem(RELOAD_FLAG, '1');
       event.preventDefault();

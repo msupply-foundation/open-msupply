@@ -10,7 +10,7 @@
       "base": "#3e7bfa",
       "gradient": ["#78a3fc", "#3e7bfa"]
     },
-    "danger": { "base": "#e63535", "background": "#ffcdce" },
+    "danger": { "base": "#cc2929", "background": "#ffcdce" },
     "warning": { "base": "#f2a001", "alert": "#ed6c02" },
     "success": "#2e7d32",
     "surface": "#ffffff",

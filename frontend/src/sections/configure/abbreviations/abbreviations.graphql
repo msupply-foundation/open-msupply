@@ -1,0 +1,88 @@
+# Configure › Master data › Abbreviations — the central server's abbreviations:
+# the short text a dispenser types in prescription directions ("bd") and what
+# it expands to ("twice a day"). A small list, loaded whole.
+#
+# `storeId` is the entered store: it authorises the call (EDIT_CENTRAL_DATA in
+# that store) and scopes nothing.
+query centralAbbreviations($storeId: String!) {
+  centralServer {
+    abbreviation {
+      abbreviations(storeId: $storeId) {
+        totalCount
+        nodes {
+          id
+          text
+          expansion
+        }
+      }
+    }
+  }
+}
+
+# Add an abbreviation. The id is client-supplied (a fresh uuid). A rejection is
+# an error object whose `__typename` names the rule it broke
+# (abbreviationEditor.ts maps it to the field it concerns).
+mutation insertCentralAbbreviation(
+  $storeId: String!
+  $input: InsertCentralAbbreviationInput!
+) {
+  centralServer {
+    abbreviation {
+      insertAbbreviation(storeId: $storeId, input: $input) {
+        __typename
+        ... on CentralAbbreviationNode {
+          id
+        }
+        ... on InsertCentralAbbreviationError {
+          error {
+            __typename
+            description
+          }
+        }
+      }
+    }
+  }
+}
+
+# Change an abbreviation. A field left out keeps its saved value.
+mutation updateCentralAbbreviation(
+  $storeId: String!
+  $input: UpdateCentralAbbreviationInput!
+) {
+  centralServer {
+    abbreviation {
+      updateAbbreviation(storeId: $storeId, input: $input) {
+        __typename
+        ... on CentralAbbreviationNode {
+          id
+        }
+        ... on UpdateCentralAbbreviationError {
+          error {
+            __typename
+            description
+          }
+        }
+      }
+    }
+  }
+}
+
+# Delete an abbreviation. Nothing refers to one, so it goes outright.
+mutation deleteCentralAbbreviation($storeId: String!, $id: String!) {
+  centralServer {
+    abbreviation {
+      deleteAbbreviation(storeId: $storeId, id: $id) {
+        __typename
+        ... on DeleteResponse {
+          id
+        }
+        ... on DeleteCentralAbbreviationError {
+          error {
+            __typename
+            description
+          }
+        }
+      }
+    }
+  }
+}

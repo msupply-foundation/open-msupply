@@ -31,7 +31,7 @@
   border: none;
   background: none;
   padding: 0;
-  color: var(--secondary-main);
+  color: var(--secondary-text);
   font: inherit;
   font-size: var(--text-xs);
   font-weight: var(--weight-semibold);
@@ -223,7 +223,7 @@
    after .pinBtn:hover so it wins while a pinned button is hovered. Ordered
    before the :disabled/:hover rules for no-descending-specificity. */
 .pinActive {
-  color: var(--secondary-main);
+  color: var(--secondary-text);
   background: color-mix(in srgb, var(--secondary-main) 12%, transparent);
 }
 
@@ -238,7 +238,7 @@
 }
 
 .pinActive:hover {
-  color: var(--secondary-main);
+  color: var(--secondary-text);
   background: color-mix(in srgb, var(--secondary-main) 12%, transparent);
 }
 

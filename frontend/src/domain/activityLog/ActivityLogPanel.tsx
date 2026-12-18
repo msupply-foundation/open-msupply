@@ -39,11 +39,16 @@ import {
   type ActivityLogFragment,
   type ActivityLogVariables,
 } from './activityLog.generated';
+import { customFieldDefinitions } from '../customFields';
 import {
+  customFieldLabel,
+  customFieldLookup,
+  customFieldText,
   describeChange,
   fieldLabel,
   movedLineText,
   valueLines,
+  type CustomFieldLookup,
 } from './changeDetails';
 import { eventsInLog, filterLogRows, type LogFilter } from './logFilters';
 import {
@@ -103,13 +108,18 @@ const showValue = (
 
 // A change's before/after detail (`from`/`to`): one line per field when either
 // side is a JSON object (changeDetails.ts), else the scalar "[from] to [to]"
-// form. (Ported from OMS's formatChangeDetails.)
+// form. (Ported from OMS's formatChangeDetails.) With `customFields` (the
+// log's `customFieldScope` definitions), each custom field is a line of its
+// own under the name and in the words the record's Custom fields tab uses.
 const changeDetails = (
   from: string | null,
   to: string | null,
-  type: Log['type']
+  type: Log['type'],
+  customFields: CustomFieldLookup | undefined
 ): JSX.Element => {
-  const lines = describeChange(from, to);
+  const lines = describeChange(from, to, {
+    splitCustomFields: customFields !== undefined,
+  });
 
   if (lines) {
     return (
@@ -130,27 +140,36 @@ const changeDetails = (
                 </div>
               );
             }
-            const label = <strong>{fieldLabel(line.key)}:</strong>;
+            const label = (
+              <strong>
+                {line.customField
+                  ? customFieldLabel(line.key, customFields)
+                  : fieldLabel(line.key)}
+                :
+              </strong>
+            );
+            const value = (raw: unknown) =>
+              line.customField
+                ? customFieldText(line.key, raw, customFields)
+                : showValue(line.key, raw, type);
             switch (line.kind) {
               case 'changed':
                 return (
                   <div>
-                    {label} {showValue(line.key, line.before, type)}{' '}
-                    <strong>{t('log.changed-to')}</strong>{' '}
-                    {showValue(line.key, line.after, type)}
+                    {label} {value(line.before)}{' '}
+                    <strong>{t('log.changed-to')}</strong> {value(line.after)}
                   </div>
                 );
               case 'removed':
                 return (
                   <div>
-                    {label} {t('log.removed')}{' '}
-                    {showValue(line.key, line.before, type)}
+                    {label} {t('log.removed')} {value(line.before)}
                   </div>
                 );
               case 'value':
                 return (
                   <div>
-                    {label} {showValue(line.key, line.value, type)}
+                    {label} {value(line.value)}
                   </div>
                 );
             }
@@ -210,8 +229,25 @@ export const ActivityLogPanel: Component<{
    * only while selected): read when it mounts.
    */
   open?: boolean;
+  /**
+   * The record's custom-field scope, for a record that has custom fields
+   * (`prescription_request`). Each custom field a change touches then reads
+   * as a line of its own, under the name and in the words the record's Custom
+   * fields tab gives it, rather than its stored key and value. Omitted: the
+   * custom fields read as one value, as any other detail.
+   */
+  customFieldScope?: string;
 }> = props => {
   const [filter, setFilter] = createSignal<LogFilter>(EMPTY_FILTER);
+  // Read non-suspending, like the log itself: [] until the definitions land,
+  // when the lines take their names.
+  const customFields = createMemo(() =>
+    props.customFieldScope
+      ? customFieldLookup(
+          customFieldDefinitions(props.customFieldScope).noSuspense()
+        )
+      : undefined
+  );
   // Another record's log starts unfiltered: a panel kept mounted can be
   // handed a new record (a tender page moving to another tender).
   createEffect(
@@ -378,7 +414,8 @@ export const ActivityLogPanel: Component<{
         changeDetails(
           info.row.original.from,
           info.row.original.to,
-          info.row.original.type
+          info.row.original.type,
+          customFields()
         ),
     },
   ];
@@ -398,13 +435,15 @@ export const ActivityLogPanel: Component<{
       config={tableConfig.config()}
       setConfig={tableConfig.setConfig}
       configIsDefault={tableConfig.isConfigDefault()}
-      // Central-server admins (EDIT_CENTRAL_DATA) can promote their layout
-      // to the install-wide default; everyone else gets no action.
+      // Save as default: offered on the central server only, and
+      // there disabled with the reason without the central-data
+      // permission (createTableConfig).
       onSaveGlobalDefault={
-        tableConfig.canSaveGlobalDefault()
+        tableConfig.offerGlobalDefault()
           ? tableConfig.saveGlobalTableConfig
           : undefined
       }
+      saveGlobalDefaultReason={tableConfig.globalDefaultReason()}
     />
   );
 
@@ -420,6 +459,7 @@ export const ActivityLogPanel: Component<{
         setFilter={setFilter}
         eventOptions={eventOptions()}
         highRiskWords={props.highRiskWords}
+        customFields={customFields()}
       />
     </Show>
   );
@@ -447,6 +487,7 @@ const ActivityLogList: Component<{
   setFilter: (filter: LogFilter) => void;
   eventOptions: EventOption[];
   highRiskWords?: HighRiskWords;
+  customFields: CustomFieldLookup | undefined;
 }> = props => {
   const selectedEvents = () =>
     props.eventOptions.filter(option =>
@@ -547,7 +588,12 @@ const ActivityLogList: Component<{
                     </span>
                     <Show when={log.from || log.to}>
                       <span class={`${styles.secondary} ${styles.details}`}>
-                        {changeDetails(log.from, log.to, log.type)}
+                        {changeDetails(
+                          log.from,
+                          log.to,
+                          log.type,
+                          props.customFields
+                        )}
                       </span>
                     </Show>
                   </div>

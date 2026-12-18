@@ -340,13 +340,13 @@ mod tests {
     async fn sync_delete_removes_the_line_and_writes_a_changelog_row() {
         use super::{RequisitionLineRowDelete, RequisitionLineRowRepository};
         use crate::{
-            mock::{
-                mock_draft_request_requisition_line, mock_draft_request_requisition_line2,
-                mock_request_draft_requisition, MockDataInserts,
-            },
-            test_db::setup_all,
             ChangeLogInsertRow, ChangelogCondition, ChangelogRepository, ChangelogSyncType,
             ChangelogTableName, CursorAndLimit, Delete, RowActionType,
+            mock::{
+                MockDataInserts, mock_draft_request_requisition_line,
+                mock_draft_request_requisition_line2, mock_request_draft_requisition,
+            },
+            test_db::setup_all,
         };
 
         let (_, connection, _, _) =

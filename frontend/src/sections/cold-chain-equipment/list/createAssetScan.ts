@@ -75,8 +75,8 @@ export const createAssetScan = (options: {
               text: t('error.no-equipment-for-barcode'),
             });
           case 'draft':
-            // Creating from a scan is its own permission, checked client-side
-            // only (contract § Scanning an asset). Without it the user is
+            // Creating from a scan is its own permission (contract § Scanning
+            // an asset), which the server also checks. Without it the user is
             // told so and nothing is created.
             if (!hasPermission('ASSET_MUTATE_VIA_DATA_MATRIX'))
               return setNotice({

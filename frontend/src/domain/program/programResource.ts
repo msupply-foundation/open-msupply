@@ -24,12 +24,19 @@ export type ProgramRegistry =
 // restricts results to program contexts the user may see; an empty list is
 // the common case on stores without the program module.
 export const programRegistriesResource =
-  createStoreScopedResource<ProgramRegistry>(currentStoreId, async storeId => {
-    const result = await graphqlFetch(ProgramRegistries, { storeId });
-    return result.kind === 'success'
-      ? result.data.documentRegistries.nodes
-      : undefined;
-  });
+  createStoreScopedResource<ProgramRegistry>(
+    currentStoreId,
+    async (storeId, { background }) => {
+      const result = await graphqlFetch(
+        ProgramRegistries,
+        { storeId },
+        { background }
+      );
+      return result.kind === 'success'
+        ? result.data.documentRegistries.nodes
+        : undefined;
+    }
+  );
 
 // The store's visible programs as an app-wide store-scoped cache (the store's
 // own program list, name-sorted) — the prescription program picker's options
@@ -39,8 +46,8 @@ export const programRegistriesResource =
 // change (createStoreScopedResource); read via .noSuspense().
 export const programsResource = createStoreScopedResource<ProgramListItem>(
   currentStoreId,
-  async storeId => {
-    const result = await graphqlFetch(Programs, { storeId });
+  async (storeId, { background }) => {
+    const result = await graphqlFetch(Programs, { storeId }, { background });
     return result.kind === 'success' ? result.data.programs.nodes : undefined;
   }
 );
