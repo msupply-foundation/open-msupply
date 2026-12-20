@@ -25,6 +25,8 @@ import type { UpdateInboundShipmentVariables } from './inboundShipmentDetail.gen
 import type { InboundFieldEdit } from './inboundShipmentEdit';
 import { updateInboundShipment } from './inboundShipmentUpdate';
 import {
+  changeCurrencyReason,
+  currencyChangeOffered,
   deleteRemovesStock,
   sourceLinkOf,
   supplierIsStore,
@@ -51,6 +53,16 @@ export interface InboundShipmentSidePanelProps {
    * server still deletes (rules § deletion).
    */
   deleteDisabled: boolean;
+  /**
+   * The edit permission the user lacks: the reason beside Delete and the
+   * change-currency action.
+   */
+  editReason?: string | undefined;
+  /**
+   * Why the user may not copy — a copy is a new plain inbound shipment, so it
+   * takes that scope's create permission whatever this shipment's scope.
+   */
+  copyReason?: string | undefined;
   /**
    * Whether the shipment holds any stock-bearing lines — only those carry
    * stock, so this and the status together decide the delete confirmation's
@@ -91,9 +103,19 @@ export const InboundShipmentSidePanel: Component<
   // Change-currency is offered only when the store allows foreign currency and
   // the supplier isn't itself a store (spec S3 charges → foreign currency).
   const canChangeCurrency = () =>
-    props.foreignCurrencyAllowed &&
-    !supplierIsStore(props.node) &&
-    !props.disabled;
+    currencyChangeOffered({
+      foreignCurrencyAllowed: props.foreignCurrencyAllowed,
+      supplierIsStore: supplierIsStore(props.node),
+    }) && !props.disabled;
+
+  // Without the edit permission, where the action is offered, the reason
+  // that disables it (validation § permission gating).
+  const currencyReason = () =>
+    changeCurrencyReason({
+      foreignCurrencyAllowed: props.foreignCurrencyAllowed,
+      supplierIsStore: supplierIsStore(props.node),
+      editReason: props.editReason,
+    });
 
   // The WHOLE shipment — header + every line, stock-in and service alike,
   // unpaginated — for the copy action (rules § copy to clipboard, case .34).
@@ -312,7 +334,8 @@ export const InboundShipmentSidePanel: Component<
               size="small"
               icon={<EditIcon />}
               label={t('label.currency')}
-              disabled={!canChangeCurrency()}
+              disabled={!canChangeCurrency() || currencyReason() !== undefined}
+              disabledReason={currencyReason()}
               data-testid="change-currency-button"
               onClick={() => setCurrencyOpen(true)}
             />
@@ -385,12 +408,15 @@ export const InboundShipmentSidePanel: Component<
               deleteRemovesStock(props.node.status) && props.hasLines
             }
             disabled={props.deleteDisabled}
+            disabledReason={props.editReason}
             onDeleted={props.onDeleted}
           />
           <DuplicateInboundShipmentAction
             invoiceId={props.node.id}
             number={() => props.node.invoiceNumber}
             supplierName={() => props.node.otherPartyName}
+            disabled={!!props.copyReason}
+            disabledReason={props.copyReason}
           />
           {/* Copy to clipboard — the shared control (controls § copy to
               clipboard): it owns the JSON serialisation and the in-place

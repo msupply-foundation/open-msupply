@@ -100,6 +100,8 @@ export const CustomFieldsList = () => {
     switch (valueType) {
       case CustomFieldNodeValueType.Option:
         return t('label.custom-field-type-option');
+      case CustomFieldNodeValueType.MultiOption:
+        return t('label.custom-field-type-multi-option');
       case CustomFieldNodeValueType.Boolean:
         return t('label.custom-field-type-boolean');
       case CustomFieldNodeValueType.Integer:

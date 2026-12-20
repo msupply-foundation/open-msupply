@@ -6,6 +6,14 @@ import { DetailSection } from '../ui/layout/Detail/DetailSection';
 import { DetailRow } from '../ui/layout/Detail/DetailRow';
 import { RecordNameHeader } from '../ui/layout/Detail/RecordNameHeader';
 import { DetailCard } from '../ui/layout/Detail/DetailCard';
+import { DetailCanvas } from '../ui/layout/Detail/DetailCanvas';
+import { RecordHeader } from '../ui/layout/Detail/RecordHeader';
+import { KeptTag, PanelActions } from '../ui/layout/Detail/PanelEdit';
+import {
+  Property,
+  PropertyList,
+  Unset,
+} from '../ui/layout/Detail/PropertyList';
 import { CardGrid } from '../ui/layout/CardGrid/CardGrid';
 import { FormSection } from '../ui/layout/Form/FormSection';
 import { Table } from '../ui/elements/table/Table';
@@ -46,6 +54,19 @@ export const detailViewsMetadata: PageMetadata = {
   title: 'Detail views',
   searchTerms: ['read-only', 'record', 'form'],
   items: [
+    {
+      id: 'detail-views-panels',
+      title: 'Grouped panels: canvas, record header, property list',
+      searchTerms: [
+        'DetailCanvas',
+        'RecordHeader',
+        'PropertyList',
+        'Property',
+        'PanelActions',
+        'KeptTag',
+        'record page',
+      ],
+    },
     {
       id: 'detail-views-scaffold',
       title: 'Detail container / section / row',
@@ -105,6 +126,47 @@ export const DetailViewsShowcase = () => (
   <ContentContainer size="form" align="start">
     <Stack gap="lg">
       <SectionTOC page={detailViewsMetadata} />
+      <DashboardCard
+        id="detail-views-panels"
+        title="Grouped panels — DetailCanvas, RecordHeader, PropertyList, PanelEdit"
+      >
+        <Lead>
+          A record page as one sheet: <code>DetailCanvas</code> centres a column
+          of flat <code>DetailCard</code> panels; <code>RecordHeader</code>{' '}
+          gives the back link, name, status and facts; <code>PropertyList</code>{' '}
+          lays facts out as ruled label/value rows; <code>PanelActions</code>{' '}
+          and <code>KeptTag</code> are an in-place panel edit's actions and its
+          unsaved marker.
+        </Lead>
+        <DetailCanvas>
+          <RecordHeader
+            back={{ label: 'Items', to: '#detail-views-panels' }}
+            title="Amoxicillin 250mg capsules"
+            status={<StatusBadge label="Active" tone="success" />}
+            facts={['AMX250', 'Capsule', 'Stock item']}
+            actions={<Button variant="secondary">History</Button>}
+          />
+          <DetailCard
+            title="Details"
+            surface="panel"
+            actions={<KeptTag>Not saved</KeptTag>}
+          >
+            <PropertyList columns={2}>
+              <Property label="Code">AMX250</Property>
+              <Property label="Unit" was="Tablet">
+                Capsule
+              </Property>
+              <Property label="Strength">
+                <Unset />
+              </Property>
+            </PropertyList>
+            <PanelActions>
+              <Button variant="secondary">Cancel</Button>
+              <Button>Keep changes</Button>
+            </PanelActions>
+          </DetailCard>
+        </DetailCanvas>
+      </DashboardCard>
       <DashboardCard
         id="detail-views-scaffold"
         title="Detail container / section / row — the read-only scaffold"

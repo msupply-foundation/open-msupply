@@ -1709,6 +1709,215 @@ export type CannotReverseInvoiceStatus = UpdateErrorInterface &
     description: Scalars['String']['output'];
   };
 
+export type CentralAbbreviationConnector = {
+  __typename: 'CentralAbbreviationConnector';
+  nodes: Array<CentralAbbreviationNode>;
+  totalCount: Scalars['Int']['output'];
+};
+
+export type CentralAbbreviationExpansionRequired =
+  InsertCentralAbbreviationErrorInterface &
+    UpdateCentralAbbreviationErrorInterface & {
+      __typename: 'CentralAbbreviationExpansionRequired';
+      description: Scalars['String']['output'];
+    };
+
+export type CentralAbbreviationMutations = {
+  __typename: 'CentralAbbreviationMutations';
+  /** Nothing refers to an abbreviation, so it's deleted outright. */
+  deleteAbbreviation: DeleteCentralAbbreviationResponse;
+  insertAbbreviation: InsertCentralAbbreviationResponse;
+  updateAbbreviation: UpdateCentralAbbreviationResponse;
+};
+
+export type CentralAbbreviationMutationsDeleteAbbreviationArgs = {
+  id: Scalars['String']['input'];
+  storeId: Scalars['String']['input'];
+};
+
+export type CentralAbbreviationMutationsInsertAbbreviationArgs = {
+  input: InsertCentralAbbreviationInput;
+  storeId: Scalars['String']['input'];
+};
+
+export type CentralAbbreviationMutationsUpdateAbbreviationArgs = {
+  input: UpdateCentralAbbreviationInput;
+  storeId: Scalars['String']['input'];
+};
+
+export type CentralAbbreviationNode = {
+  __typename: 'CentralAbbreviationNode';
+  /** What it expands to. */
+  expansion: Scalars['String']['output'];
+  id: Scalars['String']['output'];
+  /** What's typed in directions, matched whatever its letter case. */
+  text: Scalars['String']['output'];
+};
+
+export type CentralAbbreviationQueries = {
+  __typename: 'CentralAbbreviationQueries';
+  /** Every abbreviation. */
+  abbreviations: CentralAbbreviationConnector;
+};
+
+export type CentralAbbreviationQueriesAbbreviationsArgs = {
+  storeId: Scalars['String']['input'];
+};
+
+export type CentralAbbreviationTextRequired =
+  InsertCentralAbbreviationErrorInterface &
+    UpdateCentralAbbreviationErrorInterface & {
+      __typename: 'CentralAbbreviationTextRequired';
+      description: Scalars['String']['output'];
+    };
+
+export type CentralCategoryConnector = {
+  __typename: 'CentralCategoryConnector';
+  nodes: Array<CentralCategoryNode>;
+  totalCount: Scalars['Int']['output'];
+};
+
+export type CentralCategoryDoesNotExist = CentralItemCategoryErrorInterface & {
+  __typename: 'CentralCategoryDoesNotExist';
+  description: Scalars['String']['output'];
+};
+
+/** Shared by `insertCategory` and `updateCategory`. */
+export type CentralCategoryError = {
+  __typename: 'CentralCategoryError';
+  error: CentralCategoryErrorInterface;
+};
+
+export type CentralCategoryErrorInterface = {
+  description: Scalars['String']['output'];
+};
+
+export type CentralCategoryNameRequired = CentralCategoryErrorInterface & {
+  __typename: 'CentralCategoryNameRequired';
+  description: Scalars['String']['output'];
+};
+
+export type CentralCategoryNode = {
+  __typename: 'CentralCategoryNode';
+  description?: Maybe<Scalars['String']['output']>;
+  id: Scalars['String']['output'];
+  /** A deleted category is kept, so the items in it can still name it. */
+  isDeleted: Scalars['Boolean']['output'];
+  name: Scalars['String']['output'];
+  parentId?: Maybe<Scalars['String']['output']>;
+};
+
+export type CentralCategoryParentDoesNotExist =
+  CentralCategoryErrorInterface & {
+    __typename: 'CentralCategoryParentDoesNotExist';
+    description: Scalars['String']['output'];
+  };
+
+export type CentralCategoryParentLoop = CentralCategoryErrorInterface & {
+  __typename: 'CentralCategoryParentLoop';
+  description: Scalars['String']['output'];
+};
+
+export type CentralCategoryResponse =
+  | CentralCategoryError
+  | CentralCategoryNode;
+
+export type CentralCurrencyCodeInvalid = InsertCentralCurrencyErrorInterface &
+  UpdateCentralCurrencyErrorInterface & {
+    __typename: 'CentralCurrencyCodeInvalid';
+    description: Scalars['String']['output'];
+  };
+
+export type CentralCurrencyCodeRequired = InsertCentralCurrencyErrorInterface &
+  UpdateCentralCurrencyErrorInterface & {
+    __typename: 'CentralCurrencyCodeRequired';
+    description: Scalars['String']['output'];
+  };
+
+export type CentralCurrencyConnector = {
+  __typename: 'CentralCurrencyConnector';
+  nodes: Array<CentralCurrencyNode>;
+  totalCount: Scalars['Int']['output'];
+};
+
+export type CentralCurrencyHomeCurrencyInUse =
+  InsertCentralCurrencyErrorInterface &
+    UpdateCentralCurrencyErrorInterface & {
+      __typename: 'CentralCurrencyHomeCurrencyInUse';
+      description: Scalars['String']['output'];
+      /** The home currency that must keep the flag. */
+      homeCurrencyId: Scalars['String']['output'];
+    };
+
+export type CentralCurrencyHomeCurrencyInactive =
+  UpdateCentralCurrencyErrorInterface & {
+    __typename: 'CentralCurrencyHomeCurrencyInactive';
+    description: Scalars['String']['output'];
+  };
+
+export type CentralCurrencyHomeRateNotOne =
+  InsertCentralCurrencyErrorInterface &
+    UpdateCentralCurrencyErrorInterface & {
+      __typename: 'CentralCurrencyHomeRateNotOne';
+      description: Scalars['String']['output'];
+    };
+
+export type CentralCurrencyMutations = {
+  __typename: 'CentralCurrencyMutations';
+  /** Saved active. Made the home currency, it takes the flag from the one that had it. */
+  insertCurrency: InsertCentralCurrencyResponse;
+  /** Made the home currency, it takes the flag from the one that had it. */
+  updateCurrency: UpdateCentralCurrencyResponse;
+};
+
+export type CentralCurrencyMutationsInsertCurrencyArgs = {
+  input: InsertCentralCurrencyInput;
+  storeId: Scalars['String']['input'];
+  today?: InputMaybe<Scalars['NaiveDate']['input']>;
+};
+
+export type CentralCurrencyMutationsUpdateCurrencyArgs = {
+  input: UpdateCentralCurrencyInput;
+  storeId: Scalars['String']['input'];
+  today?: InputMaybe<Scalars['NaiveDate']['input']>;
+};
+
+export type CentralCurrencyNoHomeCurrency =
+  InsertCentralCurrencyErrorInterface &
+    UpdateCentralCurrencyErrorInterface & {
+      __typename: 'CentralCurrencyNoHomeCurrency';
+      description: Scalars['String']['output'];
+    };
+
+export type CentralCurrencyNode = {
+  __typename: 'CentralCurrencyNode';
+  code: Scalars['String']['output'];
+  /** When the currency last changed, in the time zone of the user who changed it. */
+  dateUpdated?: Maybe<Scalars['NaiveDate']['output']>;
+  id: Scalars['String']['output'];
+  isActive: Scalars['Boolean']['output'];
+  isHomeCurrency: Scalars['Boolean']['output'];
+  /** Against the home currency, whose own rate is 1. */
+  rate: Scalars['Float']['output'];
+};
+
+export type CentralCurrencyQueries = {
+  __typename: 'CentralCurrencyQueries';
+  /** Every currency, inactive ones too. */
+  currencies: CentralCurrencyConnector;
+};
+
+export type CentralCurrencyQueriesCurrenciesArgs = {
+  storeId: Scalars['String']['input'];
+};
+
+export type CentralCurrencyRateNotPositive =
+  InsertCentralCurrencyErrorInterface &
+    UpdateCentralCurrencyErrorInterface & {
+      __typename: 'CentralCurrencyRateNotPositive';
+      description: Scalars['String']['output'];
+    };
+
 export type CentralDataCannotReadFile = CentralDataImportErrorInterface & {
   __typename: 'CentralDataCannotReadFile';
   description: Scalars['String']['output'];
@@ -1878,6 +2087,12 @@ export enum CentralDataTableNode {
   MasterListNameJoin = 'MASTER_LIST_NAME_JOIN',
   Name = 'NAME',
   NameStoreJoin = 'NAME_STORE_JOIN',
+  NameTag = 'NAME_TAG',
+  NameTagJoin = 'NAME_TAG_JOIN',
+  Period = 'PERIOD',
+  PeriodSchedule = 'PERIOD_SCHEDULE',
+  ProgramRequisitionOrderType = 'PROGRAM_REQUISITION_ORDER_TYPE',
+  ProgramRequisitionSettings = 'PROGRAM_REQUISITION_SETTINGS',
   Store = 'STORE',
   Unit = 'UNIT',
   User = 'USER',
@@ -1903,6 +2118,77 @@ export type CentralDataTooManyRows = CentralDataExportErrorInterface &
 export type CentralDataUploadExpired = CentralDataImportErrorInterface & {
   __typename: 'CentralDataUploadExpired';
   description: Scalars['String']['output'];
+};
+
+export type CentralDiagnosisCodeRequired =
+  InsertCentralDiagnosisErrorInterface &
+    UpdateCentralDiagnosisErrorInterface & {
+      __typename: 'CentralDiagnosisCodeRequired';
+      description: Scalars['String']['output'];
+    };
+
+export type CentralDiagnosisConnector = {
+  __typename: 'CentralDiagnosisConnector';
+  nodes: Array<CentralDiagnosisNode>;
+  totalCount: Scalars['Int']['output'];
+};
+
+export type CentralDiagnosisDescriptionRequired =
+  InsertCentralDiagnosisErrorInterface &
+    UpdateCentralDiagnosisErrorInterface & {
+      __typename: 'CentralDiagnosisDescriptionRequired';
+      description: Scalars['String']['output'];
+    };
+
+export type CentralDiagnosisInUse = DeleteCentralDiagnosisErrorInterface & {
+  __typename: 'CentralDiagnosisInUse';
+  description: Scalars['String']['output'];
+};
+
+export type CentralDiagnosisMutations = {
+  __typename: 'CentralDiagnosisMutations';
+  /**
+   * Refused while a prescription or prescription request refers to it: end it with
+   * validTill instead.
+   */
+  deleteDiagnosis: DeleteCentralDiagnosisResponse;
+  insertDiagnosis: InsertCentralDiagnosisResponse;
+  updateDiagnosis: UpdateCentralDiagnosisResponse;
+};
+
+export type CentralDiagnosisMutationsDeleteDiagnosisArgs = {
+  id: Scalars['String']['input'];
+  storeId: Scalars['String']['input'];
+};
+
+export type CentralDiagnosisMutationsInsertDiagnosisArgs = {
+  input: InsertCentralDiagnosisInput;
+  storeId: Scalars['String']['input'];
+};
+
+export type CentralDiagnosisMutationsUpdateDiagnosisArgs = {
+  input: UpdateCentralDiagnosisInput;
+  storeId: Scalars['String']['input'];
+};
+
+export type CentralDiagnosisNode = {
+  __typename: 'CentralDiagnosisNode';
+  code: Scalars['String']['output'];
+  description: Scalars['String']['output'];
+  id: Scalars['String']['output'];
+  notes?: Maybe<Scalars['String']['output']>;
+  /** Chosen on prescriptions until this date (not on it); none for no end. */
+  validTill?: Maybe<Scalars['NaiveDate']['output']>;
+};
+
+export type CentralDiagnosisQueries = {
+  __typename: 'CentralDiagnosisQueries';
+  /** Every diagnosis, past its validTill or not. */
+  diagnoses: CentralDiagnosisConnector;
+};
+
+export type CentralDiagnosisQueriesDiagnosesArgs = {
+  storeId: Scalars['String']['input'];
 };
 
 export type CentralGeneralMutations = {
@@ -1941,6 +2227,1079 @@ export type CentralGeneralMutationsSetProcessorsPausedArgs = {
 export type CentralGeneralMutationsSetSyncApiPausedArgs = {
   paused: Scalars['Boolean']['input'];
 };
+
+export type CentralItemAlreadyHasWarning =
+  CentralItemWarningJoinErrorInterface & {
+    __typename: 'CentralItemAlreadyHasWarning';
+    description: Scalars['String']['output'];
+  };
+
+export type CentralItemCategoryError = {
+  __typename: 'CentralItemCategoryError';
+  error: CentralItemCategoryErrorInterface;
+};
+
+export type CentralItemCategoryErrorInterface = {
+  description: Scalars['String']['output'];
+};
+
+export type CentralItemCategoryInput = {
+  categoryId: Scalars['String']['input'];
+  itemId: Scalars['String']['input'];
+};
+
+export type CentralItemCategoryJoinNode = {
+  __typename: 'CentralItemCategoryJoinNode';
+  categoryId: Scalars['String']['output'];
+  id: Scalars['String']['output'];
+  /** `true` once the item is taken out of the category. */
+  isDeleted: Scalars['Boolean']['output'];
+  itemId: Scalars['String']['output'];
+};
+
+export type CentralItemCategoryMutations = {
+  __typename: 'CentralItemCategoryMutations';
+  /** Puts the item in the category; nothing changes if it's already in it. */
+  assignItemCategory: CentralItemCategoryResponse;
+  insertCategory: CentralCategoryResponse;
+  /** Takes the item out of the category. The join is kept, marked deleted. */
+  unassignItemCategory: CentralItemCategoryResponse;
+  /** There's no delete: `isDeleted` marks the category deleted. */
+  updateCategory: CentralCategoryResponse;
+};
+
+export type CentralItemCategoryMutationsAssignItemCategoryArgs = {
+  input: CentralItemCategoryInput;
+  storeId: Scalars['String']['input'];
+};
+
+export type CentralItemCategoryMutationsInsertCategoryArgs = {
+  input: InsertCentralCategoryInput;
+  storeId: Scalars['String']['input'];
+};
+
+export type CentralItemCategoryMutationsUnassignItemCategoryArgs = {
+  input: CentralItemCategoryInput;
+  storeId: Scalars['String']['input'];
+};
+
+export type CentralItemCategoryMutationsUpdateCategoryArgs = {
+  input: UpdateCentralCategoryInput;
+  storeId: Scalars['String']['input'];
+};
+
+export type CentralItemCategoryQueries = {
+  __typename: 'CentralItemCategoryQueries';
+  /** Every category, deleted ones too, by name. */
+  categories: CentralCategoryConnector;
+};
+
+export type CentralItemCategoryQueriesCategoriesArgs = {
+  storeId: Scalars['String']['input'];
+};
+
+export type CentralItemCategoryResponse =
+  | CentralItemCategoryError
+  | CentralItemCategoryJoinNode;
+
+export type CentralItemCodeRequired = CentralItemErrorInterface & {
+  __typename: 'CentralItemCodeRequired';
+  description: Scalars['String']['output'];
+};
+
+export type CentralItemConnector = {
+  __typename: 'CentralItemConnector';
+  nodes: Array<CentralItemNode>;
+  /** How many items match the filter, on every page. */
+  totalCount: Scalars['Int']['output'];
+};
+
+export type CentralItemDefaultPackSizeBelowOne = CentralItemErrorInterface & {
+  __typename: 'CentralItemDefaultPackSizeBelowOne';
+  description: Scalars['String']['output'];
+};
+
+export type CentralItemDirectionConnector = {
+  __typename: 'CentralItemDirectionConnector';
+  nodes: Array<CentralItemDirectionNode>;
+  totalCount: Scalars['Int']['output'];
+};
+
+/** Shared by `insertItemDirection`, `updateItemDirection` and `deleteItemDirection`. */
+export type CentralItemDirectionError = {
+  __typename: 'CentralItemDirectionError';
+  error: CentralItemDirectionErrorInterface;
+};
+
+export type CentralItemDirectionErrorInterface = {
+  description: Scalars['String']['output'];
+};
+
+export type CentralItemDirectionMutations = {
+  __typename: 'CentralItemDirectionMutations';
+  /** Deletes the direction outright, on remote sites too. */
+  deleteItemDirection: DeleteCentralItemDirectionResponse;
+  insertItemDirection: CentralItemDirectionResponse;
+  updateItemDirection: CentralItemDirectionResponse;
+};
+
+export type CentralItemDirectionMutationsDeleteItemDirectionArgs = {
+  id: Scalars['String']['input'];
+  storeId: Scalars['String']['input'];
+};
+
+export type CentralItemDirectionMutationsInsertItemDirectionArgs = {
+  input: InsertCentralItemDirectionInput;
+  storeId: Scalars['String']['input'];
+};
+
+export type CentralItemDirectionMutationsUpdateItemDirectionArgs = {
+  input: UpdateCentralItemDirectionInput;
+  storeId: Scalars['String']['input'];
+};
+
+export type CentralItemDirectionNode = {
+  __typename: 'CentralItemDirectionNode';
+  directions: Scalars['String']['output'];
+  id: Scalars['String']['output'];
+  itemId: Scalars['String']['output'];
+  /** Where it sorts in the item's list, lowest first. */
+  priority: Scalars['Int']['output'];
+};
+
+export type CentralItemDirectionQueries = {
+  __typename: 'CentralItemDirectionQueries';
+  /** The item's directions, by priority. The item node lists them too. */
+  itemDirections: CentralItemDirectionConnector;
+};
+
+export type CentralItemDirectionQueriesItemDirectionsArgs = {
+  itemId: Scalars['String']['input'];
+  storeId: Scalars['String']['input'];
+};
+
+export type CentralItemDirectionResponse =
+  | CentralItemDirectionError
+  | CentralItemDirectionNode;
+
+export type CentralItemDirectionTextRequired =
+  CentralItemDirectionErrorInterface & {
+    __typename: 'CentralItemDirectionTextRequired';
+    description: Scalars['String']['output'];
+  };
+
+export type CentralItemDoesNotExist = CentralItemCategoryErrorInterface &
+  CentralItemDirectionErrorInterface &
+  CentralItemStoreJoinErrorInterface &
+  CentralItemWarningJoinErrorInterface & {
+    __typename: 'CentralItemDoesNotExist';
+    description: Scalars['String']['output'];
+  };
+
+export type CentralItemDosesOnNonVaccine = CentralItemErrorInterface & {
+  __typename: 'CentralItemDosesOnNonVaccine';
+  description: Scalars['String']['output'];
+};
+
+/** Shared by `insertItem` and `updateItem`: each gives only the members its comment names. */
+export type CentralItemError = {
+  __typename: 'CentralItemError';
+  error: CentralItemErrorInterface;
+};
+
+export type CentralItemErrorInterface = {
+  description: Scalars['String']['output'];
+};
+
+export type CentralItemFilterInput = {
+  /** Part of the code or the name, in any letter case. */
+  codeOrName?: InputMaybe<Scalars['String']['input']>;
+  /** Left out, inactive items are listed too. */
+  isActive?: InputMaybe<Scalars['Boolean']['input']>;
+  type?: InputMaybe<ItemNodeType>;
+};
+
+/**
+ * The item is on an open document that brings it in, so it must stay active until that's
+ * finished or the item is taken off it.
+ */
+export type CentralItemHasOpenStockIn = CentralItemErrorInterface & {
+  __typename: 'CentralItemHasOpenStockIn';
+  description: Scalars['String']['output'];
+  /** The code of the store the document is in. */
+  storeCode: Scalars['String']['output'];
+};
+
+export type CentralItemMutations = {
+  __typename: 'CentralItemMutations';
+  insertItem: InsertCentralItemResponse;
+  /** There's no delete: an item is made inactive. */
+  updateItem: UpdateCentralItemResponse;
+};
+
+export type CentralItemMutationsInsertItemArgs = {
+  input: InsertCentralItemInput;
+  storeId: Scalars['String']['input'];
+};
+
+export type CentralItemMutationsUpdateItemArgs = {
+  input: UpdateCentralItemInput;
+  storeId: Scalars['String']['input'];
+};
+
+export type CentralItemNameRequired = CentralItemErrorInterface & {
+  __typename: 'CentralItemNameRequired';
+  description: Scalars['String']['output'];
+};
+
+export type CentralItemNegativeVaccineDoses = CentralItemErrorInterface & {
+  __typename: 'CentralItemNegativeVaccineDoses';
+  description: Scalars['String']['output'];
+};
+
+export type CentralItemNegativeVolumePerPack = CentralItemErrorInterface & {
+  __typename: 'CentralItemNegativeVolumePerPack';
+  description: Scalars['String']['output'];
+};
+
+export type CentralItemNode = {
+  __typename: 'CentralItemNode';
+  /** The categories the item is in, deleted categories too, by name. */
+  categories: Array<CentralCategoryNode>;
+  code: Scalars['String']['output'];
+  defaultPackSize: Scalars['Float']['output'];
+  /** By priority, lowest first. */
+  directions: Array<CentralItemDirectionNode>;
+  id: Scalars['String']['output'];
+  isActive: Scalars['Boolean']['output'];
+  isVaccine: Scalars['Boolean']['output'];
+  name: Scalars['String']['output'];
+  restrictedLocationTypeId?: Maybe<Scalars['String']['output']>;
+  strength?: Maybe<Scalars['String']['output']>;
+  /** Set when the item is added; it can't change. */
+  type: ItemNodeType;
+  unit?: Maybe<CentralUnitNode>;
+  unitId?: Maybe<Scalars['String']['output']>;
+  universalCode?: Maybe<Scalars['String']['output']>;
+  vaccineDoses: Scalars['Int']['output'];
+  venCategory: VenCategoryType;
+  volumePerPack: Scalars['Float']['output'];
+  /** Priority warnings first, then by code. */
+  warnings: Array<CentralItemWarningNode>;
+};
+
+export type CentralItemQueries = {
+  __typename: 'CentralItemQueries';
+  /** The item with `id`, active or not; `null` when there's none. */
+  item?: Maybe<CentralItemNode>;
+  /**
+   * A page of every item, inactive ones too, not narrowed to what a store sees. By code unless
+   * `sort` says otherwise.
+   */
+  items: CentralItemConnector;
+};
+
+export type CentralItemQueriesItemArgs = {
+  id: Scalars['String']['input'];
+  storeId: Scalars['String']['input'];
+};
+
+export type CentralItemQueriesItemsArgs = {
+  filter?: InputMaybe<CentralItemFilterInput>;
+  page?: InputMaybe<PaginationInput>;
+  sort?: InputMaybe<CentralItemSortInput>;
+  storeId: Scalars['String']['input'];
+};
+
+export enum CentralItemSortFieldInput {
+  Code = 'code',
+  Name = 'name',
+}
+
+export type CentralItemSortInput = {
+  desc?: InputMaybe<Scalars['Boolean']['input']>;
+  key: CentralItemSortFieldInput;
+};
+
+export type CentralItemStoreDoesNotExist =
+  CentralItemStoreJoinErrorInterface & {
+    __typename: 'CentralItemStoreDoesNotExist';
+    description: Scalars['String']['output'];
+  };
+
+export type CentralItemStoreJoinConnector = {
+  __typename: 'CentralItemStoreJoinConnector';
+  nodes: Array<CentralItemStoreJoinNode>;
+  totalCount: Scalars['Int']['output'];
+};
+
+export type CentralItemStoreJoinDuplicate =
+  CentralItemStoreJoinErrorInterface & {
+    __typename: 'CentralItemStoreJoinDuplicate';
+    description: Scalars['String']['output'];
+  };
+
+/** Shared by `insertItemStoreJoin`, `updateItemStoreJoin` and `deleteItemStoreJoin`. */
+export type CentralItemStoreJoinError = {
+  __typename: 'CentralItemStoreJoinError';
+  error: CentralItemStoreJoinErrorInterface;
+};
+
+export type CentralItemStoreJoinErrorInterface = {
+  description: Scalars['String']['output'];
+};
+
+export type CentralItemStoreJoinLocationInAnotherStore =
+  CentralItemStoreJoinErrorInterface & {
+    __typename: 'CentralItemStoreJoinLocationInAnotherStore';
+    description: Scalars['String']['output'];
+  };
+
+export type CentralItemStoreJoinMutations = {
+  __typename: 'CentralItemStoreJoinMutations';
+  /** Deletes the store's settings for the item, on the store's site too. */
+  deleteItemStoreJoin: DeleteCentralItemStoreJoinResponse;
+  insertItemStoreJoin: CentralItemStoreJoinResponse;
+  updateItemStoreJoin: CentralItemStoreJoinResponse;
+};
+
+export type CentralItemStoreJoinMutationsDeleteItemStoreJoinArgs = {
+  id: Scalars['String']['input'];
+  storeId: Scalars['String']['input'];
+};
+
+export type CentralItemStoreJoinMutationsInsertItemStoreJoinArgs = {
+  input: InsertCentralItemStoreJoinInput;
+  storeId: Scalars['String']['input'];
+};
+
+export type CentralItemStoreJoinMutationsUpdateItemStoreJoinArgs = {
+  input: UpdateCentralItemStoreJoinInput;
+  storeId: Scalars['String']['input'];
+};
+
+export type CentralItemStoreJoinNegativePrice =
+  CentralItemStoreJoinErrorInterface & {
+    __typename: 'CentralItemStoreJoinNegativePrice';
+    description: Scalars['String']['output'];
+  };
+
+export type CentralItemStoreJoinNode = {
+  __typename: 'CentralItemStoreJoinNode';
+  defaultLocationCode?: Maybe<Scalars['String']['output']>;
+  defaultLocationId?: Maybe<Scalars['String']['output']>;
+  defaultSellPricePerPack: Scalars['Float']['output'];
+  id: Scalars['String']['output'];
+  ignoreForOrders: Scalars['Boolean']['output'];
+  itemId: Scalars['String']['output'];
+  margin: Scalars['Float']['output'];
+  storeCode?: Maybe<Scalars['String']['output']>;
+  storeId: Scalars['String']['output'];
+  storeName?: Maybe<Scalars['String']['output']>;
+};
+
+export type CentralItemStoreJoinQueries = {
+  __typename: 'CentralItemStoreJoinQueries';
+  /** The item's settings in every store that has any. */
+  itemStoreJoins: CentralItemStoreJoinConnector;
+};
+
+export type CentralItemStoreJoinQueriesItemStoreJoinsArgs = {
+  itemId: Scalars['String']['input'];
+  storeId: Scalars['String']['input'];
+};
+
+export type CentralItemStoreJoinResponse =
+  | CentralItemStoreJoinError
+  | CentralItemStoreJoinNode;
+
+/** Shared by `insertItemWarningJoin` and `updateItemWarningJoin`. */
+export type CentralItemWarningJoinError = {
+  __typename: 'CentralItemWarningJoinError';
+  error: CentralItemWarningJoinErrorInterface;
+};
+
+export type CentralItemWarningJoinErrorInterface = {
+  description: Scalars['String']['output'];
+};
+
+export type CentralItemWarningJoinNode = {
+  __typename: 'CentralItemWarningJoinNode';
+  id: Scalars['String']['output'];
+  itemId: Scalars['String']['output'];
+  priority: Scalars['Boolean']['output'];
+  warningId: Scalars['String']['output'];
+};
+
+export type CentralItemWarningJoinResponse =
+  | CentralItemWarningJoinError
+  | CentralItemWarningJoinNode;
+
+export type CentralItemWarningMutations = {
+  __typename: 'CentralItemWarningMutations';
+  insertItemWarningJoin: CentralItemWarningJoinResponse;
+  insertWarning: CentralWarningResponse;
+  /** There's no delete yet: remote sites can't apply one. */
+  updateItemWarningJoin: CentralItemWarningJoinResponse;
+  /** There's no delete yet: remote sites can't apply one. */
+  updateWarning: CentralWarningResponse;
+};
+
+export type CentralItemWarningMutationsInsertItemWarningJoinArgs = {
+  input: InsertCentralItemWarningJoinInput;
+  storeId: Scalars['String']['input'];
+};
+
+export type CentralItemWarningMutationsInsertWarningArgs = {
+  input: InsertCentralWarningInput;
+  storeId: Scalars['String']['input'];
+};
+
+export type CentralItemWarningMutationsUpdateItemWarningJoinArgs = {
+  input: UpdateCentralItemWarningJoinInput;
+  storeId: Scalars['String']['input'];
+};
+
+export type CentralItemWarningMutationsUpdateWarningArgs = {
+  input: UpdateCentralWarningInput;
+  storeId: Scalars['String']['input'];
+};
+
+export type CentralItemWarningNode = {
+  __typename: 'CentralItemWarningNode';
+  /** The join's id, for `updateItemWarningJoin`. */
+  id: Scalars['String']['output'];
+  itemId: Scalars['String']['output'];
+  /** A priority warning is shown first. */
+  priority: Scalars['Boolean']['output'];
+  warning: CentralWarningNode;
+  warningId: Scalars['String']['output'];
+};
+
+export type CentralItemWarningQueries = {
+  __typename: 'CentralItemWarningQueries';
+  /** Every warning, by code. */
+  warnings: CentralWarningConnector;
+};
+
+export type CentralItemWarningQueriesWarningsArgs = {
+  storeId: Scalars['String']['input'];
+};
+
+export type CentralLocationDoesNotExist = CentralItemStoreJoinErrorInterface & {
+  __typename: 'CentralLocationDoesNotExist';
+  description: Scalars['String']['output'];
+};
+
+export type CentralLocationTypeCodeRequired =
+  InsertCentralLocationTypeErrorInterface &
+    UpdateCentralLocationTypeErrorInterface & {
+      __typename: 'CentralLocationTypeCodeRequired';
+      description: Scalars['String']['output'];
+    };
+
+export type CentralLocationTypeConnector = {
+  __typename: 'CentralLocationTypeConnector';
+  nodes: Array<CentralLocationTypeNode>;
+  totalCount: Scalars['Int']['output'];
+};
+
+export type CentralLocationTypeDoesNotExist = CentralItemErrorInterface & {
+  __typename: 'CentralLocationTypeDoesNotExist';
+  description: Scalars['String']['output'];
+};
+
+export type CentralLocationTypeInUse =
+  DeleteCentralLocationTypeErrorInterface & {
+    __typename: 'CentralLocationTypeInUse';
+    description: Scalars['String']['output'];
+  };
+
+export type CentralLocationTypeMaxBelowMin =
+  InsertCentralLocationTypeErrorInterface &
+    UpdateCentralLocationTypeErrorInterface & {
+      __typename: 'CentralLocationTypeMaxBelowMin';
+      description: Scalars['String']['output'];
+    };
+
+export type CentralLocationTypeMutations = {
+  __typename: 'CentralLocationTypeMutations';
+  /** Refused while a location, item, item variant or requisition line refers to it. */
+  deleteLocationType: DeleteCentralLocationTypeResponse;
+  insertLocationType: InsertCentralLocationTypeResponse;
+  updateLocationType: UpdateCentralLocationTypeResponse;
+};
+
+export type CentralLocationTypeMutationsDeleteLocationTypeArgs = {
+  id: Scalars['String']['input'];
+  storeId: Scalars['String']['input'];
+};
+
+export type CentralLocationTypeMutationsInsertLocationTypeArgs = {
+  input: InsertCentralLocationTypeInput;
+  storeId: Scalars['String']['input'];
+};
+
+export type CentralLocationTypeMutationsUpdateLocationTypeArgs = {
+  input: UpdateCentralLocationTypeInput;
+  storeId: Scalars['String']['input'];
+};
+
+export type CentralLocationTypeNameRequired =
+  InsertCentralLocationTypeErrorInterface &
+    UpdateCentralLocationTypeErrorInterface & {
+      __typename: 'CentralLocationTypeNameRequired';
+      description: Scalars['String']['output'];
+    };
+
+export type CentralLocationTypeNode = {
+  __typename: 'CentralLocationTypeNode';
+  code: Scalars['String']['output'];
+  id: Scalars['String']['output'];
+  /** In degrees Celsius. */
+  maxTemperature: Scalars['Float']['output'];
+  /** In degrees Celsius. */
+  minTemperature: Scalars['Float']['output'];
+  name: Scalars['String']['output'];
+};
+
+export type CentralLocationTypeQueries = {
+  __typename: 'CentralLocationTypeQueries';
+  /** Every location type. */
+  locationTypes: CentralLocationTypeConnector;
+};
+
+export type CentralLocationTypeQueriesLocationTypesArgs = {
+  storeId: Scalars['String']['input'];
+};
+
+export type CentralMasterListConnector = {
+  __typename: 'CentralMasterListConnector';
+  nodes: Array<CentralMasterListNode>;
+  totalCount: Scalars['Int']['output'];
+};
+
+export type CentralMasterListDefaultPriceListTaken =
+  InsertCentralMasterListErrorInterface &
+    UpdateCentralMasterListErrorInterface & {
+      __typename: 'CentralMasterListDefaultPriceListTaken';
+      description: Scalars['String']['output'];
+      /** The list that is. */
+      otherId: Scalars['String']['output'];
+    };
+
+export type CentralMasterListDiscountOutOfRange =
+  InsertCentralMasterListErrorInterface &
+    UpdateCentralMasterListErrorInterface & {
+      __typename: 'CentralMasterListDiscountOutOfRange';
+      description: Scalars['String']['output'];
+    };
+
+export type CentralMasterListFilterInput = {
+  isActive?: InputMaybe<Scalars['Boolean']['input']>;
+  /** Part of the name or code, in any letter case. */
+  text?: InputMaybe<Scalars['String']['input']>;
+};
+
+export type CentralMasterListLineConnector = {
+  __typename: 'CentralMasterListLineConnector';
+  nodes: Array<CentralMasterListLineNode>;
+  totalCount: Scalars['Int']['output'];
+};
+
+export type CentralMasterListLineDuplicate =
+  InsertCentralMasterListLineErrorInterface & {
+    __typename: 'CentralMasterListLineDuplicate';
+    description: Scalars['String']['output'];
+    otherId: Scalars['String']['output'];
+  };
+
+export type CentralMasterListLineFilterInput = {
+  /** Part of the item's code or name, in any letter case. */
+  itemCodeOrName?: InputMaybe<Scalars['String']['input']>;
+};
+
+export type CentralMasterListLineNegativePrice =
+  InsertCentralMasterListLineErrorInterface &
+    UpdateCentralMasterListLineErrorInterface & {
+      __typename: 'CentralMasterListLineNegativePrice';
+      description: Scalars['String']['output'];
+    };
+
+export type CentralMasterListLineNode = {
+  __typename: 'CentralMasterListLineNode';
+  id: Scalars['String']['output'];
+  itemCode: Scalars['String']['output'];
+  itemId: Scalars['String']['output'];
+  itemName: Scalars['String']['output'];
+  masterListId: Scalars['String']['output'];
+  pricePerUnit?: Maybe<Scalars['Float']['output']>;
+  /** The item's unit's name, if it has one. */
+  unit?: Maybe<Scalars['String']['output']>;
+};
+
+export enum CentralMasterListLineSortFieldInput {
+  /** The item's code. */
+  Code = 'code',
+  /** The item's name. */
+  Name = 'name',
+}
+
+export type CentralMasterListLineSortInput = {
+  /** Ascending if left out. */
+  desc?: InputMaybe<Scalars['Boolean']['input']>;
+  key: CentralMasterListLineSortFieldInput;
+};
+
+export type CentralMasterListMutations = {
+  __typename: 'CentralMasterListMutations';
+  deleteMasterListLine: DeleteCentralMasterListLineResponse;
+  deleteMasterListNameJoin: DeleteCentralMasterListNameJoinResponse;
+  insertMasterList: InsertCentralMasterListResponse;
+  insertMasterListLine: InsertCentralMasterListLineResponse;
+  insertMasterListNameJoin: InsertCentralMasterListNameJoinResponse;
+  updateMasterList: UpdateCentralMasterListResponse;
+  updateMasterListLine: UpdateCentralMasterListLineResponse;
+};
+
+export type CentralMasterListMutationsDeleteMasterListLineArgs = {
+  input: DeleteCentralMasterListLineInput;
+  storeId: Scalars['String']['input'];
+};
+
+export type CentralMasterListMutationsDeleteMasterListNameJoinArgs = {
+  input: DeleteCentralMasterListNameJoinInput;
+  storeId: Scalars['String']['input'];
+};
+
+export type CentralMasterListMutationsInsertMasterListArgs = {
+  input: InsertCentralMasterListInput;
+  storeId: Scalars['String']['input'];
+};
+
+export type CentralMasterListMutationsInsertMasterListLineArgs = {
+  input: InsertCentralMasterListLineInput;
+  storeId: Scalars['String']['input'];
+};
+
+export type CentralMasterListMutationsInsertMasterListNameJoinArgs = {
+  input: InsertCentralMasterListNameJoinInput;
+  storeId: Scalars['String']['input'];
+};
+
+export type CentralMasterListMutationsUpdateMasterListArgs = {
+  input: UpdateCentralMasterListInput;
+  storeId: Scalars['String']['input'];
+};
+
+export type CentralMasterListMutationsUpdateMasterListLineArgs = {
+  input: UpdateCentralMasterListLineInput;
+  storeId: Scalars['String']['input'];
+};
+
+export type CentralMasterListNameDeleted =
+  InsertCentralMasterListNameJoinErrorInterface & {
+    __typename: 'CentralMasterListNameDeleted';
+    description: Scalars['String']['output'];
+  };
+
+export type CentralMasterListNameIsPatient =
+  DeleteCentralMasterListNameJoinErrorInterface &
+    InsertCentralMasterListNameJoinErrorInterface & {
+      __typename: 'CentralMasterListNameIsPatient';
+      description: Scalars['String']['output'];
+    };
+
+export type CentralMasterListNameIsSystemName =
+  DeleteCentralMasterListNameJoinErrorInterface &
+    InsertCentralMasterListNameJoinErrorInterface & {
+      __typename: 'CentralMasterListNameIsSystemName';
+      description: Scalars['String']['output'];
+    };
+
+export type CentralMasterListNameJoinConnector = {
+  __typename: 'CentralMasterListNameJoinConnector';
+  nodes: Array<CentralMasterListNameJoinNode>;
+  totalCount: Scalars['Int']['output'];
+};
+
+export type CentralMasterListNameJoinDuplicate =
+  InsertCentralMasterListNameJoinErrorInterface & {
+    __typename: 'CentralMasterListNameJoinDuplicate';
+    description: Scalars['String']['output'];
+    otherId: Scalars['String']['output'];
+  };
+
+export type CentralMasterListNameJoinNode = {
+  __typename: 'CentralMasterListNameJoinNode';
+  id: Scalars['String']['output'];
+  /** Whether the name is a store's. */
+  isStore: Scalars['Boolean']['output'];
+  masterListId: Scalars['String']['output'];
+  nameCode: Scalars['String']['output'];
+  nameId: Scalars['String']['output'];
+  nameName: Scalars['String']['output'];
+  storeCode?: Maybe<Scalars['String']['output']>;
+  storeId?: Maybe<Scalars['String']['output']>;
+};
+
+export type CentralMasterListNameNotFound =
+  InsertCentralMasterListNameJoinErrorInterface & {
+    __typename: 'CentralMasterListNameNotFound';
+    description: Scalars['String']['output'];
+  };
+
+export type CentralMasterListNameRequired =
+  InsertCentralMasterListErrorInterface &
+    UpdateCentralMasterListErrorInterface & {
+      __typename: 'CentralMasterListNameRequired';
+      description: Scalars['String']['output'];
+    };
+
+export type CentralMasterListNode = {
+  __typename: 'CentralMasterListNode';
+  /** Blank for none. */
+  code: Scalars['String']['output'];
+  description: Scalars['String']['output'];
+  discountPercentage?: Maybe<Scalars['Float']['output']>;
+  id: Scalars['String']['output'];
+  isActive: Scalars['Boolean']['output'];
+  /** Where an item's default price is read from. Only one list is. */
+  isDefaultPriceList: Scalars['Boolean']['output'];
+  /** Whether the list is a program's. Its program fields aren't edited here. */
+  isProgram: Scalars['Boolean']['output'];
+  /** How many items are on it. */
+  lineCount: Scalars['Int']['output'];
+  name: Scalars['String']['output'];
+  /** How many names it's given to. */
+  nameCount: Scalars['Int']['output'];
+};
+
+export type CentralMasterListNotFound =
+  InsertCentralMasterListLineErrorInterface &
+    InsertCentralMasterListNameJoinErrorInterface & {
+      __typename: 'CentralMasterListNotFound';
+      description: Scalars['String']['output'];
+    };
+
+export type CentralMasterListProtected =
+  DeleteCentralMasterListLineErrorInterface &
+    DeleteCentralMasterListNameJoinErrorInterface &
+    InsertCentralMasterListLineErrorInterface &
+    InsertCentralMasterListNameJoinErrorInterface &
+    UpdateCentralMasterListErrorInterface & {
+      __typename: 'CentralMasterListProtected';
+      description: Scalars['String']['output'];
+    };
+
+export type CentralMasterListQueries = {
+  __typename: 'CentralMasterListQueries';
+  masterList?: Maybe<CentralMasterListNode>;
+  /** A page of the items on a master list, by item name unless `sort` says otherwise. */
+  masterListLines: CentralMasterListLineConnector;
+  /** Every name a master list is given to, by name. */
+  masterListNameJoins: CentralMasterListNameJoinConnector;
+  /** Every master list, inactive ones too, by name. */
+  masterLists: CentralMasterListConnector;
+};
+
+export type CentralMasterListQueriesMasterListArgs = {
+  id: Scalars['String']['input'];
+  storeId: Scalars['String']['input'];
+};
+
+export type CentralMasterListQueriesMasterListLinesArgs = {
+  filter?: InputMaybe<CentralMasterListLineFilterInput>;
+  masterListId: Scalars['String']['input'];
+  page?: InputMaybe<PaginationInput>;
+  sort?: InputMaybe<CentralMasterListLineSortInput>;
+  storeId: Scalars['String']['input'];
+};
+
+export type CentralMasterListQueriesMasterListNameJoinsArgs = {
+  masterListId: Scalars['String']['input'];
+  storeId: Scalars['String']['input'];
+};
+
+export type CentralMasterListQueriesMasterListsArgs = {
+  filter?: InputMaybe<CentralMasterListFilterInput>;
+  storeId: Scalars['String']['input'];
+};
+
+export type CentralNameCodeRequired = InsertCentralNameErrorInterface &
+  UpdateCentralNameErrorInterface & {
+    __typename: 'CentralNameCodeRequired';
+    description: Scalars['String']['output'];
+  };
+
+export type CentralNameConnector = {
+  __typename: 'CentralNameConnector';
+  nodes: Array<CentralNameNode>;
+  totalCount: Scalars['Int']['output'];
+};
+
+export type CentralNameCurrencyNotFound = InsertCentralNameErrorInterface &
+  UpdateCentralNameErrorInterface & {
+    __typename: 'CentralNameCurrencyNotFound';
+    description: Scalars['String']['output'];
+  };
+
+export type CentralNameDeleted = CentralNameStoreJoinErrorInterface & {
+  __typename: 'CentralNameDeleted';
+  description: Scalars['String']['output'];
+};
+
+export type CentralNameFilterInput = {
+  isCustomer?: InputMaybe<Scalars['Boolean']['input']>;
+  isDeleted?: InputMaybe<Scalars['Boolean']['input']>;
+  isDonor?: InputMaybe<Scalars['Boolean']['input']>;
+  isManufacturer?: InputMaybe<Scalars['Boolean']['input']>;
+  /** Whether the name is a store's. */
+  isStore?: InputMaybe<Scalars['Boolean']['input']>;
+  isSupplier?: InputMaybe<Scalars['Boolean']['input']>;
+  /** Code or name contains. */
+  search?: InputMaybe<Scalars['String']['input']>;
+};
+
+export type CentralNameFreightFactorBelowMinimum =
+  InsertCentralNameErrorInterface &
+    UpdateCentralNameErrorInterface & {
+      __typename: 'CentralNameFreightFactorBelowMinimum';
+      description: Scalars['String']['output'];
+    };
+
+export type CentralNameInUse = DeleteCentralNameErrorInterface & {
+  __typename: 'CentralNameInUse';
+  description: Scalars['String']['output'];
+};
+
+export type CentralNameInvalidCustomData = InsertCentralNameErrorInterface &
+  UpdateCentralNameErrorInterface & {
+    __typename: 'CentralNameInvalidCustomData';
+    description: Scalars['String']['output'];
+  };
+
+export type CentralNameIsStore = UpdateCentralNameErrorInterface & {
+  __typename: 'CentralNameIsStore';
+  description: Scalars['String']['output'];
+};
+
+export type CentralNameMutations = {
+  __typename: 'CentralNameMutations';
+  /** Marks the name deleted, so what refers to it still finds it. */
+  deleteName: DeleteCentralNameResponse;
+  /** The store no longer sees the name. */
+  deleteNameStoreJoin: DeleteCentralNameStoreJoinResponse;
+  insertName: InsertCentralNameResponse;
+  /** Lets one more store see the name. */
+  insertNameStoreJoin: SaveCentralNameStoreJoinResponse;
+  /**
+   * Adds and removes joins so exactly `storeIds` see the name. A join added takes the name's
+   * customer and supplier flags; one kept keeps its own.
+   */
+  setNameVisibility: SetCentralNameVisibilityResponse;
+  updateName: UpdateCentralNameResponse;
+  /** Changes whether the store sees the name as a customer, a supplier, or both. */
+  updateNameStoreJoin: SaveCentralNameStoreJoinResponse;
+};
+
+export type CentralNameMutationsDeleteNameArgs = {
+  id: Scalars['String']['input'];
+  storeId: Scalars['String']['input'];
+};
+
+export type CentralNameMutationsDeleteNameStoreJoinArgs = {
+  id: Scalars['String']['input'];
+  storeId: Scalars['String']['input'];
+};
+
+export type CentralNameMutationsInsertNameArgs = {
+  input: InsertCentralNameInput;
+  storeId: Scalars['String']['input'];
+};
+
+export type CentralNameMutationsInsertNameStoreJoinArgs = {
+  input: InsertCentralNameStoreJoinInput;
+  storeId: Scalars['String']['input'];
+};
+
+export type CentralNameMutationsSetNameVisibilityArgs = {
+  input: SetCentralNameVisibilityInput;
+  storeId: Scalars['String']['input'];
+};
+
+export type CentralNameMutationsUpdateNameArgs = {
+  input: UpdateCentralNameInput;
+  storeId: Scalars['String']['input'];
+};
+
+export type CentralNameMutationsUpdateNameStoreJoinArgs = {
+  input: UpdateCentralNameStoreJoinInput;
+  storeId: Scalars['String']['input'];
+};
+
+export type CentralNameNameRequired = InsertCentralNameErrorInterface &
+  UpdateCentralNameErrorInterface & {
+    __typename: 'CentralNameNameRequired';
+    description: Scalars['String']['output'];
+  };
+
+export type CentralNameNode = {
+  __typename: 'CentralNameNode';
+  address1?: Maybe<Scalars['String']['output']>;
+  address2?: Maybe<Scalars['String']['output']>;
+  chargeCode?: Maybe<Scalars['String']['output']>;
+  code: Scalars['String']['output'];
+  comment?: Maybe<Scalars['String']['output']>;
+  country?: Maybe<Scalars['String']['output']>;
+  createdDatetime?: Maybe<Scalars['NaiveDateTime']['output']>;
+  currencyId?: Maybe<Scalars['String']['output']>;
+  /** JSON text. */
+  customData?: Maybe<Scalars['String']['output']>;
+  /** Set on a deleted name. */
+  deletedDatetime?: Maybe<Scalars['NaiveDateTime']['output']>;
+  email?: Maybe<Scalars['String']['output']>;
+  freightFactor?: Maybe<Scalars['Float']['output']>;
+  hshCode?: Maybe<Scalars['String']['output']>;
+  hshName?: Maybe<Scalars['String']['output']>;
+  id: Scalars['String']['output'];
+  isCustomer: Scalars['Boolean']['output'];
+  isDonor: Scalars['Boolean']['output'];
+  isManufacturer: Scalars['Boolean']['output'];
+  /** Whether the name is a store's. Its code, name and type are then changed with the store. */
+  isStore: Scalars['Boolean']['output'];
+  isSupplier: Scalars['Boolean']['output'];
+  margin?: Maybe<Scalars['Float']['output']>;
+  name: Scalars['String']['output'];
+  onHold: Scalars['Boolean']['output'];
+  phone?: Maybe<Scalars['String']['output']>;
+  /** How many stores see the name. */
+  storeCount: Scalars['Int']['output'];
+  /** The store this is the name of. */
+  storeId?: Maybe<Scalars['String']['output']>;
+  /** The store a store's requisitions to this name go to. */
+  supplyingStoreId?: Maybe<Scalars['String']['output']>;
+  type: CentralNameType;
+  website?: Maybe<Scalars['String']['output']>;
+};
+
+export type CentralNameProtected = CentralNameStoreJoinErrorInterface &
+  DeleteCentralNameErrorInterface &
+  InsertCentralNameErrorInterface &
+  UpdateCentralNameErrorInterface & {
+    __typename: 'CentralNameProtected';
+    description: Scalars['String']['output'];
+  };
+
+export type CentralNameQueries = {
+  __typename: 'CentralNameQueries';
+  /** `null` for a patient, a system name or an id not saved. */
+  name?: Maybe<CentralNameNode>;
+  /** The stores that see the name, by store code. */
+  nameStores: CentralNameStoreJoinConnector;
+  /**
+   * A page of customers, suppliers, manufacturers and donors, deleted ones too. Never patients
+   * or system names.
+   */
+  names: CentralNameConnector;
+};
+
+export type CentralNameQueriesNameArgs = {
+  id: Scalars['String']['input'];
+  storeId: Scalars['String']['input'];
+};
+
+export type CentralNameQueriesNameStoresArgs = {
+  nameId: Scalars['String']['input'];
+  storeId: Scalars['String']['input'];
+};
+
+export type CentralNameQueriesNamesArgs = {
+  filter?: InputMaybe<CentralNameFilterInput>;
+  page?: InputMaybe<PaginationInput>;
+  sort?: InputMaybe<CentralNameSortInput>;
+  storeId: Scalars['String']['input'];
+};
+
+export enum CentralNameSortFieldInput {
+  Code = 'code',
+  Name = 'name',
+}
+
+export type CentralNameSortInput = {
+  /** Ascending when left out. */
+  desc?: InputMaybe<Scalars['Boolean']['input']>;
+  key: CentralNameSortFieldInput;
+};
+
+export type CentralNameStoreJoinConnector = {
+  __typename: 'CentralNameStoreJoinConnector';
+  nodes: Array<CentralNameStoreJoinNode>;
+  totalCount: Scalars['Int']['output'];
+};
+
+export type CentralNameStoreJoinDuplicate =
+  CentralNameStoreJoinErrorInterface & {
+    __typename: 'CentralNameStoreJoinDuplicate';
+    description: Scalars['String']['output'];
+  };
+
+export type CentralNameStoreJoinError = {
+  __typename: 'CentralNameStoreJoinError';
+  error: CentralNameStoreJoinErrorInterface;
+};
+
+/**
+ * The errors of every mutation of which stores see a name. `RecordNotFound` is the name for
+ * `setNameVisibility` and `insertNameStoreJoin`, and the join for the others.
+ */
+export type CentralNameStoreJoinErrorInterface = {
+  description: Scalars['String']['output'];
+};
+
+export type CentralNameStoreJoinNode = {
+  __typename: 'CentralNameStoreJoinNode';
+  /** The join's id. */
+  id: Scalars['String']['output'];
+  nameId: Scalars['String']['output'];
+  /** Whether the store sees the name as a customer. */
+  nameIsCustomer: Scalars['Boolean']['output'];
+  /** Whether the store sees the name as a supplier. */
+  nameIsSupplier: Scalars['Boolean']['output'];
+  storeCode: Scalars['String']['output'];
+  storeId: Scalars['String']['output'];
+  storeName: Scalars['String']['output'];
+};
+
+export type CentralNameStoreType = InsertCentralNameErrorInterface &
+  UpdateCentralNameErrorInterface & {
+    __typename: 'CentralNameStoreType';
+    description: Scalars['String']['output'];
+  };
+
+export type CentralNameStoresNotFound = CentralNameStoreJoinErrorInterface & {
+  __typename: 'CentralNameStoresNotFound';
+  description: Scalars['String']['output'];
+  storeIds: Array<Scalars['String']['output']>;
+};
+
+export type CentralNameSupplyingStoreNotFound =
+  InsertCentralNameErrorInterface &
+    UpdateCentralNameErrorInterface & {
+      __typename: 'CentralNameSupplyingStoreNotFound';
+      description: Scalars['String']['output'];
+    };
+
+/** Every type a name may have here: a patient is never one. */
+export enum CentralNameType {
+  Build = 'BUILD',
+  Facility = 'FACILITY',
+  Invad = 'INVAD',
+  Others = 'OTHERS',
+  Repack = 'REPACK',
+  /** A store's name, added and renamed with its store. */
+  Store = 'STORE',
+}
 
 export type CentralPatientNode = {
   __typename: 'CentralPatientNode';
@@ -2037,6 +3396,53 @@ export type CentralPluginQueriesUploadedPluginInfoArgs = {
   fileId: Scalars['String']['input'];
 };
 
+export type CentralReasonOptionConnector = {
+  __typename: 'CentralReasonOptionConnector';
+  nodes: Array<CentralReasonOptionNode>;
+  totalCount: Scalars['Int']['output'];
+};
+
+export type CentralReasonOptionMutations = {
+  __typename: 'CentralReasonOptionMutations';
+  insertReasonOption: InsertCentralReasonOptionResponse;
+  updateReasonOption: UpdateCentralReasonOptionResponse;
+};
+
+export type CentralReasonOptionMutationsInsertReasonOptionArgs = {
+  input: InsertCentralReasonOptionInput;
+  storeId: Scalars['String']['input'];
+};
+
+export type CentralReasonOptionMutationsUpdateReasonOptionArgs = {
+  input: UpdateCentralReasonOptionInput;
+  storeId: Scalars['String']['input'];
+};
+
+export type CentralReasonOptionNode = {
+  __typename: 'CentralReasonOptionNode';
+  id: Scalars['String']['output'];
+  isActive: Scalars['Boolean']['output'];
+  reason: Scalars['String']['output'];
+  type: ReasonOptionNodeType;
+};
+
+export type CentralReasonOptionQueries = {
+  __typename: 'CentralReasonOptionQueries';
+  /** Every reason, inactive ones too. */
+  reasonOptions: CentralReasonOptionConnector;
+};
+
+export type CentralReasonOptionQueriesReasonOptionsArgs = {
+  storeId: Scalars['String']['input'];
+};
+
+export type CentralReasonOptionReasonRequired =
+  InsertCentralReasonOptionErrorInterface &
+    UpdateCentralReasonOptionErrorInterface & {
+      __typename: 'CentralReasonOptionReasonRequired';
+      description: Scalars['String']['output'];
+    };
+
 export type CentralReportMutations = {
   __typename: 'CentralReportMutations';
   installUploadedReports: Array<Scalars['String']['output']>;
@@ -2053,24 +3459,41 @@ export type CentralReportMutationsUpdateReportArgs = {
 
 export type CentralServerMutationNode = {
   __typename: 'CentralServerMutationNode';
+  abbreviation: CentralAbbreviationMutations;
   ancillaryItem: AncillaryItemMutations;
   assetCatalogue: AssetCatalogueMutations;
   barcode: BarcodeMutations;
   bundledItem: BundledItemMutations;
   campaign: CampaignMutations;
   centralData: CentralDataMutations;
+  currency: CentralCurrencyMutations;
   customField: CustomFieldMutations;
   demographic: DemographicMutations;
+  diagnosis: CentralDiagnosisMutations;
   general: CentralGeneralMutations;
   helpDocument: HelpDocumentMutations;
   hsh: HshCentralMutations;
+  item: CentralItemMutations;
+  itemCategory: CentralItemCategoryMutations;
+  itemDirection: CentralItemDirectionMutations;
+  itemStoreJoin: CentralItemStoreJoinMutations;
   itemVariant: ItemVariantMutations;
+  itemWarning: CentralItemWarningMutations;
+  locationType: CentralLocationTypeMutations;
   logReason: AssetLogReasonMutations;
+  masterList: CentralMasterListMutations;
+  name: CentralNameMutations;
   plugins: CentralPluginMutations;
   preferences: PreferenceMutations;
+  reasonOption: CentralReasonOptionMutations;
   reports: CentralReportMutations;
   site: CentralSiteMutations;
+  store: CentralStoreMutations;
+  storePreference: CentralStorePreferenceMutations;
+  unit: CentralUnitMutations;
+  user: CentralUserMutations;
   vaccineCourse: VaccineCourseMutations;
+  vvmStatus: CentralVvmStatusMutations;
 };
 
 export type CentralServerNoAnswer = CentralPatientSearchErrorInterface & {
@@ -2080,12 +3503,29 @@ export type CentralServerNoAnswer = CentralPatientSearchErrorInterface & {
 
 export type CentralServerQueryNode = {
   __typename: 'CentralServerQueryNode';
+  abbreviation: CentralAbbreviationQueries;
   centralData: CentralDataQueries;
+  currency: CentralCurrencyQueries;
   customField: CustomFieldConfigQueries;
+  diagnosis: CentralDiagnosisQueries;
   hsh: HshCentralQueries;
+  item: CentralItemQueries;
+  itemCategory: CentralItemCategoryQueries;
+  itemDirection: CentralItemDirectionQueries;
+  itemStoreJoin: CentralItemStoreJoinQueries;
+  itemWarning: CentralItemWarningQueries;
+  locationType: CentralLocationTypeQueries;
+  masterList: CentralMasterListQueries;
+  name: CentralNameQueries;
   plugin: CentralPluginQueries;
+  reasonOption: CentralReasonOptionQueries;
   site: CentralSiteQueries;
+  store: CentralStoreQueries;
+  storePreference: CentralStorePreferenceQueries;
   syncMessage: SyncMessageQueries;
+  unit: CentralUnitQueries;
+  user: CentralUserQueries;
+  vvmStatus: CentralVvmStatusQueries;
 };
 
 export type CentralSiteMutations = {
@@ -2134,8 +3574,569 @@ export type CentralSiteQueriesSitesArgs = {
   sort?: InputMaybe<Array<SiteSortInput>>;
 };
 
+export type CentralStoreCodeRequired = InsertCentralStoreErrorInterface &
+  UpdateCentralStoreErrorInterface & {
+    __typename: 'CentralStoreCodeRequired';
+    description: Scalars['String']['output'];
+  };
+
+export type CentralStoreCodeReserved = InsertCentralStoreErrorInterface &
+  UpdateCentralStoreErrorInterface & {
+    __typename: 'CentralStoreCodeReserved';
+    description: Scalars['String']['output'];
+  };
+
+export type CentralStoreConnector = {
+  __typename: 'CentralStoreConnector';
+  nodes: Array<CentralStoreNode>;
+  totalCount: Scalars['Int']['output'];
+};
+
+export type CentralStoreDoesNotExist = CentralUserStoreAccessErrorInterface &
+  SetCentralUserStorePermissionsErrorInterface & {
+    __typename: 'CentralStoreDoesNotExist';
+    description: Scalars['String']['output'];
+  };
+
+export type CentralStoreLocksOutSelf = UpdateCentralStoreErrorInterface & {
+  __typename: 'CentralStoreLocksOutSelf';
+  description: Scalars['String']['output'];
+};
+
+export enum CentralStoreMode {
+  Dispensary = 'DISPENSARY',
+  Store = 'STORE',
+}
+
+export type CentralStoreMutations = {
+  __typename: 'CentralStoreMutations';
+  /** Adds the store and its name, which the store sees. */
+  insertStore: InsertCentralStoreResponse;
+  /** A store is never deleted, as remote sites can't apply it: it's disabled. */
+  updateStore: UpdateCentralStoreResponse;
+};
+
+export type CentralStoreMutationsInsertStoreArgs = {
+  input: InsertCentralStoreInput;
+  storeId: Scalars['String']['input'];
+};
+
+export type CentralStoreMutationsUpdateStoreArgs = {
+  input: UpdateCentralStoreInput;
+  storeId: Scalars['String']['input'];
+};
+
+export type CentralStoreNameAlreadyExists = InsertCentralStoreErrorInterface & {
+  __typename: 'CentralStoreNameAlreadyExists';
+  description: Scalars['String']['output'];
+};
+
+export type CentralStoreNameRequired = InsertCentralStoreErrorInterface &
+  UpdateCentralStoreErrorInterface & {
+    __typename: 'CentralStoreNameRequired';
+    description: Scalars['String']['output'];
+  };
+
+export type CentralStoreNode = {
+  __typename: 'CentralStoreNode';
+  /** The store's code, which its name has too. */
+  code: Scalars['String']['output'];
+  createdDate?: Maybe<Scalars['NaiveDate']['output']>;
+  id: Scalars['String']['output'];
+  isDisabled: Scalars['Boolean']['output'];
+  /** The store's name row's name. */
+  name: Scalars['String']['output'];
+  /** The store's name row, which `name { name(id) }` shows and edits. */
+  nameId: Scalars['String']['output'];
+  siteId: Scalars['Int']['output'];
+  /** `null` for a site not on this server. */
+  siteName?: Maybe<Scalars['String']['output']>;
+  storeMode: CentralStoreMode;
+  /** `null` when the supplying store isn't on this server. */
+  supplyingStoreCode?: Maybe<Scalars['String']['output']>;
+  /** The store this store's requisitions go to, as its name gives it. */
+  supplyingStoreId?: Maybe<Scalars['String']['output']>;
+  supplyingStoreName?: Maybe<Scalars['String']['output']>;
+};
+
+export type CentralStoreOnAnotherSite = CentralUserStoreAccessErrorInterface &
+  SetCentralUserStorePermissionsErrorInterface & {
+    __typename: 'CentralStoreOnAnotherSite';
+    description: Scalars['String']['output'];
+  };
+
+export type CentralStorePreferenceLookBackBelowOne =
+  UpdateCentralStorePreferencesErrorInterface & {
+    __typename: 'CentralStorePreferenceLookBackBelowOne';
+    description: Scalars['String']['output'];
+  };
+
+export enum CentralStorePreferenceMonthsField {
+  MonthsItemsExpire = 'MONTHS_ITEMS_EXPIRE',
+  MonthsLeadTime = 'MONTHS_LEAD_TIME',
+  MonthsOverstock = 'MONTHS_OVERSTOCK',
+  MonthsUnderstock = 'MONTHS_UNDERSTOCK',
+  StocktakeFrequency = 'STOCKTAKE_FREQUENCY',
+}
+
+export type CentralStorePreferenceMonthsNegative =
+  UpdateCentralStorePreferencesErrorInterface & {
+    __typename: 'CentralStorePreferenceMonthsNegative';
+    description: Scalars['String']['output'];
+    field: CentralStorePreferenceMonthsField;
+  };
+
+export type CentralStorePreferenceMutations = {
+  __typename: 'CentralStorePreferenceMutations';
+  updateStorePreferences: UpdateCentralStorePreferencesResponse;
+};
+
+export type CentralStorePreferenceMutationsUpdateStorePreferencesArgs = {
+  input: UpdateCentralStorePreferencesInput;
+  storeId: Scalars['String']['input'];
+};
+
+export type CentralStorePreferenceNode = {
+  __typename: 'CentralStorePreferenceNode';
+  editPrescribedQuantityOnPrescription: Scalars['Boolean']['output'];
+  extraFieldsInRequisition: Scalars['Boolean']['output'];
+  issueInForeignCurrency: Scalars['Boolean']['output'];
+  keepRequisitionLinesWithZeroRequestedQuantityOnFinalised: Scalars['Boolean']['output'];
+  manuallyLinkInternalOrderToInboundShipment: Scalars['Boolean']['output'];
+  /** Months the average monthly consumption looks back over: 1 or more. */
+  monthlyConsumptionLookBackPeriod: Scalars['Float']['output'];
+  monthsItemsExpire: Scalars['Float']['output'];
+  monthsLeadTime: Scalars['Float']['output'];
+  monthsOverstock: Scalars['Float']['output'];
+  monthsUnderstock: Scalars['Float']['output'];
+  omProgramModule: Scalars['Boolean']['output'];
+  packToOne: Scalars['Boolean']['output'];
+  requestRequisitionRequiresAuthorisation: Scalars['Boolean']['output'];
+  responseRequisitionRequiresAuthorisation: Scalars['Boolean']['output'];
+  stocktakeFrequency: Scalars['Float']['output'];
+  storeId: Scalars['String']['output'];
+  useConsumptionAndStockFromCustomersForInternalOrders: Scalars['Boolean']['output'];
+  vaccineModule: Scalars['Boolean']['output'];
+};
+
+export type CentralStorePreferenceQueries = {
+  __typename: 'CentralStorePreferenceQueries';
+  /**
+   * The preferences of the store `forStoreId`, the defaults if it has none saved. `null` for
+   * a store not on this server.
+   */
+  storePreferences?: Maybe<CentralStorePreferenceNode>;
+};
+
+export type CentralStorePreferenceQueriesStorePreferencesArgs = {
+  forStoreId: Scalars['String']['input'];
+  storeId: Scalars['String']['input'];
+};
+
+export type CentralStoreQueries = {
+  __typename: 'CentralStoreQueries';
+  store?: Maybe<CentralStoreNode>;
+  /** Every store, disabled ones too, by code. */
+  stores: CentralStoreConnector;
+};
+
+export type CentralStoreQueriesStoreArgs = {
+  id: Scalars['String']['input'];
+  storeId: Scalars['String']['input'];
+};
+
+export type CentralStoreQueriesStoresArgs = {
+  storeId: Scalars['String']['input'];
+};
+
+export type CentralStoreSiteNotFound = InsertCentralStoreErrorInterface &
+  UpdateCentralStoreErrorInterface & {
+    __typename: 'CentralStoreSiteNotFound';
+    description: Scalars['String']['output'];
+  };
+
+export type CentralStoreSuppliesItself = InsertCentralStoreErrorInterface &
+  UpdateCentralStoreErrorInterface & {
+    __typename: 'CentralStoreSuppliesItself';
+    description: Scalars['String']['output'];
+  };
+
+export type CentralStoreSupplyingStoreNotFound =
+  InsertCentralStoreErrorInterface &
+    UpdateCentralStoreErrorInterface & {
+      __typename: 'CentralStoreSupplyingStoreNotFound';
+      description: Scalars['String']['output'];
+    };
+
 export type CentralSyncRequired = AuthTokenErrorInterface & {
   __typename: 'CentralSyncRequired';
+  description: Scalars['String']['output'];
+};
+
+export type CentralUnitConnector = {
+  __typename: 'CentralUnitConnector';
+  nodes: Array<CentralUnitNode>;
+  totalCount: Scalars['Int']['output'];
+};
+
+export type CentralUnitDoesNotExist = CentralItemErrorInterface & {
+  __typename: 'CentralUnitDoesNotExist';
+  description: Scalars['String']['output'];
+};
+
+export type CentralUnitMutations = {
+  __typename: 'CentralUnitMutations';
+  insertUnit: InsertCentralUnitResponse;
+  updateUnit: UpdateCentralUnitResponse;
+};
+
+export type CentralUnitMutationsInsertUnitArgs = {
+  input: InsertCentralUnitInput;
+  storeId: Scalars['String']['input'];
+};
+
+export type CentralUnitMutationsUpdateUnitArgs = {
+  input: UpdateCentralUnitInput;
+  storeId: Scalars['String']['input'];
+};
+
+export type CentralUnitNameRequired = InsertCentralUnitErrorInterface &
+  UpdateCentralUnitErrorInterface & {
+    __typename: 'CentralUnitNameRequired';
+    description: Scalars['String']['output'];
+  };
+
+export type CentralUnitNode = {
+  __typename: 'CentralUnitNode';
+  description?: Maybe<Scalars['String']['output']>;
+  id: Scalars['String']['output'];
+  /** Where the unit sorts in lists, lowest first. */
+  index: Scalars['Int']['output'];
+  isActive: Scalars['Boolean']['output'];
+  /** How many items, active or not, have the unit. One count per unit: units are few. */
+  itemCount: Scalars['Int']['output'];
+  name: Scalars['String']['output'];
+};
+
+export type CentralUnitQueries = {
+  __typename: 'CentralUnitQueries';
+  /** Every unit, inactive ones too. */
+  units: CentralUnitConnector;
+};
+
+export type CentralUnitQueriesUnitsArgs = {
+  storeId: Scalars['String']['input'];
+};
+
+export type CentralUserAlreadyHasStore =
+  CentralUserStoreAccessErrorInterface & {
+    __typename: 'CentralUserAlreadyHasStore';
+    description: Scalars['String']['output'];
+  };
+
+export type CentralUserConnector = {
+  __typename: 'CentralUserConnector';
+  nodes: Array<CentralUserNode>;
+  totalCount: Scalars['Int']['output'];
+};
+
+export type CentralUserDoesNotHaveStore = CentralUserStoreAccessErrorInterface &
+  SetCentralUserStorePermissionsErrorInterface & {
+    __typename: 'CentralUserDoesNotHaveStore';
+    description: Scalars['String']['output'];
+  };
+
+export type CentralUserFilterInput = {
+  isActive?: InputMaybe<Scalars['Boolean']['input']>;
+  /** In the username, first name or last name, in any letter case. */
+  search?: InputMaybe<Scalars['String']['input']>;
+  /** Users who can log in to this store. */
+  storeId?: InputMaybe<Scalars['String']['input']>;
+};
+
+/** What a save would do to the saving user's own access. */
+export type CentralUserLocksOutSelf = CentralUserStoreAccessErrorInterface &
+  SaveCentralUserErrorInterface &
+  SetCentralUserStorePermissionsErrorInterface & {
+    __typename: 'CentralUserLocksOutSelf';
+    description: Scalars['String']['output'];
+  };
+
+export type CentralUserMutations = {
+  __typename: 'CentralUserMutations';
+  /**
+   * Marks the user deleted: they stay on what refers to them, but can't log in and are no
+   * longer listed. Making them inactive is the usual way to remove a user.
+   */
+  deleteUser: DeleteCentralUserResponse;
+  /** Lets the user log in to the store. */
+  grantUserStoreAccess: CentralUserStoreAccessResponse;
+  insertUser: SaveCentralUserResponse;
+  /** Takes the store away. The user's other permissions there are kept. */
+  revokeUserStoreAccess: CentralUserStoreAccessResponse;
+  /** Makes the store the user's default, and their others not. */
+  setUserDefaultStore: CentralUserStoreAccessResponse;
+  /** Ends the user's open sessions, but the caller's own when they set their own password. */
+  setUserPassword: SaveCentralUserResponse;
+  /** Replaces the user's permissions in the store with the ones given. */
+  setUserStorePermissions: SetCentralUserStorePermissionsResponse;
+  updateUser: SaveCentralUserResponse;
+};
+
+export type CentralUserMutationsDeleteUserArgs = {
+  input: DeleteCentralUserInput;
+  storeId: Scalars['String']['input'];
+};
+
+export type CentralUserMutationsGrantUserStoreAccessArgs = {
+  input: GrantCentralUserStoreAccessInput;
+  storeId: Scalars['String']['input'];
+};
+
+export type CentralUserMutationsInsertUserArgs = {
+  input: InsertCentralUserInput;
+  storeId: Scalars['String']['input'];
+};
+
+export type CentralUserMutationsRevokeUserStoreAccessArgs = {
+  input: CentralUserStoreInput;
+  storeId: Scalars['String']['input'];
+};
+
+export type CentralUserMutationsSetUserDefaultStoreArgs = {
+  input: CentralUserStoreInput;
+  storeId: Scalars['String']['input'];
+};
+
+export type CentralUserMutationsSetUserPasswordArgs = {
+  input: SetCentralUserPasswordInput;
+  storeId: Scalars['String']['input'];
+};
+
+export type CentralUserMutationsSetUserStorePermissionsArgs = {
+  input: SetCentralUserStorePermissionsInput;
+  storeId: Scalars['String']['input'];
+};
+
+export type CentralUserMutationsUpdateUserArgs = {
+  input: UpdateCentralUserInput;
+  storeId: Scalars['String']['input'];
+};
+
+export type CentralUserNode = {
+  __typename: 'CentralUserNode';
+  email?: Maybe<Scalars['String']['output']>;
+  firstName?: Maybe<Scalars['String']['output']>;
+  id: Scalars['String']['output'];
+  /** An inactive user can't log in. */
+  isActive: Scalars['Boolean']['output'];
+  /**
+   * The server needs this user, so they can't be changed, deleted or lose stores or
+   * permissions here. They can be given more, and their password can be set.
+   */
+  isProtected: Scalars['Boolean']['output'];
+  jobTitle?: Maybe<Scalars['String']['output']>;
+  language: LanguageTypeNode;
+  lastName?: Maybe<Scalars['String']['output']>;
+  phoneNumber?: Maybe<Scalars['String']['output']>;
+  /** The stores the user can log in to, by store code. */
+  stores: Array<CentralUserStoreNode>;
+  username: Scalars['String']['output'];
+};
+
+export type CentralUserPasswordRequired = SaveCentralUserErrorInterface & {
+  __typename: 'CentralUserPasswordRequired';
+  description: Scalars['String']['output'];
+};
+
+export type CentralUserProtected = CentralUserStoreAccessErrorInterface &
+  SaveCentralUserErrorInterface &
+  SetCentralUserStorePermissionsErrorInterface & {
+    __typename: 'CentralUserProtected';
+    description: Scalars['String']['output'];
+  };
+
+export type CentralUserQueries = {
+  __typename: 'CentralUserQueries';
+  /** Every permission `setUserStorePermissions` can give. */
+  permissionTypes: Array<UserPermission>;
+  /** `null` for a user never saved, or deleted. */
+  user?: Maybe<CentralUserNode>;
+  /**
+   * Users, inactive ones too: not deleted users, nor the users the server records its own
+   * work as. By username unless `sort` says otherwise.
+   */
+  users: CentralUserConnector;
+};
+
+export type CentralUserQueriesPermissionTypesArgs = {
+  storeId: Scalars['String']['input'];
+};
+
+export type CentralUserQueriesUserArgs = {
+  id: Scalars['String']['input'];
+  storeId: Scalars['String']['input'];
+};
+
+export type CentralUserQueriesUsersArgs = {
+  filter?: InputMaybe<CentralUserFilterInput>;
+  page?: InputMaybe<PaginationInput>;
+  sort?: InputMaybe<CentralUserSortInput>;
+  storeId: Scalars['String']['input'];
+};
+
+export enum CentralUserSortFieldInput {
+  /** Last name, then first name, then username. */
+  Name = 'name',
+  Username = 'username',
+}
+
+export type CentralUserSortInput = {
+  desc?: InputMaybe<Scalars['Boolean']['input']>;
+  key: CentralUserSortFieldInput;
+};
+
+export type CentralUserStoreAccessError = {
+  __typename: 'CentralUserStoreAccessError';
+  error: CentralUserStoreAccessErrorInterface;
+};
+
+export type CentralUserStoreAccessErrorInterface = {
+  description: Scalars['String']['output'];
+};
+
+export type CentralUserStoreAccessResponse =
+  | CentralUserNode
+  | CentralUserStoreAccessError;
+
+export type CentralUserStoreInput = {
+  storeId: Scalars['String']['input'];
+  userId: Scalars['String']['input'];
+};
+
+export type CentralUserStoreNode = {
+  __typename: 'CentralUserStoreNode';
+  code: Scalars['String']['output'];
+  isDefault: Scalars['Boolean']['output'];
+  name: Scalars['String']['output'];
+  /**
+   * The user's permissions in the store, but store access, which having the store is, and
+   * those in a program.
+   */
+  permissions: Array<UserPermission>;
+  storeId: Scalars['String']['output'];
+};
+
+export type CentralUsernamePadded = SaveCentralUserErrorInterface & {
+  __typename: 'CentralUsernamePadded';
+  description: Scalars['String']['output'];
+};
+
+export type CentralUsernameRequired = SaveCentralUserErrorInterface & {
+  __typename: 'CentralUsernameRequired';
+  description: Scalars['String']['output'];
+};
+
+export type CentralVvmStatusCodeRequired =
+  InsertCentralVvmStatusErrorInterface &
+    UpdateCentralVvmStatusErrorInterface & {
+      __typename: 'CentralVVMStatusCodeRequired';
+      description: Scalars['String']['output'];
+    };
+
+export type CentralVvmStatusConnector = {
+  __typename: 'CentralVVMStatusConnector';
+  nodes: Array<CentralVvmStatusNode>;
+  totalCount: Scalars['Int']['output'];
+};
+
+export type CentralVvmStatusDescriptionRequired =
+  InsertCentralVvmStatusErrorInterface &
+    UpdateCentralVvmStatusErrorInterface & {
+      __typename: 'CentralVVMStatusDescriptionRequired';
+      description: Scalars['String']['output'];
+    };
+
+export type CentralVvmStatusMutations = {
+  __typename: 'CentralVVMStatusMutations';
+  insertVvmStatus: InsertCentralVvmStatusResponse;
+  updateVvmStatus: UpdateCentralVvmStatusResponse;
+};
+
+export type CentralVvmStatusMutationsInsertVvmStatusArgs = {
+  input: InsertCentralVvmStatusInput;
+  storeId: Scalars['String']['input'];
+};
+
+export type CentralVvmStatusMutationsUpdateVvmStatusArgs = {
+  input: UpdateCentralVvmStatusInput;
+  storeId: Scalars['String']['input'];
+};
+
+export type CentralVvmStatusNode = {
+  __typename: 'CentralVVMStatusNode';
+  code: Scalars['String']['output'];
+  description: Scalars['String']['output'];
+  id: Scalars['String']['output'];
+  isActive: Scalars['Boolean']['output'];
+  /** The order stock is picked in, lowest first (legacy mSupply's `level`). */
+  priority: Scalars['Int']['output'];
+  /** The reason recorded when stock reaches this status. */
+  reasonId?: Maybe<Scalars['String']['output']>;
+  /** Stock with this status can't be used. */
+  unusable: Scalars['Boolean']['output'];
+};
+
+export type CentralVvmStatusQueries = {
+  __typename: 'CentralVVMStatusQueries';
+  /** Every VVM status, inactive ones too. */
+  vvmStatuses: CentralVvmStatusConnector;
+};
+
+export type CentralVvmStatusQueriesVvmStatusesArgs = {
+  storeId: Scalars['String']['input'];
+};
+
+export type CentralVvmStatusReasonNotFound =
+  InsertCentralVvmStatusErrorInterface &
+    UpdateCentralVvmStatusErrorInterface & {
+      __typename: 'CentralVVMStatusReasonNotFound';
+      description: Scalars['String']['output'];
+    };
+
+export type CentralWarningConnector = {
+  __typename: 'CentralWarningConnector';
+  nodes: Array<CentralWarningNode>;
+  totalCount: Scalars['Int']['output'];
+};
+
+export type CentralWarningDoesNotExist =
+  CentralItemWarningJoinErrorInterface & {
+    __typename: 'CentralWarningDoesNotExist';
+    description: Scalars['String']['output'];
+  };
+
+/** Shared by `insertWarning` and `updateWarning`. */
+export type CentralWarningError = {
+  __typename: 'CentralWarningError';
+  error: CentralWarningErrorInterface;
+};
+
+export type CentralWarningErrorInterface = {
+  description: Scalars['String']['output'];
+};
+
+export type CentralWarningNode = {
+  __typename: 'CentralWarningNode';
+  code: Scalars['String']['output'];
+  id: Scalars['String']['output'];
+  warningText: Scalars['String']['output'];
+};
+
+export type CentralWarningResponse = CentralWarningError | CentralWarningNode;
+
+export type CentralWarningTextRequired = CentralWarningErrorInterface & {
+  __typename: 'CentralWarningTextRequired';
   description: Scalars['String']['output'];
 };
 
@@ -2913,6 +4914,108 @@ export type DeleteCampaignsNode = {
 };
 
 export type DeleteCampaignsResponse = DeleteCampaignsNode;
+
+export type DeleteCentralAbbreviationError = {
+  __typename: 'DeleteCentralAbbreviationError';
+  error: DeleteCentralAbbreviationErrorInterface;
+};
+
+export type DeleteCentralAbbreviationErrorInterface = {
+  description: Scalars['String']['output'];
+};
+
+export type DeleteCentralAbbreviationResponse =
+  | DeleteCentralAbbreviationError
+  | DeleteResponse;
+
+export type DeleteCentralDiagnosisError = {
+  __typename: 'DeleteCentralDiagnosisError';
+  error: DeleteCentralDiagnosisErrorInterface;
+};
+
+export type DeleteCentralDiagnosisErrorInterface = {
+  description: Scalars['String']['output'];
+};
+
+export type DeleteCentralDiagnosisResponse =
+  | DeleteCentralDiagnosisError
+  | DeleteResponse;
+
+export type DeleteCentralItemDirectionResponse =
+  | CentralItemDirectionError
+  | DeleteResponse;
+
+export type DeleteCentralItemStoreJoinResponse =
+  | CentralItemStoreJoinError
+  | DeleteResponse;
+
+export type DeleteCentralLocationTypeError = {
+  __typename: 'DeleteCentralLocationTypeError';
+  error: DeleteCentralLocationTypeErrorInterface;
+};
+
+export type DeleteCentralLocationTypeErrorInterface = {
+  description: Scalars['String']['output'];
+};
+
+export type DeleteCentralLocationTypeResponse =
+  | DeleteCentralLocationTypeError
+  | DeleteResponse;
+
+export type DeleteCentralMasterListLineError = {
+  __typename: 'DeleteCentralMasterListLineError';
+  error: DeleteCentralMasterListLineErrorInterface;
+};
+
+export type DeleteCentralMasterListLineErrorInterface = {
+  description: Scalars['String']['output'];
+};
+
+export type DeleteCentralMasterListLineInput = {
+  id: Scalars['String']['input'];
+};
+
+export type DeleteCentralMasterListLineResponse =
+  | DeleteCentralMasterListLineError
+  | DeleteResponse;
+
+export type DeleteCentralMasterListNameJoinError = {
+  __typename: 'DeleteCentralMasterListNameJoinError';
+  error: DeleteCentralMasterListNameJoinErrorInterface;
+};
+
+export type DeleteCentralMasterListNameJoinErrorInterface = {
+  description: Scalars['String']['output'];
+};
+
+export type DeleteCentralMasterListNameJoinInput = {
+  id: Scalars['String']['input'];
+};
+
+export type DeleteCentralMasterListNameJoinResponse =
+  | DeleteCentralMasterListNameJoinError
+  | DeleteResponse;
+
+export type DeleteCentralNameError = {
+  __typename: 'DeleteCentralNameError';
+  error: DeleteCentralNameErrorInterface;
+};
+
+export type DeleteCentralNameErrorInterface = {
+  description: Scalars['String']['output'];
+};
+
+export type DeleteCentralNameResponse = DeleteCentralNameError | DeleteResponse;
+
+export type DeleteCentralNameStoreJoinResponse =
+  | CentralNameStoreJoinError
+  | DeleteResponse;
+
+export type DeleteCentralUserInput = {
+  id: Scalars['String']['input'];
+};
+
+export type DeleteCentralUserResponse = DeleteResponse | SaveCentralUserError;
 
 export type DeleteCustomerReturnError = {
   __typename: 'DeleteCustomerReturnError';
@@ -4525,6 +6628,7 @@ export type ForeignKeyError = DeleteInboundShipmentLineErrorInterface &
   DeletePrescriptionLineErrorInterface &
   DeletePrescriptionServiceLineErrorInterface &
   DeleteResponseRequisitionLineErrorInterface &
+  InsertCentralMasterListLineErrorInterface &
   InsertInboundShipmentLineErrorInterface &
   InsertInboundShipmentServiceLineErrorInterface &
   InsertOutboundShipmentLineErrorInterface &
@@ -4756,6 +6860,14 @@ export type GeneratedCustomerReturnLineConnector = {
   __typename: 'GeneratedCustomerReturnLineConnector';
   nodes: Array<CustomerReturnLineNode>;
   totalCount: Scalars['Int']['output'];
+};
+
+export type GrantCentralUserStoreAccessInput = {
+  /** Makes it their default store, and their others not. */
+  isDefault: Scalars['Boolean']['input'];
+  /** The store the user is to log in to. */
+  storeId: Scalars['String']['input'];
+  userId: Scalars['String']['input'];
 };
 
 export type Gs1DataElement = {
@@ -5367,6 +7479,369 @@ export type InsertBarcodeInput = {
 };
 
 export type InsertBarcodeResponse = BarcodeNode;
+
+export type InsertCentralAbbreviationError = {
+  __typename: 'InsertCentralAbbreviationError';
+  error: InsertCentralAbbreviationErrorInterface;
+};
+
+export type InsertCentralAbbreviationErrorInterface = {
+  description: Scalars['String']['output'];
+};
+
+export type InsertCentralAbbreviationInput = {
+  expansion: Scalars['String']['input'];
+  id: Scalars['String']['input'];
+  text: Scalars['String']['input'];
+};
+
+export type InsertCentralAbbreviationResponse =
+  | CentralAbbreviationNode
+  | InsertCentralAbbreviationError;
+
+export type InsertCentralCategoryInput = {
+  description?: InputMaybe<Scalars['String']['input']>;
+  id: Scalars['String']['input'];
+  name: Scalars['String']['input'];
+  parentId?: InputMaybe<Scalars['String']['input']>;
+};
+
+export type InsertCentralCurrencyError = {
+  __typename: 'InsertCentralCurrencyError';
+  error: InsertCentralCurrencyErrorInterface;
+};
+
+export type InsertCentralCurrencyErrorInterface = {
+  description: Scalars['String']['output'];
+};
+
+export type InsertCentralCurrencyInput = {
+  code: Scalars['String']['input'];
+  id: Scalars['String']['input'];
+  isHomeCurrency: Scalars['Boolean']['input'];
+  /** Against the home currency, whose own rate is 1. */
+  rate: Scalars['Float']['input'];
+};
+
+export type InsertCentralCurrencyResponse =
+  | CentralCurrencyNode
+  | InsertCentralCurrencyError;
+
+export type InsertCentralDiagnosisError = {
+  __typename: 'InsertCentralDiagnosisError';
+  error: InsertCentralDiagnosisErrorInterface;
+};
+
+export type InsertCentralDiagnosisErrorInterface = {
+  description: Scalars['String']['output'];
+};
+
+export type InsertCentralDiagnosisInput = {
+  code: Scalars['String']['input'];
+  description: Scalars['String']['input'];
+  id: Scalars['String']['input'];
+  notes?: InputMaybe<Scalars['String']['input']>;
+  /** Chosen on prescriptions until this date (not on it); none for no end. */
+  validTill?: InputMaybe<Scalars['NaiveDate']['input']>;
+};
+
+export type InsertCentralDiagnosisResponse =
+  | CentralDiagnosisNode
+  | InsertCentralDiagnosisError;
+
+export type InsertCentralItemDirectionInput = {
+  directions: Scalars['String']['input'];
+  id: Scalars['String']['input'];
+  itemId: Scalars['String']['input'];
+  /** Where it sorts in the item's list, lowest first. */
+  priority: Scalars['Int']['input'];
+};
+
+export type InsertCentralItemInput = {
+  code: Scalars['String']['input'];
+  defaultPackSize: Scalars['Float']['input'];
+  id: Scalars['String']['input'];
+  isVaccine?: InputMaybe<Scalars['Boolean']['input']>;
+  name: Scalars['String']['input'];
+  restrictedLocationTypeId?: InputMaybe<Scalars['String']['input']>;
+  strength?: InputMaybe<Scalars['String']['input']>;
+  /** Can't change once the item is added. */
+  type: ItemNodeType;
+  unitId?: InputMaybe<Scalars['String']['input']>;
+  universalCode?: InputMaybe<Scalars['String']['input']>;
+  /** Only a vaccine has doses. */
+  vaccineDoses?: InputMaybe<Scalars['Int']['input']>;
+  /** Left out, not assigned. */
+  venCategory?: InputMaybe<VenCategoryType>;
+  volumePerPack?: InputMaybe<Scalars['Float']['input']>;
+};
+
+export type InsertCentralItemResponse = CentralItemError | CentralItemNode;
+
+export type InsertCentralItemStoreJoinInput = {
+  /** One of the store's locations. */
+  defaultLocationId?: InputMaybe<Scalars['String']['input']>;
+  defaultSellPricePerPack: Scalars['Float']['input'];
+  id: Scalars['String']['input'];
+  ignoreForOrders: Scalars['Boolean']['input'];
+  itemId: Scalars['String']['input'];
+  margin: Scalars['Float']['input'];
+  /** The store the settings are for (not the one the admin is logged in to). */
+  storeId: Scalars['String']['input'];
+};
+
+export type InsertCentralItemWarningJoinInput = {
+  id: Scalars['String']['input'];
+  itemId: Scalars['String']['input'];
+  priority: Scalars['Boolean']['input'];
+  warningId: Scalars['String']['input'];
+};
+
+export type InsertCentralLocationTypeError = {
+  __typename: 'InsertCentralLocationTypeError';
+  error: InsertCentralLocationTypeErrorInterface;
+};
+
+export type InsertCentralLocationTypeErrorInterface = {
+  description: Scalars['String']['output'];
+};
+
+export type InsertCentralLocationTypeInput = {
+  code: Scalars['String']['input'];
+  id: Scalars['String']['input'];
+  maxTemperature: Scalars['Float']['input'];
+  minTemperature: Scalars['Float']['input'];
+  name: Scalars['String']['input'];
+};
+
+export type InsertCentralLocationTypeResponse =
+  | CentralLocationTypeNode
+  | InsertCentralLocationTypeError;
+
+export type InsertCentralMasterListError = {
+  __typename: 'InsertCentralMasterListError';
+  error: InsertCentralMasterListErrorInterface;
+};
+
+export type InsertCentralMasterListErrorInterface = {
+  description: Scalars['String']['output'];
+};
+
+/** A new list is active. */
+export type InsertCentralMasterListInput = {
+  code?: InputMaybe<Scalars['String']['input']>;
+  description?: InputMaybe<Scalars['String']['input']>;
+  discountPercentage?: InputMaybe<Scalars['Float']['input']>;
+  id: Scalars['String']['input'];
+  /** `false` if left out. */
+  isDefaultPriceList?: InputMaybe<Scalars['Boolean']['input']>;
+  name: Scalars['String']['input'];
+};
+
+export type InsertCentralMasterListLineError = {
+  __typename: 'InsertCentralMasterListLineError';
+  error: InsertCentralMasterListLineErrorInterface;
+};
+
+export type InsertCentralMasterListLineErrorInterface = {
+  description: Scalars['String']['output'];
+};
+
+export type InsertCentralMasterListLineInput = {
+  id: Scalars['String']['input'];
+  itemId: Scalars['String']['input'];
+  masterListId: Scalars['String']['input'];
+  pricePerUnit?: InputMaybe<Scalars['Float']['input']>;
+};
+
+export type InsertCentralMasterListLineResponse =
+  | CentralMasterListLineNode
+  | InsertCentralMasterListLineError;
+
+export type InsertCentralMasterListNameJoinError = {
+  __typename: 'InsertCentralMasterListNameJoinError';
+  error: InsertCentralMasterListNameJoinErrorInterface;
+};
+
+export type InsertCentralMasterListNameJoinErrorInterface = {
+  description: Scalars['String']['output'];
+};
+
+export type InsertCentralMasterListNameJoinInput = {
+  id: Scalars['String']['input'];
+  masterListId: Scalars['String']['input'];
+  nameId: Scalars['String']['input'];
+};
+
+export type InsertCentralMasterListNameJoinResponse =
+  | CentralMasterListNameJoinNode
+  | InsertCentralMasterListNameJoinError;
+
+export type InsertCentralMasterListResponse =
+  | CentralMasterListNode
+  | InsertCentralMasterListError;
+
+export type InsertCentralNameError = {
+  __typename: 'InsertCentralNameError';
+  error: InsertCentralNameErrorInterface;
+};
+
+export type InsertCentralNameErrorInterface = {
+  description: Scalars['String']['output'];
+};
+
+export type InsertCentralNameInput = {
+  address1?: InputMaybe<Scalars['String']['input']>;
+  address2?: InputMaybe<Scalars['String']['input']>;
+  chargeCode?: InputMaybe<Scalars['String']['input']>;
+  code: Scalars['String']['input'];
+  comment?: InputMaybe<Scalars['String']['input']>;
+  country?: InputMaybe<Scalars['String']['input']>;
+  currencyId?: InputMaybe<Scalars['String']['input']>;
+  /** JSON text. */
+  customData?: InputMaybe<Scalars['String']['input']>;
+  email?: InputMaybe<Scalars['String']['input']>;
+  /** 0.1 or more. */
+  freightFactor?: InputMaybe<Scalars['Float']['input']>;
+  hshCode?: InputMaybe<Scalars['String']['input']>;
+  hshName?: InputMaybe<Scalars['String']['input']>;
+  id: Scalars['String']['input'];
+  isCustomer?: Scalars['Boolean']['input'];
+  isDonor?: Scalars['Boolean']['input'];
+  isManufacturer?: Scalars['Boolean']['input'];
+  isSupplier?: Scalars['Boolean']['input'];
+  margin?: InputMaybe<Scalars['Float']['input']>;
+  name: Scalars['String']['input'];
+  onHold?: Scalars['Boolean']['input'];
+  phone?: InputMaybe<Scalars['String']['input']>;
+  supplyingStoreId?: InputMaybe<Scalars['String']['input']>;
+  /** Not `STORE`: a store's name is added with its store. */
+  type: CentralNameType;
+  website?: InputMaybe<Scalars['String']['input']>;
+};
+
+export type InsertCentralNameResponse =
+  | CentralNameNode
+  | InsertCentralNameError;
+
+export type InsertCentralNameStoreJoinInput = {
+  id: Scalars['String']['input'];
+  nameId: Scalars['String']['input'];
+  /** The name's own when left out. */
+  nameIsCustomer?: InputMaybe<Scalars['Boolean']['input']>;
+  /** The name's own when left out. */
+  nameIsSupplier?: InputMaybe<Scalars['Boolean']['input']>;
+  /** The store that is to see the name. */
+  storeId: Scalars['String']['input'];
+};
+
+export type InsertCentralReasonOptionError = {
+  __typename: 'InsertCentralReasonOptionError';
+  error: InsertCentralReasonOptionErrorInterface;
+};
+
+export type InsertCentralReasonOptionErrorInterface = {
+  description: Scalars['String']['output'];
+};
+
+export type InsertCentralReasonOptionInput = {
+  id: Scalars['String']['input'];
+  reason: Scalars['String']['input'];
+  type: ReasonOptionNodeType;
+};
+
+export type InsertCentralReasonOptionResponse =
+  | CentralReasonOptionNode
+  | InsertCentralReasonOptionError;
+
+export type InsertCentralStoreError = {
+  __typename: 'InsertCentralStoreError';
+  error: InsertCentralStoreErrorInterface;
+};
+
+export type InsertCentralStoreErrorInterface = {
+  description: Scalars['String']['output'];
+};
+
+export type InsertCentralStoreInput = {
+  /** The store's code, which its name has too. */
+  code: Scalars['String']['input'];
+  id: Scalars['String']['input'];
+  name: Scalars['String']['input'];
+  /** The id of the store's name row; a new one when left out. */
+  nameId?: InputMaybe<Scalars['String']['input']>;
+  siteId: Scalars['Int']['input'];
+  storeMode: CentralStoreMode;
+  supplyingStoreId?: InputMaybe<Scalars['String']['input']>;
+};
+
+export type InsertCentralStoreResponse =
+  | CentralStoreNode
+  | InsertCentralStoreError;
+
+export type InsertCentralUnitError = {
+  __typename: 'InsertCentralUnitError';
+  error: InsertCentralUnitErrorInterface;
+};
+
+export type InsertCentralUnitErrorInterface = {
+  description: Scalars['String']['output'];
+};
+
+export type InsertCentralUnitInput = {
+  description?: InputMaybe<Scalars['String']['input']>;
+  id: Scalars['String']['input'];
+  /** Where the unit sorts in lists, lowest first. */
+  index: Scalars['Int']['input'];
+  name: Scalars['String']['input'];
+};
+
+export type InsertCentralUnitResponse =
+  | CentralUnitNode
+  | InsertCentralUnitError;
+
+export type InsertCentralUserInput = {
+  email?: InputMaybe<Scalars['String']['input']>;
+  firstName?: InputMaybe<Scalars['String']['input']>;
+  id: Scalars['String']['input'];
+  /** A new user can log in unless this says otherwise. */
+  isActive?: InputMaybe<Scalars['Boolean']['input']>;
+  jobTitle?: InputMaybe<Scalars['String']['input']>;
+  language: LanguageTypeNode;
+  lastName?: InputMaybe<Scalars['String']['input']>;
+  password: Scalars['String']['input'];
+  phoneNumber?: InputMaybe<Scalars['String']['input']>;
+  username: Scalars['String']['input'];
+};
+
+export type InsertCentralVvmStatusError = {
+  __typename: 'InsertCentralVVMStatusError';
+  error: InsertCentralVvmStatusErrorInterface;
+};
+
+export type InsertCentralVvmStatusErrorInterface = {
+  description: Scalars['String']['output'];
+};
+
+export type InsertCentralVvmStatusInput = {
+  code: Scalars['String']['input'];
+  description: Scalars['String']['input'];
+  id: Scalars['String']['input'];
+  /** The order stock is picked in, lowest first. */
+  priority: Scalars['Int']['input'];
+  reasonId?: InputMaybe<Scalars['String']['input']>;
+  unusable: Scalars['Boolean']['input'];
+};
+
+export type InsertCentralVvmStatusResponse =
+  | CentralVvmStatusNode
+  | InsertCentralVvmStatusError;
+
+export type InsertCentralWarningInput = {
+  code: Scalars['String']['input'];
+  id: Scalars['String']['input'];
+  warningText: Scalars['String']['input'];
+};
 
 export type InsertClinicianInput = {
   code: Scalars['String']['input'];
@@ -10151,7 +12626,9 @@ export enum PreferenceKey {
   RequisitionAutoFinalise = 'requisitionAutoFinalise',
   SecondThresholdForExpiringItems = 'secondThresholdForExpiringItems',
   SelectDestinationStoreForAnInternalOrder = 'selectDestinationStoreForAnInternalOrder',
+  ShowActivityInInternalOrders = 'showActivityInInternalOrders',
   ShowContactTracing = 'showContactTracing',
+  ShowForecastingInInternalOrders = 'showForecastingInInternalOrders',
   ShowIndicativePriceInRequisitions = 'showIndicativePriceInRequisitions',
   SkipIntermediateStatusesInOutbound = 'skipIntermediateStatusesInOutbound',
   SortByVvmStatusThenExpiry = 'sortByVvmStatusThenExpiry',
@@ -10270,7 +12747,9 @@ export type PreferencesNode = {
   requisitionAutoFinalise: Scalars['Boolean']['output'];
   secondThresholdForExpiringItems: Scalars['Int']['output'];
   selectDestinationStoreForAnInternalOrder: Scalars['Boolean']['output'];
+  showActivityInInternalOrders: Scalars['Boolean']['output'];
   showContactTracing: Scalars['Boolean']['output'];
+  showForecastingInInternalOrders: Scalars['Boolean']['output'];
   showIndicativePriceInRequisitions: Scalars['Boolean']['output'];
   sortByVvmStatusThenExpiry: Scalars['Boolean']['output'];
   /**
@@ -11249,6 +13728,19 @@ export type Queries = {
   serverVersion: Scalars['String']['output'];
   shippingMethods: ShippingMethodsResponse;
   stockCounts: StockCounts;
+  /**
+   * The stock lines matching `filter`, grouped by item: one group per item
+   * with at least one matching line, carrying the totals of those lines and
+   * (in `lines`) the lines themselves. Paged and sorted by group, so a page
+   * never splits an item and groups can be sorted by their totals.
+   * `totalCount` counts groups.
+   */
+  stockLineGroups: StockLineGroupsResponse;
+  /**
+   * Ids of the stock lines on this site's active stores whose ledger doesn't match their
+   * stock on hand.
+   */
+  stockLineLedgerDiscrepancies: Array<Scalars['String']['output']>;
   /** Query for "stock_line" entries */
   stockLines: StockLinesResponse;
   stockRelocation: StockRelocationResponse;
@@ -12052,6 +14544,14 @@ export type QueriesStockCountsArgs = {
   timezoneOffset?: InputMaybe<Scalars['Int']['input']>;
 };
 
+export type QueriesStockLineGroupsArgs = {
+  filter?: InputMaybe<StockLineFilterInput>;
+  page?: InputMaybe<PaginationInput>;
+  sort?: InputMaybe<Array<StockLineGroupSortInput>>;
+  storeId: Scalars['String']['input'];
+  timezoneOffset?: InputMaybe<Scalars['Int']['input']>;
+};
+
 export type QueriesStockLinesArgs = {
   filter?: InputMaybe<StockLineFilterInput>;
   page?: InputMaybe<PaginationInput>;
@@ -12329,10 +14829,29 @@ export type ReasonOptionSortInput = {
   key: ReasonOptionSortFieldInput;
 };
 
-export type RecordAlreadyExist = InsertAssetCatalogueItemErrorInterface &
+export type RecordAlreadyExist = CentralCategoryErrorInterface &
+  CentralItemDirectionErrorInterface &
+  CentralItemErrorInterface &
+  CentralItemStoreJoinErrorInterface &
+  CentralItemWarningJoinErrorInterface &
+  CentralNameStoreJoinErrorInterface &
+  CentralWarningErrorInterface &
+  InsertAssetCatalogueItemErrorInterface &
   InsertAssetErrorInterface &
   InsertAssetLogErrorInterface &
   InsertAssetLogReasonErrorInterface &
+  InsertCentralAbbreviationErrorInterface &
+  InsertCentralCurrencyErrorInterface &
+  InsertCentralDiagnosisErrorInterface &
+  InsertCentralLocationTypeErrorInterface &
+  InsertCentralMasterListErrorInterface &
+  InsertCentralMasterListLineErrorInterface &
+  InsertCentralMasterListNameJoinErrorInterface &
+  InsertCentralNameErrorInterface &
+  InsertCentralReasonOptionErrorInterface &
+  InsertCentralStoreErrorInterface &
+  InsertCentralUnitErrorInterface &
+  InsertCentralVvmStatusErrorInterface &
   InsertDemographicIndicatorErrorInterface &
   InsertDemographicProjectionErrorInterface &
   InsertHelpDocumentErrorInterface &
@@ -12341,6 +14860,7 @@ export type RecordAlreadyExist = InsertAssetCatalogueItemErrorInterface &
   InsertTenderLineErrorInterface &
   InsertTenderSuppliersErrorInterface &
   InsertVaccineCourseErrorInterface &
+  SaveCentralUserErrorInterface &
   UpdateDemographicIndicatorErrorInterface &
   UpdateDemographicProjectionErrorInterface & {
     __typename: 'RecordAlreadyExist';
@@ -12383,6 +14903,15 @@ export type RecordNotFound = AddFromMasterListErrorInterface &
   AddToOutboundShipmentFromMasterListErrorInterface &
   AddToPurchaseOrderFromMasterListErrorInterface &
   AllocateOutboundShipmentUnallocatedLineErrorInterface &
+  CentralCategoryErrorInterface &
+  CentralItemCategoryErrorInterface &
+  CentralItemDirectionErrorInterface &
+  CentralItemErrorInterface &
+  CentralItemStoreJoinErrorInterface &
+  CentralItemWarningJoinErrorInterface &
+  CentralNameStoreJoinErrorInterface &
+  CentralUserStoreAccessErrorInterface &
+  CentralWarningErrorInterface &
   CheckTenderOnHshErrorInterface &
   ConfirmTenderErrorInterface &
   CreateRequisitionShipmentErrorInterface &
@@ -12390,6 +14919,12 @@ export type RecordNotFound = AddFromMasterListErrorInterface &
   DeleteAssetErrorInterface &
   DeleteAssetLogReasonErrorInterface &
   DeleteCampaignErrorInterface &
+  DeleteCentralAbbreviationErrorInterface &
+  DeleteCentralDiagnosisErrorInterface &
+  DeleteCentralLocationTypeErrorInterface &
+  DeleteCentralMasterListLineErrorInterface &
+  DeleteCentralMasterListNameJoinErrorInterface &
+  DeleteCentralNameErrorInterface &
   DeleteCustomerReturnErrorInterface &
   DeleteErrorInterface &
   DeleteHelpDocumentErrorInterface &
@@ -12430,9 +14965,23 @@ export type RecordNotFound = AddFromMasterListErrorInterface &
   RequisitionLineForecastPreviewErrorInterface &
   RequisitionLineStatsErrorInterface &
   ReturnTenderToPlanningErrorInterface &
+  SaveCentralUserErrorInterface &
   ScannedDataParseErrorInterface &
+  SetCentralUserStorePermissionsErrorInterface &
   SupplyRequestedQuantityErrorInterface &
   UpdateAssetErrorInterface &
+  UpdateCentralAbbreviationErrorInterface &
+  UpdateCentralCurrencyErrorInterface &
+  UpdateCentralDiagnosisErrorInterface &
+  UpdateCentralLocationTypeErrorInterface &
+  UpdateCentralMasterListErrorInterface &
+  UpdateCentralMasterListLineErrorInterface &
+  UpdateCentralNameErrorInterface &
+  UpdateCentralReasonOptionErrorInterface &
+  UpdateCentralStoreErrorInterface &
+  UpdateCentralStorePreferencesErrorInterface &
+  UpdateCentralUnitErrorInterface &
+  UpdateCentralVvmStatusErrorInterface &
   UpdateErrorInterface &
   UpdateInboundShipmentErrorInterface &
   UpdateInboundShipmentLineErrorInterface &
@@ -13328,6 +15877,21 @@ export type RnRFormSortInput = {
 
 export type RnRFormsResponse = RnRFormConnector;
 
+export type SaveCentralNameStoreJoinResponse =
+  | CentralNameStoreJoinError
+  | CentralNameStoreJoinNode;
+
+export type SaveCentralUserError = {
+  __typename: 'SaveCentralUserError';
+  error: SaveCentralUserErrorInterface;
+};
+
+export type SaveCentralUserErrorInterface = {
+  description: Scalars['String']['output'];
+};
+
+export type SaveCentralUserResponse = CentralUserNode | SaveCentralUserError;
+
 export type SaveOutboundShipmentLinesInput = {
   /**
    * The barcode scanned to issue the item, as read; recorded on the item's
@@ -13425,6 +15989,46 @@ export type SensorSortInput = {
 };
 
 export type SensorsResponse = SensorConnector;
+
+export type SetCentralNameVisibilityInput = {
+  nameId: Scalars['String']['input'];
+  /** Every store that should see the name. */
+  storeIds: Array<Scalars['String']['input']>;
+};
+
+export type SetCentralNameVisibilityResponse =
+  | CentralNameStoreJoinConnector
+  | CentralNameStoreJoinError;
+
+export type SetCentralUserPasswordInput = {
+  id: Scalars['String']['input'];
+  password: Scalars['String']['input'];
+};
+
+export type SetCentralUserStorePermissionsError = {
+  __typename: 'SetCentralUserStorePermissionsError';
+  error: SetCentralUserStorePermissionsErrorInterface;
+};
+
+export type SetCentralUserStorePermissionsErrorInterface = {
+  description: Scalars['String']['output'];
+};
+
+export type SetCentralUserStorePermissionsInput = {
+  /**
+   * Every permission the user is to have in the store: the ones left out are taken away.
+   * Store access is ignored, as having the store is having it, and permissions in a program
+   * are kept.
+   */
+  permissions: Array<UserPermission>;
+  /** The store the permissions are in. The user must be able to log in to it. */
+  storeId: Scalars['String']['input'];
+  userId: Scalars['String']['input'];
+};
+
+export type SetCentralUserStorePermissionsResponse =
+  | CentralUserNode
+  | SetCentralUserStorePermissionsError;
 
 export type SetMaintenanceModeError = {
   __typename: 'SetMaintenanceModeError';
@@ -13656,6 +16260,57 @@ export type StockLineFilterInput = {
   storeId?: InputMaybe<EqualFilterStringInput>;
   vvmStatusId?: InputMaybe<EqualFilterStringInput>;
 };
+
+export type StockLineGroupConnector = {
+  __typename: 'StockLineGroupConnector';
+  nodes: Array<StockLineGroupNode>;
+  /** The number of groups (items), not lines */
+  totalCount: Scalars['Int']['output'];
+};
+
+export type StockLineGroupNode = {
+  __typename: 'StockLineGroupNode';
+  /** Σ available packs × pack size of the matching lines */
+  availableStockOnHand: Scalars['Float']['output'];
+  item: ItemNode;
+  itemId: Scalars['String']['output'];
+  /** The number of the item's lines that match the filter */
+  lineCount: Scalars['Int']['output'];
+  /**
+   * The item's lines that match the query's filter. Every group on the page
+   * is answered by one query.
+   */
+  lines: StockLineConnector;
+  /** Σ packs × pack size of the matching lines */
+  stockOnHand: Scalars['Float']['output'];
+  /** Σ packs × cost price per pack of the matching lines */
+  totalValue: Scalars['Float']['output'];
+};
+
+export type StockLineGroupNodeLinesArgs = {
+  sort?: InputMaybe<Array<StockLineSortInput>>;
+};
+
+export enum StockLineGroupSortFieldInput {
+  AvailableStockOnHand = 'availableStockOnHand',
+  ItemCode = 'itemCode',
+  ItemName = 'itemName',
+  LineCount = 'lineCount',
+  StockOnHand = 'stockOnHand',
+  TotalValue = 'totalValue',
+}
+
+export type StockLineGroupSortInput = {
+  /**
+   * Sort query result is sorted descending or ascending (if not provided the default is
+   * ascending)
+   */
+  desc?: InputMaybe<Scalars['Boolean']['input']>;
+  /** Sort query result by `key` */
+  key: StockLineGroupSortFieldInput;
+};
+
+export type StockLineGroupsResponse = StockLineGroupConnector;
 
 export type StockLineIsOnHold = InsertOutboundShipmentLineErrorInterface &
   InsertPrescriptionLineErrorInterface &
@@ -16012,14 +18667,38 @@ export enum UniqueValueKey {
   Serial = 'serial',
 }
 
-export type UniqueValueViolation = InsertAssetCatalogueItemErrorInterface &
+export type UniqueValueViolation = CentralCategoryErrorInterface &
+  CentralItemErrorInterface &
+  CentralWarningErrorInterface &
+  InsertAssetCatalogueItemErrorInterface &
   InsertAssetErrorInterface &
   InsertAssetLogErrorInterface &
   InsertAssetLogReasonErrorInterface &
+  InsertCentralAbbreviationErrorInterface &
+  InsertCentralCurrencyErrorInterface &
+  InsertCentralDiagnosisErrorInterface &
+  InsertCentralLocationTypeErrorInterface &
+  InsertCentralMasterListErrorInterface &
+  InsertCentralNameErrorInterface &
+  InsertCentralReasonOptionErrorInterface &
+  InsertCentralStoreErrorInterface &
+  InsertCentralUnitErrorInterface &
+  InsertCentralVvmStatusErrorInterface &
   InsertDemographicIndicatorErrorInterface &
   InsertDemographicProjectionErrorInterface &
   InsertLocationErrorInterface &
+  SaveCentralUserErrorInterface &
   UpdateAssetErrorInterface &
+  UpdateCentralAbbreviationErrorInterface &
+  UpdateCentralCurrencyErrorInterface &
+  UpdateCentralDiagnosisErrorInterface &
+  UpdateCentralLocationTypeErrorInterface &
+  UpdateCentralMasterListErrorInterface &
+  UpdateCentralNameErrorInterface &
+  UpdateCentralReasonOptionErrorInterface &
+  UpdateCentralStoreErrorInterface &
+  UpdateCentralUnitErrorInterface &
+  UpdateCentralVvmStatusErrorInterface &
   UpdateDemographicIndicatorErrorInterface &
   UpdateDemographicProjectionErrorInterface &
   UpdateLocationErrorInterface &
@@ -16059,6 +18738,428 @@ export type UpdateAssetInput = {
 };
 
 export type UpdateAssetResponse = AssetNode | UpdateAssetError;
+
+export type UpdateCentralAbbreviationError = {
+  __typename: 'UpdateCentralAbbreviationError';
+  error: UpdateCentralAbbreviationErrorInterface;
+};
+
+export type UpdateCentralAbbreviationErrorInterface = {
+  description: Scalars['String']['output'];
+};
+
+/** A field left out keeps its saved value. */
+export type UpdateCentralAbbreviationInput = {
+  expansion?: InputMaybe<Scalars['String']['input']>;
+  id: Scalars['String']['input'];
+  text?: InputMaybe<Scalars['String']['input']>;
+};
+
+export type UpdateCentralAbbreviationResponse =
+  | CentralAbbreviationNode
+  | UpdateCentralAbbreviationError;
+
+/** A field left out keeps its saved value. */
+export type UpdateCentralCategoryInput = {
+  description?: InputMaybe<NullableStringUpdate>;
+  id: Scalars['String']['input'];
+  /** `true` deletes the category (it's kept, marked deleted); `false` brings it back. */
+  isDeleted?: InputMaybe<Scalars['Boolean']['input']>;
+  name?: InputMaybe<Scalars['String']['input']>;
+  parentId?: InputMaybe<NullableStringUpdate>;
+};
+
+export type UpdateCentralCurrencyError = {
+  __typename: 'UpdateCentralCurrencyError';
+  error: UpdateCentralCurrencyErrorInterface;
+};
+
+export type UpdateCentralCurrencyErrorInterface = {
+  description: Scalars['String']['output'];
+};
+
+/** A field left out keeps its saved value. */
+export type UpdateCentralCurrencyInput = {
+  code?: InputMaybe<Scalars['String']['input']>;
+  id: Scalars['String']['input'];
+  /** A currency is never deleted, as invoices and orders are valued in it: it's made inactive. */
+  isActive?: InputMaybe<Scalars['Boolean']['input']>;
+  /**
+   * Set, it takes the flag from the currency that had it. Cleared, it's refused: another
+   * currency is made the home currency instead.
+   */
+  isHomeCurrency?: InputMaybe<Scalars['Boolean']['input']>;
+  rate?: InputMaybe<Scalars['Float']['input']>;
+};
+
+export type UpdateCentralCurrencyResponse =
+  | CentralCurrencyNode
+  | UpdateCentralCurrencyError;
+
+export type UpdateCentralDiagnosisError = {
+  __typename: 'UpdateCentralDiagnosisError';
+  error: UpdateCentralDiagnosisErrorInterface;
+};
+
+export type UpdateCentralDiagnosisErrorInterface = {
+  description: Scalars['String']['output'];
+};
+
+/** A field left out keeps its saved value. */
+export type UpdateCentralDiagnosisInput = {
+  code?: InputMaybe<Scalars['String']['input']>;
+  description?: InputMaybe<Scalars['String']['input']>;
+  id: Scalars['String']['input'];
+  notes?: InputMaybe<NullableStringUpdate>;
+  /** A diagnosis is made inactive by giving it a date that has passed. */
+  validTill?: InputMaybe<NullableDateUpdate>;
+};
+
+export type UpdateCentralDiagnosisResponse =
+  | CentralDiagnosisNode
+  | UpdateCentralDiagnosisError;
+
+/** A field left out keeps its saved value. The item can't change. */
+export type UpdateCentralItemDirectionInput = {
+  directions?: InputMaybe<Scalars['String']['input']>;
+  id: Scalars['String']['input'];
+  priority?: InputMaybe<Scalars['Int']['input']>;
+};
+
+/** A field left out keeps its saved value. There's no `type`: it's set when the item is added. */
+export type UpdateCentralItemInput = {
+  code?: InputMaybe<Scalars['String']['input']>;
+  defaultPackSize?: InputMaybe<Scalars['Float']['input']>;
+  id: Scalars['String']['input'];
+  /** An item is never deleted, as stock and history refer to it: it's made inactive. */
+  isActive?: InputMaybe<Scalars['Boolean']['input']>;
+  isVaccine?: InputMaybe<Scalars['Boolean']['input']>;
+  name?: InputMaybe<Scalars['String']['input']>;
+  restrictedLocationTypeId?: InputMaybe<NullableStringUpdate>;
+  strength?: InputMaybe<NullableStringUpdate>;
+  unitId?: InputMaybe<NullableStringUpdate>;
+  universalCode?: InputMaybe<NullableStringUpdate>;
+  vaccineDoses?: InputMaybe<Scalars['Int']['input']>;
+  venCategory?: InputMaybe<VenCategoryType>;
+  volumePerPack?: InputMaybe<Scalars['Float']['input']>;
+};
+
+export type UpdateCentralItemResponse = CentralItemError | CentralItemNode;
+
+/** A field left out keeps its saved value. The item and store can't change. */
+export type UpdateCentralItemStoreJoinInput = {
+  defaultLocationId?: InputMaybe<NullableStringUpdate>;
+  defaultSellPricePerPack?: InputMaybe<Scalars['Float']['input']>;
+  id: Scalars['String']['input'];
+  ignoreForOrders?: InputMaybe<Scalars['Boolean']['input']>;
+  margin?: InputMaybe<Scalars['Float']['input']>;
+};
+
+/** A field left out keeps its saved value. The item and warning can't change. */
+export type UpdateCentralItemWarningJoinInput = {
+  id: Scalars['String']['input'];
+  priority?: InputMaybe<Scalars['Boolean']['input']>;
+};
+
+export type UpdateCentralLocationTypeError = {
+  __typename: 'UpdateCentralLocationTypeError';
+  error: UpdateCentralLocationTypeErrorInterface;
+};
+
+export type UpdateCentralLocationTypeErrorInterface = {
+  description: Scalars['String']['output'];
+};
+
+/** A field left out keeps its saved value. */
+export type UpdateCentralLocationTypeInput = {
+  code?: InputMaybe<Scalars['String']['input']>;
+  id: Scalars['String']['input'];
+  maxTemperature?: InputMaybe<Scalars['Float']['input']>;
+  minTemperature?: InputMaybe<Scalars['Float']['input']>;
+  name?: InputMaybe<Scalars['String']['input']>;
+};
+
+export type UpdateCentralLocationTypeResponse =
+  | CentralLocationTypeNode
+  | UpdateCentralLocationTypeError;
+
+export type UpdateCentralMasterListError = {
+  __typename: 'UpdateCentralMasterListError';
+  error: UpdateCentralMasterListErrorInterface;
+};
+
+export type UpdateCentralMasterListErrorInterface = {
+  description: Scalars['String']['output'];
+};
+
+/** A field left out keeps its saved value. A program list's program fields are left as they are. */
+export type UpdateCentralMasterListInput = {
+  /** Blank for none. */
+  code?: InputMaybe<Scalars['String']['input']>;
+  description?: InputMaybe<Scalars['String']['input']>;
+  discountPercentage?: InputMaybe<NullableFloatUpdate>;
+  id: Scalars['String']['input'];
+  /**
+   * A master list is never deleted, as remote sites can't apply the delete: it's made
+   * inactive.
+   */
+  isActive?: InputMaybe<Scalars['Boolean']['input']>;
+  isDefaultPriceList?: InputMaybe<Scalars['Boolean']['input']>;
+  name?: InputMaybe<Scalars['String']['input']>;
+};
+
+export type UpdateCentralMasterListLineError = {
+  __typename: 'UpdateCentralMasterListLineError';
+  error: UpdateCentralMasterListLineErrorInterface;
+};
+
+export type UpdateCentralMasterListLineErrorInterface = {
+  description: Scalars['String']['output'];
+};
+
+/**
+ * A field left out keeps its saved value. A line never moves to another list or item: it's
+ * deleted and another added.
+ */
+export type UpdateCentralMasterListLineInput = {
+  id: Scalars['String']['input'];
+  pricePerUnit?: InputMaybe<NullableFloatUpdate>;
+};
+
+export type UpdateCentralMasterListLineResponse =
+  | CentralMasterListLineNode
+  | UpdateCentralMasterListLineError;
+
+export type UpdateCentralMasterListResponse =
+  | CentralMasterListNode
+  | UpdateCentralMasterListError;
+
+export type UpdateCentralNameError = {
+  __typename: 'UpdateCentralNameError';
+  error: UpdateCentralNameErrorInterface;
+};
+
+export type UpdateCentralNameErrorInterface = {
+  description: Scalars['String']['output'];
+};
+
+/**
+ * A field left out keeps its saved value. A store's name takes its code, name and type from the
+ * store; its other fields are changed here.
+ */
+export type UpdateCentralNameInput = {
+  address1?: InputMaybe<NullableStringUpdate>;
+  address2?: InputMaybe<NullableStringUpdate>;
+  chargeCode?: InputMaybe<NullableStringUpdate>;
+  code?: InputMaybe<Scalars['String']['input']>;
+  comment?: InputMaybe<NullableStringUpdate>;
+  country?: InputMaybe<NullableStringUpdate>;
+  currencyId?: InputMaybe<NullableStringUpdate>;
+  /** JSON text. */
+  customData?: InputMaybe<NullableStringUpdate>;
+  email?: InputMaybe<NullableStringUpdate>;
+  /** 0.1 or more. */
+  freightFactor?: InputMaybe<NullableFloatUpdate>;
+  hshCode?: InputMaybe<NullableStringUpdate>;
+  hshName?: InputMaybe<NullableStringUpdate>;
+  id: Scalars['String']['input'];
+  isCustomer?: InputMaybe<Scalars['Boolean']['input']>;
+  isDonor?: InputMaybe<Scalars['Boolean']['input']>;
+  isManufacturer?: InputMaybe<Scalars['Boolean']['input']>;
+  isSupplier?: InputMaybe<Scalars['Boolean']['input']>;
+  margin?: InputMaybe<NullableFloatUpdate>;
+  name?: InputMaybe<Scalars['String']['input']>;
+  onHold?: InputMaybe<Scalars['Boolean']['input']>;
+  phone?: InputMaybe<NullableStringUpdate>;
+  supplyingStoreId?: InputMaybe<NullableStringUpdate>;
+  type?: InputMaybe<CentralNameType>;
+  website?: InputMaybe<NullableStringUpdate>;
+};
+
+export type UpdateCentralNameResponse =
+  | CentralNameNode
+  | UpdateCentralNameError;
+
+/** A field left out keeps its saved value. A join's store and name never change. */
+export type UpdateCentralNameStoreJoinInput = {
+  id: Scalars['String']['input'];
+  nameIsCustomer?: InputMaybe<Scalars['Boolean']['input']>;
+  nameIsSupplier?: InputMaybe<Scalars['Boolean']['input']>;
+};
+
+export type UpdateCentralReasonOptionError = {
+  __typename: 'UpdateCentralReasonOptionError';
+  error: UpdateCentralReasonOptionErrorInterface;
+};
+
+export type UpdateCentralReasonOptionErrorInterface = {
+  description: Scalars['String']['output'];
+};
+
+/** A field left out keeps its saved value. */
+export type UpdateCentralReasonOptionInput = {
+  id: Scalars['String']['input'];
+  /**
+   * A reason is never deleted, as remote sites can't apply a delete and history refers to it:
+   * it's made inactive.
+   */
+  isActive?: InputMaybe<Scalars['Boolean']['input']>;
+  reason?: InputMaybe<Scalars['String']['input']>;
+  type?: InputMaybe<ReasonOptionNodeType>;
+};
+
+export type UpdateCentralReasonOptionResponse =
+  | CentralReasonOptionNode
+  | UpdateCentralReasonOptionError;
+
+export type UpdateCentralStoreError = {
+  __typename: 'UpdateCentralStoreError';
+  error: UpdateCentralStoreErrorInterface;
+};
+
+export type UpdateCentralStoreErrorInterface = {
+  description: Scalars['String']['output'];
+};
+
+/** A field left out keeps its saved value. */
+export type UpdateCentralStoreInput = {
+  /** Changes the store's name's code too. */
+  code?: InputMaybe<Scalars['String']['input']>;
+  id: Scalars['String']['input'];
+  /** A store is never deleted: it's disabled. */
+  isDisabled?: InputMaybe<Scalars['Boolean']['input']>;
+  name?: InputMaybe<Scalars['String']['input']>;
+  /** Moves the store to another site, as `assignStoresToSite` does. */
+  siteId?: InputMaybe<Scalars['Int']['input']>;
+  storeMode?: InputMaybe<CentralStoreMode>;
+  supplyingStoreId?: InputMaybe<NullableStringUpdate>;
+};
+
+export type UpdateCentralStorePreferencesError = {
+  __typename: 'UpdateCentralStorePreferencesError';
+  error: UpdateCentralStorePreferencesErrorInterface;
+};
+
+export type UpdateCentralStorePreferencesErrorInterface = {
+  description: Scalars['String']['output'];
+};
+
+/** A field left out keeps its saved value. */
+export type UpdateCentralStorePreferencesInput = {
+  editPrescribedQuantityOnPrescription?: InputMaybe<
+    Scalars['Boolean']['input']
+  >;
+  extraFieldsInRequisition?: InputMaybe<Scalars['Boolean']['input']>;
+  issueInForeignCurrency?: InputMaybe<Scalars['Boolean']['input']>;
+  keepRequisitionLinesWithZeroRequestedQuantityOnFinalised?: InputMaybe<
+    Scalars['Boolean']['input']
+  >;
+  manuallyLinkInternalOrderToInboundShipment?: InputMaybe<
+    Scalars['Boolean']['input']
+  >;
+  /** 1 or more. */
+  monthlyConsumptionLookBackPeriod?: InputMaybe<Scalars['Float']['input']>;
+  monthsItemsExpire?: InputMaybe<Scalars['Float']['input']>;
+  /** Not negative, as each month count below. */
+  monthsLeadTime?: InputMaybe<Scalars['Float']['input']>;
+  monthsOverstock?: InputMaybe<Scalars['Float']['input']>;
+  monthsUnderstock?: InputMaybe<Scalars['Float']['input']>;
+  omProgramModule?: InputMaybe<Scalars['Boolean']['input']>;
+  packToOne?: InputMaybe<Scalars['Boolean']['input']>;
+  requestRequisitionRequiresAuthorisation?: InputMaybe<
+    Scalars['Boolean']['input']
+  >;
+  responseRequisitionRequiresAuthorisation?: InputMaybe<
+    Scalars['Boolean']['input']
+  >;
+  stocktakeFrequency?: InputMaybe<Scalars['Float']['input']>;
+  /** The store whose preferences these are. */
+  storeId: Scalars['String']['input'];
+  useConsumptionAndStockFromCustomersForInternalOrders?: InputMaybe<
+    Scalars['Boolean']['input']
+  >;
+  vaccineModule?: InputMaybe<Scalars['Boolean']['input']>;
+};
+
+export type UpdateCentralStorePreferencesResponse =
+  | CentralStorePreferenceNode
+  | UpdateCentralStorePreferencesError;
+
+export type UpdateCentralStoreResponse =
+  | CentralStoreNode
+  | UpdateCentralStoreError;
+
+export type UpdateCentralUnitError = {
+  __typename: 'UpdateCentralUnitError';
+  error: UpdateCentralUnitErrorInterface;
+};
+
+export type UpdateCentralUnitErrorInterface = {
+  description: Scalars['String']['output'];
+};
+
+/** A field left out keeps its saved value. */
+export type UpdateCentralUnitInput = {
+  description?: InputMaybe<NullableStringUpdate>;
+  id: Scalars['String']['input'];
+  index?: InputMaybe<Scalars['Int']['input']>;
+  /** A unit is never deleted, as items and history refer to it: it's made inactive. */
+  isActive?: InputMaybe<Scalars['Boolean']['input']>;
+  name?: InputMaybe<Scalars['String']['input']>;
+};
+
+export type UpdateCentralUnitResponse =
+  | CentralUnitNode
+  | UpdateCentralUnitError;
+
+/** A field left out keeps its saved value. The password is set with `setUserPassword`. */
+export type UpdateCentralUserInput = {
+  email?: InputMaybe<NullableStringUpdate>;
+  firstName?: InputMaybe<NullableStringUpdate>;
+  id: Scalars['String']['input'];
+  /**
+   * An inactive user can't log in, and their open sessions end. This is how a user is
+   * removed: they stay on what refers to them.
+   */
+  isActive?: InputMaybe<Scalars['Boolean']['input']>;
+  jobTitle?: InputMaybe<NullableStringUpdate>;
+  language?: InputMaybe<LanguageTypeNode>;
+  lastName?: InputMaybe<NullableStringUpdate>;
+  phoneNumber?: InputMaybe<NullableStringUpdate>;
+  username?: InputMaybe<Scalars['String']['input']>;
+};
+
+export type UpdateCentralVvmStatusError = {
+  __typename: 'UpdateCentralVVMStatusError';
+  error: UpdateCentralVvmStatusErrorInterface;
+};
+
+export type UpdateCentralVvmStatusErrorInterface = {
+  description: Scalars['String']['output'];
+};
+
+/** A field left out keeps its saved value. */
+export type UpdateCentralVvmStatusInput = {
+  code?: InputMaybe<Scalars['String']['input']>;
+  description?: InputMaybe<Scalars['String']['input']>;
+  id: Scalars['String']['input'];
+  /** A VVM status is never deleted, as stock and its history refer to it: it's made inactive. */
+  isActive?: InputMaybe<Scalars['Boolean']['input']>;
+  priority?: InputMaybe<Scalars['Int']['input']>;
+  reasonId?: InputMaybe<NullableStringUpdate>;
+  unusable?: InputMaybe<Scalars['Boolean']['input']>;
+};
+
+export type UpdateCentralVvmStatusResponse =
+  | CentralVvmStatusNode
+  | UpdateCentralVvmStatusError;
+
+/** A field left out keeps its saved value. */
+export type UpdateCentralWarningInput = {
+  code?: InputMaybe<Scalars['String']['input']>;
+  id: Scalars['String']['input'];
+  warningText?: InputMaybe<Scalars['String']['input']>;
+};
 
 export type UpdateContactTraceInput = {
   /** Contact trace document data */
@@ -17705,7 +20806,9 @@ export type UpsertPreferencesInput = {
   selectDestinationStoreForAnInternalOrder?: InputMaybe<
     Array<BoolStorePrefInput>
   >;
+  showActivityInInternalOrders?: InputMaybe<Array<BoolStorePrefInput>>;
   showContactTracing?: InputMaybe<Scalars['Boolean']['input']>;
+  showForecastingInInternalOrders?: InputMaybe<Array<BoolStorePrefInput>>;
   showIndicativePriceInRequisitions?: InputMaybe<Array<BoolStorePrefInput>>;
   sortByVvmStatusThenExpiry?: InputMaybe<Array<BoolStorePrefInput>>;
   startWithUnnamedPatient?: InputMaybe<Scalars['Boolean']['input']>;

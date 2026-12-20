@@ -196,6 +196,24 @@ pub enum Resource {
 
     MutateSites,
     ImportExportCentralData,
+
+    // Central records, edited one at a time on a central server that owns its central data
+    // (`service::central_records`)
+    QueryCentralRecords,
+    /// Units, items, item categories, item warnings, item directions and store item settings.
+    MutateCentralItems,
+    /// Master lists, their lines and the stores they are joined to.
+    MutateCentralMasterLists,
+    /// Names and the stores that see them.
+    MutateCentralNames,
+    /// Stores and their preferences.
+    MutateCentralStores,
+    /// Currencies, reasons, VVM statuses, abbreviations, diagnoses and location types.
+    MutateCentralReferenceData,
+    QueryCentralUsers,
+    /// Users and the stores they can log in to.
+    MutateCentralUsers,
+    MutateCentralUserPermissions,
 }
 
 impl Resource {
@@ -248,7 +266,16 @@ impl Resource {
             | Resource::MutateContactTrace
             // Number counters aren't synced, so another site would hand out duplicate numbers
             | Resource::AllocatePatientNumber
-            | Resource::AllocateProgramNumber => true,
+            | Resource::AllocateProgramNumber
+            // Central records are edited from one of the central server's own stores: the
+            // permission held in a store on another site doesn't count
+            | Resource::MutateCentralItems
+            | Resource::MutateCentralMasterLists
+            | Resource::MutateCentralNames
+            | Resource::MutateCentralStores
+            | Resource::MutateCentralReferenceData
+            | Resource::MutateCentralUsers
+            | Resource::MutateCentralUserPermissions => true,
 
             // Reads, allowed for any store
             Resource::RouteMe
@@ -340,7 +367,9 @@ impl Resource {
             | Resource::MutateCustomFieldConfig
             | Resource::MutateHelpDocuments
             | Resource::MutateSites
-            | Resource::ImportExportCentralData => false,
+            | Resource::ImportExportCentralData
+            | Resource::QueryCentralRecords
+            | Resource::QueryCentralUsers => false,
         }
     }
 }
@@ -917,13 +946,18 @@ fn all_permissions() -> HashMap<Resource, PermissionDSL> {
 
     map.insert(
         Resource::AddAsset,
-        PermissionDSL::Any(vec![
-            PermissionDSL::And(vec![PermissionDSL::Any(vec![
+        // Adding needs "Add / edit assets" (or adding by data matrix), in the store or as a
+        // central data editor. Store access alone isn't enough: "Change asset status" alone
+        // doesn't let a user add equipment (#2522).
+        PermissionDSL::And(vec![
+            PermissionDSL::Any(vec![
                 PermissionDSL::HasPermission(PermissionType::AssetMutate),
                 PermissionDSL::HasPermission(PermissionType::AssetMutateViaDataMatrix),
-            ])]),
-            PermissionDSL::HasStoreAccess,
-            PermissionDSL::HasPermission(PermissionType::EditCentralData),
+            ]),
+            PermissionDSL::Any(vec![
+                PermissionDSL::HasStoreAccess,
+                PermissionDSL::HasPermission(PermissionType::EditCentralData),
+            ]),
         ]),
     );
 
@@ -1135,6 +1169,37 @@ fn all_permissions() -> HashMap<Resource, PermissionDSL> {
         Resource::ImportExportCentralData,
         PermissionDSL::HasPermission(PermissionType::EditCentralData),
     );
+
+    // Central records: the same permissions as their sheets in the central data import
+    for resource in [
+        Resource::QueryCentralRecords,
+        Resource::MutateCentralItems,
+        Resource::MutateCentralMasterLists,
+        Resource::MutateCentralNames,
+        Resource::MutateCentralStores,
+        Resource::MutateCentralReferenceData,
+    ] {
+        map.insert(
+            resource,
+            PermissionDSL::And(vec![
+                PermissionDSL::HasStoreAccess,
+                PermissionDSL::HasPermission(PermissionType::EditCentralData),
+            ]),
+        );
+    }
+    for resource in [
+        Resource::QueryCentralUsers,
+        Resource::MutateCentralUsers,
+        Resource::MutateCentralUserPermissions,
+    ] {
+        map.insert(
+            resource,
+            PermissionDSL::And(vec![
+                PermissionDSL::HasStoreAccess,
+                PermissionDSL::HasPermission(PermissionType::ServerAdmin),
+            ]),
+        );
+    }
 
     map
 }
@@ -2451,5 +2516,65 @@ mod common_medicines_permission_test {
 
         assert!(validate(Resource::QueryCommonMedicines, vec![StoreAccess]).is_ok());
         assert!(!Resource::QueryCommonMedicines.requires_store_active_on_site());
+    }
+}
+
+/// Adding equipment (`insertAsset`) needs "Add / edit assets", or the scan-create permission
+/// in its place, with store access or central data edit. Store access alone, or with only
+/// "Change asset status" or "Edit central data", is refused (#2522).
+#[cfg(test)]
+mod add_asset_permission_test {
+    use repository::{PermissionType, UserPermissionRow};
+
+    use super::{Resource, ResourceAccessRequest, all_permissions, validate_resource_permissions};
+
+    fn validate(permissions: &[PermissionType]) -> Result<(), String> {
+        let required = all_permissions()
+            .get(&Resource::AddAsset)
+            .expect("AddAsset must be mapped")
+            .clone();
+        let rows: Vec<UserPermissionRow> = permissions
+            .iter()
+            .map(|permission| UserPermissionRow {
+                id: format!("{permission:?}"),
+                user_id: "test_user_id".to_string(),
+                permission: permission.clone(),
+                store_id: Some("store_a".to_string()),
+                context_id: None,
+            })
+            .collect();
+        validate_resource_permissions(
+            "test_user_id",
+            &rows,
+            &ResourceAccessRequest {
+                resource: Resource::AddAsset,
+                store_id: Some("store_a".to_string()),
+                require_central_standalone: false,
+            },
+            &required,
+            &mut Vec::new(),
+        )
+    }
+
+    #[test]
+    fn adding_equipment_needs_a_permission_to_add_it() {
+        use PermissionType::*;
+
+        for allowed in [
+            vec![StoreAccess, AssetMutate],
+            vec![StoreAccess, AssetMutateViaDataMatrix],
+            vec![EditCentralData, AssetMutate],
+        ] {
+            assert!(validate(&allowed).is_ok(), "{allowed:?} was refused");
+        }
+
+        for refused in [
+            vec![StoreAccess],
+            vec![StoreAccess, AssetStatusMutate],
+            vec![StoreAccess, EditCentralData],
+            vec![AssetMutate],
+        ] {
+            assert!(validate(&refused).is_err(), "{refused:?} was allowed");
+        }
     }
 }

@@ -31,8 +31,12 @@
 
 .row[data-state='not-connected'],
 .row[data-state='off'] {
-  /* Present but plainly not in play: dimmed as a group, never hidden. */
-  opacity: 0.65;
+  /* Present but plainly not in play: a flat sunken fill and a dashed edge,
+     never hidden. Not opacity: fading the row took its detail text and the
+     Pair scanner label under 4.5:1 (WCAG 1.4.3), and Pair scanner is how
+     the row gets connected, so it mustn't read as disabled. */
+  border-style: dashed;
+  background: var(--surface-sunken);
 }
 
 .identity {

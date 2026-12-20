@@ -96,25 +96,31 @@ describe('OMS-REG-DIS-01.79 — clicking opens the owner’s dialog', () => {
 });
 
 describe('PickerField — its label', () => {
-  it('shows the label and names the button by it', () => {
-    const { field, button } = mount();
+  // The name holds the words on the button too (WCAG 2.5.3 Label in Name,
+  // #3221): the label then the value, "Patient Brown, Ann".
+  it('shows the label and names the button by it and the value it shows', () => {
+    const { field, button, valueText } = mount({ value: 'Brown, Ann' });
     const label = field
       .all()
       .find(el => el.tagName === 'span' && el.textContent === 'Patient');
     expect(label).toBeDefined();
+    expect(label?.getAttribute('class')).not.toContain('srOnly');
     expect(button().getAttribute('aria-labelledby')).toBe(
-      label?.getAttribute('id')
+      `${label?.getAttribute('id')} ${valueText()?.getAttribute('id')}`
     );
     expect(button().hasAttribute('aria-label')).toBe(false);
   });
 
-  it('names the button with aria-label instead when the label is hidden', () => {
-    const { field, button } = mount({ hideLabel: true });
-    expect(button().getAttribute('aria-label')).toBe('Patient');
-    expect(button().hasAttribute('aria-labelledby')).toBe(false);
-    expect(
-      field.all().some(el => el !== button() && el.textContent === 'Patient')
-    ).toBe(false);
+  it('keeps the label in hidden text, still in the name, when it is hidden', () => {
+    const { field, button, valueText } = mount({ hideLabel: true });
+    const label = field
+      .all()
+      .find(el => el.tagName === 'span' && el.textContent === 'Patient');
+    expect(label?.getAttribute('class')).toContain('srOnly');
+    expect(button().getAttribute('aria-labelledby')).toBe(
+      `${label?.getAttribute('id')} ${valueText()?.getAttribute('id')}`
+    );
+    expect(button().hasAttribute('aria-label')).toBe(false);
   });
 
   it('marks a required field, on the label and the button', () => {

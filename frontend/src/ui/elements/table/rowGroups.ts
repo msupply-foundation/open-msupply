@@ -3,6 +3,8 @@
 // node; DataTable runs it over the rows as rendered (sorted, paged) and the row
 // renderer reads each cell's place in its run.
 
+import type { TableConfig } from './tableConfig';
+
 /** A cell's place in its column's run of equal values. */
 export interface GroupPosition {
   /** The previous row has the same value: the cell shows blank. */
@@ -66,6 +68,38 @@ export const groupLabelColumnId = (
   columns: readonly GroupLabelColumn[]
 ): string | undefined =>
   (columns.find(column => !column.aggregates) ?? columns[0])?.id;
+
+/** The shape of a TanStack group row that selection needs. */
+export interface SelectableGroupRow {
+  subRows: { getCanSelect: () => boolean }[];
+  getIsAllSubRowsSelected: () => boolean;
+}
+
+/**
+ * Whether a group row shows as selected: every one of its rows is ticked.
+ * TanStack's getIsAllSubRowsSelected alone answers yes when NONE of the rows
+ * can be selected (nothing unticked, so "all" holds vacuously), which tinted
+ * every group row of a table without selection as selected — so a group with
+ * no selectable row is never selected.
+ */
+export const isGroupSelected = (row: SelectableGroupRow): boolean =>
+  row.subRows.some(subRow => subRow.getCanSelect()) &&
+  row.getIsAllSubRowsSelected();
+
+/**
+ * Whether a table offering `rowGroup` shows its rows grouped: in table view
+ * only — a card is one record, so cards never group, and a compact viewport
+ * always shows cards — and only when the user has turned grouping on. Shared
+ * by DataTable and by a page that fetches its rows differently when they are
+ * grouped (a server-grouped list pages by group), so the two never disagree.
+ */
+export const isRowGrouped = (
+  config: Pick<TableConfig, 'viewMode' | 'groupRows'> | undefined,
+  isCompact: boolean
+): boolean =>
+  !isCompact &&
+  (config?.viewMode ?? 'table') === 'table' &&
+  config?.groupRows === true;
 
 /**
  * The rows a table draws, in order, from its top-level rows. A plain row

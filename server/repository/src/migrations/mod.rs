@@ -59,6 +59,7 @@ mod v3_04_02;
 mod v3_04_03;
 mod v3_05_00;
 mod v3_05_01;
+mod v3_06_00;
 mod version;
 mod views;
 
@@ -254,6 +255,7 @@ pub fn migrate(
         Box::new(v3_04_03::V3_04_03),
         Box::new(v3_05_00::V3_05_00),
         Box::new(v3_05_01::V3_05_01),
+        Box::new(v3_06_00::V3_06_00),
     ];
 
     // Check if the database has been initialised, if not run the base sql to kick start the process

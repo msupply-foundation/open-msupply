@@ -101,7 +101,7 @@
 }
 
 .stepActive {
-  color: var(--primary-main);
+  color: var(--primary-text);
 }
 
 .stepActive .stepLabel {

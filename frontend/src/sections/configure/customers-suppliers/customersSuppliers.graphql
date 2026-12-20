@@ -1,0 +1,207 @@
+# Configure › Master data › Customers & suppliers — the central server's names
+# (customers, suppliers, manufacturers, donors, and the names of stores).
+# Patients and system names are never listed. A deleted name is still a row:
+# the list asks for live names unless the user shows deleted ones too.
+#
+# `storeId` is the entered store: it authorises the call (EDIT_CENTRAL_DATA in
+# that store) and scopes nothing.
+query centralNames(
+  $storeId: String!
+  $page: PaginationInput
+  $filter: CentralNameFilterInput
+  $sort: CentralNameSortInput
+) {
+  centralServer {
+    name {
+      names(storeId: $storeId, page: $page, filter: $filter, sort: $sort) {
+        totalCount
+        nodes {
+          id
+          code
+          name
+          isCustomer
+          isSupplier
+          isManufacturer
+          isDonor
+          onHold
+          isStore
+          storeCount
+          deletedDatetime
+        }
+      }
+    }
+  }
+}
+
+# One name, for its record page. `null` for an id not saved.
+query centralName($storeId: String!, $id: String!) {
+  centralServer {
+    name {
+      name(storeId: $storeId, id: $id) {
+        id
+        code
+        name
+        type
+        isCustomer
+        isSupplier
+        isManufacturer
+        isDonor
+        onHold
+        currencyId
+        phone
+        chargeCode
+        comment
+        country
+        address1
+        address2
+        email
+        website
+        hshCode
+        hshName
+        margin
+        freightFactor
+        deletedDatetime
+        isStore
+        storeId
+        storeCount
+      }
+    }
+  }
+}
+
+# The stores that see a name, by store code.
+query centralNameStores($storeId: String!, $nameId: String!) {
+  centralServer {
+    name {
+      nameStores(storeId: $storeId, nameId: $nameId) {
+        totalCount
+        nodes {
+          id
+          storeId
+          storeCode
+          storeName
+          nameIsCustomer
+          nameIsSupplier
+        }
+      }
+    }
+  }
+}
+
+# Every store, for picking which stores see a name (disabled ones too).
+query centralNameStoreOptions($storeId: String!) {
+  centralServer {
+    store {
+      stores(storeId: $storeId) {
+        nodes {
+          id
+          code
+          name
+          isDisabled
+        }
+      }
+    }
+  }
+}
+
+# Every currency, for a supplier's currency.
+query centralNameCurrencyOptions($storeId: String!) {
+  centralServer {
+    currency {
+      currencies(storeId: $storeId) {
+        nodes {
+          id
+          code
+          isActive
+        }
+      }
+    }
+  }
+}
+
+# Add a name. The id is client-supplied (a fresh uuid). A rejection is an
+# error object whose `__typename` names the rule it broke (nameEditor.ts maps
+# each to the field it concerns).
+mutation insertCentralName($storeId: String!, $input: InsertCentralNameInput!) {
+  centralServer {
+    name {
+      insertName(storeId: $storeId, input: $input) {
+        __typename
+        ... on CentralNameNode {
+          id
+        }
+        ... on InsertCentralNameError {
+          error {
+            __typename
+            description
+          }
+        }
+      }
+    }
+  }
+}
+
+# Change a name. A field left out keeps its saved value, so each card sends
+# only the fields it changed.
+mutation updateCentralName($storeId: String!, $input: UpdateCentralNameInput!) {
+  centralServer {
+    name {
+      updateName(storeId: $storeId, input: $input) {
+        __typename
+        ... on CentralNameNode {
+          id
+        }
+        ... on UpdateCentralNameError {
+          error {
+            __typename
+            description
+          }
+        }
+      }
+    }
+  }
+}
+
+# Mark a name deleted (it stays, so what refers to it still finds it).
+# Refused with CentralNameInUse, whose description names what uses it.
+mutation deleteCentralName($storeId: String!, $id: String!) {
+  centralServer {
+    name {
+      deleteName(storeId: $storeId, id: $id) {
+        __typename
+        ... on DeleteResponse {
+          id
+        }
+        ... on DeleteCentralNameError {
+          error {
+            __typename
+            description
+          }
+        }
+      }
+    }
+  }
+}
+
+# Set exactly which stores see a name, in one call.
+mutation setCentralNameVisibility(
+  $storeId: String!
+  $input: SetCentralNameVisibilityInput!
+) {
+  centralServer {
+    name {
+      setNameVisibility(storeId: $storeId, input: $input) {
+        __typename
+        ... on CentralNameStoreJoinConnector {
+          totalCount
+        }
+        ... on CentralNameStoreJoinError {
+          error {
+            __typename
+            description
+          }
+        }
+      }
+    }
+  }
+}

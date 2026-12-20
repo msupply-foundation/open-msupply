@@ -55,14 +55,23 @@ export const scanFieldHelper = (control: ScanControl): string | undefined => {
  * scanner (its status is <ScanStatus>, beside the header's notes) and where
  * the device has no scanner at all — hidden, not disabled (rules §
  * Triggering a scan).
+ *
+ * `disabledReason` is the screen's reason when a missing permission is what
+ * closes it, shown behind the same ⓘ as the screen's other actions
+ * (ui-standards/validation § permission gating). Undefined when the screen
+ * is closed by status, which gives no reason.
  */
-export const ScanButton = (props: { control: ScanControl }) => (
+export const ScanButton = (props: {
+  control: ScanControl;
+  disabledReason?: string | undefined;
+}) => (
   <Show when={props.control.needsPress()}>
     <span class={styles.affordance}>
       <Button
         variant="secondary"
         icon={<ScanIcon />}
-        disabled={props.control.inert()}
+        disabled={props.control.inert() || !!props.disabledReason}
+        disabledReason={props.disabledReason}
         loading={props.control.busy()}
         data-testid="scan-button"
         onClick={event => {
@@ -77,7 +86,7 @@ export const ScanButton = (props: { control: ScanControl }) => (
       </Button>
       {/* A disabled button's own title is hover-only and unreachable by
           keyboard; the tooltip is focusable and opens on tap. */}
-      <Show when={props.control.disconnected()}>
+      <Show when={props.control.disconnected() && !props.disabledReason}>
         <InfoTooltip text={t('messages.scanner-set-up-in-devices')} />
       </Show>
     </span>

@@ -291,12 +291,12 @@ mod tests {
     async fn sync_delete_removes_the_line_and_writes_a_changelog_row() {
         use super::{RnRFormLineDelete, RnRFormLineRowRepository};
         use crate::{
-            mock::{
-                mock_rnr_form_a, mock_rnr_form_a_line_a, mock_rnr_form_b_line_a, MockDataInserts,
-            },
-            test_db::setup_all,
             ChangeLogInsertRow, ChangelogCondition, ChangelogRepository, ChangelogSyncType,
             ChangelogTableName, CursorAndLimit, Delete, RowActionType,
+            mock::{
+                MockDataInserts, mock_rnr_form_a, mock_rnr_form_a_line_a, mock_rnr_form_b_line_a,
+            },
+            test_db::setup_all,
         };
 
         let (_, connection, _, _) =

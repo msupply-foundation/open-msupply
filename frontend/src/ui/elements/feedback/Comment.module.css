@@ -22,7 +22,7 @@
 }
 
 .trigger:hover {
-  color: var(--primary-main);
+  color: var(--primary-text);
 }
 
 /* The comment text can run long — cap the bubble and let it wrap. */

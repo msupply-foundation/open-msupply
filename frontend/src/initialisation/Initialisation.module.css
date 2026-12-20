@@ -35,7 +35,7 @@
 }
 
 .advancedTrigger.advancedTrigger:hover {
-  color: var(--secondary-main);
+  color: var(--secondary-text);
 }
 
 /* The disclosed field lines up with the fields above it (the component's flat

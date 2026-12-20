@@ -3,7 +3,7 @@
    than the accordion's default full-width heading row. */
 .howToReadTrigger {
   inline-size: auto;
-  color: var(--secondary-main);
+  color: var(--secondary-text);
 }
 
 .howToReadTrigger svg {

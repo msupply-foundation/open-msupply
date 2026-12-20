@@ -15,6 +15,12 @@ export interface PaginationProps {
    * and the pager is Previous · this page · Next, with no last page to jump to.
    */
   total?: number;
+  /**
+   * Names `total` in the table's row count ("38 items"), for a list whose
+   * pages count something other than rows — one paged by group counts its
+   * groups. Defaults to "N rows". `offset` and `pageSize` count the same thing.
+   */
+  totalLabel?: (total: number) => string;
   /** With no `total`: there's a page after this one. */
   more?: boolean;
   /** Requests a new offset — the parent owns the page state (URL params). */

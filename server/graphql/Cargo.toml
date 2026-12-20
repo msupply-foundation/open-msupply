@@ -54,6 +54,11 @@ graphql_contact = { path = "contact" }
 graphql_sync_message = { path = "sync_message" }
 graphql_site = { path = "site" }
 graphql_central_data = { path = "central_data" }
+graphql_central_item = { path = "central_item" }
+graphql_central_master_list = { path = "central_master_list" }
+graphql_central_name = { path = "central_name" }
+graphql_central_reference = { path = "central_reference" }
+graphql_central_user = { path = "central_user" }
 
 actix-web = { workspace = true }
 async-graphql = { workspace = true }

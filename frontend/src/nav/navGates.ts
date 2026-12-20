@@ -52,6 +52,13 @@ const CAPABILITY_PREDICATES: Record<NavCapability, () => boolean> = {
   // mSupply (spec/navigation § the gate vocabulary).
   standaloneCentralAdmin: () =>
     isCentralServer() && isCentralStandalone() && hasPermission('SERVER_ADMIN'),
+  // Editing central records on a central server that owns them (#3326): the
+  // Configure area's central-record pages. EDIT_CENTRAL_DATA is read in the
+  // entered store, which is the store the pages' calls pass.
+  standaloneCentralData: () =>
+    isCentralServer() &&
+    isCentralStandalone() &&
+    hasPermission('EDIT_CENTRAL_DATA'),
 };
 
 /** Whether a single capability gate passes (absent gate = always). */

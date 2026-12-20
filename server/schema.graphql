@@ -1367,6 +1367,172 @@ type CannotReverseInvoiceStatus implements UpdateErrorInterface & UpdateInboundS
 	description: String!
 }
 
+type CentralAbbreviationConnector {
+	totalCount: Int!
+	nodes: [CentralAbbreviationNode!]!
+}
+
+type CentralAbbreviationExpansionRequired implements InsertCentralAbbreviationErrorInterface & UpdateCentralAbbreviationErrorInterface {
+	description: String!
+}
+
+type CentralAbbreviationMutations {
+	insertAbbreviation(storeId: String!, input: InsertCentralAbbreviationInput!): InsertCentralAbbreviationResponse!
+	updateAbbreviation(storeId: String!, input: UpdateCentralAbbreviationInput!): UpdateCentralAbbreviationResponse!
+	"""
+	Nothing refers to an abbreviation, so it's deleted outright.
+	"""
+	deleteAbbreviation(storeId: String!, id: String!): DeleteCentralAbbreviationResponse!
+}
+
+type CentralAbbreviationNode {
+	id: String!
+	"""
+	What's typed in directions, matched whatever its letter case.
+	"""
+	text: String!
+	"""
+	What it expands to.
+	"""
+	expansion: String!
+}
+
+type CentralAbbreviationQueries {
+	"""
+	Every abbreviation.
+	"""
+	abbreviations(storeId: String!): CentralAbbreviationConnector!
+}
+
+type CentralAbbreviationTextRequired implements InsertCentralAbbreviationErrorInterface & UpdateCentralAbbreviationErrorInterface {
+	description: String!
+}
+
+type CentralCategoryConnector {
+	totalCount: Int!
+	nodes: [CentralCategoryNode!]!
+}
+
+type CentralCategoryDoesNotExist implements CentralItemCategoryErrorInterface {
+	description: String!
+}
+
+"""
+Shared by `insertCategory` and `updateCategory`.
+"""
+type CentralCategoryError {
+	error: CentralCategoryErrorInterface!
+}
+
+interface CentralCategoryErrorInterface {
+	description: String!
+}
+
+type CentralCategoryNameRequired implements CentralCategoryErrorInterface {
+	description: String!
+}
+
+type CentralCategoryNode {
+	id: String!
+	name: String!
+	description: String
+	parentId: String
+	"""
+	A deleted category is kept, so the items in it can still name it.
+	"""
+	isDeleted: Boolean!
+}
+
+type CentralCategoryParentDoesNotExist implements CentralCategoryErrorInterface {
+	description: String!
+}
+
+type CentralCategoryParentLoop implements CentralCategoryErrorInterface {
+	description: String!
+}
+
+union CentralCategoryResponse = CentralCategoryError | CentralCategoryNode
+
+type CentralCurrencyCodeInvalid implements InsertCentralCurrencyErrorInterface & UpdateCentralCurrencyErrorInterface {
+	description: String!
+}
+
+type CentralCurrencyCodeRequired implements InsertCentralCurrencyErrorInterface & UpdateCentralCurrencyErrorInterface {
+	description: String!
+}
+
+type CentralCurrencyConnector {
+	totalCount: Int!
+	nodes: [CentralCurrencyNode!]!
+}
+
+type CentralCurrencyHomeCurrencyInUse implements InsertCentralCurrencyErrorInterface & UpdateCentralCurrencyErrorInterface {
+	description: String!
+	"""
+	The home currency that must keep the flag.
+	"""
+	homeCurrencyId: String!
+}
+
+type CentralCurrencyHomeCurrencyInactive implements UpdateCentralCurrencyErrorInterface {
+	description: String!
+}
+
+type CentralCurrencyHomeRateNotOne implements InsertCentralCurrencyErrorInterface & UpdateCentralCurrencyErrorInterface {
+	description: String!
+}
+
+type CentralCurrencyMutations {
+	"""
+	Saved active. Made the home currency, it takes the flag from the one that had it.
+	"""
+	insertCurrency(		storeId: String!,		input: InsertCentralCurrencyInput!,
+		"""
+		The user's date in their own time zone, which the currency's dateUpdated is set to. Without it, the server's local date
+		"""
+		today: NaiveDate
+	): InsertCentralCurrencyResponse!
+	"""
+	Made the home currency, it takes the flag from the one that had it.
+	"""
+	updateCurrency(		storeId: String!,		input: UpdateCentralCurrencyInput!,
+		"""
+		The user's date in their own time zone, which the currency's dateUpdated is set to. Without it, the server's local date
+		"""
+		today: NaiveDate
+	): UpdateCentralCurrencyResponse!
+}
+
+type CentralCurrencyNoHomeCurrency implements InsertCentralCurrencyErrorInterface & UpdateCentralCurrencyErrorInterface {
+	description: String!
+}
+
+type CentralCurrencyNode {
+	id: String!
+	code: String!
+	"""
+	Against the home currency, whose own rate is 1.
+	"""
+	rate: Float!
+	isHomeCurrency: Boolean!
+	"""
+	When the currency last changed, in the time zone of the user who changed it.
+	"""
+	dateUpdated: NaiveDate
+	isActive: Boolean!
+}
+
+type CentralCurrencyQueries {
+	"""
+	Every currency, inactive ones too.
+	"""
+	currencies(storeId: String!): CentralCurrencyConnector!
+}
+
+type CentralCurrencyRateNotPositive implements InsertCentralCurrencyErrorInterface & UpdateCentralCurrencyErrorInterface {
+	description: String!
+}
+
 type CentralDataCannotReadFile implements CentralDataImportErrorInterface {
 	description: String!
 }
@@ -1538,6 +1704,12 @@ enum CentralDataTableNode {
 	ITEM_STORE_JOIN
 	USER_STORE_JOIN
 	USER_PERMISSION
+	NAME_TAG
+	NAME_TAG_JOIN
+	PERIOD_SCHEDULE
+	PERIOD
+	PROGRAM_REQUISITION_SETTINGS
+	PROGRAM_REQUISITION_ORDER_TYPE
 }
 
 type CentralDataTooManyCells implements CentralDataImportErrorInterface {
@@ -1554,6 +1726,51 @@ type CentralDataTooManyRows implements CentralDataImportErrorInterface & Central
 
 type CentralDataUploadExpired implements CentralDataImportErrorInterface {
 	description: String!
+}
+
+type CentralDiagnosisCodeRequired implements InsertCentralDiagnosisErrorInterface & UpdateCentralDiagnosisErrorInterface {
+	description: String!
+}
+
+type CentralDiagnosisConnector {
+	totalCount: Int!
+	nodes: [CentralDiagnosisNode!]!
+}
+
+type CentralDiagnosisDescriptionRequired implements InsertCentralDiagnosisErrorInterface & UpdateCentralDiagnosisErrorInterface {
+	description: String!
+}
+
+type CentralDiagnosisInUse implements DeleteCentralDiagnosisErrorInterface {
+	description: String!
+}
+
+type CentralDiagnosisMutations {
+	insertDiagnosis(storeId: String!, input: InsertCentralDiagnosisInput!): InsertCentralDiagnosisResponse!
+	updateDiagnosis(storeId: String!, input: UpdateCentralDiagnosisInput!): UpdateCentralDiagnosisResponse!
+	"""
+	Refused while a prescription or prescription request refers to it: end it with
+	validTill instead.
+	"""
+	deleteDiagnosis(storeId: String!, id: String!): DeleteCentralDiagnosisResponse!
+}
+
+type CentralDiagnosisNode {
+	id: String!
+	code: String!
+	description: String!
+	notes: String
+	"""
+	Chosen on prescriptions until this date (not on it); none for no end.
+	"""
+	validTill: NaiveDate
+}
+
+type CentralDiagnosisQueries {
+	"""
+	Every diagnosis, past its validTill or not.
+	"""
+	diagnoses(storeId: String!): CentralDiagnosisConnector!
 }
 
 type CentralGeneralMutations {
@@ -1574,6 +1791,830 @@ type CentralGeneralMutations {
 	has records left to integrate.
 	"""
 	setMaintenanceMode(on: Boolean!): SetMaintenanceModeResponse!
+}
+
+type CentralItemAlreadyHasWarning implements CentralItemWarningJoinErrorInterface {
+	description: String!
+}
+
+type CentralItemCategoryError {
+	error: CentralItemCategoryErrorInterface!
+}
+
+interface CentralItemCategoryErrorInterface {
+	description: String!
+}
+
+input CentralItemCategoryInput {
+	itemId: String!
+	categoryId: String!
+}
+
+type CentralItemCategoryJoinNode {
+	id: String!
+	itemId: String!
+	categoryId: String!
+	"""
+	`true` once the item is taken out of the category.
+	"""
+	isDeleted: Boolean!
+}
+
+type CentralItemCategoryMutations {
+	insertCategory(storeId: String!, input: InsertCentralCategoryInput!): CentralCategoryResponse!
+	"""
+	There's no delete: `isDeleted` marks the category deleted.
+	"""
+	updateCategory(storeId: String!, input: UpdateCentralCategoryInput!): CentralCategoryResponse!
+	"""
+	Puts the item in the category; nothing changes if it's already in it.
+	"""
+	assignItemCategory(storeId: String!, input: CentralItemCategoryInput!): CentralItemCategoryResponse!
+	"""
+	Takes the item out of the category. The join is kept, marked deleted.
+	"""
+	unassignItemCategory(storeId: String!, input: CentralItemCategoryInput!): CentralItemCategoryResponse!
+}
+
+type CentralItemCategoryQueries {
+	"""
+	Every category, deleted ones too, by name.
+	"""
+	categories(storeId: String!): CentralCategoryConnector!
+}
+
+union CentralItemCategoryResponse = CentralItemCategoryError | CentralItemCategoryJoinNode
+
+type CentralItemCodeRequired implements CentralItemErrorInterface {
+	description: String!
+}
+
+type CentralItemConnector {
+	"""
+	How many items match the filter, on every page.
+	"""
+	totalCount: Int!
+	nodes: [CentralItemNode!]!
+}
+
+type CentralItemDefaultPackSizeBelowOne implements CentralItemErrorInterface {
+	description: String!
+}
+
+type CentralItemDirectionConnector {
+	totalCount: Int!
+	nodes: [CentralItemDirectionNode!]!
+}
+
+"""
+Shared by `insertItemDirection`, `updateItemDirection` and `deleteItemDirection`.
+"""
+type CentralItemDirectionError {
+	error: CentralItemDirectionErrorInterface!
+}
+
+interface CentralItemDirectionErrorInterface {
+	description: String!
+}
+
+type CentralItemDirectionMutations {
+	insertItemDirection(storeId: String!, input: InsertCentralItemDirectionInput!): CentralItemDirectionResponse!
+	updateItemDirection(storeId: String!, input: UpdateCentralItemDirectionInput!): CentralItemDirectionResponse!
+	"""
+	Deletes the direction outright, on remote sites too.
+	"""
+	deleteItemDirection(storeId: String!, id: String!): DeleteCentralItemDirectionResponse!
+}
+
+type CentralItemDirectionNode {
+	id: String!
+	itemId: String!
+	directions: String!
+	"""
+	Where it sorts in the item's list, lowest first.
+	"""
+	priority: Int!
+}
+
+type CentralItemDirectionQueries {
+	"""
+	The item's directions, by priority. The item node lists them too.
+	"""
+	itemDirections(storeId: String!, itemId: String!): CentralItemDirectionConnector!
+}
+
+union CentralItemDirectionResponse = CentralItemDirectionError | CentralItemDirectionNode
+
+type CentralItemDirectionTextRequired implements CentralItemDirectionErrorInterface {
+	description: String!
+}
+
+type CentralItemDoesNotExist implements CentralItemCategoryErrorInterface & CentralItemDirectionErrorInterface & CentralItemStoreJoinErrorInterface & CentralItemWarningJoinErrorInterface {
+	description: String!
+}
+
+type CentralItemDosesOnNonVaccine implements CentralItemErrorInterface {
+	description: String!
+}
+
+"""
+Shared by `insertItem` and `updateItem`: each gives only the members its comment names.
+"""
+type CentralItemError {
+	error: CentralItemErrorInterface!
+}
+
+interface CentralItemErrorInterface {
+	description: String!
+}
+
+input CentralItemFilterInput {
+	"""
+	Part of the code or the name, in any letter case.
+	"""
+	codeOrName: String
+	type: ItemNodeType
+	"""
+	Left out, inactive items are listed too.
+	"""
+	isActive: Boolean
+}
+
+"""
+The item is on an open document that brings it in, so it must stay active until that's
+finished or the item is taken off it.
+"""
+type CentralItemHasOpenStockIn implements CentralItemErrorInterface {
+	description: String!
+	"""
+	The code of the store the document is in.
+	"""
+	storeCode: String!
+}
+
+type CentralItemMutations {
+	insertItem(storeId: String!, input: InsertCentralItemInput!): InsertCentralItemResponse!
+	"""
+	There's no delete: an item is made inactive.
+	"""
+	updateItem(storeId: String!, input: UpdateCentralItemInput!): UpdateCentralItemResponse!
+}
+
+type CentralItemNameRequired implements CentralItemErrorInterface {
+	description: String!
+}
+
+type CentralItemNegativeVaccineDoses implements CentralItemErrorInterface {
+	description: String!
+}
+
+type CentralItemNegativeVolumePerPack implements CentralItemErrorInterface {
+	description: String!
+}
+
+type CentralItemNode {
+	id: String!
+	code: String!
+	name: String!
+	"""
+	Set when the item is added; it can't change.
+	"""
+	type: ItemNodeType!
+	isActive: Boolean!
+	unitId: String
+	unit: CentralUnitNode
+	defaultPackSize: Float!
+	venCategory: VenCategoryType!
+	strength: String
+	isVaccine: Boolean!
+	vaccineDoses: Int!
+	volumePerPack: Float!
+	restrictedLocationTypeId: String
+	universalCode: String
+	"""
+	The categories the item is in, deleted categories too, by name.
+	"""
+	categories: [CentralCategoryNode!]!
+	"""
+	Priority warnings first, then by code.
+	"""
+	warnings: [CentralItemWarningNode!]!
+	"""
+	By priority, lowest first.
+	"""
+	directions: [CentralItemDirectionNode!]!
+}
+
+type CentralItemQueries {
+	"""
+	A page of every item, inactive ones too, not narrowed to what a store sees. By code unless
+	`sort` says otherwise.
+	"""
+	items(storeId: String!, page: PaginationInput, filter: CentralItemFilterInput, sort: CentralItemSortInput): CentralItemConnector!
+	"""
+	The item with `id`, active or not; `null` when there's none.
+	"""
+	item(storeId: String!, id: String!): CentralItemNode
+}
+
+enum CentralItemSortFieldInput {
+	code
+	name
+}
+
+input CentralItemSortInput {
+	key: CentralItemSortFieldInput!
+	desc: Boolean
+}
+
+type CentralItemStoreDoesNotExist implements CentralItemStoreJoinErrorInterface {
+	description: String!
+}
+
+type CentralItemStoreJoinConnector {
+	totalCount: Int!
+	nodes: [CentralItemStoreJoinNode!]!
+}
+
+type CentralItemStoreJoinDuplicate implements CentralItemStoreJoinErrorInterface {
+	description: String!
+}
+
+"""
+Shared by `insertItemStoreJoin`, `updateItemStoreJoin` and `deleteItemStoreJoin`.
+"""
+type CentralItemStoreJoinError {
+	error: CentralItemStoreJoinErrorInterface!
+}
+
+interface CentralItemStoreJoinErrorInterface {
+	description: String!
+}
+
+type CentralItemStoreJoinLocationInAnotherStore implements CentralItemStoreJoinErrorInterface {
+	description: String!
+}
+
+type CentralItemStoreJoinMutations {
+	insertItemStoreJoin(storeId: String!, input: InsertCentralItemStoreJoinInput!): CentralItemStoreJoinResponse!
+	updateItemStoreJoin(storeId: String!, input: UpdateCentralItemStoreJoinInput!): CentralItemStoreJoinResponse!
+	"""
+	Deletes the store's settings for the item, on the store's site too.
+	"""
+	deleteItemStoreJoin(storeId: String!, id: String!): DeleteCentralItemStoreJoinResponse!
+}
+
+type CentralItemStoreJoinNegativePrice implements CentralItemStoreJoinErrorInterface {
+	description: String!
+}
+
+type CentralItemStoreJoinNode {
+	id: String!
+	itemId: String!
+	storeId: String!
+	storeCode: String
+	storeName: String
+	defaultSellPricePerPack: Float!
+	margin: Float!
+	ignoreForOrders: Boolean!
+	defaultLocationId: String
+	defaultLocationCode: String
+}
+
+type CentralItemStoreJoinQueries {
+	"""
+	The item's settings in every store that has any.
+	"""
+	itemStoreJoins(storeId: String!, itemId: String!): CentralItemStoreJoinConnector!
+}
+
+union CentralItemStoreJoinResponse = CentralItemStoreJoinError | CentralItemStoreJoinNode
+
+"""
+Shared by `insertItemWarningJoin` and `updateItemWarningJoin`.
+"""
+type CentralItemWarningJoinError {
+	error: CentralItemWarningJoinErrorInterface!
+}
+
+interface CentralItemWarningJoinErrorInterface {
+	description: String!
+}
+
+type CentralItemWarningJoinNode {
+	id: String!
+	itemId: String!
+	warningId: String!
+	priority: Boolean!
+}
+
+union CentralItemWarningJoinResponse = CentralItemWarningJoinError | CentralItemWarningJoinNode
+
+type CentralItemWarningMutations {
+	insertWarning(storeId: String!, input: InsertCentralWarningInput!): CentralWarningResponse!
+	"""
+	There's no delete yet: remote sites can't apply one.
+	"""
+	updateWarning(storeId: String!, input: UpdateCentralWarningInput!): CentralWarningResponse!
+	insertItemWarningJoin(storeId: String!, input: InsertCentralItemWarningJoinInput!): CentralItemWarningJoinResponse!
+	"""
+	There's no delete yet: remote sites can't apply one.
+	"""
+	updateItemWarningJoin(storeId: String!, input: UpdateCentralItemWarningJoinInput!): CentralItemWarningJoinResponse!
+}
+
+type CentralItemWarningNode {
+	"""
+	The join's id, for `updateItemWarningJoin`.
+	"""
+	id: String!
+	itemId: String!
+	warningId: String!
+	"""
+	A priority warning is shown first.
+	"""
+	priority: Boolean!
+	warning: CentralWarningNode!
+}
+
+type CentralItemWarningQueries {
+	"""
+	Every warning, by code.
+	"""
+	warnings(storeId: String!): CentralWarningConnector!
+}
+
+type CentralLocationDoesNotExist implements CentralItemStoreJoinErrorInterface {
+	description: String!
+}
+
+type CentralLocationTypeCodeRequired implements InsertCentralLocationTypeErrorInterface & UpdateCentralLocationTypeErrorInterface {
+	description: String!
+}
+
+type CentralLocationTypeConnector {
+	totalCount: Int!
+	nodes: [CentralLocationTypeNode!]!
+}
+
+type CentralLocationTypeDoesNotExist implements CentralItemErrorInterface {
+	description: String!
+}
+
+type CentralLocationTypeInUse implements DeleteCentralLocationTypeErrorInterface {
+	description: String!
+}
+
+type CentralLocationTypeMaxBelowMin implements InsertCentralLocationTypeErrorInterface & UpdateCentralLocationTypeErrorInterface {
+	description: String!
+}
+
+type CentralLocationTypeMutations {
+	insertLocationType(storeId: String!, input: InsertCentralLocationTypeInput!): InsertCentralLocationTypeResponse!
+	updateLocationType(storeId: String!, input: UpdateCentralLocationTypeInput!): UpdateCentralLocationTypeResponse!
+	"""
+	Refused while a location, item, item variant or requisition line refers to it.
+	"""
+	deleteLocationType(storeId: String!, id: String!): DeleteCentralLocationTypeResponse!
+}
+
+type CentralLocationTypeNameRequired implements InsertCentralLocationTypeErrorInterface & UpdateCentralLocationTypeErrorInterface {
+	description: String!
+}
+
+type CentralLocationTypeNode {
+	id: String!
+	code: String!
+	name: String!
+	"""
+	In degrees Celsius.
+	"""
+	minTemperature: Float!
+	"""
+	In degrees Celsius.
+	"""
+	maxTemperature: Float!
+}
+
+type CentralLocationTypeQueries {
+	"""
+	Every location type.
+	"""
+	locationTypes(storeId: String!): CentralLocationTypeConnector!
+}
+
+type CentralMasterListConnector {
+	totalCount: Int!
+	nodes: [CentralMasterListNode!]!
+}
+
+type CentralMasterListDefaultPriceListTaken implements InsertCentralMasterListErrorInterface & UpdateCentralMasterListErrorInterface {
+	description: String!
+	"""
+	The list that is.
+	"""
+	otherId: String!
+}
+
+type CentralMasterListDiscountOutOfRange implements InsertCentralMasterListErrorInterface & UpdateCentralMasterListErrorInterface {
+	description: String!
+}
+
+input CentralMasterListFilterInput {
+	"""
+	Part of the name or code, in any letter case.
+	"""
+	text: String
+	isActive: Boolean
+}
+
+type CentralMasterListLineConnector {
+	totalCount: Int!
+	nodes: [CentralMasterListLineNode!]!
+}
+
+type CentralMasterListLineDuplicate implements InsertCentralMasterListLineErrorInterface {
+	description: String!
+	otherId: String!
+}
+
+input CentralMasterListLineFilterInput {
+	"""
+	Part of the item's code or name, in any letter case.
+	"""
+	itemCodeOrName: String
+}
+
+type CentralMasterListLineNegativePrice implements InsertCentralMasterListLineErrorInterface & UpdateCentralMasterListLineErrorInterface {
+	description: String!
+}
+
+type CentralMasterListLineNode {
+	id: String!
+	masterListId: String!
+	itemId: String!
+	itemCode: String!
+	itemName: String!
+	"""
+	The item's unit's name, if it has one.
+	"""
+	unit: String
+	pricePerUnit: Float
+}
+
+enum CentralMasterListLineSortFieldInput {
+	"""
+	The item's name.
+	"""
+	name
+	"""
+	The item's code.
+	"""
+	code
+}
+
+input CentralMasterListLineSortInput {
+	key: CentralMasterListLineSortFieldInput!
+	"""
+	Ascending if left out.
+	"""
+	desc: Boolean
+}
+
+type CentralMasterListMutations {
+	insertMasterList(storeId: String!, input: InsertCentralMasterListInput!): InsertCentralMasterListResponse!
+	updateMasterList(storeId: String!, input: UpdateCentralMasterListInput!): UpdateCentralMasterListResponse!
+	insertMasterListLine(storeId: String!, input: InsertCentralMasterListLineInput!): InsertCentralMasterListLineResponse!
+	updateMasterListLine(storeId: String!, input: UpdateCentralMasterListLineInput!): UpdateCentralMasterListLineResponse!
+	deleteMasterListLine(storeId: String!, input: DeleteCentralMasterListLineInput!): DeleteCentralMasterListLineResponse!
+	insertMasterListNameJoin(storeId: String!, input: InsertCentralMasterListNameJoinInput!): InsertCentralMasterListNameJoinResponse!
+	deleteMasterListNameJoin(storeId: String!, input: DeleteCentralMasterListNameJoinInput!): DeleteCentralMasterListNameJoinResponse!
+}
+
+type CentralMasterListNameDeleted implements InsertCentralMasterListNameJoinErrorInterface {
+	description: String!
+}
+
+type CentralMasterListNameIsPatient implements InsertCentralMasterListNameJoinErrorInterface & DeleteCentralMasterListNameJoinErrorInterface {
+	description: String!
+}
+
+type CentralMasterListNameIsSystemName implements InsertCentralMasterListNameJoinErrorInterface & DeleteCentralMasterListNameJoinErrorInterface {
+	description: String!
+}
+
+type CentralMasterListNameJoinConnector {
+	totalCount: Int!
+	nodes: [CentralMasterListNameJoinNode!]!
+}
+
+type CentralMasterListNameJoinDuplicate implements InsertCentralMasterListNameJoinErrorInterface {
+	description: String!
+	otherId: String!
+}
+
+type CentralMasterListNameJoinNode {
+	id: String!
+	masterListId: String!
+	nameId: String!
+	nameCode: String!
+	nameName: String!
+	"""
+	Whether the name is a store's.
+	"""
+	isStore: Boolean!
+	storeId: String
+	storeCode: String
+}
+
+type CentralMasterListNameNotFound implements InsertCentralMasterListNameJoinErrorInterface {
+	description: String!
+}
+
+type CentralMasterListNameRequired implements InsertCentralMasterListErrorInterface & UpdateCentralMasterListErrorInterface {
+	description: String!
+}
+
+type CentralMasterListNode {
+	id: String!
+	name: String!
+	"""
+	Blank for none.
+	"""
+	code: String!
+	description: String!
+	isActive: Boolean!
+	"""
+	Where an item's default price is read from. Only one list is.
+	"""
+	isDefaultPriceList: Boolean!
+	discountPercentage: Float
+	"""
+	Whether the list is a program's. Its program fields aren't edited here.
+	"""
+	isProgram: Boolean!
+	"""
+	How many items are on it.
+	"""
+	lineCount: Int!
+	"""
+	How many names it's given to.
+	"""
+	nameCount: Int!
+}
+
+type CentralMasterListNotFound implements InsertCentralMasterListLineErrorInterface & InsertCentralMasterListNameJoinErrorInterface {
+	description: String!
+}
+
+type CentralMasterListProtected implements UpdateCentralMasterListErrorInterface & InsertCentralMasterListLineErrorInterface & DeleteCentralMasterListLineErrorInterface & InsertCentralMasterListNameJoinErrorInterface & DeleteCentralMasterListNameJoinErrorInterface {
+	description: String!
+}
+
+type CentralMasterListQueries {
+	"""
+	Every master list, inactive ones too, by name.
+	"""
+	masterLists(storeId: String!, filter: CentralMasterListFilterInput): CentralMasterListConnector!
+	masterList(storeId: String!, id: String!): CentralMasterListNode
+	"""
+	A page of the items on a master list, by item name unless `sort` says otherwise.
+	"""
+	masterListLines(storeId: String!, masterListId: String!, page: PaginationInput, filter: CentralMasterListLineFilterInput, sort: CentralMasterListLineSortInput): CentralMasterListLineConnector!
+	"""
+	Every name a master list is given to, by name.
+	"""
+	masterListNameJoins(storeId: String!, masterListId: String!): CentralMasterListNameJoinConnector!
+}
+
+type CentralNameCodeRequired implements InsertCentralNameErrorInterface & UpdateCentralNameErrorInterface {
+	description: String!
+}
+
+type CentralNameConnector {
+	totalCount: Int!
+	nodes: [CentralNameNode!]!
+}
+
+type CentralNameCurrencyNotFound implements InsertCentralNameErrorInterface & UpdateCentralNameErrorInterface {
+	description: String!
+}
+
+type CentralNameDeleted implements CentralNameStoreJoinErrorInterface {
+	description: String!
+}
+
+input CentralNameFilterInput {
+	"""
+	Code or name contains.
+	"""
+	search: String
+	isCustomer: Boolean
+	isSupplier: Boolean
+	isManufacturer: Boolean
+	isDonor: Boolean
+	"""
+	Whether the name is a store's.
+	"""
+	isStore: Boolean
+	isDeleted: Boolean
+}
+
+type CentralNameFreightFactorBelowMinimum implements InsertCentralNameErrorInterface & UpdateCentralNameErrorInterface {
+	description: String!
+}
+
+type CentralNameInUse implements DeleteCentralNameErrorInterface {
+	description: String!
+}
+
+type CentralNameInvalidCustomData implements InsertCentralNameErrorInterface & UpdateCentralNameErrorInterface {
+	description: String!
+}
+
+type CentralNameIsStore implements UpdateCentralNameErrorInterface {
+	description: String!
+}
+
+type CentralNameMutations {
+	insertName(storeId: String!, input: InsertCentralNameInput!): InsertCentralNameResponse!
+	updateName(storeId: String!, input: UpdateCentralNameInput!): UpdateCentralNameResponse!
+	"""
+	Marks the name deleted, so what refers to it still finds it.
+	"""
+	deleteName(storeId: String!, id: String!): DeleteCentralNameResponse!
+	"""
+	Adds and removes joins so exactly `storeIds` see the name. A join added takes the name's
+	customer and supplier flags; one kept keeps its own.
+	"""
+	setNameVisibility(storeId: String!, input: SetCentralNameVisibilityInput!): SetCentralNameVisibilityResponse!
+	"""
+	Lets one more store see the name.
+	"""
+	insertNameStoreJoin(storeId: String!, input: InsertCentralNameStoreJoinInput!): SaveCentralNameStoreJoinResponse!
+	"""
+	Changes whether the store sees the name as a customer, a supplier, or both.
+	"""
+	updateNameStoreJoin(storeId: String!, input: UpdateCentralNameStoreJoinInput!): SaveCentralNameStoreJoinResponse!
+	"""
+	The store no longer sees the name.
+	"""
+	deleteNameStoreJoin(storeId: String!, id: String!): DeleteCentralNameStoreJoinResponse!
+}
+
+type CentralNameNameRequired implements InsertCentralNameErrorInterface & UpdateCentralNameErrorInterface {
+	description: String!
+}
+
+type CentralNameNode {
+	id: String!
+	code: String!
+	name: String!
+	type: CentralNameType!
+	isCustomer: Boolean!
+	isSupplier: Boolean!
+	isManufacturer: Boolean!
+	isDonor: Boolean!
+	onHold: Boolean!
+	"""
+	The store a store's requisitions to this name go to.
+	"""
+	supplyingStoreId: String
+	currencyId: String
+	phone: String
+	chargeCode: String
+	comment: String
+	country: String
+	address1: String
+	address2: String
+	email: String
+	website: String
+	"""
+	JSON text.
+	"""
+	customData: String
+	hshCode: String
+	hshName: String
+	margin: Float
+	freightFactor: Float
+	createdDatetime: NaiveDateTime
+	"""
+	Set on a deleted name.
+	"""
+	deletedDatetime: NaiveDateTime
+	"""
+	Whether the name is a store's. Its code, name and type are then changed with the store.
+	"""
+	isStore: Boolean!
+	"""
+	The store this is the name of.
+	"""
+	storeId: String
+	"""
+	How many stores see the name.
+	"""
+	storeCount: Int!
+}
+
+type CentralNameProtected implements InsertCentralNameErrorInterface & UpdateCentralNameErrorInterface & DeleteCentralNameErrorInterface & CentralNameStoreJoinErrorInterface {
+	description: String!
+}
+
+type CentralNameQueries {
+	"""
+	A page of customers, suppliers, manufacturers and donors, deleted ones too. Never patients
+	or system names.
+	"""
+	names(storeId: String!, page: PaginationInput, filter: CentralNameFilterInput, sort: CentralNameSortInput): CentralNameConnector!
+	"""
+	`null` for a patient, a system name or an id not saved.
+	"""
+	name(storeId: String!, id: String!): CentralNameNode
+	"""
+	The stores that see the name, by store code.
+	"""
+	nameStores(storeId: String!, nameId: String!): CentralNameStoreJoinConnector!
+}
+
+enum CentralNameSortFieldInput {
+	code
+	name
+}
+
+input CentralNameSortInput {
+	key: CentralNameSortFieldInput!
+	"""
+	Ascending when left out.
+	"""
+	desc: Boolean
+}
+
+type CentralNameStoreJoinConnector {
+	totalCount: Int!
+	nodes: [CentralNameStoreJoinNode!]!
+}
+
+type CentralNameStoreJoinDuplicate implements CentralNameStoreJoinErrorInterface {
+	description: String!
+}
+
+type CentralNameStoreJoinError {
+	error: CentralNameStoreJoinErrorInterface!
+}
+
+"""
+The errors of every mutation of which stores see a name. `RecordNotFound` is the name for
+`setNameVisibility` and `insertNameStoreJoin`, and the join for the others.
+"""
+interface CentralNameStoreJoinErrorInterface {
+	description: String!
+}
+
+type CentralNameStoreJoinNode {
+	"""
+	The join's id.
+	"""
+	id: String!
+	nameId: String!
+	storeId: String!
+	storeCode: String!
+	storeName: String!
+	"""
+	Whether the store sees the name as a customer.
+	"""
+	nameIsCustomer: Boolean!
+	"""
+	Whether the store sees the name as a supplier.
+	"""
+	nameIsSupplier: Boolean!
+}
+
+type CentralNameStoreType implements InsertCentralNameErrorInterface & UpdateCentralNameErrorInterface {
+	description: String!
+}
+
+type CentralNameStoresNotFound implements CentralNameStoreJoinErrorInterface {
+	description: String!
+	storeIds: [String!]!
+}
+
+type CentralNameSupplyingStoreNotFound implements InsertCentralNameErrorInterface & UpdateCentralNameErrorInterface {
+	description: String!
+}
+
+"""
+Every type a name may have here: a patient is never one.
+"""
+enum CentralNameType {
+	FACILITY
+	BUILD
+	INVAD
+	REPACK
+	"""
+	A store's name, added and renamed with its store.
+	"""
+	STORE
+	OTHERS
 }
 
 type CentralPatientNode {
@@ -1661,6 +2702,34 @@ type CentralPluginQueries {
 	installedPlugins: InstalledPluginConnector!
 }
 
+type CentralReasonOptionConnector {
+	totalCount: Int!
+	nodes: [CentralReasonOptionNode!]!
+}
+
+type CentralReasonOptionMutations {
+	insertReasonOption(storeId: String!, input: InsertCentralReasonOptionInput!): InsertCentralReasonOptionResponse!
+	updateReasonOption(storeId: String!, input: UpdateCentralReasonOptionInput!): UpdateCentralReasonOptionResponse!
+}
+
+type CentralReasonOptionNode {
+	id: String!
+	type: ReasonOptionNodeType!
+	reason: String!
+	isActive: Boolean!
+}
+
+type CentralReasonOptionQueries {
+	"""
+	Every reason, inactive ones too.
+	"""
+	reasonOptions(storeId: String!): CentralReasonOptionConnector!
+}
+
+type CentralReasonOptionReasonRequired implements InsertCentralReasonOptionErrorInterface & UpdateCentralReasonOptionErrorInterface {
+	description: String!
+}
+
 type CentralReportMutations {
 	installUploadedReports(fileId: String!): [String!]!
 	updateReport(input: UpdateReportInput!): UpdateReportNode!
@@ -1684,6 +2753,23 @@ type CentralServerMutationNode {
 	reports: CentralReportMutations!
 	site: CentralSiteMutations!
 	centralData: CentralDataMutations!
+	unit: CentralUnitMutations!
+	item: CentralItemMutations!
+	itemCategory: CentralItemCategoryMutations!
+	itemDirection: CentralItemDirectionMutations!
+	itemStoreJoin: CentralItemStoreJoinMutations!
+	itemWarning: CentralItemWarningMutations!
+	masterList: CentralMasterListMutations!
+	name: CentralNameMutations!
+	store: CentralStoreMutations!
+	storePreference: CentralStorePreferenceMutations!
+	user: CentralUserMutations!
+	abbreviation: CentralAbbreviationMutations!
+	currency: CentralCurrencyMutations!
+	diagnosis: CentralDiagnosisMutations!
+	locationType: CentralLocationTypeMutations!
+	reasonOption: CentralReasonOptionMutations!
+	vvmStatus: CentralVVMStatusMutations!
 	hsh: HshCentralMutations!
 }
 
@@ -1696,6 +2782,23 @@ type CentralServerQueryNode {
 	syncMessage: SyncMessageQueries!
 	site: CentralSiteQueries!
 	centralData: CentralDataQueries!
+	unit: CentralUnitQueries!
+	item: CentralItemQueries!
+	itemCategory: CentralItemCategoryQueries!
+	itemDirection: CentralItemDirectionQueries!
+	itemStoreJoin: CentralItemStoreJoinQueries!
+	itemWarning: CentralItemWarningQueries!
+	masterList: CentralMasterListQueries!
+	name: CentralNameQueries!
+	store: CentralStoreQueries!
+	storePreference: CentralStorePreferenceQueries!
+	user: CentralUserQueries!
+	abbreviation: CentralAbbreviationQueries!
+	currency: CentralCurrencyQueries!
+	diagnosis: CentralDiagnosisQueries!
+	locationType: CentralLocationTypeQueries!
+	reasonOption: CentralReasonOptionQueries!
+	vvmStatus: CentralVVMStatusQueries!
 	customField: CustomFieldConfigQueries!
 	hsh: HshCentralQueries!
 }
@@ -1726,7 +2829,440 @@ type CentralSiteQueries {
 	): SitesResponse!
 }
 
+type CentralStoreCodeRequired implements InsertCentralStoreErrorInterface & UpdateCentralStoreErrorInterface {
+	description: String!
+}
+
+type CentralStoreCodeReserved implements InsertCentralStoreErrorInterface & UpdateCentralStoreErrorInterface {
+	description: String!
+}
+
+type CentralStoreConnector {
+	totalCount: Int!
+	nodes: [CentralStoreNode!]!
+}
+
+type CentralStoreDoesNotExist implements CentralUserStoreAccessErrorInterface & SetCentralUserStorePermissionsErrorInterface {
+	description: String!
+}
+
+type CentralStoreLocksOutSelf implements UpdateCentralStoreErrorInterface {
+	description: String!
+}
+
+enum CentralStoreMode {
+	STORE
+	DISPENSARY
+}
+
+type CentralStoreMutations {
+	"""
+	Adds the store and its name, which the store sees.
+	"""
+	insertStore(storeId: String!, input: InsertCentralStoreInput!): InsertCentralStoreResponse!
+	"""
+	A store is never deleted, as remote sites can't apply it: it's disabled.
+	"""
+	updateStore(storeId: String!, input: UpdateCentralStoreInput!): UpdateCentralStoreResponse!
+}
+
+type CentralStoreNameAlreadyExists implements InsertCentralStoreErrorInterface {
+	description: String!
+}
+
+type CentralStoreNameRequired implements InsertCentralStoreErrorInterface & UpdateCentralStoreErrorInterface {
+	description: String!
+}
+
+type CentralStoreNode {
+	id: String!
+	"""
+	The store's code, which its name has too.
+	"""
+	code: String!
+	"""
+	The store's name row's name.
+	"""
+	name: String!
+	"""
+	The store's name row, which `name { name(id) }` shows and edits.
+	"""
+	nameId: String!
+	siteId: Int!
+	"""
+	`null` for a site not on this server.
+	"""
+	siteName: String
+	storeMode: CentralStoreMode!
+	isDisabled: Boolean!
+	createdDate: NaiveDate
+	"""
+	The store this store's requisitions go to, as its name gives it.
+	"""
+	supplyingStoreId: String
+	"""
+	`null` when the supplying store isn't on this server.
+	"""
+	supplyingStoreCode: String
+	supplyingStoreName: String
+}
+
+type CentralStoreOnAnotherSite implements CentralUserStoreAccessErrorInterface & SetCentralUserStorePermissionsErrorInterface {
+	description: String!
+}
+
+type CentralStorePreferenceLookBackBelowOne implements UpdateCentralStorePreferencesErrorInterface {
+	description: String!
+}
+
+enum CentralStorePreferenceMonthsField {
+	MONTHS_LEAD_TIME
+	MONTHS_OVERSTOCK
+	MONTHS_UNDERSTOCK
+	MONTHS_ITEMS_EXPIRE
+	STOCKTAKE_FREQUENCY
+}
+
+type CentralStorePreferenceMonthsNegative implements UpdateCentralStorePreferencesErrorInterface {
+	description: String!
+	field: CentralStorePreferenceMonthsField!
+}
+
+type CentralStorePreferenceMutations {
+	updateStorePreferences(storeId: String!, input: UpdateCentralStorePreferencesInput!): UpdateCentralStorePreferencesResponse!
+}
+
+type CentralStorePreferenceNode {
+	storeId: String!
+	packToOne: Boolean!
+	responseRequisitionRequiresAuthorisation: Boolean!
+	requestRequisitionRequiresAuthorisation: Boolean!
+	omProgramModule: Boolean!
+	vaccineModule: Boolean!
+	issueInForeignCurrency: Boolean!
+	"""
+	Months the average monthly consumption looks back over: 1 or more.
+	"""
+	monthlyConsumptionLookBackPeriod: Float!
+	monthsLeadTime: Float!
+	monthsOverstock: Float!
+	monthsUnderstock: Float!
+	monthsItemsExpire: Float!
+	stocktakeFrequency: Float!
+	extraFieldsInRequisition: Boolean!
+	keepRequisitionLinesWithZeroRequestedQuantityOnFinalised: Boolean!
+	useConsumptionAndStockFromCustomersForInternalOrders: Boolean!
+	manuallyLinkInternalOrderToInboundShipment: Boolean!
+	editPrescribedQuantityOnPrescription: Boolean!
+}
+
+type CentralStorePreferenceQueries {
+	"""
+	The preferences of the store `forStoreId`, the defaults if it has none saved. `null` for
+	a store not on this server.
+	"""
+	storePreferences(storeId: String!, forStoreId: String!): CentralStorePreferenceNode
+}
+
+type CentralStoreQueries {
+	"""
+	Every store, disabled ones too, by code.
+	"""
+	stores(storeId: String!): CentralStoreConnector!
+	store(storeId: String!, id: String!): CentralStoreNode
+}
+
+type CentralStoreSiteNotFound implements InsertCentralStoreErrorInterface & UpdateCentralStoreErrorInterface {
+	description: String!
+}
+
+type CentralStoreSuppliesItself implements InsertCentralStoreErrorInterface & UpdateCentralStoreErrorInterface {
+	description: String!
+}
+
+type CentralStoreSupplyingStoreNotFound implements InsertCentralStoreErrorInterface & UpdateCentralStoreErrorInterface {
+	description: String!
+}
+
 type CentralSyncRequired implements AuthTokenErrorInterface {
+	description: String!
+}
+
+type CentralUnitConnector {
+	totalCount: Int!
+	nodes: [CentralUnitNode!]!
+}
+
+type CentralUnitDoesNotExist implements CentralItemErrorInterface {
+	description: String!
+}
+
+type CentralUnitMutations {
+	insertUnit(storeId: String!, input: InsertCentralUnitInput!): InsertCentralUnitResponse!
+	updateUnit(storeId: String!, input: UpdateCentralUnitInput!): UpdateCentralUnitResponse!
+}
+
+type CentralUnitNameRequired implements InsertCentralUnitErrorInterface & UpdateCentralUnitErrorInterface {
+	description: String!
+}
+
+type CentralUnitNode {
+	id: String!
+	name: String!
+	description: String
+	"""
+	Where the unit sorts in lists, lowest first.
+	"""
+	index: Int!
+	isActive: Boolean!
+	"""
+	How many items, active or not, have the unit. One count per unit: units are few.
+	"""
+	itemCount: Int!
+}
+
+type CentralUnitQueries {
+	"""
+	Every unit, inactive ones too.
+	"""
+	units(storeId: String!): CentralUnitConnector!
+}
+
+type CentralUserAlreadyHasStore implements CentralUserStoreAccessErrorInterface {
+	description: String!
+}
+
+type CentralUserConnector {
+	totalCount: Int!
+	nodes: [CentralUserNode!]!
+}
+
+type CentralUserDoesNotHaveStore implements CentralUserStoreAccessErrorInterface & SetCentralUserStorePermissionsErrorInterface {
+	description: String!
+}
+
+input CentralUserFilterInput {
+	"""
+	In the username, first name or last name, in any letter case.
+	"""
+	search: String
+	isActive: Boolean
+	"""
+	Users who can log in to this store.
+	"""
+	storeId: String
+}
+
+"""
+What a save would do to the saving user's own access.
+"""
+type CentralUserLocksOutSelf implements SaveCentralUserErrorInterface & CentralUserStoreAccessErrorInterface & SetCentralUserStorePermissionsErrorInterface {
+	description: String!
+}
+
+type CentralUserMutations {
+	insertUser(storeId: String!, input: InsertCentralUserInput!): SaveCentralUserResponse!
+	updateUser(storeId: String!, input: UpdateCentralUserInput!): SaveCentralUserResponse!
+	"""
+	Ends the user's open sessions, but the caller's own when they set their own password.
+	"""
+	setUserPassword(storeId: String!, input: SetCentralUserPasswordInput!): SaveCentralUserResponse!
+	"""
+	Marks the user deleted: they stay on what refers to them, but can't log in and are no
+	longer listed. Making them inactive is the usual way to remove a user.
+	"""
+	deleteUser(storeId: String!, input: DeleteCentralUserInput!): DeleteCentralUserResponse!
+	"""
+	Lets the user log in to the store.
+	"""
+	grantUserStoreAccess(storeId: String!, input: GrantCentralUserStoreAccessInput!): CentralUserStoreAccessResponse!
+	"""
+	Takes the store away. The user's other permissions there are kept.
+	"""
+	revokeUserStoreAccess(storeId: String!, input: CentralUserStoreInput!): CentralUserStoreAccessResponse!
+	"""
+	Makes the store the user's default, and their others not.
+	"""
+	setUserDefaultStore(storeId: String!, input: CentralUserStoreInput!): CentralUserStoreAccessResponse!
+	"""
+	Replaces the user's permissions in the store with the ones given.
+	"""
+	setUserStorePermissions(storeId: String!, input: SetCentralUserStorePermissionsInput!): SetCentralUserStorePermissionsResponse!
+}
+
+type CentralUserNode {
+	id: String!
+	username: String!
+	email: String
+	language: LanguageTypeNode!
+	firstName: String
+	lastName: String
+	phoneNumber: String
+	jobTitle: String
+	"""
+	An inactive user can't log in.
+	"""
+	isActive: Boolean!
+	"""
+	The server needs this user, so they can't be changed, deleted or lose stores or
+	permissions here. They can be given more, and their password can be set.
+	"""
+	isProtected: Boolean!
+	"""
+	The stores the user can log in to, by store code.
+	"""
+	stores: [CentralUserStoreNode!]!
+}
+
+type CentralUserPasswordRequired implements SaveCentralUserErrorInterface {
+	description: String!
+}
+
+type CentralUserProtected implements SaveCentralUserErrorInterface & CentralUserStoreAccessErrorInterface & SetCentralUserStorePermissionsErrorInterface {
+	description: String!
+}
+
+type CentralUserQueries {
+	"""
+	Users, inactive ones too: not deleted users, nor the users the server records its own
+	work as. By username unless `sort` says otherwise.
+	"""
+	users(storeId: String!, page: PaginationInput, filter: CentralUserFilterInput, sort: CentralUserSortInput): CentralUserConnector!
+	"""
+	`null` for a user never saved, or deleted.
+	"""
+	user(storeId: String!, id: String!): CentralUserNode
+	"""
+	Every permission `setUserStorePermissions` can give.
+	"""
+	permissionTypes(storeId: String!): [UserPermission!]!
+}
+
+enum CentralUserSortFieldInput {
+	username
+	"""
+	Last name, then first name, then username.
+	"""
+	name
+}
+
+input CentralUserSortInput {
+	key: CentralUserSortFieldInput!
+	desc: Boolean
+}
+
+type CentralUserStoreAccessError {
+	error: CentralUserStoreAccessErrorInterface!
+}
+
+interface CentralUserStoreAccessErrorInterface {
+	description: String!
+}
+
+union CentralUserStoreAccessResponse = CentralUserStoreAccessError | CentralUserNode
+
+input CentralUserStoreInput {
+	userId: String!
+	storeId: String!
+}
+
+type CentralUserStoreNode {
+	storeId: String!
+	code: String!
+	name: String!
+	isDefault: Boolean!
+	"""
+	The user's permissions in the store, but store access, which having the store is, and
+	those in a program.
+	"""
+	permissions: [UserPermission!]!
+}
+
+type CentralUsernamePadded implements SaveCentralUserErrorInterface {
+	description: String!
+}
+
+type CentralUsernameRequired implements SaveCentralUserErrorInterface {
+	description: String!
+}
+
+type CentralVVMStatusCodeRequired implements InsertCentralVVMStatusErrorInterface & UpdateCentralVVMStatusErrorInterface {
+	description: String!
+}
+
+type CentralVVMStatusConnector {
+	totalCount: Int!
+	nodes: [CentralVVMStatusNode!]!
+}
+
+type CentralVVMStatusDescriptionRequired implements InsertCentralVVMStatusErrorInterface & UpdateCentralVVMStatusErrorInterface {
+	description: String!
+}
+
+type CentralVVMStatusMutations {
+	insertVvmStatus(storeId: String!, input: InsertCentralVVMStatusInput!): InsertCentralVVMStatusResponse!
+	updateVvmStatus(storeId: String!, input: UpdateCentralVVMStatusInput!): UpdateCentralVVMStatusResponse!
+}
+
+type CentralVVMStatusNode {
+	id: String!
+	description: String!
+	code: String!
+	"""
+	The order stock is picked in, lowest first (legacy mSupply's `level`).
+	"""
+	priority: Int!
+	"""
+	Stock with this status can't be used.
+	"""
+	unusable: Boolean!
+	"""
+	The reason recorded when stock reaches this status.
+	"""
+	reasonId: String
+	isActive: Boolean!
+}
+
+type CentralVVMStatusQueries {
+	"""
+	Every VVM status, inactive ones too.
+	"""
+	vvmStatuses(storeId: String!): CentralVVMStatusConnector!
+}
+
+type CentralVVMStatusReasonNotFound implements InsertCentralVVMStatusErrorInterface & UpdateCentralVVMStatusErrorInterface {
+	description: String!
+}
+
+type CentralWarningConnector {
+	totalCount: Int!
+	nodes: [CentralWarningNode!]!
+}
+
+type CentralWarningDoesNotExist implements CentralItemWarningJoinErrorInterface {
+	description: String!
+}
+
+"""
+Shared by `insertWarning` and `updateWarning`.
+"""
+type CentralWarningError {
+	error: CentralWarningErrorInterface!
+}
+
+interface CentralWarningErrorInterface {
+	description: String!
+}
+
+type CentralWarningNode {
+	id: String!
+	code: String!
+	warningText: String!
+}
+
+union CentralWarningResponse = CentralWarningError | CentralWarningNode
+
+type CentralWarningTextRequired implements CentralWarningErrorInterface {
 	description: String!
 }
 
@@ -2460,6 +3996,86 @@ type DeleteCampaignsNode {
 }
 
 union DeleteCampaignsResponse = DeleteCampaignsNode
+
+type DeleteCentralAbbreviationError {
+	error: DeleteCentralAbbreviationErrorInterface!
+}
+
+interface DeleteCentralAbbreviationErrorInterface {
+	description: String!
+}
+
+union DeleteCentralAbbreviationResponse = DeleteCentralAbbreviationError | DeleteResponse
+
+type DeleteCentralDiagnosisError {
+	error: DeleteCentralDiagnosisErrorInterface!
+}
+
+interface DeleteCentralDiagnosisErrorInterface {
+	description: String!
+}
+
+union DeleteCentralDiagnosisResponse = DeleteCentralDiagnosisError | DeleteResponse
+
+union DeleteCentralItemDirectionResponse = CentralItemDirectionError | DeleteResponse
+
+union DeleteCentralItemStoreJoinResponse = CentralItemStoreJoinError | DeleteResponse
+
+type DeleteCentralLocationTypeError {
+	error: DeleteCentralLocationTypeErrorInterface!
+}
+
+interface DeleteCentralLocationTypeErrorInterface {
+	description: String!
+}
+
+union DeleteCentralLocationTypeResponse = DeleteCentralLocationTypeError | DeleteResponse
+
+type DeleteCentralMasterListLineError {
+	error: DeleteCentralMasterListLineErrorInterface!
+}
+
+interface DeleteCentralMasterListLineErrorInterface {
+	description: String!
+}
+
+input DeleteCentralMasterListLineInput {
+	id: String!
+}
+
+union DeleteCentralMasterListLineResponse = DeleteCentralMasterListLineError | DeleteResponse
+
+type DeleteCentralMasterListNameJoinError {
+	error: DeleteCentralMasterListNameJoinErrorInterface!
+}
+
+interface DeleteCentralMasterListNameJoinErrorInterface {
+	description: String!
+}
+
+input DeleteCentralMasterListNameJoinInput {
+	id: String!
+}
+
+union DeleteCentralMasterListNameJoinResponse = DeleteCentralMasterListNameJoinError | DeleteResponse
+
+type DeleteCentralNameError {
+	error: DeleteCentralNameErrorInterface!
+}
+
+interface DeleteCentralNameErrorInterface {
+	description: String!
+}
+
+union DeleteCentralNameResponse = DeleteCentralNameError | DeleteResponse
+
+union DeleteCentralNameStoreJoinResponse = CentralNameStoreJoinError | DeleteResponse
+
+input DeleteCentralUserInput {
+	id: String!
+}
+
+union DeleteCentralUserResponse = SaveCentralUserError | DeleteResponse
 
 type DeleteCustomerReturnError {
 	error: DeleteCustomerReturnErrorInterface!
@@ -3938,7 +5554,7 @@ enum ForeignKey {
 	purchaseOrderId
 }
 
-type ForeignKeyError implements InsertOutboundShipmentLineErrorInterface & UpdateOutboundShipmentLineErrorInterface & DeleteOutboundShipmentLineErrorInterface & InsertOutboundShipmentServiceLineErrorInterface & UpdateOutboundShipmentServiceLineErrorInterface & DeleteOutboundShipmentServiceLineErrorInterface & InsertOutboundShipmentUnallocatedLineErrorInterface & UpdateOutboundShipmentUnallocatedLineErrorInterface & DeleteOutboundShipmentUnallocatedLineErrorInterface & InsertInboundShipmentLineErrorInterface & UpdateInboundShipmentLineErrorInterface & DeleteInboundShipmentLineErrorInterface & InsertInboundShipmentServiceLineErrorInterface & UpdateInboundShipmentServiceLineErrorInterface & DeleteInboundShipmentServiceLineErrorInterface & InsertPrescriptionLineErrorInterface & UpdatePrescriptionLineErrorInterface & DeletePrescriptionLineErrorInterface & InsertPrescriptionServiceLineErrorInterface & UpdatePrescriptionServiceLineErrorInterface & DeletePrescriptionServiceLineErrorInterface & InsertRequestRequisitionLineErrorInterface & UpdateRequestRequisitionLineErrorInterface & DeleteResponseRequisitionLineErrorInterface & SetPrescribedQuantityErrorInterface & RefreshAncillaryItemsErrorInterface & InsertResponseRequisitionLineErrorInterface & UpdateResponseRequisitionLineErrorInterface & InsertPurchaseOrderLineErrorInterface {
+type ForeignKeyError implements InsertOutboundShipmentLineErrorInterface & UpdateOutboundShipmentLineErrorInterface & DeleteOutboundShipmentLineErrorInterface & InsertOutboundShipmentServiceLineErrorInterface & UpdateOutboundShipmentServiceLineErrorInterface & DeleteOutboundShipmentServiceLineErrorInterface & InsertOutboundShipmentUnallocatedLineErrorInterface & UpdateOutboundShipmentUnallocatedLineErrorInterface & DeleteOutboundShipmentUnallocatedLineErrorInterface & InsertInboundShipmentLineErrorInterface & UpdateInboundShipmentLineErrorInterface & DeleteInboundShipmentLineErrorInterface & InsertInboundShipmentServiceLineErrorInterface & UpdateInboundShipmentServiceLineErrorInterface & DeleteInboundShipmentServiceLineErrorInterface & InsertPrescriptionLineErrorInterface & UpdatePrescriptionLineErrorInterface & DeletePrescriptionLineErrorInterface & InsertPrescriptionServiceLineErrorInterface & UpdatePrescriptionServiceLineErrorInterface & DeletePrescriptionServiceLineErrorInterface & InsertRequestRequisitionLineErrorInterface & UpdateRequestRequisitionLineErrorInterface & DeleteResponseRequisitionLineErrorInterface & SetPrescribedQuantityErrorInterface & RefreshAncillaryItemsErrorInterface & InsertResponseRequisitionLineErrorInterface & UpdateResponseRequisitionLineErrorInterface & InsertCentralMasterListLineErrorInterface & InsertPurchaseOrderLineErrorInterface {
 	description: String!
 	key: ForeignKey!
 }
@@ -4163,6 +5779,18 @@ union GenerateSupplierReturnLinesResponse = SupplierReturnLineConnector
 type GeneratedCustomerReturnLineConnector {
 	totalCount: Int!
 	nodes: [CustomerReturnLineNode!]!
+}
+
+input GrantCentralUserStoreAccessInput {
+	userId: String!
+	"""
+	The store the user is to log in to.
+	"""
+	storeId: String!
+	"""
+	Makes it their default store, and their others not.
+	"""
+	isDefault: Boolean!
 }
 
 input Gs1DataElement {
@@ -4774,6 +6402,375 @@ input InsertBarcodeInput {
 }
 
 union InsertBarcodeResponse = BarcodeNode
+
+type InsertCentralAbbreviationError {
+	error: InsertCentralAbbreviationErrorInterface!
+}
+
+interface InsertCentralAbbreviationErrorInterface {
+	description: String!
+}
+
+input InsertCentralAbbreviationInput {
+	id: String!
+	text: String!
+	expansion: String!
+}
+
+union InsertCentralAbbreviationResponse = InsertCentralAbbreviationError | CentralAbbreviationNode
+
+input InsertCentralCategoryInput {
+	id: String!
+	name: String!
+	description: String
+	parentId: String
+}
+
+type InsertCentralCurrencyError {
+	error: InsertCentralCurrencyErrorInterface!
+}
+
+interface InsertCentralCurrencyErrorInterface {
+	description: String!
+}
+
+input InsertCentralCurrencyInput {
+	id: String!
+	code: String!
+	"""
+	Against the home currency, whose own rate is 1.
+	"""
+	rate: Float!
+	isHomeCurrency: Boolean!
+}
+
+union InsertCentralCurrencyResponse = InsertCentralCurrencyError | CentralCurrencyNode
+
+type InsertCentralDiagnosisError {
+	error: InsertCentralDiagnosisErrorInterface!
+}
+
+interface InsertCentralDiagnosisErrorInterface {
+	description: String!
+}
+
+input InsertCentralDiagnosisInput {
+	id: String!
+	code: String!
+	description: String!
+	notes: String
+	"""
+	Chosen on prescriptions until this date (not on it); none for no end.
+	"""
+	validTill: NaiveDate
+}
+
+union InsertCentralDiagnosisResponse = InsertCentralDiagnosisError | CentralDiagnosisNode
+
+input InsertCentralItemDirectionInput {
+	id: String!
+	itemId: String!
+	directions: String!
+	"""
+	Where it sorts in the item's list, lowest first.
+	"""
+	priority: Int!
+}
+
+input InsertCentralItemInput {
+	id: String!
+	code: String!
+	name: String!
+	unitId: String
+	"""
+	Can't change once the item is added.
+	"""
+	type: ItemNodeType!
+	defaultPackSize: Float!
+	"""
+	Left out, not assigned.
+	"""
+	venCategory: VenCategoryType
+	strength: String
+	isVaccine: Boolean
+	"""
+	Only a vaccine has doses.
+	"""
+	vaccineDoses: Int
+	volumePerPack: Float
+	restrictedLocationTypeId: String
+	universalCode: String
+}
+
+union InsertCentralItemResponse = CentralItemError | CentralItemNode
+
+input InsertCentralItemStoreJoinInput {
+	id: String!
+	itemId: String!
+	"""
+	The store the settings are for (not the one the admin is logged in to).
+	"""
+	storeId: String!
+	defaultSellPricePerPack: Float!
+	margin: Float!
+	ignoreForOrders: Boolean!
+	"""
+	One of the store's locations.
+	"""
+	defaultLocationId: String
+}
+
+input InsertCentralItemWarningJoinInput {
+	id: String!
+	itemId: String!
+	warningId: String!
+	priority: Boolean!
+}
+
+type InsertCentralLocationTypeError {
+	error: InsertCentralLocationTypeErrorInterface!
+}
+
+interface InsertCentralLocationTypeErrorInterface {
+	description: String!
+}
+
+input InsertCentralLocationTypeInput {
+	id: String!
+	code: String!
+	name: String!
+	minTemperature: Float!
+	maxTemperature: Float!
+}
+
+union InsertCentralLocationTypeResponse = InsertCentralLocationTypeError | CentralLocationTypeNode
+
+type InsertCentralMasterListError {
+	error: InsertCentralMasterListErrorInterface!
+}
+
+interface InsertCentralMasterListErrorInterface {
+	description: String!
+}
+
+"""
+A new list is active.
+"""
+input InsertCentralMasterListInput {
+	id: String!
+	name: String!
+	code: String
+	description: String
+	"""
+	`false` if left out.
+	"""
+	isDefaultPriceList: Boolean
+	discountPercentage: Float
+}
+
+type InsertCentralMasterListLineError {
+	error: InsertCentralMasterListLineErrorInterface!
+}
+
+interface InsertCentralMasterListLineErrorInterface {
+	description: String!
+}
+
+input InsertCentralMasterListLineInput {
+	id: String!
+	masterListId: String!
+	itemId: String!
+	pricePerUnit: Float
+}
+
+union InsertCentralMasterListLineResponse = InsertCentralMasterListLineError | CentralMasterListLineNode
+
+type InsertCentralMasterListNameJoinError {
+	error: InsertCentralMasterListNameJoinErrorInterface!
+}
+
+interface InsertCentralMasterListNameJoinErrorInterface {
+	description: String!
+}
+
+input InsertCentralMasterListNameJoinInput {
+	id: String!
+	masterListId: String!
+	nameId: String!
+}
+
+union InsertCentralMasterListNameJoinResponse = InsertCentralMasterListNameJoinError | CentralMasterListNameJoinNode
+
+union InsertCentralMasterListResponse = InsertCentralMasterListError | CentralMasterListNode
+
+type InsertCentralNameError {
+	error: InsertCentralNameErrorInterface!
+}
+
+interface InsertCentralNameErrorInterface {
+	description: String!
+}
+
+input InsertCentralNameInput {
+	id: String!
+	code: String!
+	name: String!
+	"""
+	Not `STORE`: a store's name is added with its store.
+	"""
+	type: CentralNameType!
+	isCustomer: Boolean! = false
+	isSupplier: Boolean! = false
+	isManufacturer: Boolean! = false
+	isDonor: Boolean! = false
+	onHold: Boolean! = false
+	supplyingStoreId: String
+	currencyId: String
+	phone: String
+	chargeCode: String
+	comment: String
+	country: String
+	address1: String
+	address2: String
+	email: String
+	website: String
+	"""
+	JSON text.
+	"""
+	customData: String
+	hshCode: String
+	hshName: String
+	margin: Float
+	"""
+	0.1 or more.
+	"""
+	freightFactor: Float
+}
+
+union InsertCentralNameResponse = InsertCentralNameError | CentralNameNode
+
+input InsertCentralNameStoreJoinInput {
+	id: String!
+	nameId: String!
+	"""
+	The store that is to see the name.
+	"""
+	storeId: String!
+	"""
+	The name's own when left out.
+	"""
+	nameIsCustomer: Boolean
+	"""
+	The name's own when left out.
+	"""
+	nameIsSupplier: Boolean
+}
+
+type InsertCentralReasonOptionError {
+	error: InsertCentralReasonOptionErrorInterface!
+}
+
+interface InsertCentralReasonOptionErrorInterface {
+	description: String!
+}
+
+input InsertCentralReasonOptionInput {
+	id: String!
+	type: ReasonOptionNodeType!
+	reason: String!
+}
+
+union InsertCentralReasonOptionResponse = InsertCentralReasonOptionError | CentralReasonOptionNode
+
+type InsertCentralStoreError {
+	error: InsertCentralStoreErrorInterface!
+}
+
+interface InsertCentralStoreErrorInterface {
+	description: String!
+}
+
+input InsertCentralStoreInput {
+	id: String!
+	"""
+	The id of the store's name row; a new one when left out.
+	"""
+	nameId: String
+	"""
+	The store's code, which its name has too.
+	"""
+	code: String!
+	name: String!
+	siteId: Int!
+	storeMode: CentralStoreMode!
+	supplyingStoreId: String
+}
+
+union InsertCentralStoreResponse = InsertCentralStoreError | CentralStoreNode
+
+type InsertCentralUnitError {
+	error: InsertCentralUnitErrorInterface!
+}
+
+interface InsertCentralUnitErrorInterface {
+	description: String!
+}
+
+input InsertCentralUnitInput {
+	id: String!
+	name: String!
+	description: String
+	"""
+	Where the unit sorts in lists, lowest first.
+	"""
+	index: Int!
+}
+
+union InsertCentralUnitResponse = InsertCentralUnitError | CentralUnitNode
+
+input InsertCentralUserInput {
+	id: String!
+	username: String!
+	password: String!
+	email: String
+	language: LanguageTypeNode!
+	firstName: String
+	lastName: String
+	phoneNumber: String
+	jobTitle: String
+	"""
+	A new user can log in unless this says otherwise.
+	"""
+	isActive: Boolean
+}
+
+type InsertCentralVVMStatusError {
+	error: InsertCentralVVMStatusErrorInterface!
+}
+
+interface InsertCentralVVMStatusErrorInterface {
+	description: String!
+}
+
+input InsertCentralVVMStatusInput {
+	id: String!
+	description: String!
+	code: String!
+	"""
+	The order stock is picked in, lowest first.
+	"""
+	priority: Int!
+	unusable: Boolean!
+	reasonId: String
+}
+
+union InsertCentralVVMStatusResponse = InsertCentralVVMStatusError | CentralVVMStatusNode
+
+input InsertCentralWarningInput {
+	id: String!
+	code: String!
+	warningText: String!
+}
 
 input InsertClinicianInput {
 	id: String!
@@ -8505,6 +10502,8 @@ enum PreferenceKey {
 	canCreateInternalOrderFromARequisition
 	selectDestinationStoreForAnInternalOrder
 	canChangeTargetMonthsOfStock
+	showActivityInInternalOrders
+	showForecastingInInternalOrders
 	externalInboundShipmentLinesMustBeAuthorised
 	numberOfMonthsToCheckForConsumptionWhenCalculatingOutOfStockProducts
 	numberOfMonthsThresholdToShowLowStockAlertsForProducts
@@ -8605,6 +10604,8 @@ type PreferencesNode {
 	canCreateInternalOrderFromARequisition: Boolean!
 	selectDestinationStoreForAnInternalOrder: Boolean!
 	canChangeTargetMonthsOfStock: Boolean!
+	showActivityInInternalOrders: Boolean!
+	showForecastingInInternalOrders: Boolean!
 	externalInboundShipmentLinesMustBeAuthorised: Boolean!
 	numberOfMonthsToCheckForConsumptionWhenCalculatingOutOfStockProducts: Int!
 	numberOfMonthsThresholdToShowLowStockAlertsForProducts: Float!
@@ -9741,6 +11742,11 @@ type Queries {
 	): CurrenciesResponse!
 	databaseSettings: DatabaseSettingsNode!
 	"""
+	Ids of the stock lines on this site's active stores whose ledger doesn't match their
+	stock on hand.
+	"""
+	stockLineLedgerDiscrepancies: [String!]!
+	"""
 	Generates new supplier return lines in memory, based on either stock line ids, or an item id.
 	Optionally includes existing supplier return lines for a specific item in a return.
 	Provides an friendly shape to edit these lines before calling the insert/update mutations.
@@ -9887,6 +11893,31 @@ type Queries {
 		"""
 		timezoneOffset: Int
 	): StockLinesResponse!
+	"""
+	The stock lines matching `filter`, grouped by item: one group per item
+	with at least one matching line, carrying the totals of those lines and
+	(in `lines`) the lines themselves. Paged and sorted by group, so a page
+	never splits an item and groups can be sorted by their totals.
+	`totalCount` counts groups.
+	"""
+	stockLineGroups(		storeId: String!,
+		"""
+		Pagination option (first and offset), counted in groups
+		"""
+		page: PaginationInput,
+		"""
+		Stock-line filter (same shape as the `stockLines` query)
+		"""
+		filter: StockLineFilterInput,
+		"""
+		Group sort (only first sort input is evaluated)
+		"""
+		sort: [StockLineGroupSortInput!],
+		"""
+		Timezone offset
+		"""
+		timezoneOffset: Int
+	): StockLineGroupsResponse!
 	"""
 	Query for items that have at least one stock_line matching `filter`
 	in `store_id`, sorted/paginated by item attributes. Companion to
@@ -10304,7 +12335,7 @@ input ReasonOptionSortInput {
 	desc: Boolean
 }
 
-type RecordAlreadyExist implements InsertLocationErrorInterface & InsertAssetCatalogueItemErrorInterface & InsertAssetLogReasonErrorInterface & InsertDemographicIndicatorErrorInterface & InsertDemographicProjectionErrorInterface & UpdateDemographicIndicatorErrorInterface & UpdateDemographicProjectionErrorInterface & InsertVaccineCourseErrorInterface & InsertHelpDocumentErrorInterface & InsertAssetErrorInterface & InsertAssetLogErrorInterface & InsertTenderErrorInterface & InsertTenderLineErrorInterface & InsertTenderSuppliersErrorInterface {
+type RecordAlreadyExist implements InsertLocationErrorInterface & InsertAssetCatalogueItemErrorInterface & InsertAssetLogReasonErrorInterface & InsertDemographicIndicatorErrorInterface & InsertDemographicProjectionErrorInterface & UpdateDemographicIndicatorErrorInterface & UpdateDemographicProjectionErrorInterface & InsertVaccineCourseErrorInterface & InsertHelpDocumentErrorInterface & InsertCentralUnitErrorInterface & CentralItemErrorInterface & CentralCategoryErrorInterface & CentralItemDirectionErrorInterface & CentralItemStoreJoinErrorInterface & CentralWarningErrorInterface & CentralItemWarningJoinErrorInterface & InsertCentralMasterListErrorInterface & InsertCentralMasterListLineErrorInterface & InsertCentralMasterListNameJoinErrorInterface & InsertCentralNameErrorInterface & CentralNameStoreJoinErrorInterface & InsertCentralStoreErrorInterface & SaveCentralUserErrorInterface & InsertCentralAbbreviationErrorInterface & InsertCentralCurrencyErrorInterface & InsertCentralDiagnosisErrorInterface & InsertCentralLocationTypeErrorInterface & InsertCentralReasonOptionErrorInterface & InsertCentralVVMStatusErrorInterface & InsertAssetErrorInterface & InsertAssetLogErrorInterface & InsertTenderErrorInterface & InsertTenderLineErrorInterface & InsertTenderSuppliersErrorInterface {
 	description: String!
 }
 
@@ -10312,7 +12343,7 @@ type RecordBelongsToAnotherStore implements UpdateLocationErrorInterface & Delet
 	description: String!
 }
 
-type RecordNotFound implements NodeErrorInterface & RequisitionLineChartErrorInterface & RequisitionLineForecastPreviewErrorInterface & RequisitionLineStatsErrorInterface & QueryReportErrorInterface & ScannedDataParseErrorInterface & UpdateErrorInterface & UpdateNameErrorInterface & DeleteErrorInterface & UpdateInboundShipmentErrorInterface & DeleteInboundShipmentErrorInterface & AddToOutboundShipmentFromMasterListErrorInterface & AddToInboundShipmentFromMasterListErrorInterface & UpdatePrescriptionErrorInterface & DeletePrescriptionErrorInterface & UpdateReturnOtherPartyErrorInterface & DeleteSupplierReturnErrorInterface & DeleteCustomerReturnErrorInterface & UpdateOutboundShipmentLineErrorInterface & DeleteOutboundShipmentLineErrorInterface & UpdateOutboundShipmentServiceLineErrorInterface & DeleteOutboundShipmentServiceLineErrorInterface & UpdateOutboundShipmentUnallocatedLineErrorInterface & DeleteOutboundShipmentUnallocatedLineErrorInterface & AllocateOutboundShipmentUnallocatedLineErrorInterface & UpdateInboundShipmentLineErrorInterface & DeleteInboundShipmentLineErrorInterface & UpdateInboundShipmentServiceLineErrorInterface & DeleteInboundShipmentServiceLineErrorInterface & UpdatePrescriptionLineErrorInterface & DeletePrescriptionLineErrorInterface & UpdatePrescriptionServiceLineErrorInterface & DeletePrescriptionServiceLineErrorInterface & UpdateLocationErrorInterface & DeleteLocationErrorInterface & UpdateRequestRequisitionLineErrorInterface & DeleteRequestRequisitionLineErrorInterface & UpdateRequestRequisitionErrorInterface & DeleteRequestRequisitionErrorInterface & DeleteResponseRequisitionLineErrorInterface & DeleteResponseRequisitionErrorInterface & UseSuggestedQuantityErrorInterface & AddFromMasterListErrorInterface & UpdateResponseRequisitionErrorInterface & SupplyRequestedQuantityErrorInterface & CreateRequisitionShipmentErrorInterface & UpdateIndicatorValueErrorInterface & UpdateResponseRequisitionLineErrorInterface & UpdateStockLineErrorInterface & UpdateNamePropertiesErrorInterface & UpdateSensorErrorInterface & DeleteAssetCatalogueItemErrorInterface & DeleteAssetLogReasonErrorInterface & DeleteCampaignErrorInterface & DeleteHelpDocumentErrorInterface & UpdateAssetErrorInterface & DeleteAssetErrorInterface & AddToPurchaseOrderFromMasterListErrorInterface & DeletePurchaseOrderErrorInterface & DeletePurchaseOrderLineInterface & UpdateTenderErrorInterface & DeleteTenderErrorInterface & DuplicateTenderErrorInterface & FinaliseTenderErrorInterface & RemoveTenderDocumentVersionErrorInterface & InsertTenderLineErrorInterface & UpdateTenderLineErrorInterface & DeleteTenderLineErrorInterface & MoveTenderLinesErrorInterface & ImportTenderLinesErrorInterface & ConfirmTenderErrorInterface & ReturnTenderToPlanningErrorInterface & MarkTenderAsSentErrorInterface & UpdateTenderAdvertisingRouteErrorInterface & InsertTenderSuppliersErrorInterface & DeleteTenderSupplierErrorInterface & UpdateTenderSupplierErrorInterface & UpdateTenderExchangeRatesErrorInterface & EvaluateTenderQuoteErrorInterface & UpdateTenderLineEvaluationErrorInterface & UpdateTenderQuoteErrorInterface & DeleteTenderQuoteErrorInterface & UploadTenderToHshErrorInterface & CheckTenderOnHshErrorInterface & DownloadTenderQuotesFromHshErrorInterface {
+type RecordNotFound implements NodeErrorInterface & RequisitionLineChartErrorInterface & RequisitionLineForecastPreviewErrorInterface & RequisitionLineStatsErrorInterface & QueryReportErrorInterface & ScannedDataParseErrorInterface & UpdateErrorInterface & UpdateNameErrorInterface & DeleteErrorInterface & UpdateInboundShipmentErrorInterface & DeleteInboundShipmentErrorInterface & AddToOutboundShipmentFromMasterListErrorInterface & AddToInboundShipmentFromMasterListErrorInterface & UpdatePrescriptionErrorInterface & DeletePrescriptionErrorInterface & UpdateReturnOtherPartyErrorInterface & DeleteSupplierReturnErrorInterface & DeleteCustomerReturnErrorInterface & UpdateOutboundShipmentLineErrorInterface & DeleteOutboundShipmentLineErrorInterface & UpdateOutboundShipmentServiceLineErrorInterface & DeleteOutboundShipmentServiceLineErrorInterface & UpdateOutboundShipmentUnallocatedLineErrorInterface & DeleteOutboundShipmentUnallocatedLineErrorInterface & AllocateOutboundShipmentUnallocatedLineErrorInterface & UpdateInboundShipmentLineErrorInterface & DeleteInboundShipmentLineErrorInterface & UpdateInboundShipmentServiceLineErrorInterface & DeleteInboundShipmentServiceLineErrorInterface & UpdatePrescriptionLineErrorInterface & DeletePrescriptionLineErrorInterface & UpdatePrescriptionServiceLineErrorInterface & DeletePrescriptionServiceLineErrorInterface & UpdateLocationErrorInterface & DeleteLocationErrorInterface & UpdateRequestRequisitionLineErrorInterface & DeleteRequestRequisitionLineErrorInterface & UpdateRequestRequisitionErrorInterface & DeleteRequestRequisitionErrorInterface & DeleteResponseRequisitionLineErrorInterface & DeleteResponseRequisitionErrorInterface & UseSuggestedQuantityErrorInterface & AddFromMasterListErrorInterface & UpdateResponseRequisitionErrorInterface & SupplyRequestedQuantityErrorInterface & CreateRequisitionShipmentErrorInterface & UpdateIndicatorValueErrorInterface & UpdateResponseRequisitionLineErrorInterface & UpdateStockLineErrorInterface & UpdateNamePropertiesErrorInterface & UpdateSensorErrorInterface & DeleteAssetCatalogueItemErrorInterface & DeleteAssetLogReasonErrorInterface & DeleteCampaignErrorInterface & DeleteHelpDocumentErrorInterface & UpdateCentralUnitErrorInterface & CentralItemErrorInterface & CentralCategoryErrorInterface & CentralItemCategoryErrorInterface & CentralItemDirectionErrorInterface & CentralItemStoreJoinErrorInterface & CentralWarningErrorInterface & CentralItemWarningJoinErrorInterface & UpdateCentralMasterListErrorInterface & UpdateCentralMasterListLineErrorInterface & DeleteCentralMasterListLineErrorInterface & DeleteCentralMasterListNameJoinErrorInterface & UpdateCentralNameErrorInterface & DeleteCentralNameErrorInterface & CentralNameStoreJoinErrorInterface & UpdateCentralStoreErrorInterface & UpdateCentralStorePreferencesErrorInterface & SaveCentralUserErrorInterface & CentralUserStoreAccessErrorInterface & SetCentralUserStorePermissionsErrorInterface & UpdateCentralAbbreviationErrorInterface & DeleteCentralAbbreviationErrorInterface & UpdateCentralCurrencyErrorInterface & UpdateCentralDiagnosisErrorInterface & DeleteCentralDiagnosisErrorInterface & UpdateCentralLocationTypeErrorInterface & DeleteCentralLocationTypeErrorInterface & UpdateCentralReasonOptionErrorInterface & UpdateCentralVVMStatusErrorInterface & UpdateAssetErrorInterface & DeleteAssetErrorInterface & AddToPurchaseOrderFromMasterListErrorInterface & DeletePurchaseOrderErrorInterface & DeletePurchaseOrderLineInterface & UpdateTenderErrorInterface & DeleteTenderErrorInterface & DuplicateTenderErrorInterface & FinaliseTenderErrorInterface & RemoveTenderDocumentVersionErrorInterface & InsertTenderLineErrorInterface & UpdateTenderLineErrorInterface & DeleteTenderLineErrorInterface & MoveTenderLinesErrorInterface & ImportTenderLinesErrorInterface & ConfirmTenderErrorInterface & ReturnTenderToPlanningErrorInterface & MarkTenderAsSentErrorInterface & UpdateTenderAdvertisingRouteErrorInterface & InsertTenderSuppliersErrorInterface & DeleteTenderSupplierErrorInterface & UpdateTenderSupplierErrorInterface & UpdateTenderExchangeRatesErrorInterface & EvaluateTenderQuoteErrorInterface & UpdateTenderLineEvaluationErrorInterface & UpdateTenderQuoteErrorInterface & DeleteTenderQuoteErrorInterface & UploadTenderToHshErrorInterface & CheckTenderOnHshErrorInterface & DownloadTenderQuotesFromHshErrorInterface {
 	description: String!
 }
 
@@ -11173,6 +13204,18 @@ input RnRFormSortInput {
 
 union RnRFormsResponse = RnRFormConnector
 
+union SaveCentralNameStoreJoinResponse = CentralNameStoreJoinError | CentralNameStoreJoinNode
+
+type SaveCentralUserError {
+	error: SaveCentralUserErrorInterface!
+}
+
+interface SaveCentralUserErrorInterface {
+	description: String!
+}
+
+union SaveCentralUserResponse = SaveCentralUserError | CentralUserNode
+
 input SaveOutboundShipmentLinesInput {
 	invoiceId: String!
 	itemId: String!
@@ -11268,6 +13311,45 @@ input SensorSortInput {
 }
 
 union SensorsResponse = SensorConnector
+
+input SetCentralNameVisibilityInput {
+	nameId: String!
+	"""
+	Every store that should see the name.
+	"""
+	storeIds: [String!]!
+}
+
+union SetCentralNameVisibilityResponse = CentralNameStoreJoinError | CentralNameStoreJoinConnector
+
+input SetCentralUserPasswordInput {
+	id: String!
+	password: String!
+}
+
+type SetCentralUserStorePermissionsError {
+	error: SetCentralUserStorePermissionsErrorInterface!
+}
+
+interface SetCentralUserStorePermissionsErrorInterface {
+	description: String!
+}
+
+input SetCentralUserStorePermissionsInput {
+	userId: String!
+	"""
+	The store the permissions are in. The user must be able to log in to it.
+	"""
+	storeId: String!
+	"""
+	Every permission the user is to have in the store: the ones left out are taken away.
+	Store access is ignored, as having the store is having it, and permissions in a program
+	are kept.
+	"""
+	permissions: [UserPermission!]!
+}
+
+union SetCentralUserStorePermissionsResponse = SetCentralUserStorePermissionsError | CentralUserNode
 
 type SetMaintenanceModeError {
 	error: SetMaintenanceModeErrorInterface!
@@ -11483,6 +13565,68 @@ input StockLineFilterInput {
 	"""
 	isExpired: Boolean
 }
+
+type StockLineGroupConnector {
+	"""
+	The number of groups (items), not lines
+	"""
+	totalCount: Int!
+	nodes: [StockLineGroupNode!]!
+}
+
+type StockLineGroupNode {
+	itemId: String!
+	item: ItemNode!
+	"""
+	The number of the item's lines that match the filter
+	"""
+	lineCount: Int!
+	"""
+	Σ packs × pack size of the matching lines
+	"""
+	stockOnHand: Float!
+	"""
+	Σ available packs × pack size of the matching lines
+	"""
+	availableStockOnHand: Float!
+	"""
+	Σ packs × cost price per pack of the matching lines
+	"""
+	totalValue: Float!
+	"""
+	The item's lines that match the query's filter. Every group on the page
+	is answered by one query.
+	"""
+	lines(
+		"""
+		Sort options (only first sort input is evaluated for this endpoint)
+		"""
+		sort: [StockLineSortInput!]
+	): StockLineConnector!
+}
+
+enum StockLineGroupSortFieldInput {
+	itemName
+	itemCode
+	lineCount
+	stockOnHand
+	availableStockOnHand
+	totalValue
+}
+
+input StockLineGroupSortInput {
+	"""
+	Sort query result by `key`
+	"""
+	key: StockLineGroupSortFieldInput!
+	"""
+	Sort query result is sorted descending or ascending (if not provided the default is
+	ascending)
+	"""
+	desc: Boolean
+}
+
+union StockLineGroupsResponse = StockLineGroupConnector
 
 type StockLineIsOnHold implements InsertOutboundShipmentLineErrorInterface & UpdateOutboundShipmentLineErrorInterface & InsertPrescriptionLineErrorInterface & UpdatePrescriptionLineErrorInterface {
 	description: String!
@@ -14009,7 +16153,7 @@ enum UniqueValueKey {
 	name
 }
 
-type UniqueValueViolation implements InsertLocationErrorInterface & UpdateLocationErrorInterface & UpdateSensorErrorInterface & UpsertItemVariantErrorInterface & InsertAssetCatalogueItemErrorInterface & InsertAssetLogReasonErrorInterface & InsertDemographicIndicatorErrorInterface & InsertDemographicProjectionErrorInterface & UpdateDemographicIndicatorErrorInterface & UpdateDemographicProjectionErrorInterface & UpsertCampaignErrorInterface & UpsertSiteErrorInterface & InsertAssetErrorInterface & UpdateAssetErrorInterface & InsertAssetLogErrorInterface {
+type UniqueValueViolation implements InsertLocationErrorInterface & UpdateLocationErrorInterface & UpdateSensorErrorInterface & UpsertItemVariantErrorInterface & InsertAssetCatalogueItemErrorInterface & InsertAssetLogReasonErrorInterface & InsertDemographicIndicatorErrorInterface & InsertDemographicProjectionErrorInterface & UpdateDemographicIndicatorErrorInterface & UpdateDemographicProjectionErrorInterface & UpsertCampaignErrorInterface & UpsertSiteErrorInterface & InsertCentralUnitErrorInterface & UpdateCentralUnitErrorInterface & CentralItemErrorInterface & CentralCategoryErrorInterface & CentralWarningErrorInterface & InsertCentralMasterListErrorInterface & UpdateCentralMasterListErrorInterface & InsertCentralNameErrorInterface & UpdateCentralNameErrorInterface & InsertCentralStoreErrorInterface & UpdateCentralStoreErrorInterface & SaveCentralUserErrorInterface & InsertCentralAbbreviationErrorInterface & UpdateCentralAbbreviationErrorInterface & InsertCentralCurrencyErrorInterface & UpdateCentralCurrencyErrorInterface & InsertCentralDiagnosisErrorInterface & UpdateCentralDiagnosisErrorInterface & InsertCentralLocationTypeErrorInterface & UpdateCentralLocationTypeErrorInterface & InsertCentralReasonOptionErrorInterface & UpdateCentralReasonOptionErrorInterface & InsertCentralVVMStatusErrorInterface & UpdateCentralVVMStatusErrorInterface & InsertAssetErrorInterface & UpdateAssetErrorInterface & InsertAssetLogErrorInterface {
 	description: String!
 	field: UniqueValueKey!
 }
@@ -14040,6 +16184,446 @@ input UpdateAssetInput {
 }
 
 union UpdateAssetResponse = UpdateAssetError | AssetNode
+
+type UpdateCentralAbbreviationError {
+	error: UpdateCentralAbbreviationErrorInterface!
+}
+
+interface UpdateCentralAbbreviationErrorInterface {
+	description: String!
+}
+
+"""
+A field left out keeps its saved value.
+"""
+input UpdateCentralAbbreviationInput {
+	id: String!
+	text: String
+	expansion: String
+}
+
+union UpdateCentralAbbreviationResponse = UpdateCentralAbbreviationError | CentralAbbreviationNode
+
+"""
+A field left out keeps its saved value.
+"""
+input UpdateCentralCategoryInput {
+	id: String!
+	name: String
+	description: NullableStringUpdate
+	parentId: NullableStringUpdate
+	"""
+	`true` deletes the category (it's kept, marked deleted); `false` brings it back.
+	"""
+	isDeleted: Boolean
+}
+
+type UpdateCentralCurrencyError {
+	error: UpdateCentralCurrencyErrorInterface!
+}
+
+interface UpdateCentralCurrencyErrorInterface {
+	description: String!
+}
+
+"""
+A field left out keeps its saved value.
+"""
+input UpdateCentralCurrencyInput {
+	id: String!
+	code: String
+	rate: Float
+	"""
+	Set, it takes the flag from the currency that had it. Cleared, it's refused: another
+	currency is made the home currency instead.
+	"""
+	isHomeCurrency: Boolean
+	"""
+	A currency is never deleted, as invoices and orders are valued in it: it's made inactive.
+	"""
+	isActive: Boolean
+}
+
+union UpdateCentralCurrencyResponse = UpdateCentralCurrencyError | CentralCurrencyNode
+
+type UpdateCentralDiagnosisError {
+	error: UpdateCentralDiagnosisErrorInterface!
+}
+
+interface UpdateCentralDiagnosisErrorInterface {
+	description: String!
+}
+
+"""
+A field left out keeps its saved value.
+"""
+input UpdateCentralDiagnosisInput {
+	id: String!
+	code: String
+	description: String
+	notes: NullableStringUpdate
+	"""
+	A diagnosis is made inactive by giving it a date that has passed.
+	"""
+	validTill: NullableDateUpdate
+}
+
+union UpdateCentralDiagnosisResponse = UpdateCentralDiagnosisError | CentralDiagnosisNode
+
+"""
+A field left out keeps its saved value. The item can't change.
+"""
+input UpdateCentralItemDirectionInput {
+	id: String!
+	directions: String
+	priority: Int
+}
+
+"""
+A field left out keeps its saved value. There's no `type`: it's set when the item is added.
+"""
+input UpdateCentralItemInput {
+	id: String!
+	code: String
+	name: String
+	unitId: NullableStringUpdate
+	defaultPackSize: Float
+	venCategory: VenCategoryType
+	strength: NullableStringUpdate
+	isVaccine: Boolean
+	vaccineDoses: Int
+	volumePerPack: Float
+	restrictedLocationTypeId: NullableStringUpdate
+	universalCode: NullableStringUpdate
+	"""
+	An item is never deleted, as stock and history refer to it: it's made inactive.
+	"""
+	isActive: Boolean
+}
+
+union UpdateCentralItemResponse = CentralItemError | CentralItemNode
+
+"""
+A field left out keeps its saved value. The item and store can't change.
+"""
+input UpdateCentralItemStoreJoinInput {
+	id: String!
+	defaultSellPricePerPack: Float
+	margin: Float
+	ignoreForOrders: Boolean
+	defaultLocationId: NullableStringUpdate
+}
+
+"""
+A field left out keeps its saved value. The item and warning can't change.
+"""
+input UpdateCentralItemWarningJoinInput {
+	id: String!
+	priority: Boolean
+}
+
+type UpdateCentralLocationTypeError {
+	error: UpdateCentralLocationTypeErrorInterface!
+}
+
+interface UpdateCentralLocationTypeErrorInterface {
+	description: String!
+}
+
+"""
+A field left out keeps its saved value.
+"""
+input UpdateCentralLocationTypeInput {
+	id: String!
+	code: String
+	name: String
+	minTemperature: Float
+	maxTemperature: Float
+}
+
+union UpdateCentralLocationTypeResponse = UpdateCentralLocationTypeError | CentralLocationTypeNode
+
+type UpdateCentralMasterListError {
+	error: UpdateCentralMasterListErrorInterface!
+}
+
+interface UpdateCentralMasterListErrorInterface {
+	description: String!
+}
+
+"""
+A field left out keeps its saved value. A program list's program fields are left as they are.
+"""
+input UpdateCentralMasterListInput {
+	id: String!
+	name: String
+	"""
+	Blank for none.
+	"""
+	code: String
+	description: String
+	"""
+	A master list is never deleted, as remote sites can't apply the delete: it's made
+	inactive.
+	"""
+	isActive: Boolean
+	isDefaultPriceList: Boolean
+	discountPercentage: NullableFloatUpdate
+}
+
+type UpdateCentralMasterListLineError {
+	error: UpdateCentralMasterListLineErrorInterface!
+}
+
+interface UpdateCentralMasterListLineErrorInterface {
+	description: String!
+}
+
+"""
+A field left out keeps its saved value. A line never moves to another list or item: it's
+deleted and another added.
+"""
+input UpdateCentralMasterListLineInput {
+	id: String!
+	pricePerUnit: NullableFloatUpdate
+}
+
+union UpdateCentralMasterListLineResponse = UpdateCentralMasterListLineError | CentralMasterListLineNode
+
+union UpdateCentralMasterListResponse = UpdateCentralMasterListError | CentralMasterListNode
+
+type UpdateCentralNameError {
+	error: UpdateCentralNameErrorInterface!
+}
+
+interface UpdateCentralNameErrorInterface {
+	description: String!
+}
+
+"""
+A field left out keeps its saved value. A store's name takes its code, name and type from the
+store; its other fields are changed here.
+"""
+input UpdateCentralNameInput {
+	id: String!
+	code: String
+	name: String
+	type: CentralNameType
+	isCustomer: Boolean
+	isSupplier: Boolean
+	isManufacturer: Boolean
+	isDonor: Boolean
+	onHold: Boolean
+	supplyingStoreId: NullableStringUpdate
+	currencyId: NullableStringUpdate
+	phone: NullableStringUpdate
+	chargeCode: NullableStringUpdate
+	comment: NullableStringUpdate
+	country: NullableStringUpdate
+	address1: NullableStringUpdate
+	address2: NullableStringUpdate
+	email: NullableStringUpdate
+	website: NullableStringUpdate
+	"""
+	JSON text.
+	"""
+	customData: NullableStringUpdate
+	hshCode: NullableStringUpdate
+	hshName: NullableStringUpdate
+	margin: NullableFloatUpdate
+	"""
+	0.1 or more.
+	"""
+	freightFactor: NullableFloatUpdate
+}
+
+union UpdateCentralNameResponse = UpdateCentralNameError | CentralNameNode
+
+"""
+A field left out keeps its saved value. A join's store and name never change.
+"""
+input UpdateCentralNameStoreJoinInput {
+	id: String!
+	nameIsCustomer: Boolean
+	nameIsSupplier: Boolean
+}
+
+type UpdateCentralReasonOptionError {
+	error: UpdateCentralReasonOptionErrorInterface!
+}
+
+interface UpdateCentralReasonOptionErrorInterface {
+	description: String!
+}
+
+"""
+A field left out keeps its saved value.
+"""
+input UpdateCentralReasonOptionInput {
+	id: String!
+	type: ReasonOptionNodeType
+	reason: String
+	"""
+	A reason is never deleted, as remote sites can't apply a delete and history refers to it:
+	it's made inactive.
+	"""
+	isActive: Boolean
+}
+
+union UpdateCentralReasonOptionResponse = UpdateCentralReasonOptionError | CentralReasonOptionNode
+
+type UpdateCentralStoreError {
+	error: UpdateCentralStoreErrorInterface!
+}
+
+interface UpdateCentralStoreErrorInterface {
+	description: String!
+}
+
+"""
+A field left out keeps its saved value.
+"""
+input UpdateCentralStoreInput {
+	id: String!
+	"""
+	Changes the store's name's code too.
+	"""
+	code: String
+	name: String
+	"""
+	Moves the store to another site, as `assignStoresToSite` does.
+	"""
+	siteId: Int
+	storeMode: CentralStoreMode
+	"""
+	A store is never deleted: it's disabled.
+	"""
+	isDisabled: Boolean
+	supplyingStoreId: NullableStringUpdate
+}
+
+type UpdateCentralStorePreferencesError {
+	error: UpdateCentralStorePreferencesErrorInterface!
+}
+
+interface UpdateCentralStorePreferencesErrorInterface {
+	description: String!
+}
+
+"""
+A field left out keeps its saved value.
+"""
+input UpdateCentralStorePreferencesInput {
+	"""
+	The store whose preferences these are.
+	"""
+	storeId: String!
+	packToOne: Boolean
+	responseRequisitionRequiresAuthorisation: Boolean
+	requestRequisitionRequiresAuthorisation: Boolean
+	omProgramModule: Boolean
+	vaccineModule: Boolean
+	issueInForeignCurrency: Boolean
+	"""
+	1 or more.
+	"""
+	monthlyConsumptionLookBackPeriod: Float
+	"""
+	Not negative, as each month count below.
+	"""
+	monthsLeadTime: Float
+	monthsOverstock: Float
+	monthsUnderstock: Float
+	monthsItemsExpire: Float
+	stocktakeFrequency: Float
+	extraFieldsInRequisition: Boolean
+	keepRequisitionLinesWithZeroRequestedQuantityOnFinalised: Boolean
+	useConsumptionAndStockFromCustomersForInternalOrders: Boolean
+	manuallyLinkInternalOrderToInboundShipment: Boolean
+	editPrescribedQuantityOnPrescription: Boolean
+}
+
+union UpdateCentralStorePreferencesResponse = UpdateCentralStorePreferencesError | CentralStorePreferenceNode
+
+union UpdateCentralStoreResponse = UpdateCentralStoreError | CentralStoreNode
+
+type UpdateCentralUnitError {
+	error: UpdateCentralUnitErrorInterface!
+}
+
+interface UpdateCentralUnitErrorInterface {
+	description: String!
+}
+
+"""
+A field left out keeps its saved value.
+"""
+input UpdateCentralUnitInput {
+	id: String!
+	name: String
+	description: NullableStringUpdate
+	index: Int
+	"""
+	A unit is never deleted, as items and history refer to it: it's made inactive.
+	"""
+	isActive: Boolean
+}
+
+union UpdateCentralUnitResponse = UpdateCentralUnitError | CentralUnitNode
+
+"""
+A field left out keeps its saved value. The password is set with `setUserPassword`.
+"""
+input UpdateCentralUserInput {
+	id: String!
+	username: String
+	email: NullableStringUpdate
+	language: LanguageTypeNode
+	firstName: NullableStringUpdate
+	lastName: NullableStringUpdate
+	phoneNumber: NullableStringUpdate
+	jobTitle: NullableStringUpdate
+	"""
+	An inactive user can't log in, and their open sessions end. This is how a user is
+	removed: they stay on what refers to them.
+	"""
+	isActive: Boolean
+}
+
+type UpdateCentralVVMStatusError {
+	error: UpdateCentralVVMStatusErrorInterface!
+}
+
+interface UpdateCentralVVMStatusErrorInterface {
+	description: String!
+}
+
+"""
+A field left out keeps its saved value.
+"""
+input UpdateCentralVVMStatusInput {
+	id: String!
+	description: String
+	code: String
+	priority: Int
+	unusable: Boolean
+	reasonId: NullableStringUpdate
+	"""
+	A VVM status is never deleted, as stock and its history refer to it: it's made inactive.
+	"""
+	isActive: Boolean
+}
+
+union UpdateCentralVVMStatusResponse = UpdateCentralVVMStatusError | CentralVVMStatusNode
+
+"""
+A field left out keeps its saved value.
+"""
+input UpdateCentralWarningInput {
+	id: String!
+	code: String
+	warningText: String
+}
 
 input UpdateContactTraceInput {
 	"""
@@ -15590,6 +18174,8 @@ input UpsertPreferencesInput {
 	canCreateInternalOrderFromARequisition: [BoolStorePrefInput!]
 	selectDestinationStoreForAnInternalOrder: [BoolStorePrefInput!]
 	canChangeTargetMonthsOfStock: [BoolStorePrefInput!]
+	showActivityInInternalOrders: [BoolStorePrefInput!]
+	showForecastingInInternalOrders: [BoolStorePrefInput!]
 	externalInboundShipmentLinesMustBeAuthorised: [BoolStorePrefInput!]
 	numberOfMonthsToCheckForConsumptionWhenCalculatingOutOfStockProducts: [IntegerStorePrefInput!]
 	numberOfMonthsThresholdToShowLowStockAlertsForProducts: [FloatStorePrefInput!]

@@ -1,0 +1,70 @@
+# Configure › Master data › Reasons — the reasons a user picks from when stock
+# is adjusted, returned, wasted or differs from what was expected, each kept
+# under the kind of event it explains (`type`). Every reason comes back,
+# inactive ones too: a reason is never deleted, only made inactive.
+#
+# `storeId` is the entered store: it authorises the call (EDIT_CENTRAL_DATA in
+# that store) and scopes nothing.
+query centralReasonOptions($storeId: String!) {
+  centralServer {
+    reasonOption {
+      reasonOptions(storeId: $storeId) {
+        totalCount
+        nodes {
+          id
+          type
+          reason
+          isActive
+        }
+      }
+    }
+  }
+}
+
+# Add a reason. The id is client-supplied (a fresh uuid). A rejection's
+# `__typename` names the rule it broke (reasonEditor.ts maps it).
+mutation insertCentralReasonOption(
+  $storeId: String!
+  $input: InsertCentralReasonOptionInput!
+) {
+  centralServer {
+    reasonOption {
+      insertReasonOption(storeId: $storeId, input: $input) {
+        __typename
+        ... on CentralReasonOptionNode {
+          id
+        }
+        ... on InsertCentralReasonOptionError {
+          error {
+            __typename
+            description
+          }
+        }
+      }
+    }
+  }
+}
+
+# Change a reason. A field left out keeps its saved value, so the same
+# mutation rewords a reason, moves it to another type, or makes it inactive.
+mutation updateCentralReasonOption(
+  $storeId: String!
+  $input: UpdateCentralReasonOptionInput!
+) {
+  centralServer {
+    reasonOption {
+      updateReasonOption(storeId: $storeId, input: $input) {
+        __typename
+        ... on CentralReasonOptionNode {
+          id
+        }
+        ... on UpdateCentralReasonOptionError {
+          error {
+            __typename
+            description
+          }
+        }
+      }
+    }
+  }
+}

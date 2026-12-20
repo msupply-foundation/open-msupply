@@ -22,7 +22,7 @@ describe('sectionIconForPath', () => {
   it('gives a section landing screen its own glyph', () => {
     // Home IS the store root, so its path — and its key here — is ''.
     expect(sectionIconForPath('')).toBe(HomeIcon);
-    expect(sectionIconForPath('settings')).toBe(SettingsIcon);
+    expect(sectionIconForPath('configure')).toBe(SettingsIcon);
   });
 
   it("gives a child destination its GROUP's glyph, not its own", () => {

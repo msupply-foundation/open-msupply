@@ -1,0 +1,262 @@
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+
+// The Configure registry (#3326): who is offered which page, which groups the
+// index shows, what a page's URL does, and where each old address lands. The
+// gates read store context and server info; the tests drive those directly.
+const state = {
+  vaccineModule: false,
+  central: false,
+  standalone: false,
+  permissions: new Set<string>(),
+};
+
+vi.mock('@/store/storeContext', () => ({
+  isDispensary: () => false,
+  hasProgramModule: () => false,
+  hasVaccineModule: () => state.vaccineModule,
+  hasPermission: (permission: string) => state.permissions.has(permission),
+}));
+vi.mock('@/api/serverInfo', () => ({
+  isCentralServer: () => state.central,
+  isCentralStandalone: () => state.standalone,
+}));
+vi.mock('@/plugins/pluginPages', () => ({
+  pluginRouteAccess: () => undefined,
+}));
+
+import { CONFIGURE_LEGACY_PATHS } from '@/nav/navConfig';
+import { visibleSections } from '@/sections/settings/sectionVisibility';
+import {
+  CONFIGURE_PAGES,
+  CONFIGURE_REDIRECTS,
+  offeredGroups,
+  offeredPages,
+  pageAccess,
+  pageForPath,
+  type ConfigurePage,
+} from './configurePages';
+
+beforeEach(() => {
+  state.vaccineModule = false;
+  state.central = false;
+  state.standalone = false;
+  state.permissions = new Set();
+});
+
+const offered = () => offeredPages().map(page => page.slug);
+const page = (slug: string): ConfigurePage => {
+  const found = CONFIGURE_PAGES.find(entry => entry.slug === slug);
+  if (!found) throw new Error(`no page ${slug}`);
+  return found;
+};
+
+const CENTRAL_RECORD_PAGES = [
+  'abbreviations',
+  'currencies',
+  'customers-suppliers',
+  'diagnoses',
+  'item-categories',
+  'item-warnings',
+  'items',
+  'location-types',
+  'master-lists',
+  'reasons',
+  'units',
+  'vvm-statuses',
+];
+
+describe('the registry', () => {
+  it('has one entry per slug', () => {
+    const slugs = CONFIGURE_PAGES.map(entry => entry.slug);
+    expect(new Set(slugs).size).toBe(slugs.length);
+  });
+
+  it('lists the groups in index order', () => {
+    state.central = true;
+    state.standalone = true;
+    state.vaccineModule = true;
+    state.permissions = new Set(['SERVER_ADMIN', 'EDIT_CENTRAL_DATA']);
+    expect(offeredGroups().map(entry => entry.group)).toEqual([
+      'you-and-your-device',
+      'this-server',
+      'store',
+      'all-stores',
+      'master-data',
+      'access',
+    ]);
+  });
+});
+
+describe('who sees which page', () => {
+  it('offers a store user on a remote site only Preferences and Devices', () => {
+    expect(offered()).toEqual(['preferences', 'devices']);
+    expect(offeredGroups().map(entry => entry.group)).toEqual([
+      'you-and-your-device',
+    ]);
+  });
+
+  it('keeps the Settings sections exactly as sectionVisibility had them', () => {
+    const SECTION_PAGE = {
+      'display-settings': 'preferences',
+      synchronisation: 'sync',
+      support: 'backups-support',
+      devices: 'devices',
+      configuration: 'configuration',
+      'health-supply-hub': 'health-supply-hub',
+    } as const;
+    for (const centralServer of [false, true])
+      for (const serverAdmin of [false, true]) {
+        state.central = centralServer;
+        state.permissions = new Set(serverAdmin ? ['SERVER_ADMIN'] : []);
+        const settingsPages = offered().filter(slug =>
+          Object.values<string>(SECTION_PAGE).includes(slug)
+        );
+        expect([...settingsPages].sort()).toEqual(
+          visibleSections({ centralServer, serverAdmin })
+            .map(section => SECTION_PAGE[section])
+            .sort()
+        );
+      }
+  });
+
+  it('keeps the old Manage and Programs gates for the pages that moved in', () => {
+    // Any user of a central server: what Manage offered without admin.
+    state.central = true;
+    expect(offered()).toEqual(
+      expect.arrayContaining(['stores', 'general', 'activities'])
+    );
+    expect(offered()).not.toContain('sites');
+    expect(offered()).not.toContain('immunisations');
+
+    // The vaccine module adds Immunisations and Indicators; Equipment also
+    // needs its read permission.
+    state.vaccineModule = true;
+    expect(offered()).toEqual(
+      expect.arrayContaining(['immunisations', 'indicators-demographics'])
+    );
+    expect(offered()).not.toContain('equipment');
+    state.permissions = new Set(['ASSET_QUERY']);
+    expect(offered()).toContain('equipment');
+
+    // Server admin: the admin-only pages; Import and export also standalone.
+    state.permissions = new Set(['SERVER_ADMIN']);
+    expect(offered()).toEqual(
+      expect.arrayContaining([
+        'custom-fields',
+        'plugins',
+        'reports',
+        'sync-message',
+        'help-documents',
+        'sites',
+      ])
+    );
+    expect(offered()).not.toContain('import-export');
+    state.standalone = true;
+    expect(offered()).toContain('import-export');
+  });
+
+  it('offers the central-record pages only on a standalone central server, with EDIT_CENTRAL_DATA', () => {
+    state.central = true;
+    state.permissions = new Set(['EDIT_CENTRAL_DATA', 'SERVER_ADMIN']);
+    for (const slug of CENTRAL_RECORD_PAGES)
+      expect(offered()).not.toContain(slug);
+
+    state.standalone = true;
+    expect(offered()).toEqual(expect.arrayContaining(CENTRAL_RECORD_PAGES));
+
+    state.permissions = new Set(['SERVER_ADMIN']);
+    for (const slug of CENTRAL_RECORD_PAGES)
+      expect(offered()).not.toContain(slug);
+  });
+
+  it('offers Users only with EDIT_CENTRAL_DATA AND server admin', () => {
+    state.central = true;
+    state.standalone = true;
+    state.permissions = new Set(['EDIT_CENTRAL_DATA']);
+    expect(offered()).not.toContain('users');
+    state.permissions = new Set(['SERVER_ADMIN']);
+    expect(offered()).not.toContain('users');
+    state.permissions = new Set(['EDIT_CENTRAL_DATA', 'SERVER_ADMIN']);
+    expect(offered()).toContain('users');
+  });
+
+  it('leaves out a group none of whose pages are offered', () => {
+    state.central = true;
+    state.standalone = true;
+    // No permissions: Access (Users, Sites) has nothing to show.
+    const groups = offeredGroups().map(entry => entry.group);
+    expect(groups).not.toContain('access');
+    expect(groups).toContain('store');
+  });
+});
+
+describe("a page's URL", () => {
+  it('finds the page under configure/<slug>, records beneath it included', () => {
+    expect(pageForPath('configure/units')?.slug).toBe('units');
+    expect(pageForPath('configure/immunisations/prog-1')?.slug).toBe(
+      'immunisations'
+    );
+    expect(pageForPath('configure/nope')).toBeUndefined();
+    expect(pageForPath('manage/units')).toBeUndefined();
+  });
+
+  it('is blocked when a capability gate fails, denied when only the permission is missing', () => {
+    expect(pageAccess(page('units')).kind).toBe('blocked');
+    expect(pageAccess(page('preferences')).kind).toBe('ok');
+    expect(pageAccess(page('sync')).kind).toBe('denied');
+    state.central = true;
+    state.vaccineModule = true;
+    expect(pageAccess(page('equipment')).kind).toBe('denied');
+    state.permissions = new Set(['ASSET_QUERY']);
+    expect(pageAccess(page('equipment')).kind).toBe('ok');
+  });
+});
+
+describe('old addresses', () => {
+  const target = (from: string) =>
+    CONFIGURE_REDIRECTS.find(redirect => redirect.from === from)?.to;
+
+  it('sends each old Settings, Manage and Programs page to its Configure page', () => {
+    expect(target('settings')).toBe('preferences');
+    expect(target('settings/test-scanner')).toBe('devices/test-scanner');
+    expect(target('manage/stores')).toBe('stores');
+    expect(target('manage/global-preferences')).toBe('general');
+    expect(target('manage/campaigns')).toBe('activities');
+    expect(target('manage/equipment')).toBe('equipment');
+    expect(target('manage/central-data')).toBe('import-export');
+    expect(target('manage/reports')).toBe('reports');
+    expect(target('manage/sites')).toBe('sites');
+    expect(target('programs/immunisations')).toBe('immunisations');
+  });
+
+  it('covers every page the old menu had under Manage and Programs', () => {
+    const oldManage = [
+      'stores',
+      'indicators-demographics',
+      'global-preferences',
+      'equipment',
+      'campaigns',
+      'custom-fields',
+      'sites',
+      'central-data',
+      'reports',
+      'sync-message',
+      'plugins',
+      'help-documents',
+    ].map(path => `manage/${path}`);
+    for (const from of [...oldManage, 'programs/immunisations', 'settings'])
+      expect(target(from)).toBeDefined();
+  });
+
+  it('only redirects from addresses plugin validation reserves', () => {
+    for (const redirect of CONFIGURE_REDIRECTS)
+      expect(CONFIGURE_LEGACY_PATHS).toContain(redirect.from.split('/')[0]);
+  });
+
+  it('puts the more specific address first', () => {
+    const from = CONFIGURE_REDIRECTS.map(redirect => redirect.from);
+    expect(from.indexOf('settings/test-scanner')).toBeLessThan(
+      from.indexOf('settings')
+    );
+  });
+});

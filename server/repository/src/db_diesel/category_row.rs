@@ -1,7 +1,7 @@
 use super::item_link_row::item_link;
 use crate::{
     ChangelogRepository, ChangelogSyncType, Delete, RowActionType, SourceSiteId, StorageConnection,
-    Upsert, item_row::item, repository_error::RepositoryError,
+    Upsert, item_row::item, lower, repository_error::RepositoryError, trim, trim_spaces,
 };
 use chrono::NaiveDateTime;
 use diesel::prelude::*;
@@ -32,6 +32,8 @@ allow_tables_to_appear_in_same_query!(category, item);
     serde::Deserialize,
 )]
 #[diesel(table_name = category)]
+// So a save can clear the description or parent, or bring a deleted category back.
+#[diesel(treat_none_as_null = true)]
 pub struct CategoryRow {
     pub id: String,
     pub name: String,
@@ -80,6 +82,24 @@ impl<'a> CategoryRowRepository<'a> {
             .first(self.connection.lock().connection())
             .optional()?;
         Ok(result)
+    }
+
+    /// Deleted ones too, by name then id.
+    pub fn find_all(&self) -> Result<Vec<CategoryRow>, RepositoryError> {
+        Ok(category::table
+            .order((category::name.asc(), category::id.asc()))
+            .load(self.connection.lock().connection())?)
+    }
+
+    /// Deleted ones too, in any letter case. Spaces around either name don't count.
+    pub fn find_by_trimmed_name_any_case(
+        &self,
+        category_name: &str,
+    ) -> Result<Vec<CategoryRow>, RepositoryError> {
+        Ok(category::table
+            .filter(lower(trim(category::name)).eq(lower(trim_spaces(category_name))))
+            .order(category::id.asc())
+            .load(self.connection.lock().connection())?)
     }
 
     pub fn check_exists_by_id(&self, record_id: &str) -> Result<bool, RepositoryError> {

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { dispensingHref, storeHomeHref } from './legacyPaths';
+import { configureHref, dispensingHref, storeHomeHref } from './legacyPaths';
 
 // The dispensing vertical's pre-#551 address, answered with its current one.
 describe('dispensingHref', () => {
@@ -54,7 +54,8 @@ describe('dispensingHref', () => {
   });
 });
 
-// Home's pre-move address (`/{storeId}/dashboard`), answered with the store root.
+// Home's pre-move address (`/{storeId}/dashboard`), answered with the store
+// root.
 describe('storeHomeHref', () => {
   it('sends the legacy dashboard address to the store root', () => {
     expect(storeHomeHref('store-1')).toBe('/store-1');
@@ -64,5 +65,23 @@ describe('storeHomeHref', () => {
     expect(
       storeHomeHref('store-1', { search: '?tab=stock', hash: '#top' })
     ).toBe('/store-1?tab=stock#top');
+  });
+});
+
+// Settings, Manage and Programs › Immunisations moved into Configure (#3326).
+describe('configureHref', () => {
+  it('sends an old page to its Configure page', () => {
+    expect(configureHref('store-1', 'stores')).toBe(
+      '/store-1/configure/stores'
+    );
+  });
+
+  it('carries a record id and the query across', () => {
+    expect(
+      configureHref('store-1', 'immunisations', 'prog-1', {
+        search: '?sort=name',
+        hash: '#top',
+      })
+    ).toBe('/store-1/configure/immunisations/prog-1?sort=name#top');
   });
 });
