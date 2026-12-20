@@ -86,7 +86,7 @@ export const StorePageFrame = (props: {
     navigate(`${location.pathname}${storeQuery(id, params.storeId)}`);
 
   return (
-    <ConfigurePageFrame title={props.title} scope={t('configure.store.scope')}>
+    <ConfigurePageFrame title={props.title}>
       <DetailCanvas scroll>
         <HStack gap="md" align="end" wrap>
           <StoreSearch

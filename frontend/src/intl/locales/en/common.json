@@ -696,7 +696,6 @@
   "configure.store.gps-location": "GPS location",
   "configure.store.other-store": "You are changing the settings of {{store}}, not of the store you are signed in to.",
   "configure.store.picker": "Store",
-  "configure.store.scope": "This store only: the one chosen below",
   "configure.users.add": "Add user",
   "configure.users.confirm-password": "Type the password again",
   "configure.users.copy": "Copy",
