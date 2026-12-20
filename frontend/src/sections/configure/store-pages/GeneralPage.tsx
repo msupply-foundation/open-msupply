@@ -7,11 +7,15 @@ import {
   CentralStore,
   CentralStores,
 } from '../store-records/storeRecords.generated';
-import { GeneralCard } from '../store-records/GeneralCard';
+import { createGeneralEditor, GeneralCard } from '../store-records/GeneralCard';
 import { StorePageFrame, type ConfiguredStore } from './StorePageFrame';
-import { StorePropertiesCard } from './StorePropertiesCard';
+import {
+  createStorePropertiesEditor,
+  StorePropertiesCard,
+} from './StorePropertiesCard';
 import {
   createStorePreferences,
+  createStorePreferencesEditor,
   StorePreferencesCard,
 } from './StorePreferencesCard';
 import { GENERAL_PREFERENCE_CARDS } from './storePages';
@@ -23,20 +27,35 @@ import { GENERAL_PREFERENCE_CARDS } from './storePages';
  */
 const GeneralPage: Component = () => (
   <StorePageFrame title={t('label.general')}>
-    {store => {
+    {(store, edit) => {
+      const record = createStoreRecord(store);
+      const properties = createStorePropertiesEditor(store);
       const preferences = createStorePreferences(store);
+      const editor = createStorePreferencesEditor(store, preferences);
+      edit.setSections([
+        record.editor.section,
+        properties.section,
+        editor.section,
+      ]);
       return (
         <>
-          <Show when={capabilityPasses('standaloneCentralData')}>
-            <StoreRecordCard store={store} />
+          <Show when={record.store()}>
+            {saved => (
+              <GeneralCard
+                storeId={store.signedInStoreId}
+                store={saved()}
+                stores={record.stores()}
+                editor={record.editor}
+              />
+            )}
           </Show>
-          <StorePropertiesCard store={store} />
+          <StorePropertiesCard editor={properties} />
           <For each={GENERAL_PREFERENCE_CARDS}>
             {layout => (
               <StorePreferencesCard
-                store={store}
                 layout={layout}
                 resource={preferences}
+                editor={editor}
               />
             )}
           </For>
@@ -47,10 +66,14 @@ const GeneralPage: Component = () => (
 );
 
 /** The store's own record, as Stores keeps it: read and saved through the
- *  independent central's store API. */
-const StoreRecordCard = (props: { store: ConfiguredStore }) => {
+ *  independent central's store API, so read only there. */
+const createStoreRecord = (store: ConfiguredStore) => {
+  const standalone = () => capabilityPasses('standaloneCentralData');
   const [recordData, { mutate }] = createResource(
-    () => ({ storeId: props.store.signedInStoreId, id: props.store.id }),
+    () =>
+      standalone()
+        ? { storeId: store.signedInStoreId, id: store.id }
+        : undefined,
     async variables => {
       const result = await graphqlFetch(CentralStore, variables);
       return result.kind === 'success'
@@ -60,7 +83,7 @@ const StoreRecordCard = (props: { store: ConfiguredStore }) => {
   );
   // Every store, for the supplying-store picker.
   const [storesData] = createResource(
-    () => props.store.signedInStoreId,
+    () => (standalone() ? store.signedInStoreId : undefined),
     async storeId => {
       const result = await graphqlFetch(CentralStores, { storeId });
       return result.kind === 'success'
@@ -68,18 +91,16 @@ const StoreRecordCard = (props: { store: ConfiguredStore }) => {
         : undefined;
     }
   );
-  return (
-    <Show when={gated(recordData) ?? undefined}>
-      {record => (
-        <GeneralCard
-          storeId={props.store.signedInStoreId}
-          store={record()}
-          stores={gated(storesData) ?? []}
-          onSaved={saved => mutate(saved)}
-        />
-      )}
-    </Show>
-  );
+  const saved = () => gated(recordData) ?? undefined;
+  return {
+    store: saved,
+    stores: () => gated(storesData) ?? [],
+    editor: createGeneralEditor({
+      storeId: store.signedInStoreId,
+      store: saved,
+      onSaved: next => mutate(next),
+    }),
+  };
 };
 
 export default GeneralPage;

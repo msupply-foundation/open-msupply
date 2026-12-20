@@ -1,4 +1,4 @@
-import { createSignal, Show, untrack, type JSX } from 'solid-js';
+import { createSignal, Show, type JSX } from 'solid-js';
 import { graphqlFetch } from '@/api/graphql';
 import { t } from '@/intl';
 import { NumberField } from '@/ui/elements/inputs/NumberField';
@@ -17,42 +17,38 @@ import {
   type PreferencesDraft,
   type StorePreferences,
 } from './preferencesEditor';
-import { EditableCard } from './EditableCard';
+import { StoreSectionCard } from '../store-pages/StoreSectionCard';
+import type { SectionEditor } from '../store-pages/pageEdit';
 
 /*
  * The store page's legacy store preferences (the 17 of the store_preference
  * row legacy mSupply used to own), in the groups the Configure prototype puts
  * them in (its NOTES.md, "Store settings set in mSupply"): Features, Ordering,
  * Stock & stocktakes, Shipments & returns, Dispensing. Each group is its own
- * panel with its own Edit and Save. Switches are toggles, month counts are
- * number fields; each row says what it does under it.
+ * section of its page, opened and saved by the page's Edit and Save.
+ * Switches are toggles, month counts are number fields; each row says what
+ * it does under it.
  *
  * Each panel's rows are written out: no rows rendered from a list.
  */
 
-interface PreferenceCardProps {
+/** One store's legacy preferences, edited by its page's Edit, Save and
+ *  Cancel: the draft while open, the save, and the message a rule put beside
+ *  a field or in a section's banner. */
+export const createPreferencesEditor = (props: {
   /** The store the admin is signed in to: it authorises the save. */
   storeId: string;
   /** The store whose preferences these are. */
   forStoreId: string;
-  preferences: StorePreferences;
+  /** The saved preferences; undefined until read. */
+  preferences: () => StorePreferences | undefined;
   onSaved: (preferences: StorePreferences) => void;
-  /** The card's title, where the page it is on gives it a better one than
-   *  its group's name. */
-  title?: string;
-}
-
-/** One panel's edit state: its draft while open, the save, and the message a
- *  rule put beside a field or in the banner. */
-const createPreferencesEditor = (props: PreferenceCardProps) => {
+}) => {
   // undefined = viewing; a draft = editing.
   const [draft, setDraft] = createSignal<PreferencesDraft>();
-  // The preferences as they were when Edit opened this panel. The save sends
-  // what differs from these, not from the latest saved: another panel saved
-  // meanwhile must not be undone by this one's stale copy of its fields.
-  const [base, setBase] = createSignal<StorePreferences>(
-    untrack(() => props.preferences)
-  );
+  // The preferences as they were when the page opened. The save sends what
+  // differs from these, not from the latest saved.
+  const [base, setBase] = createSignal<StorePreferences>();
   const [saving, setSaving] = createSignal(false);
   const [error, setError] = createSignal<
     { field: PreferenceField | 'form'; message: string } | undefined
@@ -67,10 +63,6 @@ const createPreferencesEditor = (props: PreferenceCardProps) => {
     const field = error()?.field;
     if (field && field !== 'form' && field in patch) setError(undefined);
   };
-
-  /** The value a row shows: the draft's while editing, else the saved one. */
-  const value = <K extends PreferenceField>(key: K): PreferencesDraft[K] =>
-    (draft() ?? props.preferences)[key];
 
   const show = (outcome: SaveOutcome<PreferenceField>) => {
     switch (outcome.kind) {
@@ -91,68 +83,91 @@ const createPreferencesEditor = (props: PreferenceCardProps) => {
     }
   };
 
-  const save = async () => {
+  const changed = () => {
     const current = draft();
-    if (saving() || !current) return;
+    const from = base();
+    return !!current && !!from && preferencesChanged(from, current);
+  };
+
+  const save = async (): Promise<boolean> => {
+    const current = draft();
+    const from = base();
+    if (saving() || !current || !from) return false;
     setSaving(true);
     setError(undefined);
     const result = await graphqlFetch(UpdateCentralStorePreferences, {
       storeId: props.storeId,
-      input: preferencesInput(props.forStoreId, base(), current),
+      input: preferencesInput(props.forStoreId, from, current),
     });
     setSaving(false);
     const saved = savedPreferences(result);
     if (saved) props.onSaved(saved);
-    show(preferencesOutcome(result));
+    const outcome = preferencesOutcome(result);
+    show(outcome);
+    return outcome.kind === 'saved';
   };
 
-  return {
-    editing: () => draft() !== undefined,
-    saving,
-    value,
-    update,
-    errorOn,
-    canSave: () => {
-      const current = draft();
-      return !!current && preferencesChanged(base(), current);
-    },
-    edit: () => {
+  const section: SectionEditor = {
+    open: () => {
+      const saved = props.preferences();
+      if (!saved) return;
       setError(undefined);
-      setBase(props.preferences);
-      setDraft(draftFromPreferences(props.preferences));
+      setBase(saved);
+      setDraft(draftFromPreferences(saved));
     },
-    cancel: () => {
+    close: () => {
       setError(undefined);
       setDraft(undefined);
     },
-    save: () => void save(),
+    changed,
+    valid: () => true,
+    save,
+    editable: () => props.preferences() !== undefined,
+  };
+
+  return {
+    draft,
+    editing: () => draft() !== undefined,
+    saving,
+    update,
+    errorOn,
+    section,
   };
 };
 
-type PreferencesEditor = ReturnType<typeof createPreferencesEditor>;
+export type PreferencesEditor = ReturnType<typeof createPreferencesEditor>;
 
-/** A group's panel: EditableCard wired to its editor, around its rows. */
+interface PreferenceCardProps {
+  /** The store's saved preferences, as its page read them. */
+  preferences: StorePreferences;
+  editor: PreferencesEditor;
+  /** The card's title, where the page it is on gives it a better one than
+   *  its group's name. */
+  title?: string;
+}
+
+/** The value a row shows: the draft's while editing, else the saved one. */
+const valueOf = <K extends PreferenceField>(
+  props: PreferenceCardProps,
+  key: K
+): PreferencesDraft[K] => (props.editor.draft() ?? props.preferences)[key];
+
+/** A group's panel: a page section around its rows. */
 const PreferencePanel = (props: {
   title: string;
   testId: string;
   editor: PreferencesEditor;
   children: JSX.Element;
 }) => (
-  <EditableCard
+  <StoreSectionCard
     title={props.title}
     testId={props.testId}
-    editing={props.editor.editing()}
-    saving={props.editor.saving()}
-    canSave={props.editor.canSave()}
     error={props.editor.errorOn('form')}
-    onEdit={props.editor.edit}
-    onCancel={props.editor.cancel}
-    onSave={props.editor.save}
   >
     <PropertyList editing={props.editor.editing()}>
       {props.children}
     </PropertyList>
-  </EditableCard>
+  </StoreSectionCard>
 );
 
 /** An on/off preference: On or Off, or a switch while editing. */
@@ -222,89 +237,88 @@ const MonthsRow = (props: {
 );
 
 export const FeaturesCard = (props: PreferenceCardProps) => {
-  const editor = createPreferencesEditor(props);
   return (
     <PreferencePanel
       title={props.title ?? t('configure.store-records.group.features')}
       testId="store-features-card"
-      editor={editor}
+      editor={props.editor}
     >
       <ToggleRow
         label={t('configure.store-records.pref.programs')}
         help={t('configure.store-records.pref.programs-help')}
         testId="store-pref-programs"
-        editing={editor.editing()}
-        disabled={editor.saving()}
-        value={editor.value('omProgramModule')}
-        onChange={omProgramModule => editor.update({ omProgramModule })}
+        editing={props.editor.editing()}
+        disabled={props.editor.saving()}
+        value={valueOf(props, 'omProgramModule')}
+        onChange={omProgramModule => props.editor.update({ omProgramModule })}
       />
       <ToggleRow
         label={t('configure.store-records.pref.vaccines')}
         help={t('configure.store-records.pref.vaccines-help')}
         testId="store-pref-vaccines"
-        editing={editor.editing()}
-        disabled={editor.saving()}
-        value={editor.value('vaccineModule')}
-        onChange={vaccineModule => editor.update({ vaccineModule })}
+        editing={props.editor.editing()}
+        disabled={props.editor.saving()}
+        value={valueOf(props, 'vaccineModule')}
+        onChange={vaccineModule => props.editor.update({ vaccineModule })}
       />
     </PreferencePanel>
   );
 };
 
 export const OrderingCard = (props: PreferenceCardProps) => {
-  const editor = createPreferencesEditor(props);
   return (
     <PreferencePanel
       title={props.title ?? t('title.ordering')}
       testId="store-ordering-card"
-      editor={editor}
+      editor={props.editor}
     >
       <ToggleRow
         label={t('configure.store-records.pref.authorise-internal-orders')}
         help={t('configure.store-records.pref.authorise-internal-orders-help')}
         testId="store-pref-authorise-internal-orders"
-        editing={editor.editing()}
-        disabled={editor.saving()}
-        value={editor.value('requestRequisitionRequiresAuthorisation')}
+        editing={props.editor.editing()}
+        disabled={props.editor.saving()}
+        value={valueOf(props, 'requestRequisitionRequiresAuthorisation')}
         onChange={requestRequisitionRequiresAuthorisation =>
-          editor.update({ requestRequisitionRequiresAuthorisation })
+          props.editor.update({ requestRequisitionRequiresAuthorisation })
         }
       />
       <ToggleRow
         label={t('configure.store-records.pref.authorise-requisitions')}
         help={t('configure.store-records.pref.authorise-requisitions-help')}
         testId="store-pref-authorise-requisitions"
-        editing={editor.editing()}
-        disabled={editor.saving()}
-        value={editor.value('responseRequisitionRequiresAuthorisation')}
+        editing={props.editor.editing()}
+        disabled={props.editor.saving()}
+        value={valueOf(props, 'responseRequisitionRequiresAuthorisation')}
         onChange={responseRequisitionRequiresAuthorisation =>
-          editor.update({ responseRequisitionRequiresAuthorisation })
+          props.editor.update({ responseRequisitionRequiresAuthorisation })
         }
       />
       <MonthsRow
         label={t('configure.store-records.pref.look-back')}
         help={t('configure.store-records.pref.look-back-help')}
         testId="store-pref-look-back"
-        editing={editor.editing()}
-        disabled={editor.saving()}
+        editing={props.editor.editing()}
+        disabled={props.editor.saving()}
         min={1}
-        value={editor.value('monthlyConsumptionLookBackPeriod')}
-        error={editor.errorOn('monthlyConsumptionLookBackPeriod')}
+        value={valueOf(props, 'monthlyConsumptionLookBackPeriod')}
+        error={props.editor.errorOn('monthlyConsumptionLookBackPeriod')}
         onChange={monthlyConsumptionLookBackPeriod =>
-          editor.update({ monthlyConsumptionLookBackPeriod })
+          props.editor.update({ monthlyConsumptionLookBackPeriod })
         }
       />
       <ToggleRow
         label={t('configure.store-records.pref.customers-stock')}
         help={t('configure.store-records.pref.customers-stock-help')}
         testId="store-pref-customers-stock"
-        editing={editor.editing()}
-        disabled={editor.saving()}
-        value={editor.value(
+        editing={props.editor.editing()}
+        disabled={props.editor.saving()}
+        value={valueOf(
+          props,
           'useConsumptionAndStockFromCustomersForInternalOrders'
         )}
         onChange={useConsumptionAndStockFromCustomersForInternalOrders =>
-          editor.update({
+          props.editor.update({
             useConsumptionAndStockFromCustomersForInternalOrders,
           })
         }
@@ -313,24 +327,25 @@ export const OrderingCard = (props: PreferenceCardProps) => {
         label={t('configure.store-records.pref.extra-requisition-fields')}
         help={t('configure.store-records.pref.extra-requisition-fields-help')}
         testId="store-pref-extra-requisition-fields"
-        editing={editor.editing()}
-        disabled={editor.saving()}
-        value={editor.value('extraFieldsInRequisition')}
+        editing={props.editor.editing()}
+        disabled={props.editor.saving()}
+        value={valueOf(props, 'extraFieldsInRequisition')}
         onChange={extraFieldsInRequisition =>
-          editor.update({ extraFieldsInRequisition })
+          props.editor.update({ extraFieldsInRequisition })
         }
       />
       <ToggleRow
         label={t('configure.store-records.pref.keep-zero-lines')}
         help={t('configure.store-records.pref.keep-zero-lines-help')}
         testId="store-pref-keep-zero-lines"
-        editing={editor.editing()}
-        disabled={editor.saving()}
-        value={editor.value(
+        editing={props.editor.editing()}
+        disabled={props.editor.saving()}
+        value={valueOf(
+          props,
           'keepRequisitionLinesWithZeroRequestedQuantityOnFinalised'
         )}
         onChange={keepRequisitionLinesWithZeroRequestedQuantityOnFinalised =>
-          editor.update({
+          props.editor.update({
             keepRequisitionLinesWithZeroRequestedQuantityOnFinalised,
           })
         }
@@ -339,110 +354,112 @@ export const OrderingCard = (props: PreferenceCardProps) => {
         label={t('configure.store-records.pref.lead-time')}
         help={t('configure.store-records.pref.lead-time-help')}
         testId="store-pref-lead-time"
-        editing={editor.editing()}
-        disabled={editor.saving()}
+        editing={props.editor.editing()}
+        disabled={props.editor.saving()}
         min={0}
-        value={editor.value('monthsLeadTime')}
-        error={editor.errorOn('monthsLeadTime')}
-        onChange={monthsLeadTime => editor.update({ monthsLeadTime })}
+        value={valueOf(props, 'monthsLeadTime')}
+        error={props.editor.errorOn('monthsLeadTime')}
+        onChange={monthsLeadTime => props.editor.update({ monthsLeadTime })}
       />
       <MonthsRow
         label={t('configure.store-records.pref.min-months')}
         help={t('configure.store-records.pref.min-months-help')}
         testId="store-pref-min-months"
-        editing={editor.editing()}
-        disabled={editor.saving()}
+        editing={props.editor.editing()}
+        disabled={props.editor.saving()}
         min={0}
-        value={editor.value('monthsUnderstock')}
-        error={editor.errorOn('monthsUnderstock')}
-        onChange={monthsUnderstock => editor.update({ monthsUnderstock })}
+        value={valueOf(props, 'monthsUnderstock')}
+        error={props.editor.errorOn('monthsUnderstock')}
+        onChange={monthsUnderstock => props.editor.update({ monthsUnderstock })}
       />
       <MonthsRow
         label={t('configure.store-records.pref.max-months')}
         help={t('configure.store-records.pref.max-months-help')}
         testId="store-pref-max-months"
-        editing={editor.editing()}
-        disabled={editor.saving()}
+        editing={props.editor.editing()}
+        disabled={props.editor.saving()}
         min={0}
-        value={editor.value('monthsOverstock')}
-        error={editor.errorOn('monthsOverstock')}
-        onChange={monthsOverstock => editor.update({ monthsOverstock })}
+        value={valueOf(props, 'monthsOverstock')}
+        error={props.editor.errorOn('monthsOverstock')}
+        onChange={monthsOverstock => props.editor.update({ monthsOverstock })}
       />
     </PreferencePanel>
   );
 };
 
 export const StockCard = (props: PreferenceCardProps) => {
-  const editor = createPreferencesEditor(props);
   return (
     <PreferencePanel
       title={props.title ?? t('configure.store-records.group.stock')}
       testId="store-stock-card"
-      editor={editor}
+      editor={props.editor}
     >
       <MonthsRow
         label={t('configure.store-records.pref.months-items-expire')}
         help={t('configure.store-records.pref.months-items-expire-help')}
         testId="store-pref-months-items-expire"
-        editing={editor.editing()}
-        disabled={editor.saving()}
+        editing={props.editor.editing()}
+        disabled={props.editor.saving()}
         min={0}
-        value={editor.value('monthsItemsExpire')}
-        error={editor.errorOn('monthsItemsExpire')}
-        onChange={monthsItemsExpire => editor.update({ monthsItemsExpire })}
+        value={valueOf(props, 'monthsItemsExpire')}
+        error={props.editor.errorOn('monthsItemsExpire')}
+        onChange={monthsItemsExpire =>
+          props.editor.update({ monthsItemsExpire })
+        }
       />
       <MonthsRow
         label={t('configure.store-records.pref.stocktake-frequency')}
         help={t('configure.store-records.pref.stocktake-frequency-help')}
         testId="store-pref-stocktake-frequency"
-        editing={editor.editing()}
-        disabled={editor.saving()}
+        editing={props.editor.editing()}
+        disabled={props.editor.saving()}
         min={0}
-        value={editor.value('stocktakeFrequency')}
-        error={editor.errorOn('stocktakeFrequency')}
-        onChange={stocktakeFrequency => editor.update({ stocktakeFrequency })}
+        value={valueOf(props, 'stocktakeFrequency')}
+        error={props.editor.errorOn('stocktakeFrequency')}
+        onChange={stocktakeFrequency =>
+          props.editor.update({ stocktakeFrequency })
+        }
       />
       <ToggleRow
         label={t('configure.store-records.pref.pack-to-one')}
         help={t('configure.store-records.pref.pack-to-one-help')}
         testId="store-pref-pack-to-one"
-        editing={editor.editing()}
-        disabled={editor.saving()}
-        value={editor.value('packToOne')}
-        onChange={packToOne => editor.update({ packToOne })}
+        editing={props.editor.editing()}
+        disabled={props.editor.saving()}
+        value={valueOf(props, 'packToOne')}
+        onChange={packToOne => props.editor.update({ packToOne })}
       />
     </PreferencePanel>
   );
 };
 
 export const ShipmentsCard = (props: PreferenceCardProps) => {
-  const editor = createPreferencesEditor(props);
   return (
     <PreferencePanel
       title={props.title ?? t('configure.store-records.group.shipments')}
       testId="store-shipments-card"
-      editor={editor}
+      editor={props.editor}
     >
       <ToggleRow
         label={t('configure.store-records.pref.foreign-currency')}
         help={t('configure.store-records.pref.foreign-currency-help')}
         testId="store-pref-foreign-currency"
-        editing={editor.editing()}
-        disabled={editor.saving()}
-        value={editor.value('issueInForeignCurrency')}
+        editing={props.editor.editing()}
+        disabled={props.editor.saving()}
+        value={valueOf(props, 'issueInForeignCurrency')}
         onChange={issueInForeignCurrency =>
-          editor.update({ issueInForeignCurrency })
+          props.editor.update({ issueInForeignCurrency })
         }
       />
       <ToggleRow
         label={t('configure.store-records.pref.link-internal-orders')}
         help={t('configure.store-records.pref.link-internal-orders-help')}
         testId="store-pref-link-internal-orders"
-        editing={editor.editing()}
-        disabled={editor.saving()}
-        value={editor.value('manuallyLinkInternalOrderToInboundShipment')}
+        editing={props.editor.editing()}
+        disabled={props.editor.saving()}
+        value={valueOf(props, 'manuallyLinkInternalOrderToInboundShipment')}
         onChange={manuallyLinkInternalOrderToInboundShipment =>
-          editor.update({ manuallyLinkInternalOrderToInboundShipment })
+          props.editor.update({ manuallyLinkInternalOrderToInboundShipment })
         }
       />
     </PreferencePanel>
@@ -450,22 +467,21 @@ export const ShipmentsCard = (props: PreferenceCardProps) => {
 };
 
 export const DispensingCard = (props: PreferenceCardProps) => {
-  const editor = createPreferencesEditor(props);
   return (
     <PreferencePanel
       title={props.title ?? t('dispensing')}
       testId="store-dispensing-card"
-      editor={editor}
+      editor={props.editor}
     >
       <ToggleRow
         label={t('configure.store-records.pref.edit-prescribed-quantity')}
         help={t('configure.store-records.pref.edit-prescribed-quantity-help')}
         testId="store-pref-edit-prescribed-quantity"
-        editing={editor.editing()}
-        disabled={editor.saving()}
-        value={editor.value('editPrescribedQuantityOnPrescription')}
+        editing={props.editor.editing()}
+        disabled={props.editor.saving()}
+        value={valueOf(props, 'editPrescribedQuantityOnPrescription')}
         onChange={editPrescribedQuantityOnPrescription =>
-          editor.update({ editPrescribedQuantityOnPrescription })
+          props.editor.update({ editPrescribedQuantityOnPrescription })
         }
       />
     </PreferencePanel>

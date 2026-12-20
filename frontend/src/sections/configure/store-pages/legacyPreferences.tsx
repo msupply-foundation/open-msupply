@@ -3,6 +3,10 @@ import { graphqlFetch } from '@/api/graphql';
 import { gated } from '@/api/gated';
 import { capabilityPasses } from '@/nav/navGates';
 import { CentralStorePreferences } from '../store-records/storeRecords.generated';
+import {
+  createPreferencesEditor,
+  type PreferencesEditor,
+} from '../store-records/PreferenceCards';
 import type { StorePreferences } from '../store-records/preferencesEditor';
 import type { ConfiguredStore } from './StorePageFrame';
 
@@ -11,22 +15,21 @@ import type { ConfiguredStore } from './StorePageFrame';
  * used to own) on a Configure › Store page: only on an independent central,
  * for a user with Edit central data, the only place the server serves and
  * saves them (centralServer, standalone only). Elsewhere the page shows the
- * preferences open mSupply owns and leaves these out.
+ * preferences open mSupply owns and leaves these out, and they are never read.
  */
-export const LegacyPreferences = (props: {
-  store: ConfiguredStore;
-  children: (
-    preferences: Accessor<StorePreferences>,
-    onSaved: (saved: StorePreferences) => void
-  ) => JSX.Element;
-}) => {
+export interface LegacyPreferences {
+  /** The saved preferences; undefined until read, and where not served. */
+  preferences: Accessor<StorePreferences | undefined>;
+  editor: PreferencesEditor;
+}
+
+export const createLegacyPreferences = (
+  store: ConfiguredStore
+): LegacyPreferences => {
   const [data, { mutate }] = createResource(
     () =>
       capabilityPasses('standaloneCentralData')
-        ? {
-            storeId: props.store.signedInStoreId,
-            forStoreId: props.store.id,
-          }
+        ? { storeId: store.signedInStoreId, forStoreId: store.id }
         : undefined,
     async variables => {
       const result = await graphqlFetch(CentralStorePreferences, variables);
@@ -35,9 +38,24 @@ export const LegacyPreferences = (props: {
         : undefined;
     }
   );
-  return (
-    <Show when={gated(data) ?? undefined}>
-      {preferences => props.children(preferences, saved => mutate(saved))}
-    </Show>
-  );
+  const preferences = () => gated(data) ?? undefined;
+  return {
+    preferences,
+    editor: createPreferencesEditor({
+      storeId: store.signedInStoreId,
+      forStoreId: store.id,
+      preferences,
+      onSaved: saved => mutate(saved),
+    }),
+  };
 };
+
+/** Renders its card once the legacy preferences are read. */
+export const LegacyPreferencesCard = (props: {
+  legacy: LegacyPreferences;
+  children: (preferences: Accessor<StorePreferences>) => JSX.Element;
+}) => (
+  <Show when={props.legacy.preferences()}>
+    {preferences => props.children(preferences)}
+  </Show>
+);

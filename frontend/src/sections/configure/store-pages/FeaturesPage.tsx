@@ -2,7 +2,10 @@ import type { Component } from 'solid-js';
 import { t } from '@/intl';
 import { FeaturesCard } from '../store-records/PreferenceCards';
 import { StorePageFrame } from './StorePageFrame';
-import { LegacyPreferences } from './legacyPreferences';
+import {
+  createLegacyPreferences,
+  LegacyPreferencesCard,
+} from './legacyPreferences';
 
 /*
  * Configure › Store › Features (#3326): the modules the store has (programs,
@@ -11,19 +14,21 @@ import { LegacyPreferences } from './legacyPreferences';
  */
 const FeaturesPage: Component = () => (
   <StorePageFrame title={t('configure.store-records.group.features')}>
-    {store => (
-      <LegacyPreferences store={store}>
-        {(saved, onSaved) => (
-          <FeaturesCard
-            title={t('configure.store.card.modules')}
-            storeId={store.signedInStoreId}
-            forStoreId={store.id}
-            preferences={saved()}
-            onSaved={onSaved}
-          />
-        )}
-      </LegacyPreferences>
-    )}
+    {(store, edit) => {
+      const legacy = createLegacyPreferences(store);
+      edit.setSections([legacy.editor.section]);
+      return (
+        <LegacyPreferencesCard legacy={legacy}>
+          {saved => (
+            <FeaturesCard
+              title={t('configure.store.card.modules')}
+              preferences={saved()}
+              editor={legacy.editor}
+            />
+          )}
+        </LegacyPreferencesCard>
+      );
+    }}
   </StorePageFrame>
 );
 

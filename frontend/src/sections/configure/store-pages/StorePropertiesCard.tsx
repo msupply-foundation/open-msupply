@@ -26,7 +26,8 @@ import {
   setProperty,
   type PropertyDraft,
 } from '@/sections/settings/store-editor/storeEditorLogic';
-import { EditableCard } from '../store-records/EditableCard';
+import { StoreSectionCard } from './StoreSectionCard';
+import type { SectionEditor } from './pageEdit';
 import type { ConfiguredStore } from './StorePageFrame';
 import { propertyDisplayValue, shownPropertyFields } from './storePages';
 
@@ -39,11 +40,12 @@ import { propertyDisplayValue, shownPropertyFields } from './storePages';
  * whole properties document is sent, so the properties not shown here
  * (population-based forecasting on an independent central) keep their values.
  */
-export const StorePropertiesCard = (props: { store: ConfiguredStore }) => {
+/** The store's properties and their draft, opened and saved by the page. */
+export const createStorePropertiesEditor = (store: ConfiguredStore) => {
   const [facilityData, { mutate: setFacility }] = createResource(
     () => ({
-      storeId: props.store.signedInStoreId,
-      nameId: props.store.nameId,
+      storeId: store.signedInStoreId,
+      nameId: store.nameId,
     }),
     async ({ storeId, nameId }) => {
       const result = await graphqlFetch(StoreFacility, { storeId, nameId });
@@ -82,16 +84,16 @@ export const StorePropertiesCard = (props: { store: ConfiguredStore }) => {
     value: string | number | boolean | null | undefined
   ) => setDraft(current => current && setProperty(current, key, value));
 
-  const save = async () => {
+  const save = async (): Promise<boolean> => {
     const current = draft();
-    if (saving() || !current) return;
+    if (saving() || !current) return false;
     setSaving(true);
     setFailed(false);
     const result = await graphqlFetch(
       UpdateNameProperties,
       {
-        storeId: props.store.signedInStoreId,
-        id: props.store.nameId,
+        storeId: store.signedInStoreId,
+        id: store.nameId,
         properties: serialiseProperties(current),
       },
       { returnGraphqlErrors: true }
@@ -106,11 +108,62 @@ export const StorePropertiesCard = (props: { store: ConfiguredStore }) => {
         facility ? { ...facility, properties: node.properties } : facility
       );
       setDraft(undefined);
-    } else {
-      setFailed(true);
+      return true;
     }
+    setFailed(true);
+    return false;
   };
 
+  const section: SectionEditor = {
+    open: () => {
+      setFailed(false);
+      setDraft(saved());
+    },
+    close: () => {
+      setFailed(false);
+      setDraft(undefined);
+    },
+    changed: () => {
+      const current = draft();
+      return (
+        current !== undefined &&
+        serialiseProperties(current) !== serialiseProperties(saved())
+      );
+    },
+    valid: () => true,
+    save,
+    editable: () =>
+      gated(facilityData) !== undefined &&
+      canEditAnything(definitions(), session()),
+  };
+
+  return {
+    draft,
+    saving,
+    failed,
+    values,
+    stage,
+    fields,
+    session,
+    loadingDefinitions: () => definitionsData.loading,
+    section,
+  };
+};
+
+export type StorePropertiesEditor = ReturnType<
+  typeof createStorePropertiesEditor
+>;
+
+export const StorePropertiesCard = (props: {
+  editor: StorePropertiesEditor;
+}) => {
+  const draft = () => props.editor.draft();
+  const saving = () => props.editor.saving();
+  const values = () => props.editor.values();
+  const fields = () => props.editor.fields();
+  const session = () => props.editor.session();
+  const stage: StorePropertiesEditor['stage'] = (key, value) =>
+    props.editor.stage(key, value);
   const shownValue = (key: string) => {
     const value = values()[key];
     if (typeof value === 'boolean')
@@ -119,26 +172,10 @@ export const StorePropertiesCard = (props: { store: ConfiguredStore }) => {
   };
 
   return (
-    <EditableCard
+    <StoreSectionCard
       title={t('label.properties')}
       testId="store-properties-card"
-      editing={draft() !== undefined}
-      saving={saving()}
-      canSave={draft() !== undefined}
-      canEdit={
-        gated(facilityData) !== undefined &&
-        canEditAnything(definitions(), session())
-      }
-      error={failed() ? t('error.problem-saving') : undefined}
-      onEdit={() => {
-        setFailed(false);
-        setDraft(saved());
-      }}
-      onCancel={() => {
-        setFailed(false);
-        setDraft(undefined);
-      }}
-      onSave={() => void save()}
+      error={props.editor.failed() ? t('error.problem-saving') : undefined}
     >
       <StoreGpsBlock
         latitude={coordinate(values(), LATITUDE_KEY)}
@@ -154,7 +191,7 @@ export const StorePropertiesCard = (props: { store: ConfiguredStore }) => {
       <Show
         when={fields().length > 0}
         fallback={
-          <Show when={!definitionsData.loading}>
+          <Show when={!props.editor.loadingDefinitions()}>
             <Text>{t('messages.no-properties')}</Text>
           </Show>
         }
@@ -197,6 +234,6 @@ export const StorePropertiesCard = (props: { store: ConfiguredStore }) => {
           </Stack>
         </Show>
       </Show>
-    </EditableCard>
+    </StoreSectionCard>
   );
 };

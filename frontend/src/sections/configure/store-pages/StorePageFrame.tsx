@@ -15,8 +15,10 @@ import { NotFoundNotice } from '@/ui/elements/feedback/NotFoundNotice';
 import { Spinner } from '@/ui/elements/feedback/Spinner';
 import { DetailCanvas } from '@/ui/layout/Detail/DetailCanvas';
 import { HStack } from '@/ui/layout/Stack/HStack';
+import { EditIcon } from '@/ui/icons';
 import { ConfigurePageFrame } from '../shared/ConfigurePageFrame';
 import { ConfigureStore } from './storePages.generated';
+import { createPageEdit, type PageEdit } from './pageEdit';
 import { storeQuery } from './storeQuery';
 
 /*
@@ -28,8 +30,12 @@ import { storeQuery } from './storeQuery';
  * Under the title the store picker names the store and switches to another,
  * staying on the same page (the Configure index carries `?store=` from page
  * to page, so the whole Store group stays on it). Another store is marked,
- * with a way back to your own. Switching drops any card left open: the cards
- * are made afresh for each store, so an edit never lands on the wrong one.
+ * with a way back to your own. The cards are made afresh for each store, so an
+ * edit never lands on the wrong one.
+ *
+ * One Edit in the app bar opens every section of the page, and Save and
+ * Cancel there close them again (pageEdit.ts). While the page is open the
+ * picker and the way back are held, so a switch can't drop the changes.
  */
 export interface ConfiguredStore {
   /** The store the admin is signed in to: it authorises every call. */
@@ -45,7 +51,8 @@ export interface ConfiguredStore {
 
 export const StorePageFrame = (props: {
   title: string;
-  children: (store: ConfiguredStore) => JSX.Element;
+  /** The page's sections for one store. The page names them to `edit`. */
+  children: (store: ConfiguredStore, edit: PageEdit) => JSX.Element;
 }) => {
   const params = useParams<{ storeId: string }>();
   const [searchParams] = useSearchParams<{ store?: string }>();
@@ -82,17 +89,55 @@ export const StorePageFrame = (props: {
       : undefined;
   };
 
+  const edit = createPageEdit();
+
   const goTo = (id: string) =>
     navigate(`${location.pathname}${storeQuery(id, params.storeId)}`);
 
   return (
-    <ConfigurePageFrame title={props.title}>
+    <ConfigurePageFrame
+      title={props.title}
+      actions={
+        <Show
+          when={edit.editing()}
+          fallback={
+            <Button
+              variant="secondary"
+              icon={<EditIcon />}
+              data-testid="configure-store-edit"
+              disabled={!edit.canEdit()}
+              onClick={() => edit.edit()}
+            >
+              {t('button.edit')}
+            </Button>
+          }
+        >
+          <Button
+            variant="secondary"
+            data-testid="configure-store-cancel"
+            disabled={edit.saving()}
+            onClick={() => edit.cancel()}
+          >
+            {t('button.cancel')}
+          </Button>
+          <Button
+            data-testid="configure-store-save"
+            disabled={!edit.canSave()}
+            loading={edit.saving()}
+            onClick={() => void edit.save()}
+          >
+            {t('button.save')}
+          </Button>
+        </Show>
+      }
+    >
       <DetailCanvas scroll>
         <HStack gap="md" align="end" wrap>
           <StoreSearch
             label={t('configure.store.picker')}
             inputTestId="configure-store-picker"
             selected={node()}
+            disabled={edit.editing()}
             onSelect={picked => {
               if (picked && picked.id !== forStoreId()) goTo(picked.id);
             }}
@@ -110,6 +155,7 @@ export const StorePageFrame = (props: {
                 variant="secondary"
                 size="small"
                 data-testid="configure-store-back-to-own"
+                disabled={edit.editing()}
                 onClick={() => goTo(params.storeId)}
               >
                 {t('configure.store.back-to-own-store')}
@@ -128,7 +174,7 @@ export const StorePageFrame = (props: {
         <Show when={store()?.id} keyed fallback={<Spinner center />}>
           {_id => {
             const current = store();
-            return current ? props.children(current) : null;
+            return current ? props.children(current, edit) : null;
           }}
         </Show>
       </DetailCanvas>

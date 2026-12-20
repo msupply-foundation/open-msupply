@@ -7,9 +7,13 @@ import { ConsumptionEstimatesPanel } from '@/sections/settings/store-editor/Cons
 import { canEditPreferences } from '@/sections/settings/store-editor/storeEditorLogic';
 import { OrderingCard } from '../store-records/PreferenceCards';
 import { StorePageFrame, type ConfiguredStore } from './StorePageFrame';
-import { LegacyPreferences } from './legacyPreferences';
+import {
+  createLegacyPreferences,
+  LegacyPreferencesCard,
+} from './legacyPreferences';
 import {
   createStorePreferences,
+  createStorePreferencesEditor,
   StorePreferencesCard,
 } from './StorePreferencesCard';
 import { ORDERING_PREFERENCE_CARDS } from './storePages';
@@ -20,27 +24,28 @@ import { ORDERING_PREFERENCE_CARDS } from './storePages';
  */
 const OrderingPage: Component = () => (
   <StorePageFrame title={t('title.ordering')}>
-    {store => {
+    {(store, edit) => {
+      const legacy = createLegacyPreferences(store);
       const preferences = createStorePreferences(store);
+      const editor = createStorePreferencesEditor(store, preferences);
+      edit.setSections([legacy.editor.section, editor.section]);
       return (
         <>
-          <LegacyPreferences store={store}>
-            {(saved, onSaved) => (
+          <LegacyPreferencesCard legacy={legacy}>
+            {saved => (
               <OrderingCard
                 title={t('configure.store.card.stock-levels')}
-                storeId={store.signedInStoreId}
-                forStoreId={store.id}
                 preferences={saved()}
-                onSaved={onSaved}
+                editor={legacy.editor}
               />
             )}
-          </LegacyPreferences>
+          </LegacyPreferencesCard>
           <For each={ORDERING_PREFERENCE_CARDS}>
             {layout => (
               <StorePreferencesCard
-                store={store}
                 layout={layout}
                 resource={preferences}
+                editor={editor}
               />
             )}
           </For>
@@ -52,7 +57,7 @@ const OrderingPage: Component = () => (
 );
 
 /** Estimated monthly consumption for a store with no history of its own:
- *  uploaded, checked and saved by its own actions, not by a card's Save. */
+ *  uploaded, checked and saved by its own actions, not by the page's Save. */
 const ConsumptionEstimatesCard = (props: { store: ConfiguredStore }) => (
   <DetailCard
     title={t('label.consumption-estimates')}

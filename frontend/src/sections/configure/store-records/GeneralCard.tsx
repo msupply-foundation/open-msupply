@@ -30,23 +30,25 @@ import {
   StoreFields,
   StoreStatusBadge,
 } from './StoreFields';
-import { EditableCard } from './EditableCard';
+import { StoreSectionCard } from '../store-pages/StoreSectionCard';
+import type { SectionEditor } from '../store-pages/pageEdit';
 
 /*
  * Store › General's store card: the store's name, code, site, mode, the
- * store that supplies it, and whether it is disabled — edited in place, saved
- * on Save. Links to its name record (address, phone and so on), which is
- * edited there; its facility properties are a card of their own beside it.
+ * store that supplies it, and whether it is disabled — opened and saved by
+ * the page's Edit and Save. Links to its name record (address, phone and so
+ * on), which is edited there; its facility properties are a card of their
+ * own beside it.
  */
-export const GeneralCard = (props: {
+
+/** The store record's draft, opened and saved by its page. */
+export const createGeneralEditor = (props: {
   /** The store the admin is signed in to: it authorises the save. */
   storeId: string;
-  store: CentralStore;
-  /** Every store, for the supplying-store picker. */
-  stores: CentralStore[];
+  /** The saved record; undefined until read. */
+  store: () => CentralStore | undefined;
   onSaved: (store: CentralStore) => void;
 }) => {
-  const sites = createSites();
   // undefined = viewing; a draft = editing.
   const [draft, setDraft] = createSignal<StoreDraft>();
   const [saving, setSaving] = createSignal(false);
@@ -61,20 +63,6 @@ export const GeneralCard = (props: {
     setDraft({ ...current, ...patch });
     const field = error()?.field;
     if (field && field !== 'form' && field in patch) setError(undefined);
-  };
-
-  const chosenSupplier = createMemo(() => draft()?.supplyingStoreId ?? null);
-  const supplyingStores = createMemo(() =>
-    supplyingStoreChoices(props.stores, props.store.id, chosenSupplier())
-  );
-
-  const edit = () => {
-    setError(undefined);
-    setDraft(draftFromStore(props.store));
-  };
-  const cancel = () => {
-    setError(undefined);
-    setDraft(undefined);
   };
 
   const show = (outcome: SaveOutcome<StoreField>) => {
@@ -96,27 +84,72 @@ export const GeneralCard = (props: {
     }
   };
 
-  const save = async () => {
+  const save = async (): Promise<boolean> => {
     const current = draft();
-    if (saving() || !current || !canSaveStore(current)) return;
+    const store = props.store();
+    if (saving() || !current || !store || !canSaveStore(current)) return false;
     setSaving(true);
     setError(undefined);
     const result = await graphqlFetch(UpdateCentralStore, {
       storeId: props.storeId,
-      input: updateInput(props.store, current),
+      input: updateInput(store, current),
     });
     setSaving(false);
     const saved = savedStore(result);
     if (saved) props.onSaved(saved);
-    show(updateStoreOutcome(result));
+    const outcome = updateStoreOutcome(result);
+    show(outcome);
+    return outcome.kind === 'saved';
   };
 
-  const canSave = () => {
-    const current = draft();
-    return (
-      !!current && canSaveStore(current) && storeChanged(props.store, current)
-    );
+  const section: SectionEditor = {
+    open: () => {
+      const store = props.store();
+      if (!store) return;
+      setError(undefined);
+      setDraft(draftFromStore(store));
+    },
+    close: () => {
+      setError(undefined);
+      setDraft(undefined);
+    },
+    changed: () => {
+      const current = draft();
+      const store = props.store();
+      return !!current && !!store && storeChanged(store, current);
+    },
+    // No name, code or site: the page's Save waits for them.
+    valid: () => {
+      const current = draft();
+      return !current || canSaveStore(current);
+    },
+    save,
+    editable: () => props.store() !== undefined,
   };
+
+  return { draft, saving, update, errorOn, section };
+};
+
+export type GeneralEditor = ReturnType<typeof createGeneralEditor>;
+
+export const GeneralCard = (props: {
+  /** The store the admin is signed in to: it links to its name record. */
+  storeId: string;
+  store: CentralStore;
+  /** Every store, for the supplying-store picker. */
+  stores: CentralStore[];
+  editor: GeneralEditor;
+}) => {
+  const sites = createSites();
+  const draft = () => props.editor.draft();
+  const saving = () => props.editor.saving();
+  const update = (patch: Partial<StoreDraft>) => props.editor.update(patch);
+  const errorOn = (field: StoreField | 'form') => props.editor.errorOn(field);
+
+  const chosenSupplier = createMemo(() => draft()?.supplyingStoreId ?? null);
+  const supplyingStores = createMemo(() =>
+    supplyingStoreChoices(props.stores, props.store.id, chosenSupplier())
+  );
 
   const siteName = () => {
     const site = sites().find(each => each.id === props.store.siteId);
@@ -126,16 +159,10 @@ export const GeneralCard = (props: {
   };
 
   return (
-    <EditableCard
+    <StoreSectionCard
       title={t('label.store')}
       testId="store-general-card"
-      editing={draft() !== undefined}
-      saving={saving()}
-      canSave={canSave()}
       error={errorOn('form')}
-      onEdit={edit}
-      onCancel={cancel}
-      onSave={() => void save()}
     >
       <Show
         when={draft()}
@@ -217,6 +244,6 @@ export const GeneralCard = (props: {
           {t('configure.store-records.name-link')}
         </LinkButton>
       </HStack>
-    </EditableCard>
+    </StoreSectionCard>
   );
 };

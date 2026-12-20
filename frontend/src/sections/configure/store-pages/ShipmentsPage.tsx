@@ -2,9 +2,13 @@ import { For, type Component } from 'solid-js';
 import { t } from '@/intl';
 import { ShipmentsCard } from '../store-records/PreferenceCards';
 import { StorePageFrame } from './StorePageFrame';
-import { LegacyPreferences } from './legacyPreferences';
+import {
+  createLegacyPreferences,
+  LegacyPreferencesCard,
+} from './legacyPreferences';
 import {
   createStorePreferences,
+  createStorePreferencesEditor,
   StorePreferencesCard,
 } from './StorePreferencesCard';
 import { SHIPMENTS_PREFERENCE_CARDS } from './storePages';
@@ -15,27 +19,28 @@ import { SHIPMENTS_PREFERENCE_CARDS } from './storePages';
  */
 const ShipmentsPage: Component = () => (
   <StorePageFrame title={t('configure.store-records.group.shipments')}>
-    {store => {
+    {(store, edit) => {
+      const legacy = createLegacyPreferences(store);
       const preferences = createStorePreferences(store);
+      const editor = createStorePreferencesEditor(store, preferences);
+      edit.setSections([legacy.editor.section, editor.section]);
       return (
         <>
-          <LegacyPreferences store={store}>
-            {(saved, onSaved) => (
+          <LegacyPreferencesCard legacy={legacy}>
+            {saved => (
               <ShipmentsCard
                 title={t('configure.store.card.currency-linking')}
-                storeId={store.signedInStoreId}
-                forStoreId={store.id}
                 preferences={saved()}
-                onSaved={onSaved}
+                editor={legacy.editor}
               />
             )}
-          </LegacyPreferences>
+          </LegacyPreferencesCard>
           <For each={SHIPMENTS_PREFERENCE_CARDS}>
             {layout => (
               <StorePreferencesCard
-                store={store}
                 layout={layout}
                 resource={preferences}
+                editor={editor}
               />
             )}
           </For>
