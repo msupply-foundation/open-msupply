@@ -744,13 +744,18 @@ describe('the properties offered for a store', () => {
     definition('supply_level'),
   ];
 
-  it('leaves out population-based forecasting on an independent central, as programs are', () => {
+  it('leaves out only Population served on an independent central: supply interval and buffer stock set every order’s target months', () => {
     expect(
       shownPropertyFields(fields, true).map(field => field.property.key)
-    ).toEqual(['facility_type', 'supply_level']);
+    ).toEqual([
+      'facility_type',
+      'buffer_stock',
+      'supply_interval',
+      'supply_level',
+    ]);
   });
 
-  it('keeps them on a central with legacy mSupply', () => {
+  it('keeps them all on a central with legacy mSupply', () => {
     expect(shownPropertyFields(fields, false)).toEqual(fields);
   });
 });

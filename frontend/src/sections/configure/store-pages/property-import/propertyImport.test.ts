@@ -327,16 +327,16 @@ describe('OMS-REG-MNG-02.12 — the template covers every store', () => {
   });
 });
 
-describe('on an independent central, without population-based forecasting', () => {
+describe('on an independent central, without Population served', () => {
   const offered = shownPropertyFields(DEFS, true);
 
-  it('leaves the forecasting columns out of the template', () => {
+  it('leaves its column out of the template', () => {
     expect(buildTemplateCsv(offered, []).split('\r\n')[0]).toBe(
       'label.code,label.name,Facility Type'
     );
   });
 
-  it('ignores a forecasting column in the file, and keeps the value already recorded', () => {
+  it('ignores its column in a file, and keeps the value already recorded', () => {
     const [row] = parseImportFile(
       'Code,Name,Facility Type,Population Served\nKopu,Kopu,Maternal Clinic,99',
       offered,

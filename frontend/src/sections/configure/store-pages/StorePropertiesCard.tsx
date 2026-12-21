@@ -39,7 +39,7 @@ import { propertyDisplayValue } from './storePages';
  * where the prototype puts them, in place of the facility register's editor.
  * The same reads and the same save as the store editor's Properties tab: the
  * whole properties document is sent, so the properties not shown here
- * (population-based forecasting on an independent central) keep their values.
+ * (Population served on an independent central) keep their values.
  */
 /** The store's properties and their draft, opened and saved by the page. */
 export const createStorePropertiesEditor = (

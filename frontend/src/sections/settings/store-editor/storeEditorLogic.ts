@@ -3,7 +3,7 @@
 // maths, and the editability derivations. No Solid, no fetching — the modal
 // composes these.
 
-import { forecastingKeys } from '../configuration/forecastingKeys';
+import { POPULATION_SERVED_KEY } from '../configuration/forecastingKeys';
 import { sameFetchedValue } from '@/typeHelpers';
 import type { NamePropertiesResult } from '../configuration/nameProperties.generated';
 import type {
@@ -91,19 +91,21 @@ export const propertyFields = (
     .toSorted((a, b) => a.property.name.localeCompare(b.property.name));
 
 /*
- * The properties offered for a store, here and on Configure › Store ›
- * General. Population-based forecasting (population served, buffer stock and
- * supply interval) is left out of Independent open mSupply, as programs are;
- * on a central that shares its data with legacy mSupply they stay. Hidden
- * ones are still in the store's properties document, so a save keeps their
- * values.
+ * The properties offered for a store, here, on Configure › Store › General and
+ * in its import. Population served is left out of Independent open mSupply:
+ * only population-based forecasting reads it, which needs vaccine courses, and
+ * so programs. On a central that shares its data with legacy mSupply it stays.
+ * Supply interval and buffer stock are initialised with it, but stay
+ * everywhere: they set the default target months of any general internal
+ * order. The hidden property is still in the store's properties document, so a
+ * save keeps its value.
  */
 export const shownPropertyFields = (
   fields: readonly PropertyDefinition[],
   independent: boolean
 ): PropertyDefinition[] =>
   independent
-    ? fields.filter(field => !forecastingKeys.includes(field.property.key))
+    ? fields.filter(field => field.property.key !== POPULATION_SERVED_KEY)
     : [...fields];
 
 /*

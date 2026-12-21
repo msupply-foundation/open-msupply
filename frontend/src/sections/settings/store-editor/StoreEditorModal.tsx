@@ -243,7 +243,7 @@ export const StoreEditorModal = (props: {
   // disabled until they land), only a user who may edit neither part.
   const saveReason = () => (prefsEditable() ? undefined : propertiesReason());
 
-  // On an independent central, without population-based forecasting.
+  // On an independent central, without Population served.
   const fields = () =>
     shownPropertyFields(
       propertyFields(definitions()),

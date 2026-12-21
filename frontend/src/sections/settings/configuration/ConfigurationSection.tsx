@@ -106,7 +106,9 @@ export const ConfigurationSection = () => {
           {initialiseLabel(gapsConfigured(existingKeys()))}
         </Button>
       </FieldRow>
-      {/* Left out of Independent open mSupply, as programs are. */}
+      {/* Left out of Independent open mSupply, as programs are. GAPS
+          initialises the same properties, so supply interval and buffer
+          stock can still be set up there. */}
       <Show when={!isCentralStandalone()}>
         <FieldRow
           label={t(
