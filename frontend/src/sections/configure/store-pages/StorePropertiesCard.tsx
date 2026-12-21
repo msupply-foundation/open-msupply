@@ -44,15 +44,21 @@ import { propertyDisplayValue } from './storePages';
 /** The store's properties and their draft, opened and saved by the page. */
 export const createStorePropertiesEditor = (
   store: ConfiguredStore,
-  /** Changes when an import may have written this store's properties: they
-   *  are then read again. */
-  importRun: () => number
+  importing: {
+    /** Changes when an import may have written this store's properties: they
+     *  are then read again. */
+    run: () => number;
+    /** The import dialog is on its way. The page's Edit waits for it: a draft
+     *  taken now would be older than the import, and saving it would undo what
+     *  the import wrote to this store. */
+    opening: () => boolean;
+  }
 ) => {
   const [facilityData, { mutate: setFacility }] = createResource(
     () => ({
       storeId: store.signedInStoreId,
       nameId: store.nameId,
-      importRun: importRun(),
+      importRun: importing.run(),
     }),
     async ({ storeId, nameId }) => {
       const result = await graphqlFetch(StoreFacility, { storeId, nameId });
@@ -139,7 +145,8 @@ export const createStorePropertiesEditor = (
     },
     valid: () => true,
     save,
-    loading: () => facilityData.loading || definitionsData.loading,
+    loading: () =>
+      facilityData.loading || definitionsData.loading || importing.opening(),
     editable: () =>
       gated(facilityData) !== undefined &&
       canEditAnything(definitions(), session()),

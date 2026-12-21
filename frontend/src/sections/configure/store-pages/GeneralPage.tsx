@@ -70,7 +70,7 @@ const GeneralPage: Component = () => {
       >
         {(store, edit, renamed) => {
           const record = createStoreRecord(store, renamed);
-          const properties = createStorePropertiesEditor(store, importing.run);
+          const properties = createStorePropertiesEditor(store, importing);
           const preferences = createStorePreferences(store);
           const editor = createStorePreferencesEditor(store, preferences);
           edit.setSections([
