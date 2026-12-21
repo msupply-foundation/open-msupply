@@ -165,8 +165,12 @@ export const ItemSearch = (props: ItemSearchProps): JSX.Element => {
   // pop-in a beat after the list renders). A rejected probe is treated as a
   // failed one (undefined → page unmarked): the badges are an annotation, so
   // a probe fault must never take the option list down with it.
-  const fetchPage = async (search: string, offset: number) => {
-    const page = await basePage(search, offset);
+  const fetchPage = async (
+    search: string,
+    offset: number,
+    signal: AbortSignal
+  ) => {
+    const page = await basePage(search, offset, signal);
     const presence = props.presentInDocument;
     if (page && presence && page.nodes.length > 0) {
       const ids = page.nodes.map(node => node.id);

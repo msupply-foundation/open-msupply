@@ -77,6 +77,14 @@ export const StoreRatesPanel: Component<StoreRatesPanelProps> = props => {
           setSearchText(event.currentTarget.value);
           stores.setSearch(event.currentTarget.value);
         }}
+        // Enter searches at once. It is the search's Enter, not the editor's:
+        // unclaimed, the Dialog would take it as Save (KB-E2) and switch to
+        // Course details with the save refused.
+        onKeyDown={event => {
+          if (event.key !== 'Enter') return;
+          event.preventDefault();
+          stores.submit(event.currentTarget.value);
+        }}
       />
       <Show when={!firstLoad()} fallback={<Spinner />}>
         <Table

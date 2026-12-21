@@ -1,6 +1,7 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { createRoot } from 'solid-js';
 import { createPaginatedSearch, type Page } from './createPaginatedSearch';
+import { SEARCH_DEBOUNCE_MS } from './serverSearch';
 
 // The pending contract (#318): `pending()` is true whenever `items()` doesn't
 // answer the CURRENT search text — through the debounce window, while the
@@ -36,11 +37,12 @@ const createFetcher = () => {
   const calls: {
     search: string;
     offset: number;
+    signal: AbortSignal;
     d: Deferred<Page<string> | undefined>;
   }[] = [];
-  const fetchPage = (search: string, offset: number) => {
+  const fetchPage = (search: string, offset: number, signal: AbortSignal) => {
     const d = deferred<Page<string> | undefined>();
-    calls.push({ search, offset, d });
+    calls.push({ search, offset, signal, d });
     return d.promise;
   };
   return { calls, fetchPage };
@@ -90,7 +92,7 @@ describe('createPaginatedSearch pending semantics', () => {
       expect(calls).toHaveLength(1);
 
       // Debounce settles → the fetch fires; still pending, now loading.
-      vi.advanceTimersByTime(300);
+      vi.advanceTimersByTime(SEARCH_DEBOUNCE_MS);
       expect(calls).toHaveLength(2);
       expect(calls[1].search).toBe('amo');
       expect(search.pending()).toBe(true);
@@ -113,9 +115,9 @@ describe('createPaginatedSearch pending semantics', () => {
 
       // Two searches; both fetches in flight, the first now stale.
       search.setSearch('a');
-      vi.advanceTimersByTime(300);
+      vi.advanceTimersByTime(SEARCH_DEBOUNCE_MS);
       search.setSearch('ab');
-      vi.advanceTimersByTime(300);
+      vi.advanceTimersByTime(SEARCH_DEBOUNCE_MS);
       expect(calls).toHaveLength(3);
 
       // The stale 'a' response lands late: dropped by the request-id guard —
@@ -139,7 +141,7 @@ describe('createPaginatedSearch pending semantics', () => {
       await respond(calls[0], page('alpha'));
 
       search.setSearch('zz');
-      vi.advanceTimersByTime(300);
+      vi.advanceTimersByTime(SEARCH_DEBOUNCE_MS);
       // The server answered (with a failure the fetcher already surfaced) —
       // holding pending would suppress "no matches" forever.
       await respond(calls[1], undefined);
@@ -182,7 +184,7 @@ describe('createPaginatedSearch pending semantics', () => {
       await respond(calls[0], page('alpha', 'beta'));
 
       search.setSearch('amo');
-      vi.advanceTimersByTime(300);
+      vi.advanceTimersByTime(SEARCH_DEBOUNCE_MS);
       await respond(calls[1], page('amoxicillin'));
       expect(search.items()).toEqual(['amoxicillin']);
 
@@ -212,13 +214,13 @@ describe('createPaginatedSearch pending semantics', () => {
 
       // One fetch in flight, another still waiting out the debounce.
       search.setSearch('am');
-      vi.advanceTimersByTime(300);
+      vi.advanceTimersByTime(SEARCH_DEBOUNCE_MS);
       expect(calls).toHaveLength(2);
       search.setSearch('amo');
 
       search.reset();
       // The debounced 'amo' never fires...
-      vi.advanceTimersByTime(300);
+      vi.advanceTimersByTime(SEARCH_DEBOUNCE_MS);
       expect(calls).toHaveLength(2);
       // ...and the in-flight 'am' response is dropped rather than applied.
       await respond(calls[1], page('amikacin'));
@@ -259,6 +261,115 @@ describe('createPaginatedSearch pending semantics', () => {
       await respond(calls[0], page('alpha'));
       expect(search.pending()).toBe(false);
       dispose();
+    });
+  });
+});
+
+// Fewer round trips (spec/ui-standards/inputs.md › Server-bound input, #3359):
+// a 400 ms wait, and an overtaken fetch aborted so it stops downloading.
+describe('createPaginatedSearch round trips', () => {
+  beforeEach(() => vi.useFakeTimers());
+  afterEach(() => vi.useRealTimers());
+
+  it('waits 400 ms after the last keystroke before searching', async () => {
+    const { calls, fetchPage } = createFetcher();
+    await createRoot(async dispose => {
+      const search = createPaginatedSearch<string>({ fetchPage });
+      await respond(calls[0], page('alpha'));
+
+      search.setSearch('am');
+      vi.advanceTimersByTime(300);
+      search.setSearch('amo');
+      vi.advanceTimersByTime(399);
+      expect(calls).toHaveLength(1);
+      vi.advanceTimersByTime(1);
+      expect(calls).toHaveLength(2);
+      expect(calls[1].search).toBe('amo');
+      dispose();
+    });
+  });
+
+  it('searches one letter like longer text', async () => {
+    const { calls, fetchPage } = createFetcher();
+    await createRoot(async dispose => {
+      const search = createPaginatedSearch<string>({ fetchPage });
+      await respond(calls[0], page('alpha'));
+      search.setSearch('a');
+      vi.advanceTimersByTime(SEARCH_DEBOUNCE_MS);
+      expect(calls[1]).toMatchObject({ search: 'a', offset: 0 });
+      dispose();
+    });
+  });
+
+  it('Enter searches at once, without the wait', async () => {
+    const { calls, fetchPage } = createFetcher();
+    await createRoot(async dispose => {
+      const search = createPaginatedSearch<string>({ fetchPage });
+      await respond(calls[0], page('alpha'));
+      search.setSearch('am');
+      search.submit('am');
+      expect(calls).toHaveLength(2);
+      expect(calls[1]).toMatchObject({ search: 'am', offset: 0 });
+      // The keystroke's own search was dropped, not sent again after the wait.
+      vi.advanceTimersByTime(SEARCH_DEBOUNCE_MS);
+      expect(calls).toHaveLength(2);
+      await respond(calls[1], page('amikacin'));
+      expect(search.items()).toEqual(['amikacin']);
+      expect(search.pending()).toBe(false);
+      dispose();
+    });
+  });
+
+  it('during the wait after a keystroke, the next page is of the text the rows answer', async () => {
+    const { calls, fetchPage } = createFetcher();
+    await createRoot(async dispose => {
+      const search = createPaginatedSearch<string>({ fetchPage });
+      await respond(calls[0], page('alpha'));
+      search.setSearch('am');
+      vi.advanceTimersByTime(SEARCH_DEBOUNCE_MS);
+      await respond(calls[1], { nodes: ['amikacin'], totalCount: 2 });
+
+      // 'amo' typed; its search waits on the pause. The rows answer 'am'.
+      search.setSearch('amo');
+      search.loadMore();
+      expect(calls[2]).toMatchObject({ search: 'am', offset: 1 });
+      dispose();
+    });
+  });
+
+  it('aborts a fetch once a newer search replaces it', async () => {
+    const { calls, fetchPage } = createFetcher();
+    await createRoot(async dispose => {
+      const search = createPaginatedSearch<string>({ fetchPage });
+      await respond(calls[0], page('alpha'));
+      expect(calls[0].signal.aborted).toBe(false);
+
+      search.setSearch('am');
+      vi.advanceTimersByTime(SEARCH_DEBOUNCE_MS);
+      search.setSearch('amo');
+      // Still waiting out the debounce: 'am' carries on.
+      expect(calls[1].signal.aborted).toBe(false);
+      vi.advanceTimersByTime(SEARCH_DEBOUNCE_MS);
+      expect(calls[1].signal.aborted).toBe(true);
+      expect(calls[2].signal.aborted).toBe(false);
+      dispose();
+    });
+  });
+
+  it('aborts the fetch on its way when the search is reset or goes away', async () => {
+    const { calls, fetchPage } = createFetcher();
+    await createRoot(async dispose => {
+      const search = createPaginatedSearch<string>({ fetchPage });
+      await respond(calls[0], page('alpha'));
+      search.setSearch('am');
+      vi.advanceTimersByTime(SEARCH_DEBOUNCE_MS);
+      search.reset();
+      expect(calls[1].signal.aborted).toBe(true);
+
+      search.setSearch('amo');
+      vi.advanceTimersByTime(SEARCH_DEBOUNCE_MS);
+      dispose();
+      expect(calls[2].signal.aborted).toBe(true);
     });
   });
 });

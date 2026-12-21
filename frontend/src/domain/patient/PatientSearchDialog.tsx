@@ -1,4 +1,11 @@
-import { createEffect, createSignal, on, Show, type JSX } from 'solid-js';
+import {
+  createEffect,
+  createSignal,
+  on,
+  onCleanup,
+  Show,
+  type JSX,
+} from 'solid-js';
 import { createStore } from 'solid-js/store';
 import { hasPermission } from '../../store/storeContext';
 import { t, localeDateFormat } from '../../intl';
@@ -16,6 +23,7 @@ import { HStack } from '../../ui/layout/Stack/HStack';
 import { Text } from '../../ui/elements/typography/Text';
 import { DataTable } from '../../ui/elements/table/DataTable';
 import { createDebounced } from '../../ui/utils/createDebounced';
+import { SEARCH_DEBOUNCE_MS } from '../../ui/utils/serverSearch';
 import { createFocusTarget } from '../../ui/utils/createFocusTarget';
 import { smoothScrollOptions } from '../../ui/utils/createMediaQuery';
 import { PlusCircleIcon, RefreshIcon, SearchIcon } from '../../ui/icons';
@@ -128,6 +136,10 @@ export interface PatientSearchDialogProps {
  * thing a dispenser knows about the patient, searched once typing pauses or
  * straight away on Enter. Other facilities are searched automatically when
  * nothing matches here, and on request otherwise.
+ *
+ * The pause is SEARCH_DEBOUNCE_MS, and a search of this store that newer
+ * terms replace is aborted (spec/ui-standards/inputs.md › Server-bound input,
+ * #3359).
  */
 export const PatientSearchDialog = (
   props: PatientSearchDialogProps
@@ -144,6 +156,14 @@ export const PatientSearchDialog = (
   const [searched, setSearched] = createSignal<FindTerms>();
   let searchToken = 0;
   let centralToken = 0;
+  // This store's search on its way, aborted when newer terms replace it.
+  let localInFlight: AbortController | undefined;
+  const startLocal = () => {
+    localInFlight?.abort();
+    localInFlight = new AbortController();
+    return localInFlight.signal;
+  };
+  onCleanup(() => localInFlight?.abort());
   // A link to this store is answered after the dialog may have been
   // cancelled or reopened; choosing goes ahead only if it's still the same.
   let chooseToken = 0;
@@ -238,6 +258,7 @@ export const PatientSearchDialog = (
     centralToken++;
     setChooseError(undefined);
     if (!hasTerms(forTerms)) {
+      localInFlight?.abort();
       setSearched(undefined);
       setLocal({ kind: 'idle' });
       setCentral({ kind: 'idle' });
@@ -245,7 +266,7 @@ export const PatientSearchDialog = (
     }
     setSearched(forTerms);
     setLocal({ kind: 'searching', previous: pageOf(local()) });
-    const result = await findPatients(props.storeId, forTerms);
+    const result = await findPatients(props.storeId, forTerms, 0, startLocal());
     if (token !== searchToken) return;
     const rows = result?.rows ?? [];
     setLocal({ kind: 'done', rows, offset: 0, more: result?.more ?? false });
@@ -266,7 +287,12 @@ export const PatientSearchDialog = (
     if (!forTerms) return;
     const token = ++searchToken;
     setLocal({ kind: 'searching', previous: pageOf(local()) });
-    const result = await findPatients(props.storeId, forTerms, offset);
+    const result = await findPatients(
+      props.storeId,
+      forTerms,
+      offset,
+      startLocal()
+    );
     if (token !== searchToken) return;
     setLocal({
       kind: 'done',
@@ -276,7 +302,10 @@ export const PatientSearchDialog = (
     });
   };
 
-  const search = createDebounced(() => void runSearch(false), 400);
+  const search = createDebounced(
+    () => void runSearch(false),
+    SEARCH_DEBOUNCE_MS
+  );
   const setField = <K extends keyof SearchFields>(key: K, value: string) => {
     setFields(key, value);
     search();

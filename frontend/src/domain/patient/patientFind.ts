@@ -58,14 +58,14 @@ const fetchRows = async (
   storeId: string,
   filter: PatientFindVariables['filter'],
   first: number,
-  offset: number
+  offset: number,
+  signal?: AbortSignal
 ): Promise<PatientFindRow[] | undefined> => {
-  const result = await graphqlFetch(PatientFind, {
-    storeId,
-    filter,
-    first,
-    offset,
-  });
+  const result = await graphqlFetch(
+    PatientFind,
+    { storeId, filter, first, offset },
+    { signal }
+  );
   if (result.kind !== 'success') return undefined;
   const patients = result.data.patients;
   return patients.__typename === 'PatientConnector' ? patients.nodes : [];
@@ -92,13 +92,15 @@ const findOnSite = async (
   storeId: string,
   terms: FindTerms,
   offset: number,
-  isVisible: boolean
+  isVisible: boolean,
+  signal?: AbortSignal
 ): Promise<FindResult | undefined> => {
   const rows = await fetchRows(
     storeId,
     patientFilter(terms, isVisible),
     FIND_LIMIT + 1,
-    offset
+    offset,
+    signal
   );
   if (!rows) return undefined;
   return { rows: rows.slice(0, FIND_LIMIT), more: rows.length > FIND_LIMIT };
@@ -113,8 +115,10 @@ const findOnSite = async (
 export const findPatients = (
   storeId: string,
   terms: FindTerms,
-  offset = 0
-): Promise<FindResult | undefined> => findOnSite(storeId, terms, offset, true);
+  offset = 0,
+  signal?: AbortSignal
+): Promise<FindResult | undefined> =>
+  findOnSite(storeId, terms, offset, true, signal);
 
 /**
  * Other facilities' patients. Out of reach (`unreachable`) or too slow

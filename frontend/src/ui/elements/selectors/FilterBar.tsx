@@ -552,7 +552,7 @@ export interface FilterTextInputProps {
    */
   testId?: string;
   /**
-   * Delay before onInput fires (default 300ms); 0 = every keystroke
+   * Delay before onInput fires (default 400ms); 0 = every keystroke
    * (client-side sets).
    */
   debounceMs?: number;
@@ -583,9 +583,13 @@ export const FilterTextInput = (props: FilterTextInputProps) => {
         placeholder={props.placeholder}
         aria-label={props.label}
         onInput={e => search.input(e.currentTarget.value)}
-        onKeyDown={e =>
-          e.key === 'Enter' && search.flush(e.currentTarget.value)
-        }
+        // Enter is the filter's own (KB-E6): inside a dialog it must not
+        // also run the dialog's confirming action.
+        onKeyDown={e => {
+          if (e.key !== 'Enter') return;
+          e.preventDefault();
+          search.flush(e.currentTarget.value);
+        }}
         onBlur={e => search.flush(e.currentTarget.value)}
       />
     </span>

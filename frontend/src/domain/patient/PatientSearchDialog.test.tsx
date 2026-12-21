@@ -205,6 +205,7 @@ import {
   PatientSearchDialog,
   type PatientSearchDialogProps,
 } from './PatientSearchDialog';
+import { SEARCH_DEBOUNCE_MS } from '../../ui/utils/serverSearch';
 import type {
   CentralFind,
   FindResult,
@@ -323,7 +324,7 @@ const pressEnter = (name: Field = 'lastName') =>
 /** Let the replies already settled run their continuations. */
 const settle = () => vi.advanceTimersByTimeAsync(0);
 /** Wait out the typing pause, and let the search's replies land. */
-const pause = () => vi.advanceTimersByTimeAsync(400);
+const pause = () => vi.advanceTimersByTimeAsync(SEARCH_DEBOUNCE_MS);
 
 const textOf = (value: unknown): unknown =>
   typeof value === 'function' ? textOf((value as () => unknown)()) : value;
@@ -371,9 +372,10 @@ describe('OMS-REG-DIS-01.56 — the search runs once typing pauses, or on Enter'
     expect(findPatients).not.toHaveBeenCalled();
     await vi.advanceTimersByTimeAsync(1);
     expect(findPatients).toHaveBeenCalledOnce();
-    expect(findPatients.mock.calls[0]).toEqual([
+    expect(findPatients.mock.calls[0].slice(0, 3)).toEqual([
       'store',
       { lastName: 'Sm', firstName: '', dob: undefined, id: '' },
+      0,
     ]);
     await settle();
     expect(localRows()).toEqual(['a']);
@@ -476,6 +478,23 @@ describe('OMS-REG-DIS-01.73 — Enter on an exact patient ID chooses that patien
     expect(
       [...rendered.alerts].some(a => textOf(a.children) === 'Not allowed')
     ).toBe(true);
+  });
+});
+
+describe('OMS-REG-DIS-01.56 — an overtaken search is cancelled (#3359)', () => {
+  it('aborts this store’s search when newer terms replace it', async () => {
+    const older = deferred<FindResult>();
+    findPatients
+      .mockReturnValueOnce(older.promise)
+      .mockResolvedValueOnce(here([row('new')]));
+    mount();
+    type('lastName', 'Sm');
+    await pause();
+    const olderSignal = findPatients.mock.calls[0][3] as AbortSignal;
+    expect(olderSignal.aborted).toBe(false);
+    type('lastName', 'Smith');
+    await pause();
+    expect(olderSignal.aborted).toBe(true);
   });
 });
 
