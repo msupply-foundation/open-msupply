@@ -63,6 +63,7 @@ import type { InternalOrderLineFragment } from '../internalOrderDetail.generated
 import {
   buildAddPreview,
   editorLineFromLine,
+  readLineForecastOptions,
   defaultEntryMode,
   modeToUnits,
   unitsToMode,
@@ -266,6 +267,22 @@ const LineEditContent = (
     const response = result.data.requisitionLineChart;
     return response.__typename === 'ItemChartNode' ? response : undefined;
   });
+  // A saved line's forecast method options, for the method select (rules ›
+  // choosing a method). Read here for the one line shown, not with the detail
+  // screen's lines (issue 3019); a preview brings its own, and takes over once
+  // there is one. Same saved-line key as the chart, and only when the forecast
+  // is shown. Read non-suspending, as the chart is.
+  const [savedOptions] = createResource(
+    () => props.showForecasting && chartKey(),
+    key => readLineForecastOptions(key.storeId, key.lineId)
+  );
+  // The select's options, and whether they're still to come: the select stays
+  // disabled until a saved line's are read, so an unavailable method is never
+  // offered as available.
+  const methodOptions = () =>
+    line()?.forecastMethodOptions ?? gated(savedOptions);
+  const methodOptionsPending = () => methodOptions() === undefined;
+
   // Null when there's no series — an order with no expected-delivery-date.
   const consumptionHistory = () => {
     const editorLine = line();
@@ -1075,9 +1092,14 @@ const LineEditContent = (
                   >
                     <ForecastMethodRow
                       line={editorLine().forecast}
-                      options={editorLine().forecastMethodOptions}
+                      options={methodOptions() ?? []}
                       ownMethod={editorLine().ownForecastMethod}
-                      disabled={disabled() || saving() || previewing()}
+                      disabled={
+                        disabled() ||
+                        saving() ||
+                        previewing() ||
+                        methodOptionsPending()
+                      }
                       onMethodChange={method => void onMethodChange(method)}
                     />
                     <ForecastFigures

@@ -83,13 +83,10 @@ fragment InternalOrderLine on RequisitionLineNode {
       }
     }
   }
-  # Every method, an unavailable one with its reason — the editor's method
-  # select. Batched server-side per order, so the whole line set costs one read.
-  forecastMethodOptions {
-    method
-    isAvailable
-    unavailableReason
-  }
+  # Not forecastMethodOptions: only the line editor's method select uses them,
+  # and asking for them here made the server look up every line of the order
+  # by id on every reload (issue 3019). The editor reads them for the one line
+  # it shows (internalOrderLineForecastOptions).
   optionId
   reason {
     reason

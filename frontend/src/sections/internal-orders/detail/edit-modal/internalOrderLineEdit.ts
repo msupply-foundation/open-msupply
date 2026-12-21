@@ -5,6 +5,7 @@ import {
   AddInternalOrderLine,
   UpdateInternalOrderLine,
   InternalOrderLineForecastPreview,
+  InternalOrderLineForecastOptions,
   type InternalOrderLineForecastPreviewResult,
 } from './internalOrderLineEdit.generated';
 import type { InternalOrderLineFragment } from '../internalOrderDetail.generated';
@@ -67,7 +68,12 @@ export type EditorLine = {
    * longer available (rules › choosing a method).
    */
   ownForecastMethod: ForecastMethod;
-  forecastMethodOptions: ForecastMethodOption[];
+  /**
+   * Every method, an unavailable one with its reason: a preview's, or null for
+   * a saved line as it opened, whose options the editor reads for that line
+   * alone (internalOrderLineForecastOptions, issue 3019).
+   */
+  forecastMethodOptions: ForecastMethodOption[] | null;
   pricePerUnit: number | null;
   // Extended movements (edit mode on a customer-statistics program order).
   initialStockOnHandUnits: number;
@@ -393,7 +399,7 @@ export const editorLineFromLine = (
   monthlyDemand: line.forecastMonthlyConsumption,
   forecast: line,
   ownForecastMethod: line.forecastMethod,
-  forecastMethodOptions: line.forecastMethodOptions,
+  forecastMethodOptions: null,
   pricePerUnit: line.pricePerUnit,
   initialStockOnHandUnits: line.initialStockOnHandUnits,
   incomingUnits: line.incomingUnits,
@@ -410,6 +416,24 @@ export const editorLineFromLine = (
   isNew: false,
   previewChart: null,
 });
+
+// A saved line's forecast method options (rules › choosing a method), read for
+// that line alone (issue 3019): the server works them out against the rest of
+// the order, so the detail screen asking for every line's cost a lookup of the
+// whole order on each reload. Undefined when the read fails or the line is
+// gone.
+export const readLineForecastOptions = async (
+  storeId: string,
+  lineId: string
+): Promise<ForecastMethodOption[] | undefined> => {
+  const result = await graphqlFetch(InternalOrderLineForecastOptions, {
+    storeId,
+    lineId,
+  });
+  if (result.kind !== 'success') return undefined;
+  return result.data.requisitionLines.nodes.find(node => node.id === lineId)
+    ?.forecastMethodOptions;
+};
 
 // --- Save (OMS-REG-REPL-04.65/.68)
 // -----------------------------------------------------
