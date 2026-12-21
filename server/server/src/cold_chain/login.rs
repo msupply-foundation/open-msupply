@@ -6,7 +6,6 @@ use actix_web::{
 };
 use log::error;
 use mime_guess::mime;
-use repository::RepositoryError;
 use service::{
     auth_data::AuthData,
     login::{LoginInput, LoginService},
@@ -31,7 +30,7 @@ pub async fn post_login(
 ) -> HttpResponse {
     let cookie = match do_login(user_info, service_provider, auth_data).await {
         Ok(cookie) => cookie,
-        Err(error) => return HttpResponse::InternalServerError().body(format!("{error:#?}")),
+        Err(error) => return HttpResponse::InternalServerError().body(error),
     };
     match cookie {
         Some(cookie) => HttpResponse::Ok()
@@ -46,15 +45,12 @@ async fn do_login(
     user_info: web::Json<LoginRequest>,
     service_provider: Data<ServiceProvider>,
     auth_data: Data<AuthData>,
-) -> Result<Option<Cookie<'static>>, RepositoryError> {
-    let service_context = service_provider.basic_context()?;
-    // The central server to check the password with. A standalone central has no sync
-    // settings and no central above it: the login service checks the password locally there.
-    let central_server_url = service_provider
-        .settings
-        .sync_settings(&service_context)?
-        .map(|sync_settings| sync_settings.url)
-        .unwrap_or_default();
+) -> Result<Option<Cookie<'static>>, String> {
+    let service_context = service_provider
+        .basic_context()
+        .map_err(|error| format!("{error:#?}"))?;
+    let central_server_url = LoginService::central_server_url(&service_provider, &service_context)
+        .map_err(|error| format!("{error:#?}"))?;
     let cookie = match LoginService::login(
         &service_provider,
         &auth_data,

@@ -341,8 +341,18 @@ async fn routes_answer_without_signing_in_only_when_listed() {
     key_values
         .set_i32(KeyType::SettingsSyncSiteId, Some(1))
         .unwrap();
+    // The rest of a synced site's sync settings, so the sign-in routes know their central
     key_values
         .set_string(KeyType::SettingsSyncUrl, Some(legacy.base_url()))
+        .unwrap();
+    key_values
+        .set_string(KeyType::SettingsSyncUsername, Some("central".to_string()))
+        .unwrap();
+    key_values
+        .set_string(KeyType::SettingsSyncPasswordSha256, Some(String::new()))
+        .unwrap();
+    key_values
+        .set_i64(KeyType::SettingsSyncIntervalSeconds, Some(0))
         .unwrap();
 
     let base_dir = tempfile::tempdir().unwrap();

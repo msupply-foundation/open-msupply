@@ -98,7 +98,35 @@ pub struct LoginInput {
     pub central_server_url: String,
 }
 
+/// Why a sign-in couldn't work out which central server to check the password with.
+#[derive(Debug)]
+pub enum CentralServerUrlError {
+    /// Not a standalone central, yet no sync settings say where its central server is.
+    NoSyncSettings,
+    DatabaseError(RepositoryError),
+}
+
 impl LoginService {
+    /// The central server a sign-in checks the password with, for
+    /// `LoginInput::central_server_url`. Every sign-in route asks here, so they agree.
+    ///
+    /// A standalone central has no sync settings and no central above it: the URL is empty,
+    /// and `login` checks the password locally.
+    pub fn central_server_url(
+        service_provider: &ServiceProvider,
+        ctx: &ServiceContext,
+    ) -> Result<String, CentralServerUrlError> {
+        if CentralServerConfig::is_standalone_central() {
+            return Ok(String::new());
+        }
+        service_provider
+            .settings
+            .sync_settings(ctx)
+            .map_err(CentralServerUrlError::DatabaseError)?
+            .map(|sync_settings| sync_settings.url)
+            .ok_or(CentralServerUrlError::NoSyncSettings)
+    }
+
     /// # Arguments:
     /// * `min_err_response_time_sec` min response time if there was a login error. This is to
     ///     disguise any information whether the use exists or not, i.e. response time for invalid
@@ -1705,6 +1733,51 @@ mod test {
                 Err(LoginError::LoginFailure(LoginFailure::NoSiteAccess))
             );
         }
+    }
+
+    /// Every sign-in route gets its central server URL here (#3478): from the sync settings,
+    /// empty on a standalone central, and an error anywhere else without sync settings.
+    #[actix_rt::test]
+    async fn central_server_url_for_sign_in() {
+        use crate::{
+            login::CentralServerUrlError,
+            sync::{CentralServerConfig, settings::SyncSettings, test_util_set_is_central_server},
+        };
+
+        let (_, _, connection_manager, _) =
+            setup_all("central_server_url_for_sign_in", MockDataInserts::none()).await;
+        let service_provider = ServiceProvider::new(connection_manager);
+        let context = service_provider.basic_context().unwrap();
+
+        // A central server that syncs with legacy mSupply, before it has sync settings
+        test_util_set_is_central_server(true);
+        assert_matches!(
+            LoginService::central_server_url(&service_provider, &context),
+            Err(CentralServerUrlError::NoSyncSettings)
+        );
+
+        service_provider
+            .settings
+            .update_sync_settings(
+                &context,
+                &SyncSettings {
+                    url: "http://central.test".to_string(),
+                    username: "site".to_string(),
+                    ..SyncSettings::default()
+                },
+            )
+            .unwrap();
+        assert_eq!(
+            LoginService::central_server_url(&service_provider, &context).unwrap(),
+            "http://central.test"
+        );
+
+        // A standalone central has no central above it, so the password is checked locally
+        CentralServerConfig::set_standalone_central();
+        assert_eq!(
+            LoginService::central_server_url(&service_provider, &context).unwrap(),
+            ""
+        );
     }
 
     /// On the central server we are the source of truth, so `do_login` should
