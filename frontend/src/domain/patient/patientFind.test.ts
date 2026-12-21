@@ -26,7 +26,6 @@ import {
   fold,
   hasTerms,
   namesKey,
-  recentPatients,
   type FindTerms,
   type PatientFindRow,
 } from './patientFind';
@@ -549,36 +548,6 @@ describe("OMS-REG-DIS-01.85 — on a remote site, this site's patients at other 
       site: { rows: [siteRow('s1', 'Brown')], more: false },
     });
     expect(searchCentralPatients).not.toHaveBeenCalled();
-  });
-});
-
-describe('recentPatients — the patients of the latest prescriptions', () => {
-  const invoices = (patients: (PatientFindRow | null)[]) => ({
-    kind: 'success',
-    data: {
-      invoices: {
-        __typename: 'InvoiceConnector',
-        nodes: patients.map((patient, i) => ({ id: `inv${i}`, patient })),
-      },
-    },
-  });
-
-  it('lists each patient once, newest first, up to the count', async () => {
-    const [a, b, c] = [row('a', 'A'), row('b', 'B'), row('c', 'C')];
-    graphqlFetch.mockResolvedValue(invoices([a, a, null, b, a, c]));
-    expect((await recentPatients('store', 2)).map(r => r.id)).toEqual([
-      'a',
-      'b',
-    ]);
-    expect(graphqlFetch.mock.calls[0][1]).toEqual({
-      storeId: 'store',
-      first: 8,
-    });
-  });
-
-  it('is empty when the request fails', async () => {
-    graphqlFetch.mockResolvedValue({ kind: 'unexpectedError' });
-    expect(await recentPatients('store', 10)).toEqual([]);
   });
 });
 

@@ -658,8 +658,8 @@ mod tests {
     use crate::Pagination;
     use crate::{mock::MockDataInserts, test_db};
 
-    // spec/prescriptions rules › the unnamed patient: the patient search's
-    // recent patients leave its dispensing records out
+    // spec/prescriptions contract › the unnamed patient: `isForUnnamedPatient`
+    // leaves its dispensing records out, or gives only them
     #[actix_rt::test]
     async fn invoices_filter_by_whether_they_are_for_an_unnamed_patient() {
         use crate::{
