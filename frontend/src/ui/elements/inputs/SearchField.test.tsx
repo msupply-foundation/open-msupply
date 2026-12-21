@@ -2,8 +2,8 @@ import { createRoot } from 'solid-js';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 /*
- * Enter in a search box (spec/keyboard KB-E6, #3359): it applies the search,
- * one letter included, and is the box's own, so a Dialog the box sits in
+ * Enter in a search box (spec/keyboard KB-E6, #3359): it applies the search
+ * at once, and is the box's own, so a Dialog the box sits in
  * doesn't also take it as its confirming action (the Dialog skips an Enter
  * whose default is prevented). TextField is a stand-in that records its
  * props, so this runs without a DOM.
@@ -62,14 +62,14 @@ const key = (k: string, value: string) => {
 };
 
 describe('Enter in a search box', () => {
-  it('applies one letter at once and keeps Enter from the dialog around it', () => {
+  it('applies the text at once and keeps Enter from the dialog around it', () => {
     vi.useFakeTimers();
     const onSearch = vi.fn();
     const p = render(onSearch);
-    p.onInput({ currentTarget: { value: 'a' } });
-    const enter = key('Enter', 'a');
+    p.onInput({ currentTarget: { value: 'amox' } });
+    const enter = key('Enter', 'amox');
     p.onKeyDown(enter);
-    expect(onSearch).toHaveBeenCalledWith('a');
+    expect(onSearch).toHaveBeenCalledWith('amox');
     expect(enter.preventDefault).toHaveBeenCalled();
   });
 

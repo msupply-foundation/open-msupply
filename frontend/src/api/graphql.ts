@@ -16,7 +16,6 @@ import { createSignal } from 'solid-js';
 // initialisation.
 import { reportUnauthenticated } from '../auth/authContext';
 import { GRAPHQL_URL } from '../config';
-import { countWrite } from '../writeCount';
 
 /**
  * A query bundled with its types. Codegen emits one of these per operation:
@@ -278,23 +277,6 @@ export async function graphqlFetch<TResult, TVariables>(
   document: TypedDocument<TResult, TVariables>,
   variables: TVariables,
   options: FetchOptions<TResult> = {}
-): Promise<GraphqlResult<TResult>> {
-  if (!isMutation(document.query)) return send(document, variables, options);
-  // A save, counted as it is sent and again as it settles, whatever the
-  // outcome, so a search answer remembered from before it is no longer trusted
-  // (src/writeCount.ts).
-  countWrite();
-  try {
-    return await send(document, variables, options);
-  } finally {
-    countWrite();
-  }
-}
-
-async function send<TResult, TVariables>(
-  document: TypedDocument<TResult, TVariables>,
-  variables: TVariables,
-  options: FetchOptions<TResult>
 ): Promise<GraphqlResult<TResult>> {
   lastCallAt = Date.now();
   const unexpected = (

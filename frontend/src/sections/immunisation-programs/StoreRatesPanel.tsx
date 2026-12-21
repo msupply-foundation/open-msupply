@@ -9,7 +9,6 @@ import { Table } from '@/ui/elements/table/Table';
 import { Stack } from '@/ui/layout/Stack/Stack';
 import { storePageFetcher, type StoreOption } from '@/domain/store';
 import { createPaginatedSearch } from '@/ui/utils/createPaginatedSearch';
-import { SEARCH_MIN_CHARS } from '@/ui/utils/serverSearch';
 import {
   MAX_WASTAGE_RATE,
   setStoreRate,
@@ -45,29 +44,14 @@ export const StoreRatesPanel: Component<StoreRatesPanelProps> = props => {
   // what tables › pagination & scale forbids over an open-ended set.
   const stores = createPaginatedSearch<StoreOption>({
     fetchPage: storePageFetcher(),
-    reuseKey: () => '',
   });
-
-  // One letter isn't searched for (#3359): the rows answer the blank search,
-  // so they are narrowed by the letter here, as a picker does, until a second
-  // letter or Enter searches.
-  const rows = () => {
-    if (!stores.tooShort()) return stores.items();
-    const needle = searchText().trim().toLocaleLowerCase();
-    return stores
-      .items()
-      .filter(store =>
-        `${store.code} ${store.storeName}`.toLocaleLowerCase().includes(needle)
-      );
-  };
 
   // Nothing to show yet: the first page is still coming. Later searches keep
   // the rows they have until the new page lands, so the list never blanks
   // under the user's own typing.
   const firstLoad = () => stores.loading() && stores.items().length === 0;
   // A settled empty answer — not the gap between a keystroke and its fetch.
-  // With one letter the server wasn't asked, so it says to type more instead.
-  const noMatches = () => !stores.pending() && rows().length === 0;
+  const noMatches = () => !stores.pending() && stores.items().length === 0;
 
   const setRate = (
     storeId: string,
@@ -93,9 +77,9 @@ export const StoreRatesPanel: Component<StoreRatesPanelProps> = props => {
           setSearchText(event.currentTarget.value);
           stores.setSearch(event.currentTarget.value);
         }}
-        // Enter searches at once, one letter included. It is the search's
-        // Enter, not the editor's: unclaimed, the Dialog would take it as
-        // Save (KB-E2) and switch to Course details with the save refused.
+        // Enter searches at once. It is the search's Enter, not the editor's:
+        // unclaimed, the Dialog would take it as Save (KB-E2) and switch to
+        // Course details with the save refused.
         onKeyDown={event => {
           if (event.key !== 'Enter') return;
           event.preventDefault();
@@ -106,11 +90,7 @@ export const StoreRatesPanel: Component<StoreRatesPanelProps> = props => {
         <Table
           label={t('heading.configure-rates-per-store')}
           fill
-          // Not while one letter narrows the rows: they fit the box, so the
-          // Table's top-up would page every store in, blank search and all.
-          onReachEnd={() => {
-            if (!stores.tooShort()) stores.loadMore();
-          }}
+          onReachEnd={stores.loadMore}
           density="comfortable"
         >
           <thead>
@@ -125,7 +105,7 @@ export const StoreRatesPanel: Component<StoreRatesPanelProps> = props => {
             </tr>
           </thead>
           <tbody>
-            <For each={rows()}>
+            <For each={stores.items()}>
               {store => (
                 <tr data-testid="store-rate-row">
                   <td>{store.storeName}</td>
@@ -170,22 +150,7 @@ export const StoreRatesPanel: Component<StoreRatesPanelProps> = props => {
             <Show when={noMatches()}>
               <tr>
                 <td colSpan={3} data-muted data-testid="store-rates-empty">
-                  {stores.tooShort()
-                    ? t('control.search.below-min-chars', {
-                        minChars: SEARCH_MIN_CHARS,
-                      })
-                    : t('store.no-results')}
-                </td>
-              </tr>
-            </Show>
-            {/* Some loaded stores match one letter, but more are on the
-                server: say the rows aren't all of them. */}
-            <Show when={!noMatches() && stores.tooShort() && stores.hasMore()}>
-              <tr>
-                <td colSpan={3} data-muted data-testid="store-rates-type-more">
-                  {t('control.search.below-min-chars', {
-                    minChars: SEARCH_MIN_CHARS,
-                  })}
+                  {t('store.no-results')}
                 </td>
               </tr>
             </Show>

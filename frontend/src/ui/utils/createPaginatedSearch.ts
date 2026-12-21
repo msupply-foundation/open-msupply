@@ -1,12 +1,6 @@
 import { batch, createSignal, onCleanup } from 'solid-js';
-import { writesSoFar } from '../../writeCount';
 import { createDebounced } from './createDebounced';
-import {
-  createAnswerMemory,
-  SEARCH_DEBOUNCE_MS,
-  stillCurrent,
-  tooShortToSearch,
-} from './serverSearch';
+import { SEARCH_DEBOUNCE_MS } from './serverSearch';
 
 /**
  * Infinite scroll: fetch the next page once the scroll box is within this many
@@ -47,25 +41,6 @@ export interface PaginatedSearchOptions<T> {
     offset: number,
     signal: AbortSignal
   ) => Promise<Page<T> | undefined>;
-  /**
-   * Everything besides the search text that `fetchPage` reads at fetch time,
-   * as a string: the store, ids it leaves out, a chosen category. A first page
-   * is reused only for the same text AND the same key, so an answer is never
-   * reused after something it depends on has changed (e.g. a store added to a
-   * draft that the picker then leaves out). '' when the fetch reads nothing
-   * else. Omitted, no answer is reused, and a request is skipped as a repeat
-   * only while the same one is still on its way: a picker can't be trusted to
-   * depend on the text alone unless it says so (plugins written before this).
-   */
-  reuseKey?: () => string;
-  /**
-   * Whether answers are remembered and shown again for about a minute (the
-   * default, with a `reuseKey`). False for rows carrying something that can
-   * change without a save (ItemSearch's "already on the document" badges):
-   * the key still stops a request repeating the one just made, but an older
-   * answer is never shown again. Read at each fetch.
-   */
-  remember?: () => boolean;
   /** Debounce for the search input, in ms. Defaults to SEARCH_DEBOUNCE_MS. */
   debounceMs?: number;
   /**
@@ -92,18 +67,8 @@ export interface PaginatedSearch<T> {
    * must not conclude "no matches", because the pending fetch can still change
    * both. Flips false only when a page-0 response for the current text is
    * applied (stale responses are discarded and don't settle it).
-   *
-   * Text too short to search for (see `tooShort`) is answered by the blank
-   * search, so it isn't pending once that answer is in.
    */
   pending: () => boolean;
-  /**
-   * The typed text is too short to search for on the server (one letter, see
-   * SEARCH_MIN_CHARS), so `items()` answers the blank search instead. A
-   * selector narrows those rows in the browser, and when none match says to
-   * type more rather than "no matches": the server was never asked.
-   */
-  tooShort: () => boolean;
   /**
    * A subsequent page is in flight (append a spinner row, don't blank the
    * list).
@@ -111,15 +76,11 @@ export interface PaginatedSearch<T> {
   loadingMore: () => boolean;
   /** More pages exist for the current search (accumulated < totalCount). */
   hasMore: () => boolean;
-  /**
-   * Set the search text — debounced; resets to page 0 once it settles. Text
-   * too short to search for searches for blank instead, and text whose search
-   * is already answered or on its way issues nothing.
-   */
+  /** Set the search text — debounced; resets to page 0 once it settles. */
   setSearch: (value: string) => void;
   /**
    * Enter in a box searching a list: search for the text now, without the
-   * wait, one letter included — a deliberate choice, not a pause.
+   * wait.
    */
   submit: (value: string) => void;
   /**
@@ -158,14 +119,8 @@ export interface PaginatedSearch<T> {
  * a resolved page is applied only if it's still the latest request, so a slow
  * page-0 response for an old search can't clobber a newer search's results
  * (the classic autocomplete race). The replaced fetch is also aborted, so its
- * answer stops downloading. Reads happen under a reactive owner (a component),
- * so the debounce timer auto-cancels on cleanup.
- *
- * Fewer round trips (spec/ui-standards/inputs.md › Server-bound input, #3359):
- * one letter isn't searched for (`tooShort`), and the first page for text
- * already searched is reused (createAnswerMemory) — after a backspace, or when
- * the picker reopens. Narrowing an earlier answer in the browser is only ever
- * an interim view (AsyncCombobox), never the answer.
+ * answer stops downloading (#3359). Reads happen under a reactive owner (a
+ * component), so the debounce timer auto-cancels on cleanup.
  */
 export const createPaginatedSearch = <T>(
   options: PaginatedSearchOptions<T>
@@ -191,26 +146,6 @@ export const createPaginatedSearch = <T>(
   // Whether any fetch has run — gates `ensure()` (the deferred first fetch) so
   // it can't duplicate a page 0 that typing already triggered.
   let armed = false;
-
-  // What the latest page-0 fetch asked for (its reuse key and text), answered
-  // or on its way. Undefined once a reset abandons it. Asking for it again
-  // issues nothing.
-  let requested: string | undefined;
-  // When that was asked for, and writesSoFar() then: a request for it again is
-  // skipped only while the answer is as current as a remembered one would be.
-  let requestedAt = 0;
-  let requestedWrites = 0;
-  const askFor = (value: string) =>
-    `${options.reuseKey?.() ?? ''}\u0000${value}`;
-  // Without a key a changed exclusion can't be seen, so only a request still
-  // on its way counts: its answer is the one about to land anyway.
-  const alreadyAsked = (value: string) =>
-    askFor(value) === requested &&
-    (options.reuseKey
-      ? stillCurrent(requestedAt, requestedWrites)
-      : inFlight !== undefined);
-  const remembers = () =>
-    options.reuseKey !== undefined && (options.remember?.() ?? true);
   // The fetch on its way, aborted when a newer one replaces it.
   let inFlight: AbortController | undefined;
   const abortInFlight = () => {
@@ -218,25 +153,13 @@ export const createPaginatedSearch = <T>(
     inFlight = undefined;
   };
 
-  // First pages already answered, by what they answer (askFor).
-  const remembered = createAnswerMemory<Page<T>>();
-
-  // What the server is asked for: text too short to search for asks for
-  // everything, which the selector narrows in the browser.
-  // One letter asked for with Enter (`submit`) is searched for like longer
-  // text, until the text changes.
-  const [chosen, setChosen] = createSignal<string>();
-  const serverText = (value: string) =>
-    tooShortToSearch(value) && value !== chosen() ? '' : value;
-
   const hasMore = () => items().length < totalCount();
-  const tooShort = () => serverText(search()) !== search();
 
   // `items()` doesn't answer the CURRENT text yet: the debounce window between
   // a keystroke and its fetch counts too (search advances immediately in
   // setSearch, the fetch only fires when the debounce settles), which is why
   // this compares texts rather than just mirroring `loading`.
-  const pending = () => loading() || serverText(search()) !== settled();
+  const pending = () => loading() || search() !== settled();
 
   // Fetch a page. offset 0 = a fresh search (replace + show the full-list
   // spinner); offset > 0 = append the next page (show the more spinner).
@@ -244,44 +167,17 @@ export const createPaginatedSearch = <T>(
     const id = ++requestId;
     abortInFlight();
     armed = true;
-    const asked = askFor(value);
-    if (offset === 0) {
-      requested = asked;
-      requestedWrites = writesSoFar();
-      const known = remembers() ? remembered.recall(asked) : undefined;
-      requestedAt = known
-        ? (remembered.answeredAt(asked) ?? Date.now())
-        : Date.now();
-      if (known) {
-        fetching = false;
-        batch(() => {
-          setItems(known.nodes);
-          setTotalCount(known.totalCount);
-          setSettled(value);
-          setLoading(false);
-          setLoadingMore(false);
-        });
-        return;
-      }
-    }
     fetching = true;
     if (offset === 0) setLoading(true);
     else setLoadingMore(true);
 
     const controller = new AbortController();
     inFlight = controller;
-    const writes = writesSoFar();
     const page = await options.fetchPage(value, offset, controller.signal);
     if (inFlight === controller) inFlight = undefined;
 
     // A newer search/loadMore started while we awaited — discard this response.
     if (id !== requestId) return;
-
-    // Kept only if no save was sent or settled while it was on its way.
-    if (offset === 0 && page && remembers())
-      remembered.keep(asked, page, writes);
-    // A failed search (no page) answers nothing: the same text asks again.
-    if (offset === 0 && !page) requested = undefined;
 
     batch(() => {
       if (offset === 0) {
@@ -302,30 +198,18 @@ export const createPaginatedSearch = <T>(
   // Search text settles → reset to page 0. Debounced so we fire one request per
   // burst of keystrokes with the latest text (createDebounced buffers args).
   const runSearch = createDebounced((value: string) => {
-    if (alreadyAsked(value)) return;
     void fetchAt(value, 0);
   }, options.debounceMs ?? SEARCH_DEBOUNCE_MS);
 
   const setSearch = (value: string) => {
-    if (value !== chosen()) setChosen(undefined);
     setSearchSignal(value);
-    const ask = serverText(value);
-    // Already answered or on its way (e.g. a second letter deleted, back to
-    // one, which searches for blank like the first letter did): drop any
-    // search still waiting on the debounce and ask for nothing. Not once the
-    // answer is a minute old or a save has been made since it was asked for:
-    // then it is asked for again, like a remembered answer would be.
-    if (alreadyAsked(ask)) return runSearch.cancel();
-    runSearch(ask);
+    runSearch(value);
   };
 
   const submit = (value: string) => {
-    batch(() => {
-      setChosen(value);
-      setSearchSignal(value);
-    });
+    setSearchSignal(value);
     runSearch.cancel();
-    if (!alreadyAsked(value)) void fetchAt(value, 0);
+    void fetchAt(value, 0);
   };
 
   // Abandon the search (see `reset` in the interface). Everything the old text
@@ -339,11 +223,9 @@ export const createPaginatedSearch = <T>(
     // Nothing to abandon: the held rows — or the fetch on its way — already
     // answer the empty search.
     if (search() === '') return;
-    setChosen(undefined);
     requestId++;
     abortInFlight();
     runSearch.cancel();
-    requested = undefined;
     fetching = false;
     armed = false;
     batch(() => {
@@ -357,9 +239,8 @@ export const createPaginatedSearch = <T>(
   };
 
   // The next page of what the rows answer (`settled`), not of the text in the
-  // box: one letter is answered by the blank search, and text typed during the
-  // wait hasn't been asked for yet. Paging the box's text would add another
-  // search's rows after these.
+  // box: text typed during the wait hasn't been asked for yet, and paging it
+  // would add another search's rows after these.
   const loadMore = () => {
     const answered = settled();
     if (fetching || !hasMore() || answered === undefined) return;
@@ -387,7 +268,6 @@ export const createPaginatedSearch = <T>(
     items,
     loading,
     pending,
-    tooShort,
     loadingMore,
     hasMore,
     setSearch,

@@ -285,8 +285,6 @@ export const CreateAssetModal: Component<CreateAssetModalProps> = props => {
             inputTestId="catalogue-item-input"
             disabled={saving()}
             fetchPage={fetchCatalogueItems}
-            // The list follows the chosen category.
-            reuseKey={() => form().categoryId ?? ''}
             itemToString={catalogueItemLabel}
             itemToValue={item => item.id}
             value={form().catalogueItemId || undefined}

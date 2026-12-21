@@ -537,10 +537,9 @@ const FiltersMenu = (props: {
  * ui-standards/inputs.md § Server-bound input): `onInput` is debounced so a
  * burst of keystrokes reaches the query (and the URL-persisted filter) once,
  * not once per key. Keystrokes still render immediately — the input shows the
- * pending draft; only `onInput` waits. Enter or blur settles the draft at
- * once (only Enter applies a single letter); a draft still pending at unmount
- * is discarded, never applied (flushing there would resurrect a chip the user
- * just removed).
+ * pending draft; only `onInput` waits. Enter or blur flushes the draft at
+ * once; a draft still pending at unmount is discarded, never applied
+ * (flushing there would resurrect a chip the user just removed).
  */
 export interface FilterTextInputProps {
   value: string;
@@ -553,30 +552,21 @@ export interface FilterTextInputProps {
    */
   testId?: string;
   /**
-   * Delay before onInput fires (default 500ms, and a pause on one character
-   * isn't searched for); 0 = every keystroke (client-side sets).
+   * Delay before onInput fires (default 500ms); 0 = every keystroke
+   * (client-side sets).
    */
   debounceMs?: number;
-  /**
-   * The filter matches the whole value (an invoice number), so a pause on one
-   * character applies it like longer text. Read once.
-   */
-  exactMatch?: boolean;
 }
 
 export const FilterTextInput = (props: FilterTextInputProps) => {
   const chipFocus = useChipFocus();
   // The same commit rules as SearchField: the input shows the pending draft at
-  // once, onInput waits out the debounce, Enter or blur settles it now, and a
+  // once, onInput waits out the debounce, Enter or blur applies it now, and a
   // draft still pending at unmount is dropped so a removed chip never returns.
   const search = createSearchCommit({
     committed: () => props.value,
     onSearch: value => props.onInput(value),
     debounceMs: props.debounceMs,
-    // Read once: whether the filter matches a whole value doesn't change while
-    // the chip is on screen.
-    // eslint-disable-next-line solid/reactivity
-    exactMatch: props.exactMatch,
   });
 
   return (
@@ -598,7 +588,7 @@ export const FilterTextInput = (props: FilterTextInputProps) => {
         onKeyDown={e => {
           if (e.key !== 'Enter') return;
           e.preventDefault();
-          search.submit(e.currentTarget.value);
+          search.flush(e.currentTarget.value);
         }}
         onBlur={e => search.flush(e.currentTarget.value)}
       />

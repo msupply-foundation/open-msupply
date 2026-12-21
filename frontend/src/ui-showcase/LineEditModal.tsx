@@ -150,7 +150,6 @@ const ItemSelector = (props: {
     helperText={props.helperText}
     inputTestId="item-search-input"
     fetchPage={fetchItemPage}
-    reuseKey={() => ''}
     value={props.value}
     selected={props.selected}
     itemToString={item => `${item.code} - ${item.name}`}

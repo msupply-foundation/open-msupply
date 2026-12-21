@@ -141,7 +141,8 @@ export interface ItemSearchProps {
 export const ItemSearch = (props: ItemSearchProps): JSX.Element => {
   // The fetcher reads these per call, so a later prop change is picked up on
   // the next fetch.
-  const pageOptions = () => ({
+  // eslint-disable-next-line solid/reactivity -- an accessor, read on each fetch
+  const basePage = itemPageFetcher(PAGE_SIZE, () => ({
     storeId: props.storeId,
     excludeItemIds: props.excludeItemIds,
     hasStockOnHand: props.hasStockOnHand,
@@ -151,9 +152,7 @@ export const ItemSearch = (props: ItemSearchProps): JSX.Element => {
     categoryName: props.categoryName,
     includeHiddenWithStock: props.includeHiddenWithStock,
     includeInactiveWithStock: props.includeInactiveWithStock,
-  });
-  // eslint-disable-next-line solid/reactivity -- an accessor, read on each fetch
-  const basePage = itemPageFetcher(PAGE_SIZE, pageOptions);
+  }));
 
   // itemId → already-on-document, filled page-by-page by the caller's
   // presentInDocument probe. Accumulates across pages; each probe answer
@@ -264,12 +263,6 @@ export const ItemSearch = (props: ItemSearchProps): JSX.Element => {
       inputTestId="item-search-input"
       focusTarget={props.focusTarget}
       fetchPage={fetchPage}
-      // A remembered answer is reused only while every option the fetch reads
-      // is the same (the items it leaves out change as lines are added). Never
-      // remembered with "already on the document" badges: the probe rides the
-      // fetch, and what it reads (a draft's lines) can change without a save.
-      reuseKey={() => JSON.stringify(pageOptions())}
-      remember={!props.presentInDocument}
       value={props.value}
       selected={seed()}
       itemToString={item => `${item.code} - ${item.name}`}

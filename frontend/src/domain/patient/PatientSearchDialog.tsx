@@ -23,12 +23,7 @@ import { HStack } from '../../ui/layout/Stack/HStack';
 import { Text } from '../../ui/elements/typography/Text';
 import { DataTable } from '../../ui/elements/table/DataTable';
 import { createDebounced } from '../../ui/utils/createDebounced';
-import {
-  createAnswerMemory,
-  SEARCH_DEBOUNCE_MS,
-  SEARCH_MIN_CHARS,
-} from '../../ui/utils/serverSearch';
-import { writesSoFar } from '../../writeCount';
+import { SEARCH_DEBOUNCE_MS } from '../../ui/utils/serverSearch';
 import { createFocusTarget } from '../../ui/utils/createFocusTarget';
 import { smoothScrollOptions } from '../../ui/utils/createMediaQuery';
 import { PlusCircleIcon, RefreshIcon, SearchIcon } from '../../ui/icons';
@@ -41,7 +36,6 @@ import {
   fold,
   hasTerms,
   recentPatients,
-  type FindResult,
   type FindTerms,
   type PatientFindRow,
 } from './patientFind';
@@ -138,26 +132,14 @@ export interface PatientSearchDialogProps {
 }
 
 /**
- * Terms worth searching for once typing pauses (#3359): a name or ID of at
- * least SEARCH_MIN_CHARS characters, or a date of birth. One letter narrows
- * too little to be worth a round trip; Enter searches for it anyway.
- */
-const searchableOnPause = (terms: FindTerms) =>
-  [terms.lastName, terms.firstName, terms.id].some(
-    text => text.trim().length >= SEARCH_MIN_CHARS
-  ) || terms.dob !== undefined;
-
-/**
  * Finding a patient (#631 spike; spec/patients S2 step ①). One field per
  * thing a dispenser knows about the patient, searched once typing pauses or
  * straight away on Enter. Other facilities are searched automatically when
  * nothing matches here, and on request otherwise.
  *
- * Round trips (spec/ui-standards/inputs.md › Server-bound input, #3359): the
- * pause is SEARCH_DEBOUNCE_MS, one letter alone isn't searched for until
- * Enter, the first page for terms already searched is reused (this store's
- * and other facilities'), and a search of this store that newer terms replace
- * is aborted.
+ * The pause is SEARCH_DEBOUNCE_MS, and a search of this store that newer
+ * terms replace is aborted (spec/ui-standards/inputs.md › Server-bound input,
+ * #3359).
  */
 export const PatientSearchDialog = (
   props: PatientSearchDialogProps
@@ -182,13 +164,6 @@ export const PatientSearchDialog = (
     return localInFlight.signal;
   };
   onCleanup(() => localInFlight?.abort());
-  // This store's first pages, by the terms they answer.
-  const remembered = createAnswerMemory<FindResult>();
-  // Other facilities' first pages, likewise: on a remote site that search
-  // goes to central, the slowest round trip the dialog makes.
-  const rememberedElsewhere = createAnswerMemory<FindResult>();
-  const askFor = (forTerms: FindTerms) =>
-    JSON.stringify([props.storeId, forTerms]);
   // A link to this store is answered after the dialog may have been
   // cancelled or reopened; choosing goes ahead only if it's still the same.
   let chooseToken = 0;
@@ -223,16 +198,7 @@ export const PatientSearchDialog = (
     skipCentral = false
   ) => {
     const token = ++centralToken;
-    // A first page answered for these terms under a minute ago, with no save
-    // since, is shown again rather than asked for.
-    const asked = offset === 0 ? askFor(forTerms) : undefined;
-    const known = asked ? rememberedElsewhere.recall(asked) : undefined;
-    if (known) {
-      setCentral({ kind: 'done', ...known, offset });
-      return;
-    }
     setCentral({ kind: 'searching', previous: pageOf(central()) });
-    const writes = writesSoFar();
     const outcome = await findOtherFacilityPatients(props.storeId, forTerms, {
       offset,
       skipCentral,
@@ -250,13 +216,6 @@ export const PatientSearchDialog = (
       centralDownAt = down ? Date.now() : 0;
       centralSlow = outcome.kind === 'slow';
     }
-    // Only a full answer is kept: with central skipped, it's this site's alone.
-    if (asked && outcome.kind === 'ok' && !skipCentral)
-      rememberedElsewhere.keep(
-        asked,
-        { rows: outcome.rows, more: outcome.more },
-        writes
-      );
     if (outcome.kind === 'ok')
       setCentral({
         kind: 'done',
@@ -298,9 +257,7 @@ export const PatientSearchDialog = (
     // still due for the old terms is dropped.
     centralToken++;
     setChooseError(undefined);
-    // Nothing to search for yet — or, on a pause, only one letter: the
-    // dialog shows its prompt (or recent patients) as with nothing typed.
-    if (!hasTerms(forTerms) || (!fromEnter && !searchableOnPause(forTerms))) {
+    if (!hasTerms(forTerms)) {
       localInFlight?.abort();
       setSearched(undefined);
       setLocal({ kind: 'idle' });
@@ -308,19 +265,9 @@ export const PatientSearchDialog = (
       return;
     }
     setSearched(forTerms);
-    const asked = askFor(forTerms);
-    const known = remembered.recall(asked);
-    let result: FindResult | undefined;
-    if (known) {
-      localInFlight?.abort();
-      result = known;
-    } else {
-      setLocal({ kind: 'searching', previous: pageOf(local()) });
-      const writes = writesSoFar();
-      result = await findPatients(props.storeId, forTerms, 0, startLocal());
-      if (token !== searchToken) return;
-      if (result) remembered.keep(asked, result, writes);
-    }
+    setLocal({ kind: 'searching', previous: pageOf(local()) });
+    const result = await findPatients(props.storeId, forTerms, 0, startLocal());
+    if (token !== searchToken) return;
     const rows = result?.rows ?? [];
     setLocal({ kind: 'done', rows, offset: 0, more: result?.more ?? false });
     if (rows.length > 0) setCentral({ kind: 'idle' });

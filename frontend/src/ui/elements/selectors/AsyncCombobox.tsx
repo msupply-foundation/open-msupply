@@ -1,12 +1,10 @@
 import { createMemo, createSignal, type JSX } from 'solid-js';
 import { Combobox } from './Combobox';
-import { t } from '../../../intl';
 import {
   createPaginatedSearch,
   type Page,
 } from '../../utils/createPaginatedSearch';
 import type { FocusTarget } from '../../utils/createFocusTarget';
-import { SEARCH_MIN_CHARS } from '../../utils/serverSearch';
 
 export interface AsyncComboboxProps<T> {
   label: string;
@@ -22,27 +20,8 @@ export interface AsyncComboboxProps<T> {
     offset: number,
     signal: AbortSignal
   ) => Promise<Page<T> | undefined>;
-  /**
-   * Everything besides the search text that `fetchPage` reads, as a string
-   * ('' for nothing else): an answer is reused only for the same text and key
-   * (createPaginatedSearch › reuseKey). Omitted, answers aren't reused.
-   */
-  reuseKey?: () => string;
-  /**
-   * False to never show a remembered answer again, while the key still stops
-   * a request repeating the one just made (createPaginatedSearch › remember).
-   * Default true.
-   */
-  remember?: boolean;
   /** The plain-text label of an item — the input text + a11y name. */
   itemToString: (item: T) => string;
-  /**
-   * The text the loaded rows are narrowed by while the server's answer is
-   * pending or the text is one letter (defaults to itemToString). Give it
-   * everything the server searches (a code as well as the name), so the
-   * narrowed rows match what the search would find.
-   */
-  matchText?: (item: T) => string;
   /** Unique string key per item (selection identity + form value). */
   itemToValue: (item: T) => string;
   /** Rich per-option rendering; defaults to the plain itemToString label. */
@@ -160,10 +139,6 @@ export const AsyncCombobox = <T,>(
   const search = createPaginatedSearch<T>({
     fetchPage: (value, offset, signal) =>
       props.fetchPage(value, offset, signal),
-    // Read once: whether a picker has a key doesn't change while open.
-    // eslint-disable-next-line solid/reactivity -- the accessor is read per fetch
-    reuseKey: props.reuseKey && (() => props.reuseKey?.() ?? ''),
-    remember: () => props.remember ?? true,
     eager: false,
   });
 
@@ -184,18 +159,13 @@ export const AsyncCombobox = <T,>(
   // contents do. Read on every render pass, a getter hands back a fresh array
   // each time, and `items` below inherits that churn — which is load-bearing,
   // see its note.
-  //
-  // One letter is never searched for (search.tooShort): the held rows answer
-  // the blank search, so they are narrowed the same way until a second letter
-  // goes to the server.
-  const matchText = (item: T) => (props.matchText ?? props.itemToString)(item);
   const base = createMemo((): T[] => {
-    if (!search.pending() && !search.tooShort()) return search.items();
+    if (!search.pending()) return search.items();
     const needle = query().toLocaleLowerCase();
     if (!needle) return search.items();
     return search
       .items()
-      .filter(i => matchText(i).toLocaleLowerCase().includes(needle));
+      .filter(i => props.itemToString(i).toLocaleLowerCase().includes(needle));
   });
 
   // The caller's selected node leads the list (deduped) so a controlled value
@@ -242,7 +212,7 @@ export const AsyncCombobox = <T,>(
     if (real) return [real, ...rest];
     const needle = query().toLocaleLowerCase();
     const seedMatches =
-      !needle || matchText(seed).toLocaleLowerCase().includes(needle);
+      !needle || props.itemToString(seed).toLocaleLowerCase().includes(needle);
     const isControlledValue = props.value !== undefined && props.value === key;
     if (!seedMatches && !isControlledValue) return base();
     return [seed, ...rest];
@@ -285,21 +255,7 @@ export const AsyncCombobox = <T,>(
       placeholder={props.placeholder}
       inputTestId={props.inputTestId}
       focusTarget={props.focusTarget}
-      // Too short to search: nothing in the loaded rows matches the letter,
-      // but the server was never asked, so say to type more rather than
-      // "no matches" (or the caller's own no-matches copy).
-      noResultsMessage={
-        search.tooShort()
-          ? t('control.search.below-min-chars', { minChars: SEARCH_MIN_CHARS })
-          : props.noResultsMessage
-      }
-      // Some loaded rows match one letter, but more rows are on the server:
-      // say the list isn't all of them, so it isn't taken as complete.
-      statusNote={
-        search.tooShort() && search.hasMore()
-          ? t('control.search.below-min-chars', { minChars: SEARCH_MIN_CHARS })
-          : undefined
-      }
+      noResultsMessage={props.noResultsMessage}
       emptyQueryMessage={props.emptyQueryMessage}
       listboxFooter={props.listboxFooter?.(query)}
       items={items()}

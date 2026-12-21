@@ -206,7 +206,6 @@ import {
   type PatientSearchDialogProps,
 } from './PatientSearchDialog';
 import { SEARCH_DEBOUNCE_MS } from '../../ui/utils/serverSearch';
-import { countWrite } from '../../writeCount';
 import type {
   CentralFind,
   FindResult,
@@ -366,16 +365,16 @@ describe('OMS-REG-DIS-01.56 — the search runs once typing pauses, or on Enter'
   it('searches once, 500ms after the last keystroke', async () => {
     findPatients.mockResolvedValue(here([row('a')]));
     mount();
-    type('lastName', 'Sm');
+    type('lastName', 'S');
     await vi.advanceTimersByTimeAsync(400);
-    type('lastName', 'Smi');
+    type('lastName', 'Sm');
     await vi.advanceTimersByTimeAsync(499);
     expect(findPatients).not.toHaveBeenCalled();
     await vi.advanceTimersByTimeAsync(1);
     expect(findPatients).toHaveBeenCalledOnce();
     expect(findPatients.mock.calls[0].slice(0, 3)).toEqual([
       'store',
-      { lastName: 'Smi', firstName: '', dob: undefined, id: '' },
+      { lastName: 'Sm', firstName: '', dob: undefined, id: '' },
       0,
     ]);
     await settle();
@@ -482,103 +481,7 @@ describe('OMS-REG-DIS-01.73 — Enter on an exact patient ID chooses that patien
   });
 });
 
-describe('OMS-REG-DIS-01.56 — fewer round trips (#3359)', () => {
-  it('asks nothing when typing pauses on one letter, and asks once a second is typed', async () => {
-    findPatients.mockResolvedValue(here([row('a')]));
-    mount();
-    type('lastName', 'S');
-    type('firstName', 'J');
-    await pause();
-    expect(findPatients).not.toHaveBeenCalled();
-    expect(localTable()).toBeUndefined();
-
-    type('lastName', 'Sm');
-    await pause();
-    expect(findPatients).toHaveBeenCalledOnce();
-  });
-
-  it('searches for one letter on Enter', async () => {
-    findPatients.mockResolvedValue(here([row('a')]));
-    mount();
-    type('lastName', 'S');
-    pressEnter();
-    expect(findPatients).toHaveBeenCalledOnce();
-  });
-
-  it('goes back to the prompt when a search is cut back to one letter', async () => {
-    findPatients.mockResolvedValue(here([row('a')]));
-    mount();
-    type('lastName', 'Sm');
-    await pause();
-    expect(localRows()).toEqual(['a']);
-    type('lastName', 'S');
-    await pause();
-    expect(findPatients).toHaveBeenCalledOnce();
-    expect(localTable()).toBeUndefined();
-  });
-
-  it('reuses this store’s answer for terms already searched', async () => {
-    findPatients
-      .mockResolvedValueOnce(here([row('smith')]))
-      .mockResolvedValueOnce(here([row('smithers')]));
-    mount();
-    type('lastName', 'Smith');
-    await pause();
-    type('lastName', 'Smithe');
-    await pause();
-    expect(localRows()).toEqual(['smithers']);
-
-    // A backspace: 'Smith' was answered a moment ago.
-    type('lastName', 'Smith');
-    await pause();
-    expect(findPatients).toHaveBeenCalledTimes(2);
-    expect(localRows()).toEqual(['smith']);
-  });
-
-  it('asks again for terms already searched once a save has been made', async () => {
-    findPatients.mockResolvedValue(here([row('smith')]));
-    mount();
-    type('lastName', 'Smith');
-    await pause();
-    type('lastName', 'Smithe');
-    await pause();
-    countWrite();
-    countWrite();
-    type('lastName', 'Smith');
-    await pause();
-    expect(findPatients).toHaveBeenCalledTimes(3);
-  });
-
-  it('reuses other facilities’ answer when going back to terms with no match here', async () => {
-    findPatients.mockResolvedValue(here([]));
-    findOtherFacilityPatients
-      .mockResolvedValue(ok([row('c3')]))
-      .mockResolvedValueOnce(ok([row('c1')]))
-      .mockResolvedValueOnce(ok([row('c2')]));
-    mount();
-    type('lastName', 'Smith');
-    await pause();
-    type('lastName', 'Smithe');
-    await pause();
-    expect(centralRows()).toEqual(['c2']);
-
-    // A backspace: 'Smith' was answered here and elsewhere a moment ago.
-    type('lastName', 'Smith');
-    await pause();
-    expect(findPatients).toHaveBeenCalledTimes(2);
-    expect(findOtherFacilityPatients).toHaveBeenCalledTimes(2);
-    expect(centralRows()).toEqual(['c1']);
-
-    // After a save, both are asked again.
-    countWrite();
-    countWrite();
-    type('lastName', 'Smithe');
-    await pause();
-    expect(findPatients).toHaveBeenCalledTimes(3);
-    expect(findOtherFacilityPatients).toHaveBeenCalledTimes(3);
-    expect(centralRows()).toEqual(['c3']);
-  });
-
+describe('OMS-REG-DIS-01.56 — an overtaken search is cancelled (#3359)', () => {
   it('aborts this store’s search when newer terms replace it', async () => {
     const older = deferred<FindResult>();
     findPatients

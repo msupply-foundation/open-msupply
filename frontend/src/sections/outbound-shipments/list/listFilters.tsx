@@ -79,8 +79,6 @@ const FILTERS: Filter<OutboundFilter>[] = constructFilters<OutboundFilter>({
         testId={props.testId}
         placeholder={t('placeholder.search')}
         value={props.filter().invoiceNumber?.equalTo?.toString() ?? ''}
-        // One digit is a whole invoice number: applied on a pause too.
-        exactMatch
         onInput={value => {
           const n = Number.parseInt(value, 10);
           props.setPartialFilter({

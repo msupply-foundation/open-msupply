@@ -1,8 +1,7 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { createRoot } from 'solid-js';
-import { countWrite } from '@/writeCount';
 import { createPaginatedSearch, type Page } from './createPaginatedSearch';
-import { SEARCH_DEBOUNCE_MS, SEARCH_REUSE_MS } from './serverSearch';
+import { SEARCH_DEBOUNCE_MS } from './serverSearch';
 
 // The pending contract (#318): `pending()` is true whenever `items()` doesn't
 // answer the CURRENT search text — through the debounce window, while the
@@ -51,9 +50,6 @@ const createFetcher = () => {
 
 // Resolve a parked call and wait for fetchAt's continuation (registered before
 // this await, so it has completed by the time the await resumes).
-// A picker whose fetch reads nothing but the search text.
-const reuseKey = () => '';
-
 const respond = async (
   call: { d: Deferred<Page<string> | undefined> },
   value: Page<string> | undefined
@@ -69,7 +65,7 @@ describe('createPaginatedSearch pending semantics', () => {
   it('is pending until the eager first page applies', async () => {
     const { calls, fetchPage } = createFetcher();
     await createRoot(async dispose => {
-      const search = createPaginatedSearch<string>({ fetchPage, reuseKey });
+      const search = createPaginatedSearch<string>({ fetchPage });
       // The eager page-0 fetch is in flight — nothing answered yet.
       expect(search.pending()).toBe(true);
       expect(search.loading()).toBe(true);
@@ -84,7 +80,7 @@ describe('createPaginatedSearch pending semantics', () => {
   it('goes pending on setSearch through the debounce window and the in-flight fetch, and settles when the response applies', async () => {
     const { calls, fetchPage } = createFetcher();
     await createRoot(async dispose => {
-      const search = createPaginatedSearch<string>({ fetchPage, reuseKey });
+      const search = createPaginatedSearch<string>({ fetchPage });
       await respond(calls[0], page('alpha'));
       expect(search.pending()).toBe(false);
 
@@ -114,23 +110,23 @@ describe('createPaginatedSearch pending semantics', () => {
   it('a discarded stale response neither settles pending nor clobbers items', async () => {
     const { calls, fetchPage } = createFetcher();
     await createRoot(async dispose => {
-      const search = createPaginatedSearch<string>({ fetchPage, reuseKey });
+      const search = createPaginatedSearch<string>({ fetchPage });
       await respond(calls[0], page('alpha'));
 
       // Two searches; both fetches in flight, the first now stale.
-      search.setSearch('ab');
+      search.setSearch('a');
       vi.advanceTimersByTime(SEARCH_DEBOUNCE_MS);
-      search.setSearch('abc');
+      search.setSearch('ab');
       vi.advanceTimersByTime(SEARCH_DEBOUNCE_MS);
       expect(calls).toHaveLength(3);
 
-      // The stale 'ab' response lands late: dropped by the request-id guard —
+      // The stale 'a' response lands late: dropped by the request-id guard —
       // items untouched, and its text must NOT read as settled.
-      await respond(calls[1], page('abacavir'));
+      await respond(calls[1], page('apple'));
       expect(search.items()).toEqual(['alpha']);
       expect(search.pending()).toBe(true);
 
-      // The latest 'abc' response applies and settles.
+      // The latest 'ab' response applies and settles.
       await respond(calls[2], page('abacavir'));
       expect(search.items()).toEqual(['abacavir']);
       expect(search.pending()).toBe(false);
@@ -141,7 +137,7 @@ describe('createPaginatedSearch pending semantics', () => {
   it('a failed page-0 fetch (undefined) still settles: empty items, not pending', async () => {
     const { calls, fetchPage } = createFetcher();
     await createRoot(async dispose => {
-      const search = createPaginatedSearch<string>({ fetchPage, reuseKey });
+      const search = createPaginatedSearch<string>({ fetchPage });
       await respond(calls[0], page('alpha'));
 
       search.setSearch('zz');
@@ -158,7 +154,7 @@ describe('createPaginatedSearch pending semantics', () => {
   it('loadMore (a next page for the settled search) never flips pending', async () => {
     const { calls, fetchPage } = createFetcher();
     await createRoot(async dispose => {
-      const search = createPaginatedSearch<string>({ fetchPage, reuseKey });
+      const search = createPaginatedSearch<string>({ fetchPage });
       await respond(calls[0], { nodes: ['alpha'], totalCount: 3 });
       expect(search.hasMore()).toBe(true);
 
@@ -184,7 +180,7 @@ describe('createPaginatedSearch pending semantics', () => {
   it('reset() drops the search text and its rows, and re-arms the first fetch', async () => {
     const { calls, fetchPage } = createFetcher();
     await createRoot(async dispose => {
-      const search = createPaginatedSearch<string>({ fetchPage, reuseKey });
+      const search = createPaginatedSearch<string>({ fetchPage });
       await respond(calls[0], page('alpha', 'beta'));
 
       search.setSearch('amo');
@@ -198,10 +194,12 @@ describe('createPaginatedSearch pending semantics', () => {
       expect(search.items()).toEqual([]);
       expect(search.pending()).toBe(true);
 
-      // The next open answers the empty search again — from the answer it
-      // already had (#3359), so no request is made to reopen.
+      // The next open fetches page 0 for the empty search again.
       search.ensure();
-      expect(calls).toHaveLength(2);
+      expect(calls).toHaveLength(3);
+      expect(calls[2].search).toBe('');
+      expect(calls[2].offset).toBe(0);
+      await respond(calls[2], page('alpha', 'beta'));
       expect(search.items()).toEqual(['alpha', 'beta']);
       expect(search.pending()).toBe(false);
       dispose();
@@ -211,7 +209,7 @@ describe('createPaginatedSearch pending semantics', () => {
   it('reset() cancels the debounced fetch and discards one in flight', async () => {
     const { calls, fetchPage } = createFetcher();
     await createRoot(async dispose => {
-      const search = createPaginatedSearch<string>({ fetchPage, reuseKey });
+      const search = createPaginatedSearch<string>({ fetchPage });
       await respond(calls[0], page('alpha'));
 
       // One fetch in flight, another still waiting out the debounce.
@@ -234,7 +232,7 @@ describe('createPaginatedSearch pending semantics', () => {
   it('reset() is a no-op on an empty search, so reopening an untouched selector refetches nothing', async () => {
     const { calls, fetchPage } = createFetcher();
     await createRoot(async dispose => {
-      const search = createPaginatedSearch<string>({ fetchPage, reuseKey });
+      const search = createPaginatedSearch<string>({ fetchPage });
       await respond(calls[0], page('alpha', 'beta'));
 
       search.reset();
@@ -251,7 +249,6 @@ describe('createPaginatedSearch pending semantics', () => {
     await createRoot(async dispose => {
       const search = createPaginatedSearch<string>({
         fetchPage,
-        reuseKey,
         eager: false,
       });
       // Nothing fetched, nothing answered — items don't answer '' yet.
@@ -269,8 +266,7 @@ describe('createPaginatedSearch pending semantics', () => {
 });
 
 // Fewer round trips (spec/ui-standards/inputs.md › Server-bound input, #3359):
-// a 500 ms wait, no server search for one letter, a first page reused for text
-// already searched, and an overtaken fetch aborted so it stops downloading.
+// a 500 ms wait, and an overtaken fetch aborted so it stops downloading.
 describe('createPaginatedSearch round trips', () => {
   beforeEach(() => vi.useFakeTimers());
   afterEach(() => vi.useRealTimers());
@@ -278,7 +274,7 @@ describe('createPaginatedSearch round trips', () => {
   it('waits 500 ms after the last keystroke before searching', async () => {
     const { calls, fetchPage } = createFetcher();
     await createRoot(async dispose => {
-      const search = createPaginatedSearch<string>({ fetchPage, reuseKey });
+      const search = createPaginatedSearch<string>({ fetchPage });
       await respond(calls[0], page('alpha'));
 
       search.setSearch('am');
@@ -293,138 +289,33 @@ describe('createPaginatedSearch round trips', () => {
     });
   });
 
-  it('does not search for one letter: the blank answer stands, narrowed by the selector', async () => {
+  it('searches one letter like longer text', async () => {
     const { calls, fetchPage } = createFetcher();
     await createRoot(async dispose => {
-      const search = createPaginatedSearch<string>({ fetchPage, reuseKey });
-      await respond(calls[0], page('alpha', 'beta'));
-
+      const search = createPaginatedSearch<string>({ fetchPage });
+      await respond(calls[0], page('alpha'));
       search.setSearch('a');
       vi.advanceTimersByTime(SEARCH_DEBOUNCE_MS);
-      expect(calls).toHaveLength(1);
-      expect(search.tooShort()).toBe(true);
-      // The blank search's answer is in, so nothing is on its way.
+      expect(calls[1]).toMatchObject({ search: 'a', offset: 0 });
+      dispose();
+    });
+  });
+
+  it('Enter searches at once, without the wait', async () => {
+    const { calls, fetchPage } = createFetcher();
+    await createRoot(async dispose => {
+      const search = createPaginatedSearch<string>({ fetchPage });
+      await respond(calls[0], page('alpha'));
+      search.setSearch('am');
+      search.submit('am');
+      expect(calls).toHaveLength(2);
+      expect(calls[1]).toMatchObject({ search: 'am', offset: 0 });
+      // The keystroke's own search was dropped, not sent again after the wait.
+      vi.advanceTimersByTime(SEARCH_DEBOUNCE_MS);
+      expect(calls).toHaveLength(2);
+      await respond(calls[1], page('amikacin'));
+      expect(search.items()).toEqual(['amikacin']);
       expect(search.pending()).toBe(false);
-      expect(search.items()).toEqual(['alpha', 'beta']);
-
-      // Spaces don't count towards the two.
-      search.setSearch(' a ');
-      vi.advanceTimersByTime(SEARCH_DEBOUNCE_MS);
-      expect(calls).toHaveLength(1);
-
-      search.setSearch('al');
-      expect(search.tooShort()).toBe(false);
-      vi.advanceTimersByTime(SEARCH_DEBOUNCE_MS);
-      expect(calls).toHaveLength(2);
-      expect(calls[1].search).toBe('al');
-      dispose();
-    });
-  });
-
-  it('a second letter deleted before the wait is over asks for nothing', async () => {
-    const { calls, fetchPage } = createFetcher();
-    await createRoot(async dispose => {
-      const search = createPaginatedSearch<string>({ fetchPage, reuseKey });
-      await respond(calls[0], page('alpha'));
-
-      search.setSearch('a');
-      search.setSearch('al');
-      search.setSearch('a');
-      vi.advanceTimersByTime(SEARCH_DEBOUNCE_MS);
-      expect(calls).toHaveLength(1);
-      dispose();
-    });
-  });
-
-  it('asks for the blank list again on one letter once a save has been made, or a minute has passed', async () => {
-    const { calls, fetchPage } = createFetcher();
-    await createRoot(async dispose => {
-      const search = createPaginatedSearch<string>({ fetchPage, reuseKey });
-      await respond(calls[0], page('alpha'));
-
-      // A save sent and settled since the blank list was asked for.
-      countWrite();
-      countWrite();
-      search.setSearch('a');
-      vi.advanceTimersByTime(SEARCH_DEBOUNCE_MS);
-      expect(calls).toHaveLength(2);
-      expect(calls[1].search).toBe('');
-      await respond(calls[1], page('alpha', 'amikacin'));
-      expect(search.items()).toEqual(['alpha', 'amikacin']);
-
-      // A minute on, one letter asks again too.
-      search.setSearch('al');
-      vi.advanceTimersByTime(SEARCH_DEBOUNCE_MS);
-      await respond(calls[2], page('alpha'));
-      vi.advanceTimersByTime(SEARCH_REUSE_MS);
-      search.setSearch('a');
-      vi.advanceTimersByTime(SEARCH_DEBOUNCE_MS);
-      expect(calls).toHaveLength(4);
-      expect(calls[3].search).toBe('');
-      dispose();
-    });
-  });
-
-  it('Enter searches one letter at once, until the text changes', async () => {
-    const { calls, fetchPage } = createFetcher();
-    await createRoot(async dispose => {
-      const search = createPaginatedSearch<string>({ fetchPage, reuseKey });
-      await respond(calls[0], page('alpha', 'beta'));
-
-      search.setSearch('a');
-      search.submit('a');
-      expect(calls).toHaveLength(2);
-      expect(calls[1].search).toBe('a');
-      expect(search.tooShort()).toBe(false);
-      expect(search.pending()).toBe(true);
-      await respond(calls[1], page('alpha'));
-      expect(search.pending()).toBe(false);
-      expect(search.items()).toEqual(['alpha']);
-
-      // The text changes to another letter: a pause on one letter again,
-      // answered by the blank list (remembered from the start).
-      search.setSearch('ab');
-      search.setSearch('b');
-      expect(search.tooShort()).toBe(true);
-      vi.advanceTimersByTime(SEARCH_DEBOUNCE_MS);
-      expect(calls).toHaveLength(2);
-      expect(search.items()).toEqual(['alpha', 'beta']);
-      dispose();
-    });
-  });
-
-  it('asks again for text whose search failed', async () => {
-    const { calls, fetchPage } = createFetcher();
-    await createRoot(async dispose => {
-      const search = createPaginatedSearch<string>({ fetchPage, reuseKey });
-      await respond(calls[0], page('alpha'));
-      search.setSearch('para');
-      vi.advanceTimersByTime(SEARCH_DEBOUNCE_MS);
-      await respond(calls[1], undefined);
-
-      // A letter typed and deleted within the wait: 'para' again.
-      search.setSearch('parax');
-      search.setSearch('para');
-      vi.advanceTimersByTime(SEARCH_DEBOUNCE_MS);
-      expect(calls).toHaveLength(3);
-      expect(calls[2].search).toBe('para');
-      dispose();
-    });
-  });
-
-  it('on one letter, the next page is the blank list’s, not a one-letter search', async () => {
-    const { calls, fetchPage } = createFetcher();
-    await createRoot(async dispose => {
-      const search = createPaginatedSearch<string>({ fetchPage, reuseKey });
-      await respond(calls[0], { nodes: ['alpha', 'beta'], totalCount: 4 });
-
-      search.setSearch('a');
-      vi.advanceTimersByTime(SEARCH_DEBOUNCE_MS);
-      search.loadMore();
-      expect(calls).toHaveLength(2);
-      expect(calls[1]).toMatchObject({ search: '', offset: 2 });
-      await respond(calls[1], { nodes: ['gamma', 'delta'], totalCount: 4 });
-      expect(search.items()).toEqual(['alpha', 'beta', 'gamma', 'delta']);
       dispose();
     });
   });
@@ -432,7 +323,7 @@ describe('createPaginatedSearch round trips', () => {
   it('during the wait after a keystroke, the next page is of the text the rows answer', async () => {
     const { calls, fetchPage } = createFetcher();
     await createRoot(async dispose => {
-      const search = createPaginatedSearch<string>({ fetchPage, reuseKey });
+      const search = createPaginatedSearch<string>({ fetchPage });
       await respond(calls[0], page('alpha'));
       search.setSearch('am');
       vi.advanceTimersByTime(SEARCH_DEBOUNCE_MS);
@@ -446,195 +337,10 @@ describe('createPaginatedSearch round trips', () => {
     });
   });
 
-  it('going back to text already searched reuses its answer without asking again', async () => {
-    const { calls, fetchPage } = createFetcher();
-    await createRoot(async dispose => {
-      const search = createPaginatedSearch<string>({ fetchPage, reuseKey });
-      await respond(calls[0], page('alpha', 'amoxicillin'));
-
-      search.setSearch('am');
-      vi.advanceTimersByTime(SEARCH_DEBOUNCE_MS);
-      await respond(calls[1], page('amikacin', 'amoxicillin'));
-      search.setSearch('amo');
-      vi.advanceTimersByTime(SEARCH_DEBOUNCE_MS);
-      await respond(calls[2], page('amoxicillin'));
-
-      // A backspace: 'am' was answered a moment ago.
-      search.setSearch('am');
-      vi.advanceTimersByTime(SEARCH_DEBOUNCE_MS);
-      expect(calls).toHaveLength(3);
-      expect(search.items()).toEqual(['amikacin', 'amoxicillin']);
-      expect(search.pending()).toBe(false);
-
-      // Back to one letter: answered by the blank search, held from the start.
-      search.setSearch('a');
-      vi.advanceTimersByTime(SEARCH_DEBOUNCE_MS);
-      expect(calls).toHaveLength(3);
-      expect(search.items()).toEqual(['alpha', 'amoxicillin']);
-      dispose();
-    });
-  });
-
-  it('asks again once a remembered answer is a minute old', async () => {
-    const { calls, fetchPage } = createFetcher();
-    await createRoot(async dispose => {
-      const search = createPaginatedSearch<string>({ fetchPage, reuseKey });
-      await respond(calls[0], page('alpha'));
-      search.setSearch('am');
-      vi.advanceTimersByTime(SEARCH_DEBOUNCE_MS);
-      await respond(calls[1], page('amikacin'));
-      search.setSearch('amo');
-      vi.advanceTimersByTime(SEARCH_DEBOUNCE_MS);
-      await respond(calls[2], page('amoxicillin'));
-
-      vi.advanceTimersByTime(SEARCH_REUSE_MS);
-      search.setSearch('am');
-      vi.advanceTimersByTime(SEARCH_DEBOUNCE_MS);
-      expect(calls).toHaveLength(4);
-      expect(calls[3].search).toBe('am');
-      dispose();
-    });
-  });
-
-  it('forgets remembered answers after a save', async () => {
-    const { calls, fetchPage } = createFetcher();
-    await createRoot(async dispose => {
-      const search = createPaginatedSearch<string>({ fetchPage, reuseKey });
-      await respond(calls[0], page('alpha'));
-      search.setSearch('am');
-      vi.advanceTimersByTime(SEARCH_DEBOUNCE_MS);
-      await respond(calls[1], page('amikacin'));
-      search.setSearch('amo');
-      vi.advanceTimersByTime(SEARCH_DEBOUNCE_MS);
-      await respond(calls[2], page('amoxicillin'));
-
-      // A save sent and settled (graphqlFetch counts both).
-      countWrite();
-      countWrite();
-      search.setSearch('am');
-      vi.advanceTimersByTime(SEARCH_DEBOUNCE_MS);
-      expect(calls).toHaveLength(4);
-      dispose();
-    });
-  });
-
-  it('does not remember an answer that a save overlapped', async () => {
-    const { calls, fetchPage } = createFetcher();
-    await createRoot(async dispose => {
-      const search = createPaginatedSearch<string>({ fetchPage, reuseKey });
-      await respond(calls[0], page('alpha'));
-      search.setSearch('am');
-      vi.advanceTimersByTime(SEARCH_DEBOUNCE_MS);
-      // The save is sent while 'am' is on its way.
-      countWrite();
-      await respond(calls[1], page('amikacin'));
-      countWrite();
-      search.setSearch('amo');
-      vi.advanceTimersByTime(SEARCH_DEBOUNCE_MS);
-      await respond(calls[2], page('amoxicillin'));
-
-      search.setSearch('am');
-      vi.advanceTimersByTime(SEARCH_DEBOUNCE_MS);
-      expect(calls).toHaveLength(4);
-      dispose();
-    });
-  });
-
-  it('reuses an answer only for the same reuse key', async () => {
-    const { calls, fetchPage } = createFetcher();
-    let category = 'fridges';
-    await createRoot(async dispose => {
-      const search = createPaginatedSearch<string>({
-        fetchPage,
-        reuseKey: () => category,
-      });
-      await respond(calls[0], page('alpha'));
-      search.setSearch('am');
-      vi.advanceTimersByTime(SEARCH_DEBOUNCE_MS);
-      await respond(calls[1], page('amikacin'));
-      search.setSearch('amo');
-      vi.advanceTimersByTime(SEARCH_DEBOUNCE_MS);
-      await respond(calls[2], page('amoxicillin'));
-
-      // What the fetch reads besides the text has changed.
-      category = 'freezers';
-      search.setSearch('am');
-      vi.advanceTimersByTime(SEARCH_DEBOUNCE_MS);
-      expect(calls).toHaveLength(4);
-      dispose();
-    });
-  });
-
-  it('reuses nothing for a picker that gives no reuse key', async () => {
-    const { calls, fetchPage } = createFetcher();
-    await createRoot(async dispose => {
-      const search = createPaginatedSearch<string>({ fetchPage });
-      await respond(calls[0], page('alpha'));
-      search.setSearch('am');
-      vi.advanceTimersByTime(SEARCH_DEBOUNCE_MS);
-      await respond(calls[1], page('amikacin'));
-      search.setSearch('amo');
-      vi.advanceTimersByTime(SEARCH_DEBOUNCE_MS);
-      await respond(calls[2], page('amoxicillin'));
-
-      search.setSearch('am');
-      vi.advanceTimersByTime(SEARCH_DEBOUNCE_MS);
-      expect(calls).toHaveLength(4);
-      dispose();
-    });
-  });
-
-  // Without a key, what the fetch leaves out can change unseen (an item just
-  // added to a plugin's list), so a landed blank answer isn't trusted again.
-  it('without a reuse key, one letter asks for the blank list again once its answer has landed', async () => {
-    const { calls, fetchPage } = createFetcher();
-    await createRoot(async dispose => {
-      const search = createPaginatedSearch<string>({ fetchPage });
-      // Still on its way: the letter waits for that answer, asking nothing.
-      search.setSearch('a');
-      vi.advanceTimersByTime(SEARCH_DEBOUNCE_MS);
-      expect(calls).toHaveLength(1);
-      await respond(calls[0], page('alpha'));
-
-      search.setSearch('');
-      search.setSearch('b');
-      vi.advanceTimersByTime(SEARCH_DEBOUNCE_MS);
-      expect(calls).toHaveLength(2);
-      expect(calls[1].search).toBe('');
-      dispose();
-    });
-  });
-
-  it('with remember off, the key still stops a repeat of the request just made, but an older answer is asked for again', async () => {
-    const { calls, fetchPage } = createFetcher();
-    await createRoot(async dispose => {
-      const search = createPaginatedSearch<string>({
-        fetchPage,
-        reuseKey,
-        remember: () => false,
-      });
-      await respond(calls[0], page('alpha'));
-      search.setSearch('a');
-      vi.advanceTimersByTime(SEARCH_DEBOUNCE_MS);
-      expect(calls).toHaveLength(1);
-
-      search.setSearch('am');
-      vi.advanceTimersByTime(SEARCH_DEBOUNCE_MS);
-      await respond(calls[1], page('amikacin'));
-      search.setSearch('amo');
-      vi.advanceTimersByTime(SEARCH_DEBOUNCE_MS);
-      await respond(calls[2], page('amoxicillin'));
-      search.setSearch('am');
-      vi.advanceTimersByTime(SEARCH_DEBOUNCE_MS);
-      expect(calls).toHaveLength(4);
-      dispose();
-    });
-  });
-
   it('aborts a fetch once a newer search replaces it', async () => {
     const { calls, fetchPage } = createFetcher();
     await createRoot(async dispose => {
-      const search = createPaginatedSearch<string>({ fetchPage, reuseKey });
+      const search = createPaginatedSearch<string>({ fetchPage });
       await respond(calls[0], page('alpha'));
       expect(calls[0].signal.aborted).toBe(false);
 
@@ -653,7 +359,7 @@ describe('createPaginatedSearch round trips', () => {
   it('aborts the fetch on its way when the search is reset or goes away', async () => {
     const { calls, fetchPage } = createFetcher();
     await createRoot(async dispose => {
-      const search = createPaginatedSearch<string>({ fetchPage, reuseKey });
+      const search = createPaginatedSearch<string>({ fetchPage });
       await respond(calls[0], page('alpha'));
       search.setSearch('am');
       vi.advanceTimersByTime(SEARCH_DEBOUNCE_MS);

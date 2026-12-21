@@ -736,7 +736,6 @@ export const SelectorsShowcase = () => {
           <AsyncCombobox<DemoItem>
             label="Add item (async)"
             fetchPage={mockFetchPage}
-            reuseKey={() => ''}
             itemToString={item => item.name}
             itemToValue={item => item.code}
             renderItem={renderItem}
