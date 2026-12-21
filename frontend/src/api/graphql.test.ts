@@ -4,11 +4,17 @@ import {
   clearUnexpectedError,
   forbiddenError,
   graphqlFetch,
+  reportPermissionDenied,
   unexpectedError,
   type GraphqlResult,
   type TypedDocument,
 } from './graphql';
-import { clearUnauthenticated, unauthenticated } from '../auth/authContext';
+import {
+  clearUnauthenticated,
+  logout,
+  noSiteAccess,
+  unauthenticated,
+} from '../auth/authContext';
 
 type Result = { thing: { id: string } };
 const document: TypedDocument<Result, Record<string, never>> = {
@@ -242,6 +248,37 @@ describe('graphqlFetch', () => {
     expect(unexpectedError()).toBeUndefined();
   });
 
+  it('raises the no-site-access notice, not the re-login modal or unexpectedError (OMS-REG-LGN-02.39)', async () => {
+    mockFetch({ data: null, errors: [{ message: 'No site access' }] });
+    const result = await graphqlFetch(document, {});
+    expect(result).toEqual({ kind: 'unauthenticated' });
+    expect(noSiteAccess()).toBe(true);
+    expect(unexpectedError()).toBeUndefined();
+    expect(unauthenticated()).toBe(false);
+    // Logout clears the notice (its OK); the logout call itself is mocked.
+    mockFetch({ data: { logout: { userId: '' } } });
+    await logout();
+    expect(noSiteAccess()).toBe(false);
+  });
+
+  it('keeps the no-site-access notice the only message: no permission-denied modal over it (OMS-REG-LGN-02.39)', async () => {
+    // A permission-denied modal already open is closed when the notice is raised.
+    reportPermissionDenied(['StocktakeMutate']);
+    mockFetch({ data: null, errors: [{ message: 'No site access' }] });
+    await graphqlFetch(document, {});
+    expect(noSiteAccess()).toBe(true);
+    expect(forbiddenError()).toBeUndefined();
+    // An open screen's own store-scoped query still answers forbidden to its caller.
+    mockFetch(
+      forbiddenBody('Required permissions: HasPermission(StocktakeMutate)')
+    );
+    expect(await graphqlFetch(document, {})).toEqual({ kind: 'forbidden' });
+    reportPermissionDenied(['StocktakeMutate']);
+    expect(forbiddenError()).toBeUndefined();
+    mockFetch({ data: { logout: { userId: '' } } });
+    await logout();
+  });
+
   it('returns forbidden with the parsed permission names, not unexpectedError', async () => {
     mockFetch(
       forbiddenBody(
@@ -387,7 +424,9 @@ describe('graphqlFetch cancellation', () => {
         // Reject the way a real fetch does once its signal is aborted.
         return new Promise((_resolve, reject) => {
           init.signal?.addEventListener('abort', () =>
-            reject(new DOMException('The user aborted a request.', 'AbortError'))
+            reject(
+              new DOMException('The user aborted a request.', 'AbortError')
+            )
           );
         });
       })

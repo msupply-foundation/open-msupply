@@ -38,6 +38,8 @@
   "assets": "Équipements",
   "auth.alert-title": "Erreur d'authentification",
   "auth.logged-out-message": "Vous avez été déconnecté pour cause d'inactivité. Cliquez sur OK pour être redirigé vers l'écran de connexion.",
+  "auth.no-site-access-message": "Vous n'avez plus accès à aucun dépôt de ce site. Adressez-vous à votre administrateur si vous avez besoin d'un accès.",
+  "auth.no-site-access-title": "Accès retiré",
   "auth.no-store-assigned": "Votre utilisateur n'est assigné à aucun dépôt. Veuillez vous connecter avec un autre compte utilisateur ou contacter votre administrateur.",
   "auth.not-a-central-server": "Cette opération n'est permise que sur le serveur central",
   "auth.permission-denied": "Permission refusée",

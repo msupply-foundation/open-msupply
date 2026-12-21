@@ -37,6 +37,8 @@
   "asset-type.vaccine-carrier-freeze-free": "حامل واکسین - ضد یخ‌زدگی",
   "assets": "واکسین ها و ملحقات آن",
   "auth.alert-title": "خطا در احراز هویت",
+  "auth.no-site-access-message": "شما دیگر به هیچ ذخیرگاهی در این سایت دسترسی ندارید. اگر به دسترسی نیاز دارید، با مدیر سیستم خود تماس بگیرید.",
+  "auth.no-site-access-title": "دسترسی حذف شد",
   "auth.no-store-assigned": "شما به هیچ ذخیرگاهی  اختصاص داده نشده‌اید. لطفاً با کاربر دیگری وارد شوید یا با مدیر خود تماس بگیرید.",
   "auth.not-a-central-server": "عملیات فقط در سرور مرکزی مجاز است",
   "auth.permission-denied": "دسترسی رد شد",
