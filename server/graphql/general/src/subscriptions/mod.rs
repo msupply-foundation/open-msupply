@@ -133,9 +133,30 @@ mod test {
 
     const SUBSCRIPTION: &str = "subscription { syncInfoUpdated { numberOfRecordsInPushQueue isSyncPaused syncStatus { __typename ... on FullSyncStatusV5V6Node { summary { started } } } } }";
 
+    fn earlier_run() -> SyncLogV5V6Row {
+        SyncLogV5V6Row {
+            id: "earlier_run".to_string(),
+            started_datetime: "2026-01-01T00:00:00".parse().unwrap(),
+            finished_datetime: Some("2026-01-01T00:00:05".parse().unwrap()),
+            ..Default::default()
+        }
+    }
+
     async fn schema<S: SubscriptionType + 'static>(
         db_name: &str,
         subscriptions: S,
+    ) -> (
+        Schema<Query, EmptyMutation, S>,
+        broadcast::Sender<ResolvedSubscription>,
+        StorageConnectionManager,
+    ) {
+        schema_with_sync_logs(db_name, subscriptions, vec![earlier_run()]).await
+    }
+
+    async fn schema_with_sync_logs<S: SubscriptionType + 'static>(
+        db_name: &str,
+        subscriptions: S,
+        sync_logs: Vec<SyncLogV5V6Row>,
     ) -> (
         Schema<Query, EmptyMutation, S>,
         broadcast::Sender<ResolvedSubscription>,
@@ -145,12 +166,7 @@ mod test {
             db_name,
             MockDataInserts::none(),
             MockData {
-                sync_logs: vec![SyncLogV5V6Row {
-                    id: "earlier_run".to_string(),
-                    started_datetime: "2026-01-01T00:00:00".parse().unwrap(),
-                    finished_datetime: Some("2026-01-01T00:00:05".parse().unwrap()),
-                    ..Default::default()
-                }],
+                sync_logs,
                 ..Default::default()
             },
         )
@@ -215,6 +231,28 @@ mod test {
             json!("2026-01-02T00:00:00+00:00")
         );
         assert_eq!(next["numberOfRecordsInPushQueue"], json!(7));
+    }
+
+    // A site that has never synced (a standalone central server never does) still gets a first
+    // frame, with no status: the front end counts it as the server's answer and stops its
+    // once-a-minute read, which it would otherwise make for the whole session.
+    #[actix_rt::test]
+    async fn sync_info_starts_with_no_status_on_a_site_that_has_never_synced() {
+        let (schema, _, _) = schema_with_sync_logs(
+            "sync_info_first_frame_no_status",
+            SyncStatusSubscriptions,
+            vec![],
+        )
+        .await;
+        let mut stream = schema.execute_stream(Request::new(SUBSCRIPTION));
+
+        let first = tokio::time::timeout(Duration::from_secs(5), stream.next())
+            .await
+            .expect("a first frame even with no status")
+            .unwrap();
+        let first = frame(first);
+        assert_eq!(first["syncStatus"], Value::Null);
+        assert!(first["numberOfRecordsInPushQueue"].is_u64());
     }
 
     // A failed read for the first frame skips it, and the subscription carries on: changes
