@@ -648,6 +648,8 @@ It’s important to note that push needs to be done first, to avoid override of 
 
 A process that waits for sync interval or can be interrupted by a manual sync request, either will result in Synchroniser to be called, this process is initiated at the start, with a trigger to start on startup if settings are provided on startup.
 
+The scheduled sync runs once every sync interval, at the site's own point in the interval (its slot), taken from a hash of the machine id and site name. A slot less than half an interval away is skipped for the next one. Sites therefore spread evenly over the interval, and sites that finished together, for example when a stall on central ended, are back at their own slots after one sync. A fixed wait after each sync kept such sites in step for hours.
+
 ### **Push synchronisation** {#push-synchronisation}
 
 Check changelog if there are any records to be pushed to central server, since the last push, using **SyncPushCursor**, if so call push endpoint with those records serialized into **sync\_batch** and on successful response increment **SyncPushCursor**, repeat until there is no more records to be pushed, and remaining 0 is sent to the central server.

@@ -33,7 +33,8 @@ pub struct SyncTrigger {
 
 /// Used to 'drive' synchronisation, it's tasks:
 /// * Expose channel for manually triggering sync
-/// * Trigger sync every SyncSettings.interval_seconds (only when initialised)
+/// * Trigger sync once every SyncSettings.interval_seconds, at this site's own slot in the
+///   interval (only when initialised, see `wait_for_next_slot`)
 impl SynchroniserDriver {
     pub fn init(file_sync_trigger: FileSyncTrigger) -> (SyncTrigger, SynchroniserDriver) {
         // We use a single-element channel so that we can only have one sync pending at a time.
@@ -85,11 +86,16 @@ impl SynchroniserDriver {
                 tokio::select! {
                     // Wait for trigger
                     Some(_) = self.receiver.recv() => {},
-                    // OR wait for SyncSettings.interval_seconds
+                    // OR wait for this site's next slot in SyncSettings.interval_seconds
                     _ = async {
                         // Need to get interval_seconds from database on every iteration, since it could have been updated
                         let sync_settings = get_sync_settings(&service_provider);
-                        let duration = Duration::from_secs(sync_settings.interval_seconds);
+                        let duration = wait_for_next_slot(
+                            seconds_since_epoch(),
+                            sync_settings.interval_seconds,
+                            &slot_key(&service_provider, &sync_settings),
+                        );
+                        log::debug!("Next scheduled sync in {}s", duration.as_secs());
                         tokio::time::sleep(duration).await;
                      } => {},
                     else => break,
@@ -207,6 +213,55 @@ fn get_sync_settings(service_provider: &ServiceProvider) -> SyncSettings {
         .expect("Sync settings should be in database after initialisation was started")
 }
 
+/// How long to wait for this site's next scheduled sync.
+///
+/// Each site syncs at its own fixed point in the interval, its slot, set from `slot_key`. A
+/// fixed wait after the last sync finished would keep sites in step once something lines them
+/// up: when central stalls, every site waiting on it finishes in the same second, and they all
+/// came back together every interval for hours afterwards (#3353). With slots they are back at
+/// their own points after one sync, and syncs are spread evenly over the interval.
+///
+/// A slot less than half an interval away is skipped for the one after, so a long or manual
+/// sync isn't followed straight away by another. The wait is always between half an interval
+/// and one and a half.
+fn wait_for_next_slot(now_seconds: u64, interval_seconds: u64, slot_key: &str) -> Duration {
+    if interval_seconds == 0 {
+        return Duration::ZERO;
+    }
+    let slot = slot_offset(slot_key, interval_seconds);
+    // Seconds until `now` is next at the slot: `(slot - now) mod interval`
+    let mut wait = (slot + interval_seconds - now_seconds % interval_seconds) % interval_seconds;
+    if wait * 2 < interval_seconds {
+        wait += interval_seconds;
+    }
+    Duration::from_secs(wait)
+}
+
+/// Where in the interval this site's slot is, in seconds from the start of the interval.
+/// Taken from a hash that is the same on every build and restart, so a site keeps its slot.
+fn slot_offset(slot_key: &str, interval_seconds: u64) -> u64 {
+    let hash = util::hash::sha256(slot_key);
+    let first_eight_bytes = u64::from_str_radix(&hash[..16], 16).unwrap_or_default();
+    first_eight_bytes % interval_seconds
+}
+
+/// The machine and the site name, so each device of a multi-device site gets its own slot, and
+/// sites still spread out where a machine id comes out the same (a cloned VM or image).
+fn slot_key(service_provider: &ServiceProvider, sync_settings: &SyncSettings) -> String {
+    let hardware_id = service_provider
+        .app_data_service
+        .get_hardware_id()
+        .unwrap_or_default();
+    format!("{hardware_id}:{}", sync_settings.username)
+}
+
+fn seconds_since_epoch() -> u64 {
+    std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map(|duration| duration.as_secs())
+        .unwrap_or_default()
+}
+
 pub struct SiteIsInitialisedTrigger {
     sender: Sender<()>,
 }
@@ -256,5 +311,81 @@ impl SiteIsInitialisedTrigger {
         SiteIsInitialisedTrigger {
             sender: mpsc::channel(1).0,
         }
+    }
+}
+
+#[cfg(test)]
+mod test {
+    use super::*;
+
+    const FIVE_MINUTES: u64 = 300;
+    // A Unix time well after 1970 that isn't on a slot boundary
+    const NOW: u64 = 1_766_000_123;
+
+    fn next_sync_at(now: u64, slot_key: &str) -> u64 {
+        now + wait_for_next_slot(now, FIVE_MINUTES, slot_key).as_secs()
+    }
+
+    // #3353: sites that finish together (when a stall on central ends) must not come back
+    // together. With a fixed wait, all 1,000 would be back in the same second.
+    #[test]
+    fn sites_that_finish_together_spread_over_the_interval() {
+        let mut per_fifteen_seconds = [0u32; (FIVE_MINUTES / 15) as usize];
+        for site in 0..1000 {
+            let at = next_sync_at(NOW, &format!("machine-{site}:site-{site}"));
+            per_fifteen_seconds[((at % FIVE_MINUTES) / 15) as usize] += 1;
+        }
+
+        // An even spread is 50 in each 15 seconds
+        let busiest = *per_fifteen_seconds.iter().max().unwrap();
+        assert!(busiest <= 80, "{busiest} sites in one 15 seconds");
+    }
+
+    #[test]
+    fn a_site_syncs_at_the_same_point_every_interval_however_long_its_syncs_take() {
+        let key = "machine-1:site-a";
+        let first = next_sync_at(NOW, key);
+        let mut sync_started = first;
+        for sync_took in [0, 1, 30, 120, 149] {
+            let next = next_sync_at(sync_started + sync_took, key);
+            assert_eq!(next - sync_started, FIVE_MINUTES, "sync took {sync_took}s");
+            sync_started = next;
+        }
+        assert_eq!(sync_started % FIVE_MINUTES, first % FIVE_MINUTES);
+    }
+
+    #[test]
+    fn a_slot_less_than_half_an_interval_away_is_skipped() {
+        let key = "machine-1:site-a";
+        let slot = slot_offset(key, FIVE_MINUTES);
+        let interval_start = NOW - NOW % FIVE_MINUTES;
+
+        // A sync that ends 10 seconds before the slot waits for the following one
+        let wait = wait_for_next_slot(interval_start + slot - 10, FIVE_MINUTES, key);
+        assert_eq!(wait.as_secs(), FIVE_MINUTES + 10);
+
+        // Never sooner than half an interval, never later than one and a half
+        for now in NOW..NOW + FIVE_MINUTES {
+            let wait = wait_for_next_slot(now, FIVE_MINUTES, key).as_secs();
+            assert!(
+                (FIVE_MINUTES / 2..FIVE_MINUTES * 3 / 2).contains(&wait),
+                "waited {wait}s"
+            );
+        }
+    }
+
+    // A site must keep its slot across restarts and upgrades, so the hash can't be one
+    // seeded per process (std's `RandomState`)
+    #[test]
+    fn a_site_keeps_its_slot() {
+        assert_eq!(slot_offset("machine-1:site-a", FIVE_MINUTES), 238);
+    }
+
+    #[test]
+    fn a_zero_interval_does_not_wait() {
+        assert_eq!(
+            wait_for_next_slot(NOW, 0, "machine-1:site-a"),
+            Duration::ZERO
+        );
     }
 }
