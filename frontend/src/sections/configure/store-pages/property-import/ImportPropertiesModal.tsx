@@ -104,19 +104,27 @@ export const ImportPropertiesModal: Component<
    * a resource — nothing here reads it during render, so it never touches a
    * Suspense boundary and can never remount the open dialog
    * (kdd/solid-reactivity-pitfalls § no remounts on interaction).
+   *
+   * undefined = the read failed. That is not "no stores": every row would then
+   * be refused as a store that doesn't exist. A failure isn't kept, so the next
+   * download or upload reads again.
    */
-  let facilitiesPromise: Promise<FacilityRow[]> | undefined;
-  const loadFacilities = (): Promise<FacilityRow[]> =>
+  let facilitiesPromise: Promise<FacilityRow[] | undefined> | undefined;
+  const loadFacilities = (): Promise<FacilityRow[] | undefined> =>
     (facilitiesPromise ??= graphqlFetch(
       ImportStores,
       importStoresVariables(props.storeId),
       { background: true }
-    ).then(result =>
-      result.kind === 'success' ? result.data.names.nodes : []
-    ));
+    ).then(result => {
+      if (result.kind === 'success') return result.data.names.nodes;
+      facilitiesPromise = undefined;
+      return undefined;
+    }));
 
   const downloadTemplate = async () => {
+    setUploadError(undefined);
     const facilities = await loadFacilities();
+    if (!facilities) return setUploadError(t('error.unable-to-load-data'));
     const csv = buildTemplateCsv(props.definitions, facilities);
     await saveBlob(
       new Blob([csv], { type: 'text/csv;charset=utf-8;' }),
@@ -138,6 +146,7 @@ export const ImportPropertiesModal: Component<
         readCsvFile(file),
         loadFacilities(),
       ]);
+      if (!facilities) return setUploadError(t('error.unable-to-load-data'));
       const parsed = parseImportFile(text, props.definitions, facilities);
       if (parsed.length === 0) {
         return setUploadError(
