@@ -16,3 +16,4 @@ export function readJson(path, what) {
 }
 
 export const workloadFile = JSON.parse(readText(here('workload.json'), 'workload.json'));
+export const typingFile = JSON.parse(readText(here('typing.json'), 'typing.json'));

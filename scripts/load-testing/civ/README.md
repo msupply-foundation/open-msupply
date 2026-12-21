@@ -12,14 +12,24 @@ It sits beside James's November tooling (`../`, start with `../README.md`), whic
 4. **Each virtual user is one open tab** ([`lib/tab.js`](lib/tab.js)): it logs in with its own account, sends the 17-request page load, then runs journeys at its share of each rate. In the background it sends `refreshToken` when idle and, when a sync run ends, the re-read every tab sends at the same instant (#3352). A second scenario holds each tab's live sync-status websocket, with a ping every 15 s.
 5. **Steps**: 10 minutes each; each step adds its tabs over its first minute.
 
+### Typing
+
+How much people type into the item picker and the patient search, and how fast, comes from CIV central's logs (14 Sep – 8 Dec 2026, the Solid front end on 3.3.x): [`typing.json`](typing.json), built by [`setup/typing_from_logs.py`](setup/typing_from_logs.py). [`lib/typing.js`](lib/typing.js) draws each run from it.
+
+- **Item picker:** most people type 3 or 4 letters of the name. The gaps between keys have a median of 450 ms and vary a lot, between people and within a word.
+- **Patient search:** about a third of codes arrive whole, pasted or scanned, and send one search. The rest are typed, often the whole 16–17 character code, with gaps of 400 ms at the median.
+- **The wait:** a search goes out only when no key follows within the screen's wait, and always after the last key. `ITEM_SEARCH_WAIT_MS` and `PATIENT_SEARCH_WAIT_MS` set it: 300 and 400 ms on 3.5.0. For a build with #3379 (#3359), set `ITEM_SEARCH_WAIT_MS=400`.
+
+A typed item run sends 3.4 searches at 300 ms (the logs show 3.45) and 2.9 at 400 ms. A typed patient code sends 6.4 (the logs show 6.9). Read straight from the logs, a 400 ms wait would have kept 82–89% of the searches the 300 ms wait sent, and the model keeps 87%. Before 22 Dec the journeys sent a search on every key: 8 or 15 per item and 29 per patient code, against the 4.5 and 6 the workload's conversions assume.
+
 ### Journeys at 1×
 
 From `workload.json` by `lib/rates.js`, per hour (lines per journey in brackets):
 
 | Journey | What it does (recording) | Normal weekday 12:00 | Month start 11:00 |
 |---|---|---|---|
-| `dispense` | prescriptions list, new, type the patient code key by key, pick, add lines (type the item key by key, pick, save), comment, confirm (`prescription.har`) | 67 (2.55) | 62 (1.97) |
-| `patientLookup` | the patient dialog typed key by key, then cancelled (`dispensing.har`) | 96 | 67 |
+| `dispense` | prescriptions list, new, type the patient code, pick, add lines (type the start of the item's name, pick, save), comment, confirm (`prescription.har`) | 67 (2.55) | 62 (1.97) |
+| `patientLookup` | the patient dialog typed, then cancelled (`dispensing.har`) | 96 | 67 |
 | `openPrescription` | list, then a prescription (`dispensing.har`) | 72.7 | 49.3 |
 | `outbound` | list, new for a customer, reference, add lines (typed), confirm as Allocated (`outbound.har`) | 74.3 (1.26) | 31.3 (1.85) |
 | `openOutbound` | list, then a shipment (`customer-requisition.har`) | 40 | 23.4 |
@@ -75,7 +85,7 @@ Both files are built on the server from the copy's own data by the SQL and scrip
 
 - **`data/accounts.json`** (gitignored; copy `data/accounts.example.json`): one entry per test account, `{ "username", "password", "storeIds": [...] }`. Leave `password` out to use `OMS_PASS` for all of them, so no password is written down. Tab *i* uses account *i mod accounts*, and that account's stores in turn. Use ordinary accounts with a typical CIV user's permissions, about 35 stores between them: not the support account (128,325 permission records).
 - **`data/stores.json`** (gitignored; copy `data/stores.example.json`): what each store's tabs can do and the records they use:
-  - `dispensary: true` and `patients: [{ id, code }]` for dispensing (the code is typed key by key);
+  - `dispensary: true` and `patients: [{ id, code }]` for dispensing (the code, or its start, is typed, or the whole code pasted);
   - `items: [{ id, name }]` with stock to issue, for prescription and outbound lines (the start of the name is typed);
   - `supplies: true` for outbound shipments;
   - `requisitions: [{ id, lines, size }]`: response requisitions in status New, `size` small (~50 lines), medium, large (~1,300) or huge (~2,000); which one opens is drawn by `REQ_SIZE_MIX`;
@@ -100,8 +110,8 @@ All `-e NAME=value`.
 | `OMS_PASS` | | password for accounts without one; pass it inline, never in a file |
 | `READ_ONLY` | `false` | no saves: `dispense` and `outbound` don't run, requisitions and stocktakes open lines without saving |
 | `JOURNEYS` | all | comma list to run only some |
-| `THINK_SCALE` | `1` | multiplies people's pauses; `0` for no pauses or typing gaps |
-| `ITEM_KEY_MS` / `PATIENT_KEY_MS` | `350` / `450` | time between keys: CIV's pace in the saving recordings (#3359) and the browsing recording's patient code |
+| `THINK_SCALE` | `1` | multiplies people's pauses; `0` for no pauses or typing gaps (the same keys still send searches) |
+| `ITEM_SEARCH_WAIT_MS` / `PATIENT_SEARCH_WAIT_MS` | `300` / `400` | how long the item picker and the patient search wait after a key before they search: 3.5.0's. Set the item one to `400` for a build with #3379 (#3359). How people type is in `typing.json` ("Typing") |
 | `REFRESH_IDLE_SECONDS` | `60` | an idle tab sends `refreshToken` after this long without a request (the app uses the user's `tokenRefreshIntervalSeconds`; an idle tab sent 41 an hour) |
 | `SYNC_EVERY_SECONDS`, `SYNC_RUN_SECONDS`, `SYNC_RUNS_PER_PRESS`, `SYNC_SEED` | `300`, `20`, `0.66`, `3124` | the sync schedule |
 | `SYNC_NOW_MUTATION` | `false` | also send `manualSync` |
@@ -154,7 +164,8 @@ The workload stays; the recordings change.
 
 1. Record the journeys on the new build, as the recordings' READMEs say: [browsing](https://github.com/msupply-foundation/open-msupply-internal/tree/3293-measure-journeys/frontend/e2e/measure/civ-2026-12-15#recording-again) and [saving](https://github.com/msupply-foundation/open-msupply-internal/tree/3293-measure-journeys/frontend/e2e/measure/civ-2026-12-15-saving#recording-again). The saving journeys need fresh records (requisition 7434 has a shipment; stocktake 612 is finalised). Clean each HAR with `clean-har.py` before it leaves your machine.
 2. `node build/extract-ops.mjs <browsing hars> <saving hars>` regenerates `operations.civ.generated.js` and `recorded/requests-per-step.json`.
-3. `git diff recorded/requests-per-step.json` shows what each step now sends. Where a fix changed the requests (#3299's second sync status, #3339's search after a pick, #3359's search per key, #3384, #3391), change the matching journey in `journeys/` to send what the recording now sends, and the startup or re-read in `lib/tab.js` (#3352). A document the HARs don't hold is in `operations.extra.js`: check it against the build.
+3. `git diff recorded/requests-per-step.json` shows what each step now sends. Where a fix changed the requests (#3299's second sync status, #3339's search after a pick, #3384, #3391), change the matching journey in `journeys/` to send what the recording now sends, and the startup or re-read in `lib/tab.js` (#3352). A document the HARs don't hold is in `operations.extra.js`: check it against the build.
+   If a search box's wait changed (#3359), set `ITEM_SEARCH_WAIT_MS` or `PATIENT_SEARCH_WAIT_MS` to the build's.
 4. Smoke-test, then run.
 
 ## Files
@@ -163,6 +174,7 @@ The workload stays; the recordings change.
 |---|---|
 | `civ.js` | entry: options, scenarios, thresholds, setup, summary |
 | `workload.json` | 1× CIV, with sources |
+| `typing.json`, `lib/typing.js` | how CIV's people type into the item picker and patient search, and which keys send a search ("Typing") |
 | `files.js`, `lib/config.js` | the files read and the settings |
 | `lib/rates.js` | workload rows → journeys per hour → each tab's share |
 | `lib/clock.js` | steps and the sync schedule |
@@ -178,7 +190,7 @@ The workload stays; the recordings change.
 ## Status and open questions
 
 - **First real k6 run (15 Dec 2026, k6 2.4.0):** the read-only smoke test on coms-v3 as `k6_user_0001` at F18EEE24: every read-only journey ok. It found one bug, since fixed: k6 2.x resolves `open()` from the calling module, so `files.js` now resolves paths itself. The saving journeys haven't been run yet.
-- **Requests or actions.** The workload counts 3.4.0 requests. The conversions in `workload.json` (4.5 item searches per item picked, 6 patient searches per typed code, a re-read after each save in the React app, 3 edits per outbound shipment, 3 stocktake lines per sitting) decide how many people's actions that is. The weakest: the 16-character code for every patient search, inbound shipment edits counted as outbound, and the residual item list rate (6.6 an hour on a normal weekday) being the small difference of two large numbers. Checked against the logs on 16 Dec: stocktake openings had been taken from `stocktakeLines`, which is mostly line windows opening, giving 412 an hour; they now come from `stocktake` (53 an hour at month start, `openStocktake` in `workload.json`). Requisition openings (19 an hour) match the logs' 18–32 visits an hour. Shipment and prescription openings were too high: requests of `invoice` counted every re-read while someone worked in a record. They now come from visits (`shipmentOrPrescriptionVisits`: one store's reads of one record, ending after 60 s without one), which puts the open-only journeys at about 40 an hour at month start instead of 73.
+- **Requests or actions.** The workload counts 3.4.0 requests. The conversions in `workload.json` (4.5 item searches per item picked, 6 patient searches per typed code, a re-read after each save in the React app, 3 edits per outbound shipment, 3 stocktake lines per sitting) decide how many people's actions that is. The weakest: 6 patient searches per typed code (0.38 a letter × 16 characters; k6 now sends about 7 a lookup on 3.5.0, typing as the logs show), inbound shipment edits counted as outbound, and the residual item list rate (6.6 an hour on a normal weekday) being the small difference of two large numbers. Checked against the logs on 16 Dec: stocktake openings had been taken from `stocktakeLines`, which is mostly line windows opening, giving 412 an hour; they now come from `stocktake` (53 an hour at month start, `openStocktake` in `workload.json`). Requisition openings (19 an hour) match the logs' 18–32 visits an hour. Shipment and prescription openings were too high: requests of `invoice` counted every re-read while someone worked in a record. They now come from visits (`shipmentOrPrescriptionVisits`: one store's reads of one record, ending after 60 s without one), which puts the open-only journeys at about 40 an hour at month start instead of 73.
 - **Month-start stocktakes**: 412 stocktake openings an hour at 1× comes from 573 `stocktakeLines` requests; if the React app sent several per opening (paging, sorting), it's fewer.
 - **Requisition sizes**: the mix (90% small, 8% medium, 1.5% large, 0.5% huge) is a guess from the plan's percentiles; it needs real requisitions of each size per supplying store.
 - **The dashboard counts** at log-in are all six; a test account only sends those its permissions allow.

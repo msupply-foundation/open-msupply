@@ -8,8 +8,8 @@ import { uuidv7 } from '../lib/uuid.js';
 import { pick, roundRandom } from '../lib/random.js';
 import { itemsVars, typeItem } from './dispensing.js';
 
-// outbound.har types 15 characters of the item's name and issues 10 packs.
-const ITEM_CHARS = 15;
+// Packs issued on an outbound line, as outbound.har records. (It typed 15 characters of the item's
+// name; typeItem types as much as CIV's people do, from the logs.)
 const PACKS = 10;
 
 let rates;
@@ -49,7 +49,7 @@ function openOutboundDetail(id) {
 function addOutboundLine(invoiceId) {
   const s = tab.storeId;
   gql('itemsWithStock', itemsVars(s, null));
-  const item = typeItem(pick(tab.store.items), ITEM_CHARS);
+  const item = typeItem(pick(tab.store.items));
   if (!item) {
     metrics.stockUnavailable.add(1, { journey: 'outbound' });
     return;

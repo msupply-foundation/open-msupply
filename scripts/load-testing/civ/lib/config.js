@@ -1,7 +1,7 @@
 // Settings, all from env vars (k6 run -e NAME=value). Read in the init context, where open() works.
 // Every option is listed in the README's "Settings" table.
 import { SharedArray } from 'k6/data';
-import { readJson, workloadFile } from '../files.js';
+import { readJson, workloadFile, typingFile } from '../files.js';
 
 function env(name, def) {
   const v = __ENV[name];
@@ -51,8 +51,11 @@ export const config = {
   readOnly: bool('READ_ONLY', false),
   journeys: env('JOURNEYS', '').split(',').filter(Boolean), // empty = all
   thinkScale: num('THINK_SCALE', 1),
-  itemKeyMs: num('ITEM_KEY_MS', 350),
-  patientKeyMs: num('PATIENT_KEY_MS', 450),
+  // How long a search box waits after a key before it searches: 3.5.0's item picker 300 ms, its
+  // patient search 400 ms; builds with #3379 (#3359) wait 400 ms in both.
+  itemSearchWaitMs: num('ITEM_SEARCH_WAIT_MS', 300),
+  patientSearchWaitMs: num('PATIENT_SEARCH_WAIT_MS', 400),
+  typing: typingFile,
   refreshIdleSeconds: num('REFRESH_IDLE_SECONDS', 60),
   syncEverySeconds: num('SYNC_EVERY_SECONDS', workload.sync.scheduledEverySeconds),
   syncRunSeconds: num('SYNC_RUN_SECONDS', 20),

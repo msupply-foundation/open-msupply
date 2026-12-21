@@ -13,6 +13,7 @@ import { gql, gqlBatch, translations, metrics, msSinceLastRequest, takeSessionLo
 import { multiplierAt, stepTag, totalMs } from './clock.js';
 import { tabAccount, tabRates } from './rates.js';
 import { expGap, weighted, between } from './random.js';
+import { typingPlan } from './typing.js';
 
 // Per VU.
 export const tab = {
@@ -85,13 +86,20 @@ export const think = (min, max) => {
   if (config.thinkScale > 0) pauseFor(between(min, max) * config.thinkScale);
 };
 
-// Typing `text` one key at a time, keyMs apart: onKey(prefix, i) sends what the screen sends for that
-// key. Requests count against the gap, as in the browser, where they run while the next key comes.
-export function typeKeys(text, keyMs, onKey) {
-  for (let i = 1; i <= text.length; i++) {
+// Typing into a search box that waits `waitMs` after a key (lib/typing.js says how much is typed and
+// how fast, from typing.json): onSearch(prefix, length) sends what the screen sends for a search, at
+// the end of the wait. Only keys with no other key within the wait send one. Requests count against
+// the gap to the next key, as in the browser, where they run while the next key comes. THINK_SCALE
+// scales the gaps and the wait; with 0 nothing waits, but the same keys send searches.
+export function typeInto(text, how, waitMs, onSearch) {
+  const scale = config.thinkScale;
+  for (const key of typingPlan(text, how, waitMs)) {
     const started = Date.now();
-    onKey(text.slice(0, i), i);
-    if (config.thinkScale > 0) pauseUntil(started + keyMs * between(0.85, 1.15));
+    if (key.sends) {
+      if (scale > 0) pauseUntil(started + waitMs * scale);
+      onSearch(key.prefix, key.prefix.length);
+    }
+    if (key.gapMs !== null && scale > 0) pauseUntil(started + key.gapMs * scale);
   }
 }
 

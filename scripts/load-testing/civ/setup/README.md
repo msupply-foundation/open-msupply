@@ -12,6 +12,7 @@ The SQL and script that make k6's `data/accounts.json` and `data/stores.json` on
 | `09f-WRITE-drop-k6-accounts.sql` | **yes** | removes them; dry run unless `-v commit=yes` |
 | `10-names-codes.sql` | no | item names and patient codes for the ids 09d picked |
 | `build_k6_data.py` | files only | turns the CSVs into `data/accounts.json` and `data/stores.json`; prints counts only |
+| `typing_from_logs.py` | `../typing.json` only | how people type into the item picker and patient search, from central's anonymised logs ("Typing" below) |
 
 What prints is ids and counts only: no real usernames, patient names or codes. Patient codes do reach `/tmp/k6-patient-codes.csv` and `data/stores.json` (k6 types them into the patient search), so build `stores.json` on the server and don't copy either file off it.
 
@@ -79,3 +80,11 @@ jq -n --arg p "$K6_PASSWORD" '{query:"query($u:String!,$p:String!){authToken(use
 - **Runs change the copy.** k6 saves requisition lines, prescriptions, shipments and stocktake lines. It doesn't finalise anything, so reruns work, but compare builds on a freshly restored copy.
 - **The password can reach the Postgres log** if 09e's statement fails or the server logs every statement. The `htpasswd` route avoids that.
 - **09b counts records users made or changed, not screens viewed**, so "busy" means busy saving.
+
+## Typing
+
+`typing_from_logs.py` builds `../typing.json` from central's anonymised server logs: `python3 -I typing_from_logs.py <log dir>`, about a minute. The anonymised logs keep each search's length but not its text. The script prints totals and fitted figures only. It reads the item picker's `items` searches and the patient search's `patientSearch` searches, splits each store's searches into typing runs, and fits how long people take between keys. Those logs are from the Solid front end on 3.3.x, which waited 300 ms after a key before searching, so keys typed less than 300 ms apart only show up as letters added together. The fit simulates typing through that same wait. Its `check` figures compare the result with the logs, and the docstring says how a run is found.
+
+To check `lib/typing.js` against it, count the searches a plan sends with node, e.g. for a typed item run at 400 ms:
+`node --input-type=module -e "import {readFileSync as r} from 'node:fs'; const {typingPlan:p}=await import('$PWD/../lib/typing.js'); const t=JSON.parse(r('../typing.json','utf8')); let n=0; for(let i=0;i<4e4;i++) n+=p('x'.repeat(30),t.item,400).filter(k=>k.sends).length; console.log(n/4e4)"`
+It should come close to `check.typedRunSearchesModel` (2.91 for 400).

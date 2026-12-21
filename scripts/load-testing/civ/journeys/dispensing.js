@@ -2,13 +2,11 @@
 // 3293-measure-journeys, both recorded on coms-v3 (3.5.0, CIV's Solid plugin) on 15 Dec 2026.
 import { config } from '../lib/config.js';
 import { gql, gqlBatch, metrics, nodes } from '../lib/gql.js';
-import { tab, think, typeKeys } from '../lib/tab.js';
+import { tab, think, typeInto } from '../lib/tab.js';
 import { journeyRates } from '../lib/rates.js';
 import { uuidv7 } from '../lib/uuid.js';
 import { pick, roundRandom } from '../lib/random.js';
 
-// Characters of an item's name typed into the picker: prescription.har types 8.
-const ITEM_CHARS = 8;
 // Packs issued on a prescription line, as recorded.
 const PACKS = 3;
 
@@ -25,11 +23,12 @@ export const itemsVars = (storeId, prefix) => ({
   page: { first: 30, offset: 0 },
 });
 
-// Type an item's name into a picker, one search per key (#3359), and return the item the person
-// picks: the one they were typing, or else the first match with stock.
-export function typeItem(item, chars) {
+// Type the start of an item's name into a picker, a search each time typing pauses for the picker's
+// wait (#3359; how much is typed and how fast come from CIV's logs, typing.json), and return the item
+// the person picks: the one they were typing, or else the first match with stock.
+export function typeItem(item) {
   let last = null;
-  typeKeys(item.name.slice(0, chars), config.itemKeyMs, prefix => {
+  typeInto(item.name, config.typing.item, config.itemSearchWaitMs, prefix => {
     last = gql('itemsWithStock', itemsVars(tab.storeId, prefix)) || last;
   });
   const found = nodes(last && last.items);
@@ -48,14 +47,16 @@ function prescriptionsList() {
   ])[2];
 }
 
-// The patient search dialog: a search per key for the store's patients, and from the third key one
-// for other stores' too (dispensing.har: 29 searches for a 16-character code at 0.45 s a key).
+// The patient search dialog: a search of the store's patients each time typing pauses for the
+// dialog's wait, and from three characters one of other stores' patients too (dispensing.har: 29
+// searches for a 16-character code typed 0.45 s a key). How much of the code is typed, how fast, and
+// how often it is pasted or scanned whole come from CIV's logs (typing.json).
 function typePatientCode(code) {
   const s = tab.storeId;
   const vars = (prefix, isVisible) => ({ storeId: s, filter: { codeOrCode2: { startsWith: prefix }, isVisible }, first: 51, offset: 0 });
-  typeKeys(code, config.patientKeyMs, (prefix, i) => {
+  typeInto(code, config.typing.patient, config.patientSearchWaitMs, (prefix, length) => {
     gql('patientFind', vars(prefix, true));
-    if (i >= 3) gql('patientFind', vars(prefix, false));
+    if (length >= 3) gql('patientFind', vars(prefix, false));
   });
 }
 
@@ -81,7 +82,7 @@ function addPrescriptionLine(invoiceId) {
     ['abbreviations', {}],
     ['itemsWithStock', itemsVars(s, null)],
   ]);
-  const item = typeItem(pick(tab.store.items), ITEM_CHARS);
+  const item = typeItem(pick(tab.store.items));
   if (!item) {
     metrics.stockUnavailable.add(1, { journey: 'dispense' });
     return;
