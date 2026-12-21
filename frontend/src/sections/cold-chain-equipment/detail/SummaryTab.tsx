@@ -261,6 +261,7 @@ export const SummaryTab: Component<SummaryTabProps> = props => {
                 itemToString={optionLabel}
                 itemToValue={option => option.id}
                 selectedItems={selected()}
+                disabled={props.disabled}
                 // The set the user leaves is the set the asset holds — the
                 // assignment is WHOLESALE (OMS-REG-CCE-05.23).
                 onChange={items =>

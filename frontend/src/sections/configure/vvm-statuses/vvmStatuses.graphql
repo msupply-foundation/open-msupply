@@ -1,0 +1,90 @@
+# Configure › Master data › VVM statuses — the states a vaccine vial monitor
+# can show, in the order stock is picked in (priority, lowest first). Every
+# status comes back, inactive ones too: a status is never deleted (stock and
+# its history refer to it), only made inactive.
+#
+# `storeId` is the entered store: it authorises the call (EDIT_CENTRAL_DATA in
+# that store) and scopes nothing.
+query centralVvmStatuses($storeId: String!) {
+  centralServer {
+    vvmStatus {
+      vvmStatuses(storeId: $storeId) {
+        totalCount
+        nodes {
+          id
+          description
+          code
+          priority
+          unusable
+          reasonId
+          isActive
+        }
+      }
+    }
+  }
+}
+
+# The reasons a status can be linked to — every reason, inactive ones too, so
+# a status linked to one made inactive still names it.
+query centralVvmStatusReasons($storeId: String!) {
+  centralServer {
+    reasonOption {
+      reasonOptions(storeId: $storeId) {
+        nodes {
+          id
+          type
+          reason
+          isActive
+        }
+      }
+    }
+  }
+}
+
+# Add a VVM status. The id is client-supplied (a fresh uuid). A rejection's
+# `__typename` names the rule it broke (vvmStatusEditor.ts maps it).
+mutation insertCentralVvmStatus(
+  $storeId: String!
+  $input: InsertCentralVVMStatusInput!
+) {
+  centralServer {
+    vvmStatus {
+      insertVvmStatus(storeId: $storeId, input: $input) {
+        __typename
+        ... on CentralVVMStatusNode {
+          id
+        }
+        ... on InsertCentralVVMStatusError {
+          error {
+            __typename
+            description
+          }
+        }
+      }
+    }
+  }
+}
+
+# Change a VVM status. A field left out keeps its saved value; the linked
+# reason is cleared by sending `reasonId: { value: null }`.
+mutation updateCentralVvmStatus(
+  $storeId: String!
+  $input: UpdateCentralVVMStatusInput!
+) {
+  centralServer {
+    vvmStatus {
+      updateVvmStatus(storeId: $storeId, input: $input) {
+        __typename
+        ... on CentralVVMStatusNode {
+          id
+        }
+        ... on UpdateCentralVVMStatusError {
+          error {
+            __typename
+            description
+          }
+        }
+      }
+    }
+  }
+}

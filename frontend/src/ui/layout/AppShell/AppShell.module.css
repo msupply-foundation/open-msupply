@@ -77,7 +77,7 @@
 /* Central server: the bar is brand orange (Open mSupply's central-server cue).
    Set from the isCentralServer global (queried at startup) via AppShell. */
 .footer[data-central] {
-  --footer-bg: var(--primary-main);
+  --footer-bg: var(--primary-fill);
   --footer-fg: var(--primary-contrast);
 }
 

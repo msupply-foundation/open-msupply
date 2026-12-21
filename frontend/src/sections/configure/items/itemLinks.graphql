@@ -1,0 +1,240 @@
+# Configure › Items › an item — the records hung off an item, each saved on
+# its own: its categories, warnings, directions and each store's settings.
+# `storeId` is the entered store (it authorises the call); a store whose
+# settings are being set is named inside `input`.
+
+mutation assignCentralItemCategory(
+  $storeId: String!
+  $input: CentralItemCategoryInput!
+) {
+  centralServer {
+    itemCategory {
+      assignItemCategory(storeId: $storeId, input: $input) {
+        __typename
+        ... on CentralItemCategoryJoinNode {
+          id
+        }
+        ... on CentralItemCategoryError {
+          error {
+            __typename
+            description
+          }
+        }
+      }
+    }
+  }
+}
+
+mutation unassignCentralItemCategory(
+  $storeId: String!
+  $input: CentralItemCategoryInput!
+) {
+  centralServer {
+    itemCategory {
+      unassignItemCategory(storeId: $storeId, input: $input) {
+        __typename
+        ... on CentralItemCategoryJoinNode {
+          id
+        }
+        ... on CentralItemCategoryError {
+          error {
+            __typename
+            description
+          }
+        }
+      }
+    }
+  }
+}
+
+mutation insertCentralItemWarningJoin(
+  $storeId: String!
+  $input: InsertCentralItemWarningJoinInput!
+) {
+  centralServer {
+    itemWarning {
+      insertItemWarningJoin(storeId: $storeId, input: $input) {
+        __typename
+        ... on CentralItemWarningJoinNode {
+          id
+        }
+        ... on CentralItemWarningJoinError {
+          error {
+            __typename
+            description
+          }
+        }
+      }
+    }
+  }
+}
+
+mutation updateCentralItemWarningJoin(
+  $storeId: String!
+  $input: UpdateCentralItemWarningJoinInput!
+) {
+  centralServer {
+    itemWarning {
+      updateItemWarningJoin(storeId: $storeId, input: $input) {
+        __typename
+        ... on CentralItemWarningJoinNode {
+          id
+        }
+        ... on CentralItemWarningJoinError {
+          error {
+            __typename
+            description
+          }
+        }
+      }
+    }
+  }
+}
+
+mutation insertCentralItemDirection(
+  $storeId: String!
+  $input: InsertCentralItemDirectionInput!
+) {
+  centralServer {
+    itemDirection {
+      insertItemDirection(storeId: $storeId, input: $input) {
+        __typename
+        ... on CentralItemDirectionNode {
+          id
+        }
+        ... on CentralItemDirectionError {
+          error {
+            __typename
+            description
+          }
+        }
+      }
+    }
+  }
+}
+
+mutation updateCentralItemDirection(
+  $storeId: String!
+  $input: UpdateCentralItemDirectionInput!
+) {
+  centralServer {
+    itemDirection {
+      updateItemDirection(storeId: $storeId, input: $input) {
+        __typename
+        ... on CentralItemDirectionNode {
+          id
+        }
+        ... on CentralItemDirectionError {
+          error {
+            __typename
+            description
+          }
+        }
+      }
+    }
+  }
+}
+
+mutation deleteCentralItemDirection($storeId: String!, $id: String!) {
+  centralServer {
+    itemDirection {
+      deleteItemDirection(storeId: $storeId, id: $id) {
+        __typename
+        ... on DeleteResponse {
+          id
+        }
+        ... on CentralItemDirectionError {
+          error {
+            __typename
+            description
+          }
+        }
+      }
+    }
+  }
+}
+
+# Each store's settings for the item.
+query centralItemStoreJoins($storeId: String!, $itemId: String!) {
+  centralServer {
+    itemStoreJoin {
+      itemStoreJoins(storeId: $storeId, itemId: $itemId) {
+        nodes {
+          id
+          itemId
+          storeId
+          storeCode
+          storeName
+          defaultSellPricePerPack
+          margin
+          ignoreForOrders
+          defaultLocationId
+          defaultLocationCode
+        }
+      }
+    }
+  }
+}
+
+mutation insertCentralItemStoreJoin(
+  $storeId: String!
+  $input: InsertCentralItemStoreJoinInput!
+) {
+  centralServer {
+    itemStoreJoin {
+      insertItemStoreJoin(storeId: $storeId, input: $input) {
+        __typename
+        ... on CentralItemStoreJoinNode {
+          id
+        }
+        ... on CentralItemStoreJoinError {
+          error {
+            __typename
+            description
+          }
+        }
+      }
+    }
+  }
+}
+
+mutation updateCentralItemStoreJoin(
+  $storeId: String!
+  $input: UpdateCentralItemStoreJoinInput!
+) {
+  centralServer {
+    itemStoreJoin {
+      updateItemStoreJoin(storeId: $storeId, input: $input) {
+        __typename
+        ... on CentralItemStoreJoinNode {
+          id
+        }
+        ... on CentralItemStoreJoinError {
+          error {
+            __typename
+            description
+          }
+        }
+      }
+    }
+  }
+}
+
+mutation deleteCentralItemStoreJoin($storeId: String!, $id: String!) {
+  centralServer {
+    itemStoreJoin {
+      deleteItemStoreJoin(storeId: $storeId, id: $id) {
+        __typename
+        ... on DeleteResponse {
+          id
+        }
+        ... on CentralItemStoreJoinError {
+          error {
+            __typename
+            description
+          }
+        }
+      }
+    }
+  }
+}

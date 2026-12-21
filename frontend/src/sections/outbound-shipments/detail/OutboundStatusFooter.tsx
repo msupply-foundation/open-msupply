@@ -36,6 +36,11 @@ export interface OutboundStatusFooterProps {
   storeId: string;
   node: OutboundNode;
   /**
+   * Why the user may not change the shipment — the edit permission they lack.
+   * The status button stays shown with it beside; Hold, a field, is disabled.
+   */
+  disabledReason?: string | undefined;
+  /**
    * Whole-shipment pre-flight probe (OMS-REG-DIST-04.15/OMS-REG-DIST-04.16),
    * run when the status button is invoked — the current lines page can't
    * answer for the whole shipment (rules.md § server-paginated line table).
@@ -118,6 +123,7 @@ export const OutboundStatusFooter: Component<
         <CheckboxButton
           data-testid="on-hold-button"
           checked={holding()}
+          disabled={props.disabledReason !== undefined}
           onChange={() => setHoldConfirm(true)}
         >
           {t('label.hold')}
@@ -140,6 +146,7 @@ export const OutboundStatusFooter: Component<
         node={props.node}
         preflight={props.preflight}
         onSaved={onSaved}
+        disabledReason={props.disabledReason}
         leading={
           <>
             {/* The line pager, docked in the action cluster (`inBar` — it

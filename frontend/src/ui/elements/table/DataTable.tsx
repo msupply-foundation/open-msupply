@@ -47,6 +47,7 @@ import { autoFitWidth } from './autoFitWidth';
 import {
   displayedRows,
   groupPositions,
+  isRowGrouped,
   NO_GROUP_RUNS,
   type GroupPosition,
 } from './rowGroups';
@@ -115,6 +116,11 @@ import {
 // importing from './DataTable'. The three render paths (HeaderCell / TableRow /
 // CardView) are their own files. What remains in THIS file is the stateful
 // table controller.
+// What a keyboard user can tab to inside the table's scroll box; when none of
+// it is there, the box takes the tab stop itself (syncScrollTabStop).
+const FOCUSABLE_INSIDE_SCROLL_BOX =
+  'a[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])';
+
 export type {
   CardGroup,
   Column,
@@ -457,6 +463,12 @@ export type DataTableProps<T, K extends string, G extends string = never> = {
   // inline).
   onSaveGlobalDefault?: () => Promise<boolean>;
   /**
+   * Why the offered save-as-global-default can't be used — the user lacks
+   * the permission. Set, the control stays in the Settings popover, disabled,
+   * with this reason beside it.
+   */
+  saveGlobalDefaultReason?: string | undefined;
+  /**
    * The table's layout currently equals its default (no user-layer
    * overrides) — disables the Settings popover's "Reset table to default"
    * (visible but disabled at default, ui-standards § tables → column
@@ -506,11 +518,15 @@ export type DataTableProps<T, K extends string, G extends string = never> = {
    * every column that names an `aggregationFn` (a column without one stays
    * blank on the group row). A group of one row shows as that row.
    *
-   * Table view only, and only on a table whose rows all arrive together: a
-   * group is built from the rows on screen, so on a paged table it would
-   * total one page. The toggle persists as `groupRows` config (needs
-   * `setConfig`); expansion is the table's own, and starts collapsed.
-   * `label` names the toggle ("Group by item").
+   * Table view only, and only on a table where a page never splits a group:
+   * a group is built from the rows on screen, so a group cut across pages
+   * would total part of itself. Either every row arrives together, or the
+   * server pages by group (a `<entity>Groups` query, e.g. the stock list's
+   * `stockLineGroups`) — that page reads `isRowGrouped` to know when to ask
+   * for groups, and can sort the groups by a total the server worked out.
+   * The toggle persists as `groupRows` config (needs `setConfig`); expansion
+   * is the table's own, and starts collapsed. `label` names the toggle
+   * ("Group by item").
    *
    * Grouping leaves the column ORDER alone (groupedColumnMode: false) — the
    * group row's label leads the first visible column wherever `columnId` sits,
@@ -668,11 +684,10 @@ export function DataTable<T, K extends string, G extends string = never>(
 
   // --- Row grouping (rowGroup) --- On only in table view, and only when the
   // page offers it AND the persisted toggle says so. Cards never group: a card
-  // is one record. Expansion is ephemeral table state, like row focus.
+  // is one record. Expansion is ephemeral table state, like row focus. The
+  // test is isRowGrouped, which a server-grouped page shares to pick its query.
   const grouped = () =>
-    props.rowGroup !== undefined &&
-    viewMode() === 'table' &&
-    props.config?.groupRows === true;
+    props.rowGroup !== undefined && isRowGrouped(props.config, isCompact());
   // Same reference-keeping as columnOrder above: a fresh `[]` here also makes
   // TanStack rebuild every cell.
   const grouping = createMemo(
@@ -1514,10 +1529,26 @@ export function DataTable<T, K extends string, G extends string = never>(
     setHiddenRight(right);
   };
 
+  // A box that scrolls but holds nothing focusable (a read-only list) takes a
+  // tab stop of its own, or a keyboard user could never scroll it (WCAG 2.1.1,
+  // axe scrollable-region-focusable, #3221). A table with links or inputs
+  // doesn't need one: tabbing to them scrolls the box.
+  const [scrollTabStop, setScrollTabStop] = createSignal(false);
+  const syncScrollTabStop = () => {
+    if (!scrollBox) return;
+    const overflows =
+      scrollBox.scrollHeight > scrollBox.clientHeight ||
+      scrollBox.scrollWidth > scrollBox.clientWidth;
+    setScrollTabStop(
+      overflows && !scrollBox.querySelector(FOCUSABLE_INSIDE_SCROLL_BOX)
+    );
+  };
+
   // Both the hidden edges and the pinned offsets are layout facts, so they're
   // re-read together whenever layout could have moved.
   const remeasure = () => {
     syncHiddenEdges();
+    syncScrollTabStop();
     measurePinnedOffsets();
     markClippedHeaders();
   };
@@ -1837,6 +1868,7 @@ export function DataTable<T, K extends string, G extends string = never>(
             anyColumnSized={anyColumnSized()}
             anyColumnPinned={anyColumnPinned()}
             onSaveGlobalDefault={props.onSaveGlobalDefault}
+            saveGlobalDefaultReason={props.saveGlobalDefaultReason}
             // Rows per page lives here now, not in the footer (which is the
             // pager alone). Passed straight through from the page's pagination
             // state — the table owns no page state of its own.
@@ -1914,7 +1946,8 @@ export function DataTable<T, K extends string, G extends string = never>(
               without the host passing anything extra. */}
           <Show when={showsRowCount()}>
             <span class={styles.toolbarCount} data-testid="table-row-count">
-              {tPlural('pagination.rows-total', props.pagination?.total ?? 0)}
+              {props.pagination?.totalLabel?.(props.pagination.total ?? 0) ??
+                tPlural('pagination.rows-total', props.pagination?.total ?? 0)}
             </span>
           </Show>
           <Show when={!props.controlsMount}>{controls()}</Show>
@@ -1953,6 +1986,7 @@ export function DataTable<T, K extends string, G extends string = never>(
           // Hidden rather than unmounted, so its measurements and scroll
           // state carry on once rows arrive.
           hidden={showsEmptyPage()}
+          tabIndex={scrollTabStop() ? 0 : undefined}
           data-view={viewMode()}
           data-empty={table.getRowModel().rows.length === 0 ? '' : undefined}
           data-hidden-left={hiddenLeft() ? '' : undefined}

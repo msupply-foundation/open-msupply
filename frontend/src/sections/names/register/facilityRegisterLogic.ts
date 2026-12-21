@@ -133,6 +133,6 @@ export const facilityStoreId = (
     ? undefined
     : rows.find(row => row.id === currentId)?.store?.id;
 
-/** The register's route (nav destination `manage/stores`). */
+/** The register's route (Configure › Stores, #3326). */
 export const facilityRegisterPath = (storeId: string): string =>
-  `/${storeId}/manage/stores`;
+  `/${storeId}/configure/stores`;

@@ -1,0 +1,72 @@
+# Configure › Master data › Item categories — the central server's item
+# categories, each optionally under a parent. Every one comes back, deleted
+# ones too (a deleted category is kept so the items in it still name it; the
+# screen calls it inactive). A small list, loaded whole.
+#
+# `storeId` is the entered store: it authorises the call (EDIT_CENTRAL_DATA in
+# that store) and scopes nothing.
+query centralItemCategories($storeId: String!) {
+  centralServer {
+    itemCategory {
+      categories(storeId: $storeId) {
+        totalCount
+        nodes {
+          id
+          name
+          description
+          parentId
+          isDeleted
+        }
+      }
+    }
+  }
+}
+
+# Add a category. The id is client-supplied (a fresh uuid). A rejection is an
+# error object whose `__typename` names the rule it broke
+# (itemCategoryEditor.ts maps it to the field it concerns).
+mutation insertCentralItemCategory(
+  $storeId: String!
+  $input: InsertCentralCategoryInput!
+) {
+  centralServer {
+    itemCategory {
+      insertCategory(storeId: $storeId, input: $input) {
+        __typename
+        ... on CentralCategoryNode {
+          id
+        }
+        ... on CentralCategoryError {
+          error {
+            __typename
+            description
+          }
+        }
+      }
+    }
+  }
+}
+
+# Change a category. A field left out keeps its saved value; `isDeleted`
+# deletes it (kept, marked deleted) or brings it back.
+mutation updateCentralItemCategory(
+  $storeId: String!
+  $input: UpdateCentralCategoryInput!
+) {
+  centralServer {
+    itemCategory {
+      updateCategory(storeId: $storeId, input: $input) {
+        __typename
+        ... on CentralCategoryNode {
+          id
+        }
+        ... on CentralCategoryError {
+          error {
+            __typename
+            description
+          }
+        }
+      }
+    }
+  }
+}

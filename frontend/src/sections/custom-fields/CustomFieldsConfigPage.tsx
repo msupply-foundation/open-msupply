@@ -168,7 +168,10 @@ const CustomFieldsConfigPage: Component = () => {
   const tabs = (): TabDef[] =>
     CUSTOM_FIELD_SCOPES.map(s => ({ value: s.value, label: t(s.labelKey) }));
 
-  const crumbs = () => [{ label: t('manage') }, { label: t('custom-fields') }];
+  const crumbs = () => [
+    { label: t('configure') },
+    { label: t('custom-fields') },
+  ];
 
   // Columns are an accessor so their t() text re-translates on a language
   // switch, and so the Prominent column appears/disappears with the scope.

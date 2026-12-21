@@ -29,12 +29,12 @@ describe('navigate-up without a breadcrumb parent (spec/keyboard KB-X5)', () => 
   });
 
   it('goes from a top-level destination’s sub-screen to that destination', () => {
-    expect(up('settings/records')).toBe('settings');
+    expect(up('configure/units')).toBe('configure');
   });
 
   it('stays at Home from Home and from a top-level destination', () => {
     expect(up('')).toBe('');
-    expect(up('settings')).toBe('');
+    expect(up('configure')).toBe('');
   });
 });
 

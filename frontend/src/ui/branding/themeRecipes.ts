@@ -110,6 +110,16 @@ export const TOKEN_RECIPES: Record<string, ModeRecipes> = {
     light: { kind: 'contrast', from: 'brand' },
     dark: { kind: 'contrast', from: 'brand' },
   },
+  // The brand as a fill under --primary-contrast text (#3221): a step darker
+  // than -main so white text keeps 4.5:1, and one more for hover.
+  '--primary-fill': {
+    light: shade('brand', 0.87, 0.94),
+    dark: shade('brand', 0.8, 0.94),
+  },
+  '--primary-fill-hover': {
+    light: shade('brand', 0.78, 0.94),
+    dark: shade('brand', 0.72, 0.94),
+  },
   '--gradient-primary': {
     light: { kind: 'gradient', from: '--primary-light', to: '--primary-dark' },
     dark: { kind: 'gradient', from: '--primary-light', to: '--primary-dark' },
@@ -123,6 +133,14 @@ export const TOKEN_RECIPES: Record<string, ModeRecipes> = {
   '--secondary-dark': {
     light: shade('accent', 0.87, 0.94),
     dark: shade('accent', 1.1, 0.82),
+  },
+  '--secondary-fill': {
+    light: shade('accent', 0.87, 0.94),
+    dark: shade('accent', 0.8, 0.94),
+  },
+  '--secondary-fill-hover': {
+    light: shade('accent', 0.78, 0.94),
+    dark: shade('accent', 0.72, 0.94),
   },
   '--gradient-secondary': {
     light: {
@@ -257,7 +275,9 @@ export const TOKEN_RECIPES: Record<string, ModeRecipes> = {
     dark: mix('muted', 'body', 0.74),
   },
   '--gray-main': {
-    light: mix('page', 'muted', 0.35),
+    // 12%, not the 35% it was fitted at: muted ink has to read at 4.5:1 on
+    // the page and the footer bar (#3221).
+    light: mix('page', 'muted', 0.12),
     dark: mix('page', 'muted', 0.09),
   },
   '--gray-light': {
@@ -341,6 +361,8 @@ export const ROLES: Record<RoleName, RoleSpec> = {
       '--primary-light',
       '--primary-dark',
       '--primary-contrast',
+      '--primary-fill',
+      '--primary-fill-hover',
       '--gradient-primary',
       // The login hero's strapline sits ON the brand gradient, so its ink is
       // contrast-picked from the brand and has to move with it: a site with a
@@ -361,6 +383,8 @@ export const ROLES: Record<RoleName, RoleSpec> = {
       '--secondary-main',
       '--secondary-light',
       '--secondary-dark',
+      '--secondary-fill',
+      '--secondary-fill-hover',
       '--gradient-secondary',
       '--bg-icon',
       '--gray-pale',
@@ -544,6 +568,8 @@ export const NOT_THEMABLE: Record<string, string> = {
   // (light --secondary-dark, dark --secondary-light), so it follows the accent.
   '--secondary-text':
     'aliases --secondary-dark (light) / --secondary-light (dark)',
+  // The same for the brand orange as text.
+  '--primary-text': 'aliases --primary-dark (light) / --primary-light (dark)',
   // Shadows and the scrim: no role (Carl 2026-07-30), reachable via `tokens`.
   '--shadow-1': 'no shadow role — use `tokens`',
   '--shadow-2': 'no shadow role — use `tokens`',

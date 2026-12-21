@@ -87,6 +87,11 @@ impl<'a> ProgramRequisitionOrderTypeRowRepository<'a> {
         Ok(result)
     }
 
+    /// Few, so read whole (central data import).
+    pub fn find_all(&self) -> Result<Vec<ProgramRequisitionOrderTypeRow>, RepositoryError> {
+        Ok(program_requisition_order_type::table.load(self.connection.lock().connection())?)
+    }
+
     pub fn find_many_by_id(
         &self,
         ids: &[String],

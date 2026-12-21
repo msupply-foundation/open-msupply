@@ -1,6 +1,8 @@
 use crate::{
     EqualFilter, ItemRow, ItemType, MasterListRepository, Pagination, Sort, StringFilter,
-    diesel_macros::{apply_equal_filter, apply_sort_no_case, apply_string_filter},
+    diesel_macros::{
+        apply_equal_filter, apply_sort_no_case, apply_string_filter, apply_string_or_filter,
+    },
     item_store_join::item_store_join,
     repository_error::RepositoryError,
 };
@@ -21,6 +23,16 @@ pub struct MasterListLine {
 }
 
 type MasterListLineJoin = (MasterListLineRow, ItemRow);
+
+/// A line with what a list of a master list's items shows of its item. Reads no other item
+/// column, so not the item's legacy record.
+#[derive(Clone, Debug, PartialEq)]
+pub struct MasterListLineWithItem {
+    pub line: MasterListLineRow,
+    pub item_code: String,
+    pub item_name: String,
+    pub item_unit_id: Option<String>,
+}
 
 #[derive(Clone, Debug, PartialEq, Default)]
 pub struct MasterListLineFilter {
@@ -82,6 +94,86 @@ impl<'a> MasterListLineRepository<'a> {
     ) -> Result<Vec<(MasterListLineRow, String, String)>, RepositoryError> {
         Ok(Self::create_filtered_query(Some(filter), None)?
             .select((master_list_line::all_columns, item::code, item::name))
+            .load(self.connection.lock().connection())?)
+    }
+
+    /// A master list's lines with their items, those whose item code or name matches
+    /// `item_code_or_name` if given, by item name unless `sort` says otherwise.
+    pub fn query_with_items(
+        &self,
+        master_list_id: &str,
+        item_code_or_name: Option<StringFilter>,
+        pagination: Pagination,
+        sort: Option<MasterListLineSort>,
+    ) -> Result<Vec<MasterListLineWithItem>, RepositoryError> {
+        let mut query = Self::with_items_query(master_list_id, item_code_or_name);
+        let sort = sort.unwrap_or(MasterListLineSort {
+            key: MasterListLineSortField::Name,
+            desc: None,
+        });
+        match sort.key {
+            MasterListLineSortField::Name => {
+                apply_sort_no_case!(query, sort, item::name);
+            }
+            MasterListLineSortField::Code => {
+                apply_sort_no_case!(query, sort, item::code);
+            }
+        }
+        Ok(query
+            // Stable tiebreaker so pages don't shuffle or drop rows when names tie.
+            .then_order_by(master_list_line::id.asc())
+            .offset(pagination.offset as i64)
+            .limit(pagination.limit as i64)
+            .select((
+                master_list_line::all_columns,
+                item::code,
+                item::name,
+                item::unit_id,
+            ))
+            .load::<(MasterListLineRow, String, String, Option<String>)>(
+                self.connection.lock().connection(),
+            )?
+            .into_iter()
+            .map(
+                |(line, item_code, item_name, item_unit_id)| MasterListLineWithItem {
+                    line,
+                    item_code,
+                    item_name,
+                    item_unit_id,
+                },
+            )
+            .collect())
+    }
+
+    /// How many lines `query_with_items` finds over all its pages.
+    pub fn count_with_items(
+        &self,
+        master_list_id: &str,
+        item_code_or_name: Option<StringFilter>,
+    ) -> Result<i64, RepositoryError> {
+        Ok(Self::with_items_query(master_list_id, item_code_or_name)
+            .count()
+            .get_result(self.connection.lock().connection())?)
+    }
+
+    fn with_items_query(
+        master_list_id: &str,
+        item_code_or_name: Option<StringFilter>,
+    ) -> BoxedMasterListLineQuery {
+        let mut query = query().into_boxed();
+        // Before the master list, so the `or` holds only the code and the name.
+        if item_code_or_name.is_some() {
+            apply_string_filter!(query, item_code_or_name.clone(), item::code);
+            apply_string_or_filter!(query, item_code_or_name, item::name);
+        }
+        query.filter(master_list_line::master_list_id.eq(master_list_id.to_string()))
+    }
+
+    /// How many lines each master list with any has, by master list id.
+    pub fn count_by_master_list(&self) -> Result<Vec<(String, i64)>, RepositoryError> {
+        Ok(master_list_line::table
+            .group_by(master_list_line::master_list_id)
+            .select((master_list_line::master_list_id, diesel::dsl::count_star()))
             .load(self.connection.lock().connection())?)
     }
 

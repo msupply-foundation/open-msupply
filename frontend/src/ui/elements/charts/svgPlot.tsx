@@ -93,6 +93,8 @@ const niceTicks = (max: number, count: number) => {
 export const SvgPlot = (props: {
   count: number;
   maxValue: number;
+  /** The chart's name, read for its role="img" (axe svg-img-alt, #3221). */
+  label: string;
   width?: number;
   height?: number;
   xLabel: (i: number) => string;
@@ -145,6 +147,7 @@ export const SvgPlot = (props: {
         height={h()}
         viewBox={`0 0 ${w()} ${h()}`}
         role="img"
+        aria-label={props.label}
       >
         {/* y grid + labels */}
         <For each={axis().ticks}>

@@ -855,9 +855,9 @@ mod tests {
     #[actix_rt::test]
     async fn legacy_delete_of_a_requisition_and_its_lines_in_one_sync() {
         use repository::{
-            mock::{mock_item_a, mock_name_a, mock_store_a},
             RequisitionLineRow, RequisitionLineRowRepository, RequisitionRow,
             RequisitionRowRepository, SyncBufferRowInsert, SyncRecordData,
+            mock::{mock_item_a, mock_name_a, mock_store_a},
         };
 
         let ServiceTestContext { connection, .. } = setup_all_and_service_provider(

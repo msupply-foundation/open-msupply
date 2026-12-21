@@ -4,7 +4,7 @@ use chrono::{NaiveDate, NaiveDateTime};
 use serde::{Deserialize, Serialize};
 use ts_rs::TS;
 
-#[derive(Clone, PartialEq, Debug, Default, TS, Serialize, Deserialize)]
+#[derive(Clone, PartialEq, Eq, Hash, Debug, Default, TS, Serialize, Deserialize)]
 pub struct StringFilter {
     #[ts(optional)]
     pub equal_to: Option<String>,
@@ -73,7 +73,7 @@ impl StringFilter {
     }
 }
 
-#[derive(Clone, PartialEq, Debug, TS, Serialize, Deserialize)]
+#[derive(Clone, PartialEq, Eq, Hash, Debug, TS, Serialize, Deserialize)]
 pub struct EqualFilter<T>
 where
     T: 'static,
@@ -254,7 +254,7 @@ impl DatetimeFilter {
     }
 }
 
-#[derive(Clone, Debug, PartialEq, Default, TS, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Eq, Hash, Default, TS, Serialize, Deserialize)]
 pub struct DateFilter {
     #[ts(optional)]
     pub equal_to: Option<NaiveDate>,
@@ -320,7 +320,7 @@ impl FloatFilter {
     }
 }
 
-#[derive(PartialEq, Debug)]
+#[derive(Clone, PartialEq, Eq, Hash, Debug)]
 pub struct Sort<T> {
     pub key: T,
     pub desc: Option<bool>,

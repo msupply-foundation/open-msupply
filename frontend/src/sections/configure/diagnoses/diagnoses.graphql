@@ -1,0 +1,92 @@
+# Configure › Master data › Diagnoses — the central server's diagnoses, chosen
+# on prescriptions. Every one comes back, past its valid-until date or not (one
+# past it is ended: no longer chosen). A small list, loaded whole.
+#
+# `storeId` is the entered store: it authorises the call (EDIT_CENTRAL_DATA in
+# that store) and scopes nothing.
+query centralDiagnoses($storeId: String!) {
+  centralServer {
+    diagnosis {
+      diagnoses(storeId: $storeId) {
+        totalCount
+        nodes {
+          id
+          code
+          description
+          notes
+          validTill
+        }
+      }
+    }
+  }
+}
+
+# Add a diagnosis. The id is client-supplied (a fresh uuid). A rejection is an
+# error object whose `__typename` names the rule it broke (diagnosisEditor.ts
+# maps it to the field it concerns).
+mutation insertCentralDiagnosis(
+  $storeId: String!
+  $input: InsertCentralDiagnosisInput!
+) {
+  centralServer {
+    diagnosis {
+      insertDiagnosis(storeId: $storeId, input: $input) {
+        __typename
+        ... on CentralDiagnosisNode {
+          id
+        }
+        ... on InsertCentralDiagnosisError {
+          error {
+            __typename
+            description
+          }
+        }
+      }
+    }
+  }
+}
+
+# Change a diagnosis. A field left out keeps its saved value; a valid-until
+# date that has passed ends it.
+mutation updateCentralDiagnosis(
+  $storeId: String!
+  $input: UpdateCentralDiagnosisInput!
+) {
+  centralServer {
+    diagnosis {
+      updateDiagnosis(storeId: $storeId, input: $input) {
+        __typename
+        ... on CentralDiagnosisNode {
+          id
+        }
+        ... on UpdateCentralDiagnosisError {
+          error {
+            __typename
+            description
+          }
+        }
+      }
+    }
+  }
+}
+
+# Delete a diagnosis. Refused (CentralDiagnosisInUse) while a prescription or
+# prescription request names it: it is ended with a valid-until date instead.
+mutation deleteCentralDiagnosis($storeId: String!, $id: String!) {
+  centralServer {
+    diagnosis {
+      deleteDiagnosis(storeId: $storeId, id: $id) {
+        __typename
+        ... on DeleteResponse {
+          id
+        }
+        ... on DeleteCentralDiagnosisError {
+          error {
+            __typename
+            description
+          }
+        }
+      }
+    }
+  }
+}

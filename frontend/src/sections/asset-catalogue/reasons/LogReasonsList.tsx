@@ -40,7 +40,7 @@ import {
   type LogReasonRow,
 } from './logReasons';
 import { CreateLogReasonModal } from './CreateLogReasonModal';
-import { REASON_WRITE, guardWrite, writesOffered } from '../access';
+import { reasonWriteReason, writesOffered } from '../access';
 import { DeleteSelectedAction, outcomeOf } from '@/domain/selection';
 
 // Catalogue › Assets › Log reasons (spec/asset-catalogue S3): every live
@@ -118,9 +118,11 @@ const LogReasonsList: Component = () => {
     return s ? { key: s.key, desc: s.desc ?? false } : undefined;
   };
 
-  const openCreate = () => {
-    if (guardWrite(REASON_WRITE)) setCreateOpen(true);
-  };
+  // Without the two write permissions, Create log reason, the empty state's
+  // create and Delete stay on screen, disabled, with this reason beside them
+  // (rules § access).
+  const editReason = reasonWriteReason;
+  const openCreate = () => setCreateOpen(true);
 
   const selectedRows = () =>
     rows().filter(row => selectedIds().includes(row.id));
@@ -180,6 +182,8 @@ const LogReasonsList: Component = () => {
               <Button
                 icon={<PlusCircleIcon />}
                 data-testid="create-log-reason-button"
+                disabled={!!editReason()}
+                disabledReason={editReason()}
                 onClick={openCreate}
               >
                 {t('button.create-log-reason')}
@@ -196,7 +200,7 @@ const LogReasonsList: Component = () => {
             </strong>
             <DeleteSelectedAction
               selected={selectedRows}
-              guard={() => guardWrite(REASON_WRITE)}
+              disabledReason={editReason()}
               deleteOne={deleteOne}
               nameOf={reasonName}
               confirmMessage={records =>
@@ -247,6 +251,8 @@ const LogReasonsList: Component = () => {
             <Button
               variant="ghost"
               data-testid="nothing-here-create-button"
+              disabled={!!editReason()}
+              disabledReason={editReason()}
               onClick={openCreate}
             >
               {t('button.create-a-new-one')}

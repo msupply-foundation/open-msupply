@@ -16,7 +16,7 @@ pub enum FindStockLineLedgerDiscrepanciesError {
     GetActiveStoresOnSiteError(#[from] GetActiveStoresOnSiteError),
 }
 
-pub(super) fn find_stock_line_ledger_discrepancies(
+pub fn find_stock_line_ledger_discrepancies(
     connection: &StorageConnection,
     stock_line_id: Option<&str>,
 ) -> Result</* stock line ids */ Vec<String>, FindStockLineLedgerDiscrepanciesError> {
@@ -97,6 +97,20 @@ mod test {
             ..negative_balance.clone()
         };
 
+        // A dose (a thirtieth of a pack of 10) given from 4 packs: the ledger sums to
+        // 39.66666666666666 units and the stock line holds 39.66666666666667. Rounding, not a
+        // discrepancy.
+        let fractional_correct = StockLineRow {
+            id: "fractional_correct".to_string(),
+            pack_size: 10.0,
+            total_number_of_packs: 4.0 - 1.0 / 30.0,
+            available_number_of_packs: 4.0 - 1.0 / 30.0,
+            ..negative_balance.clone()
+        };
+        let mut fractional_movements =
+            make_movements(fractional_correct.clone(), vec![(1, 4), (3, -1)]);
+        fractional_movements.invoice_lines[1].number_of_packs = 1.0 / 30.0;
+
         let mock_data = MockData {
             stock_lines: vec![
                 negative_balance.clone(),
@@ -105,9 +119,11 @@ mod test {
                 correct_with_some_allocated_not_picked.clone(),
                 negative_balance_non_active_store.clone(),
                 orphan,
+                fractional_correct,
             ],
             ..Default::default()
         }
+        .join(fractional_movements)
         // Movements are (date as day, quantity)
         .join(make_movements(
             negative_balance,
@@ -170,5 +186,6 @@ mod test {
         assert!(!stock_line_ids.contains(&"correct".to_string()));
         assert!(!stock_line_ids.contains(&"correct_with_some_allocated_not_picked".to_string()));
         assert!(!stock_line_ids.contains(&"negative_balance_non_active_store".to_string()));
+        assert!(!stock_line_ids.contains(&"fractional_correct".to_string()));
     }
 }

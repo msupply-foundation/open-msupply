@@ -2,6 +2,10 @@ import { createAction, type KeyAction } from '../ui/utils/keyActions';
 import { navConfig, type NavItem } from '../nav/navConfig';
 import { gateNav } from '../nav/navGates';
 import {
+  CONFIGURE_PAGES,
+  offeredPages,
+} from '../sections/configure/configurePages';
+import {
   pluginOfferedPaths,
   pluginPaletteDestinations,
 } from '../plugins/pluginPages';
@@ -47,8 +51,18 @@ type PaletteDestination = Pick<NavItem, 'path' | 'labelKey' | 'cmdkKey'>;
  * destination and is listed. The same rule gives a plugin SECTION no row —
  * its pages carry the reach (pluginPaletteDestinations).
  */
+const configurePagePath = (slug: string) => `configure/${slug}`;
+
 const paletteDestinations = (): PaletteDestination[] => [
   ...navConfig.flatMap(item => item.children ?? [item]),
+  // The Configure area's pages (#3326) — each its own row, as when they were
+  // Settings and Manage entries of the menu, so the palette still reaches
+  // them in one step. The area's own entry stays a row too.
+  ...CONFIGURE_PAGES.map(page => ({
+    path: configurePagePath(page.slug),
+    labelKey: page.labelKey,
+    cmdkKey: page.cmdkKey,
+  })),
   ...pluginPaletteDestinations(),
 ];
 
@@ -66,6 +80,8 @@ const offeredPaths = (): ReadonlySet<string> =>
     // palette and the menu agree about contributed destinations too
     // (spec/navigation § plugin destinations; OMS-REG-KBD-01.5–.7).
     ...pluginOfferedPaths(),
+    // Configure's pages, through the Configure registry's gates.
+    ...offeredPages().map(page => configurePagePath(page.slug)),
   ]);
 
 /**

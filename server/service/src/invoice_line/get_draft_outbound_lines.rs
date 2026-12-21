@@ -58,11 +58,16 @@ pub struct DraftStockOutItemData {
     pub note: Option<String>,
 }
 
+/// The invoice's own lines for the item, then, when `include_available_stock`, a line for each
+/// other batch of the item the store could issue from. A caller whose user can only view the
+/// invoice passes false: they only need what the invoice issued, not the store's other stock
+/// (#2454).
 pub fn get_draft_stock_out_lines(
     ctx: &ServiceContext,
     store_id: &str,
     item_id: &str,
     invoice_id: &str,
+    include_available_stock: bool,
 ) -> Result<(Vec<DraftStockOutLine>, DraftStockOutItemData), ListError> {
     let invoice = get_invoice(ctx, Some(store_id), invoice_id, None)?.ok_or(
         ListError::DatabaseError(RepositoryError::DBError {
@@ -71,28 +76,32 @@ pub fn get_draft_stock_out_lines(
         }),
     )?;
 
-    let historical_stock_lines = get_historical_available_stock_lines(
-        ctx,
-        store_id,
-        item_id,
-        invoice.invoice_row.backdated_datetime,
-    )?;
-
     let existing_lines = get_outgoing_invoice_lines(ctx, item_id, &invoice.invoice_row)?;
 
-    let existing_stock_line_ids: Vec<String> = existing_lines
-        .iter()
-        .map(|line| line.stock_line_id.clone())
-        .collect();
+    let new_lines = if include_available_stock {
+        let historical_stock_lines = get_historical_available_stock_lines(
+            ctx,
+            store_id,
+            item_id,
+            invoice.invoice_row.backdated_datetime,
+        )?;
 
-    let new_lines = generate_new_draft_lines(
-        ctx,
-        item_id,
-        invoice.name_row.id,
-        &invoice.invoice_row,
-        existing_stock_line_ids,
-        historical_stock_lines,
-    )?;
+        let existing_stock_line_ids: Vec<String> = existing_lines
+            .iter()
+            .map(|line| line.stock_line_id.clone())
+            .collect();
+
+        generate_new_draft_lines(
+            ctx,
+            item_id,
+            invoice.name_row.id,
+            &invoice.invoice_row,
+            existing_stock_line_ids,
+            historical_stock_lines,
+        )?
+    } else {
+        Vec::new()
+    };
 
     // return existing first, then new lines
     let all_lines: Vec<DraftStockOutLine> = existing_lines.into_iter().chain(new_lines).collect();
@@ -520,6 +529,7 @@ mod test {
                 &store_id,
                 &mock_item_b().id,
                 &mock_outbound_shipment_a().id, // has 2 lines, 1 of which is for item_b
+                true,
             )
             .unwrap();
 
@@ -535,6 +545,24 @@ mod test {
             outbound_item_b_line.number_of_packs // first line returned should be the one already in the invoice
         );
 
+        assert_eq!(additional_data.placeholder_quantity, Some(7.0));
+
+        // Without the store's other stock (a view-only user, #2454): only the line the invoice
+        // issued, and the item's other data is still returned
+        let (result, additional_data) = service
+            .get_draft_stock_out_lines(
+                &context,
+                &store_id,
+                &mock_item_b().id,
+                &mock_outbound_shipment_a().id,
+                false,
+            )
+            .unwrap();
+        assert_eq!(result.len(), 1);
+        assert_eq!(
+            result[0].number_of_packs,
+            outbound_item_b_line.number_of_packs
+        );
         assert_eq!(additional_data.placeholder_quantity, Some(7.0));
     }
 

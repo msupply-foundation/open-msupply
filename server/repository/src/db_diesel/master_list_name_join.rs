@@ -120,6 +120,14 @@ impl<'a> MasterListNameJoinRepository<'a> {
             .get_result(self.connection.lock().connection())?)
     }
 
+    /// How many joins each master list with any has, by master list id.
+    pub fn count_by_master_list(&self) -> Result<Vec<(String, i64)>, RepositoryError> {
+        Ok(master_list_name_join
+            .group_by(master_list_id)
+            .select((master_list_id, diesel::dsl::count_star()))
+            .load(self.connection.lock().connection())?)
+    }
+
     fn _delete(&self, record_id: &str) -> Result<(), RepositoryError> {
         diesel::delete(
             master_list_name_join_with_links::table

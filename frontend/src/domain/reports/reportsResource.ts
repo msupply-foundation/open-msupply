@@ -1,6 +1,6 @@
 import { graphqlFetch } from '../../api/graphql';
 import { locale } from '../../intl';
-import { currentStoreId } from '../../store/storeContext';
+import { currentStoreId, hasPermission } from '../../store/storeContext';
 import { Reports } from './reports.generated';
 import type { ReportsResult, ReportsVariables } from './reports.generated';
 
@@ -51,3 +51,27 @@ export const listReportsByContext = async (
   const connector = result.data.reports;
   return connector.__typename === 'ReportConnector' ? connector.nodes : [];
 };
+
+// What the record-screen form picker offers (spec/reports S4): the context's
+// reports, or `forbidden` when the user lacks the report permission. That
+// permission is standing state (ui-standards › validation › permission
+// gating), so without it the list is never asked for: the read could only be
+// refused, onto the global permission-denied modal, and the picker says why
+// it is empty instead (OMS-REG-RPT-12.6).
+export type ReportChoices =
+  { kind: 'forbidden' } | { kind: 'listed'; reports: Report[] };
+
+// `hasPermission` is read inside the fetcher, which Solid doesn't track: a
+// store switch doesn't refetch an open dialog. The trigger is disabled without
+// the permission (viewReportsReason), so this is the fallback for a dialog
+// opened before the permission went away.
+export const reportChoices = async (
+  context: ReportContext,
+  extraFilter?: ReportsExtraFilter
+): Promise<ReportChoices> =>
+  hasPermission('REPORT')
+    ? {
+        kind: 'listed',
+        reports: await listReportsByContext(context, extraFilter),
+      }
+    : { kind: 'forbidden' };

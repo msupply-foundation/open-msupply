@@ -20,13 +20,13 @@ Things and tradeoffs to keep in mind:
 
 This is where we are now. We already have sync directly between COMS and ROMS which allows for sync of omSupply specific data, (i.e. global/store preferences, name properties, etc..), however remote sites require syncing with two different API and there are too many moving pieces, like a proxy of authorisation to COGS when ROMS syncs with COMS.
 
-![transition_sync_v5_v6](./images/transition_sync_v5_v6.drawio.svg)
+![transition_sync_v5_v6](images/transition_sync_v5_v6.drawio.svg)
 
 The main change here is introduction of V7 api for all new versions of COMS and ROMS and adding site configurations to COMS. When V7 is introduced ROMS will not sync with COGS anymore and will communicate solely with COMS via V7 sync. COMS will still sync with COGS via V5 api and will support existing ROMS sites via V6 api while they transition towards V7.
 
 From COGS perspective COMS is just another remote site using V5 api, with active stores. COMS in turn has its own association with stores and V7 sites. This setup conforms with existing COGS sync modal while allowing ROMS to transition to V7.
 
-![transition_sync_v5_v6](./images/transition_sync_v7_v5_v6.drawio.svg)
+![transition_sync_v5_v6](images/transition_sync_v7_v5_v6.drawio.svg)
 
 ## Examples
 
@@ -80,7 +80,7 @@ This is the implemented flow. A ROMS that has been upgraded to a V7-capable vers
 
 **Hardware id.** During the transition the hardware id sometimes has to be reset on OG — but only once, before the V7 transition (for example when the site was previously running a legacy app such as legacy mSupply mobile). After transition, V7 site authentication is handled by COMS.
 
-![migration_to_v7](./images/migrating_to_v7.drawio.svg)
+![migration_to_v7](images/migrating_to_v7.drawio.svg)
 
 ## Cursor problem
 

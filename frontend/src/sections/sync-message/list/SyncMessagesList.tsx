@@ -197,7 +197,10 @@ const SyncMessagesList: Component = () => {
     },
   ];
 
-  const crumbs = () => [{ label: t('manage') }, { label: t('sync-message') }];
+  const crumbs = () => [
+    { label: t('configure') },
+    { label: t('sync-message') },
+  ];
 
   return (
     <Page
@@ -254,10 +257,11 @@ const SyncMessagesList: Component = () => {
         setConfig={tableConfig.setConfig}
         configIsDefault={tableConfig.isConfigDefault()}
         onSaveGlobalDefault={
-          tableConfig.canSaveGlobalDefault()
+          tableConfig.offerGlobalDefault()
             ? tableConfig.saveGlobalTableConfig
             : undefined
         }
+        saveGlobalDefaultReason={tableConfig.globalDefaultReason()}
         // Server-side pagination; the count reflects the full filtered set.
         pagination={{
           offset: query().offset,

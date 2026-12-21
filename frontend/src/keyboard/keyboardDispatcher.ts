@@ -66,6 +66,10 @@ export const startKeyboardDispatcher = (): (() => void) => {
     // unmatched key is never touched (kdd/keyboard-layer § one preventDefault
     // policy).
     event.preventDefault();
+    // KB-R3: an action withheld for want of a permission keeps its key, so
+    // nothing beneath it fires instead, and runs nothing. Its control shows
+    // why; the palette lists the same reason.
+    if (action.disabledReason?.()) return;
     action.run();
   };
 

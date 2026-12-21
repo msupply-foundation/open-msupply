@@ -65,7 +65,7 @@ impl ViewMigrationFragment for ViewMigration {
   FROM
     stock_line_ledger
   WHERE
-    stock_line_ledger.running_balance < 0
+    stock_line_ledger.running_balance < -0.000001
   UNION
   SELECT
     current_balance.stock_line_id
@@ -73,21 +73,25 @@ impl ViewMigrationFragment for ViewMigration {
     current_balance
     LEFT JOIN running_balance ON running_balance.stock_line_id = current_balance.stock_line_id
     LEFT JOIN allocated_not_picked ON allocated_not_picked.stock_line_id = current_balance.stock_line_id
+  -- Quantities are floats, and a fractional pack (a dose, a pack size that doesn't divide the
+  -- count) sums to a total a last digit off the stock line's own: equal within a millionth of
+  -- a unit counts as equal, so rounding isn't reported as a discrepancy.
   WHERE
     NOT (
-      running_balance.q = current_balance.t_q
+      ABS(running_balance.q - current_balance.t_q) < 0.000001
       AND (
         (
           allocated_not_picked.q IS NULL
-          AND current_balance.t_q = current_balance.a_q
+          AND ABS(current_balance.t_q - current_balance.a_q) < 0.000001
         )
         OR (
           allocated_not_picked.q IS NOT NULL
-          AND current_balance.a_q + allocated_not_picked.q = current_balance.t_q
+          AND ABS(current_balance.a_q + allocated_not_picked.q - current_balance.t_q) < 0.000001
         )
       )
     )
-    OR running_balance.q IS NULL AND (current_balance.t_q != 0 OR current_balance.a_q != 0);
+    OR running_balance.q IS NULL
+      AND (ABS(current_balance.t_q) >= 0.000001 OR ABS(current_balance.a_q) >= 0.000001);
             "#
         )?;
 

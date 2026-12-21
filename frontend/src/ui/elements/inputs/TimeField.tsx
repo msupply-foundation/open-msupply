@@ -1,7 +1,12 @@
 import { children, Show, type JSX } from 'solid-js';
 import { TimeField as KTimeField } from '@kobalte/core/time-field';
 import { AlertTriangleIcon } from '../../icons';
-import { hhmmToTime, timeToHhmm, type TimeValue } from './dateTimeConvert';
+import {
+  dayPeriodAria,
+  hhmmToTime,
+  timeToHhmm,
+  type TimeValue,
+} from './dateTimeConvert';
 import styles from './DateTimeFields.module.css';
 
 export interface TimeFieldProps {
@@ -94,7 +99,11 @@ export const TimeField = (props: TimeFieldProps) => {
       >
         <KTimeField.Input class={`${styles.timeSegs} ${styles.timeSolo}`}>
           {segment => (
-            <KTimeField.Segment class={styles.timeSeg} segment={segment()} />
+            <KTimeField.Segment
+              class={styles.timeSeg}
+              segment={segment()}
+              {...dayPeriodAria(segment(), hhmmToTime(props.value)?.hour)}
+            />
           )}
         </KTimeField.Input>
       </div>

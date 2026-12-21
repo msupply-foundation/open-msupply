@@ -1,0 +1,68 @@
+# Configure › Master data › Item warnings — the central server's warnings (a
+# code and the text shown for an item that carries it). There is no delete: a
+# remote site has no way to apply one. A small list, loaded whole.
+#
+# `storeId` is the entered store: it authorises the call (EDIT_CENTRAL_DATA in
+# that store) and scopes nothing.
+query centralItemWarnings($storeId: String!) {
+  centralServer {
+    itemWarning {
+      warnings(storeId: $storeId) {
+        totalCount
+        nodes {
+          id
+          code
+          warningText
+        }
+      }
+    }
+  }
+}
+
+# Add a warning. The id is client-supplied (a fresh uuid). A rejection is an
+# error object whose `__typename` names the rule it broke
+# (itemWarningEditor.ts maps it to the field it concerns).
+mutation insertCentralItemWarning(
+  $storeId: String!
+  $input: InsertCentralWarningInput!
+) {
+  centralServer {
+    itemWarning {
+      insertWarning(storeId: $storeId, input: $input) {
+        __typename
+        ... on CentralWarningNode {
+          id
+        }
+        ... on CentralWarningError {
+          error {
+            __typename
+            description
+          }
+        }
+      }
+    }
+  }
+}
+
+# Change a warning. A field left out keeps its saved value.
+mutation updateCentralItemWarning(
+  $storeId: String!
+  $input: UpdateCentralWarningInput!
+) {
+  centralServer {
+    itemWarning {
+      updateWarning(storeId: $storeId, input: $input) {
+        __typename
+        ... on CentralWarningNode {
+          id
+        }
+        ... on CentralWarningError {
+          error {
+            __typename
+            description
+          }
+        }
+      }
+    }
+  }
+}

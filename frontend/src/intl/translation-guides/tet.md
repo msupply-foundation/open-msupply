@@ -106,6 +106,8 @@ questions.
 | count (verb)           | sura                      | _sura_ 2, _konta_ 2                                                                 |
 | try again              | koko fila fali            | 2 of 4                                                                              |
 | server                 | servedor                  | 18 of 18                                                                            |
+| indicator              | indikadór, pl. ~ sira     | no evidence; first in `messages.confirm-send-indicators-empty`; tab name unsettled  |
+| send (an order)        | manda                     | `label.sent` and the internal-order send messages; not Google's _haruka_            |
 | common medicines       | ai-moruk komún            | settled 2026-11-26 (Simple screen common medicines editor)                          |
 
 ### Terms settled for the Health Supply Hub settings (2026-11-27)
@@ -136,6 +138,7 @@ questions.
 - **Capitalisation**: 81 labels capitalise every word (_Remessa Foun_, _Naran Ujuáriu_).
 - **sync**: _sinkroniza_ (6) vs _sinál_ (`error.unknown-sync-error`), which means "signal".
 - **user's address**: _Ita_ (20) vs _Ita bo'ot_ (`auth.timeout-message`).
+- **site** (sync site): _sitio_ in 3 strings, including `server-error.LocksOutSelf`, but English _Site_ in `error.site-has-no-store`.
 
 ## Likely errors in existing translations
 

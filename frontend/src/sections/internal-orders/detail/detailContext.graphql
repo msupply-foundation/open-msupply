@@ -25,6 +25,10 @@
 # - storePreferences.keepRequisitionLinesWithZeroRequestedQuantityOnFinalised →
 #   the empty-send guard: where the store keeps zero-requested lines, an
 #   all-zero order (with ≥1 line) is sendable (rules › Lifecycle, D20).
+# - preferences.showActivityInInternalOrders → the line editor's Activity
+#   picker and the line table's Activity column (OMS-REG-REPL-04.116).
+# - preferences.showForecastingInInternalOrders → the line editor's forecast
+#   panel and its calculation (OMS-REG-REPL-17.33).
 query internalOrderDetailContext($storeId: String!) {
   preferences(storeId: $storeId) {
     selectDestinationStoreForAnInternalOrder
@@ -36,6 +40,8 @@ query internalOrderDetailContext($storeId: String!) {
     # store orders in packs, else doses for a dose-managed vaccine, else units.
     orderInPacks
     canChangeTargetMonthsOfStock
+    showActivityInInternalOrders
+    showForecastingInInternalOrders
   }
   storePreferences(storeId: $storeId) {
     requestRequisitionRequiresAuthorisation

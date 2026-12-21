@@ -46,7 +46,7 @@ vi.mock('../plugins/pluginPages', () => ({
 }));
 
 import { navConfig } from './navConfig';
-import { gateNav, routeAccess } from './navGates';
+import { capabilityPasses, gateNav, routeAccess } from './navGates';
 
 beforeEach(() => {
   state.dispensary = false;
@@ -101,62 +101,26 @@ describe('capability gates (OMS-REG-NAV-01.1–.14)', () => {
     expect(gatedPaths()).toContain('dispensary/patients');
   });
 
-  it('offers Manage only on the central server (.10)', () => {
-    expect(gatedPaths()).not.toContain('manage');
+  // Manage and Programs moved into Configure (#3326); their pages' gates are
+  // the Configure registry's (sections/configure/configurePages.test.ts).
+  it('offers Configure to every user, and no Manage, Programs or Settings entry', () => {
+    expect(gatedPaths()).toContain('configure');
     state.central = true;
-    expect(gatedPaths()).toContain('manage');
-    expect(gatedPaths()).toContain('manage/stores');
-  });
-
-  it('withholds the admin-only Manage entries without server-admin (.11)', () => {
-    state.central = true;
-    state.grantAll = false;
-    for (const path of [
-      'manage/custom-fields',
-      'manage/sites',
-      'manage/reports',
-      'manage/sync-message',
-      'manage/plugins',
-      'manage/help-documents',
-    ]) {
+    state.vaccineModule = true;
+    for (const path of ['manage', 'programs', 'settings'])
       expect(gatedPaths()).not.toContain(path);
-    }
-    state.permissions = new Set(['SERVER_ADMIN']);
-    expect(gatedPaths()).toContain('manage/help-documents');
-    expect(gatedPaths()).toContain('manage/sites');
+    expect(routeAccess('configure/units')).toEqual({ kind: 'ok' });
   });
 
-  it('offers Import and export only to a server admin on a standalone central server', () => {
-    state.central = true;
-    expect(gatedPaths()).not.toContain('manage/central-data');
-    expect(routeAccess('manage/central-data')).toEqual({ kind: 'blocked' });
-    state.standalone = true;
-    expect(gatedPaths()).toContain('manage/central-data');
+  it('gates the central-record pages on a standalone central server with EDIT_CENTRAL_DATA', () => {
     state.grantAll = false;
-    expect(gatedPaths()).not.toContain('manage/central-data');
-  });
-
-  it('gates Demographics and Manage › Equipment on the vaccine module (.12)', () => {
+    state.permissions = new Set(['EDIT_CENTRAL_DATA']);
     state.central = true;
-    expect(gatedPaths()).not.toContain('manage/indicators-demographics');
-    expect(gatedPaths()).not.toContain('manage/equipment');
-    state.vaccineModule = true;
-    expect(gatedPaths()).toContain('manage/indicators-demographics');
-    expect(gatedPaths()).toContain('manage/equipment');
-  });
-
-  it('offers Programs › Immunizations only on central with the vaccine module (.13)', () => {
-    state.vaccineModule = true;
-    expect(gatedPaths()).not.toContain('programs/immunisations');
-    state.central = true;
-    expect(gatedPaths()).toContain('programs/immunisations');
-  });
-
-  it('drops a section none of whose destinations are offered (.14)', () => {
-    // Programs' only child is vaccine-gated: on central without the module,
-    // the child goes and the section must go with it.
-    state.central = true;
-    expect(gatedPaths()).not.toContain('programs');
+    expect(capabilityPasses('standaloneCentralData')).toBe(false);
+    state.standalone = true;
+    expect(capabilityPasses('standaloneCentralData')).toBe(true);
+    state.permissions = new Set(['SERVER_ADMIN']);
+    expect(capabilityPasses('standaloneCentralData')).toBe(false);
   });
 
   it('keeps section references stable when nothing under them changed', () => {
@@ -385,7 +349,7 @@ describe('prescription requests, gated like anything else', () => {
 
   it('leaves a clinic-only user the destinations that carry no read', () => {
     // What the old mode arranged by omission, permissions arrange by absence —
-    // as far as gates reach. Home, Settings and Help carry no permission, so
+    // as far as gates reach. Home, Configure and Help carry no permission, so
     // they stay: chrome the user needs, not the app's functions.
     state.permissions = new Set(['PRESCRIPTION_REQUEST_QUERY']);
     const paths = gatedPaths();
@@ -399,7 +363,7 @@ describe('prescription requests, gated like anything else', () => {
     expect(paths).not.toContain('inventory');
     expect(paths).not.toContain('reports');
     expect(paths).toContain('');
-    expect(paths).toContain('settings');
+    expect(paths).toContain('configure');
     expect(paths).toContain('help');
   });
 });
