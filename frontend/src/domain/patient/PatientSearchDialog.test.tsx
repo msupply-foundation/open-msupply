@@ -165,18 +165,12 @@ let dialogProps: Props = {};
 let central = false;
 vi.mock('../../api/serverInfo', () => ({ isCentralServer: () => central }));
 
-// Whether the user can read dispensing records (recent patients need it).
-let canReadDispensing = true;
-// Whether they can create patients: a signal, as the real permission (read
-// from the store context) is.
+// Whether the user can create patients: a signal, as the real permission
+// (read from the store context) is.
 const [canMutatePatients, setCanMutatePatients] = createSignal(true);
 vi.mock('../../store/storeContext', () => ({
   hasPermission: (permission: string) =>
-    permission === 'PRESCRIPTION_QUERY'
-      ? canReadDispensing
-      : permission === 'PATIENT_MUTATE'
-        ? canMutatePatients()
-        : true,
+    permission === 'PATIENT_MUTATE' ? canMutatePatients() : true,
 }));
 
 const linkPatientToStore = vi.fn();
@@ -192,13 +186,11 @@ const centralAsks = () =>
   findOtherFacilityPatients.mock.calls.filter(
     call => (call[2] as { skipCentral?: boolean })?.skipCentral !== true
   ).length;
-const recentPatients = vi.fn();
 vi.mock('./patientFind', async importOriginal => ({
   ...(await importOriginal<typeof import('./patientFind')>()),
   findPatients: (...args: unknown[]) => findPatients(...args),
   findOtherFacilityPatients: (...args: unknown[]) =>
     findOtherFacilityPatients(...args),
-  recentPatients: (...args: unknown[]) => recentPatients(...args),
 }));
 
 import {
@@ -222,7 +214,6 @@ beforeEach(() => {
       content: { firstChild: new FakeNode() },
     }),
   });
-  recentPatients.mockResolvedValue([]);
 });
 afterEach(() => {
   dispose?.();
@@ -234,7 +225,6 @@ afterEach(() => {
   nodes.clear();
   findPatients.mockReset();
   findOtherFacilityPatients.mockReset();
-  recentPatients.mockReset();
   linkPatientToStore.mockReset();
 });
 
@@ -338,7 +328,6 @@ const tables = () => [...rendered.tables];
 const localTable = () => tables().find(t => 'empty' in t.props);
 const centralTable = () =>
   tables().find(t => 'pagination' in t.props && !('empty' in t.props));
-const recentTable = () => tables().find(t => !('pagination' in t.props));
 const localRows = () =>
   (localTable()?.props.rows as PatientFindRow[] | undefined)?.map(r => r.id);
 const centralRows = () =>
@@ -877,26 +866,13 @@ describe('the search — each opening starts blank', () => {
     expect(localTable()).toBeUndefined();
   });
 
-  it('lists this store’s recent patients before anything is typed, when asked (.74)', async () => {
-    recentPatients.mockResolvedValue([row('r1')]);
-    mount({ showRecent: true });
+  it('lists no patients, and asks for none, before anything is typed (OMS-REG-DIS-01.92)', async () => {
+    mount();
     await settle();
-    expect(recentPatients).toHaveBeenCalledWith('store', 10);
-    const recent = recentTable();
-    expect((recent?.props.rows as PatientFindRow[]).map(r => r.id)).toEqual([
-      'r1',
-    ]);
-  });
-
-  it('skips recent patients for a user who cannot read dispensing records (.74)', async () => {
-    canReadDispensing = false;
-    try {
-      mount({ showRecent: true });
-      await settle();
-      expect(recentPatients).not.toHaveBeenCalled();
-    } finally {
-      canReadDispensing = true;
-    }
+    await pause();
+    expect(tables()).toEqual([]);
+    expect(findPatients).not.toHaveBeenCalled();
+    expect(findOtherFacilityPatients).not.toHaveBeenCalled();
   });
 });
 

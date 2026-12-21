@@ -23,19 +23,24 @@ pub fn me(ctx: &Context<'_>) -> Result<UserResponse> {
         },
     )?;
 
-    let service_provider = ctx.service_provider();
-    let service_ctx = service_provider.context("".to_string(), user.user_id.clone())?;
-    let user_service = UserAccountService::new(&service_ctx.connection);
-    let user = match user_service.find_user_active_on_this_site(&user.user_id) {
-        Ok(Some(user)) => user,
-        Ok(None) => {
-            return Err(StandardGraphqlError::InternalError(
-                "Can't find user account data".to_string(),
-            )
-            .extend());
-        }
-        Err(err) => return Err(err.into()),
-    };
+    Ok(UserResponse::Response(user_on_this_site(
+        ctx,
+        &user.user_id,
+    )?))
+}
 
-    Ok(UserResponse::Response(UserNode::from_domain(user)))
+/// The user's details, or `No site access` when they have no store on this site (their access
+/// was removed). The login response's `user` field answers the same way.
+pub fn user_on_this_site(ctx: &Context<'_>, user_id: &str) -> Result<UserNode> {
+    let service_provider = ctx.service_provider();
+    let service_ctx = service_provider.context("".to_string(), user_id.to_string())?;
+    let user_service = UserAccountService::new(&service_ctx.connection);
+    match user_service.find_user_active_on_this_site(user_id) {
+        Ok(Some(user)) => Ok(UserNode::from_domain(user)),
+        Ok(None) => Err(StandardGraphqlError::NoSiteAccess(
+            "User has no store on this site".to_string(),
+        )
+        .extend()),
+        Err(err) => Err(err.into()),
+    }
 }

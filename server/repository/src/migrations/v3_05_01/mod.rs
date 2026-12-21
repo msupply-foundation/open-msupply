@@ -1,6 +1,7 @@
 use super::{Migration, MigrationFragment, version::Version};
 use crate::StorageConnection;
 
+mod add_sync_buffer_table_name_index;
 mod legacy_deletes_on_v7_remote;
 mod requeue_failed_legacy_parent_deletes;
 mod requeue_failed_line_deletes;
@@ -20,6 +21,9 @@ impl Migration for V3_05_01 {
 
     fn migrate_fragments(&self) -> Vec<Box<dyn MigrationFragment>> {
         vec![
+            // 3.3.4's and 3.4.3's index again, first because later fragments filter
+            // `sync_buffer` by `table_name`: a database already on 3.5.0 skips both.
+            Box::new(add_sync_buffer_table_name_index::Migrate),
             Box::new(stamp_stock_relocations_written_on_2x::Migrate),
             Box::new(seed_sync_push_request_skipped_by_v6::Migrate),
             // The 3.3.4 fragments again: a database already on 3.5.0 skips 3.3.4's.

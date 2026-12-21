@@ -13,6 +13,14 @@ use service::name_property::{
 };
 
 pub fn name_properties(ctx: &Context<'_>) -> Result<NamePropertyResponse> {
+    validate_auth(
+        ctx,
+        &ResourceAccessRequest {
+            resource: Resource::NoPermissionRequired,
+            store_id: None,
+            require_central_standalone: false,
+        },
+    )?;
     let connection_manager = ctx.get_connection_manager();
     let properties = get_name_properties(connection_manager, None)
         .map_err(StandardGraphqlError::from_list_error)?;

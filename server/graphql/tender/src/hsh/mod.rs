@@ -78,6 +78,7 @@ pub struct HshSettingsInputNode {
     pub username: String,
     /// Entered for every save turned on and every test: the saved password is never sent back,
     /// so it can't stand in. A save turned off keeps the saved one when this is blank.
+    #[graphql(secret)]
     pub password: String,
 }
 

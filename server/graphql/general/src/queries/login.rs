@@ -11,8 +11,9 @@ use service::{
     },
     session_store::SESSION_LIFETIME,
     sync::{CentralServerConfig, maintenance_mode::is_locked_out},
-    user_account::UserAccountService,
 };
+
+use super::me::user_on_this_site;
 
 pub struct AuthToken {
     /// Opaque session token (issued by `SessionStore::create`).
@@ -54,22 +55,9 @@ impl AuthToken {
     /// details (stores, permissions, language, auth timing durations, ...) in the same round
     /// trip as the login itself.
     pub async fn user(&self, ctx: &Context<'_>) -> Result<UserNode> {
-        let service_provider = ctx.service_provider();
-        let service_ctx = service_provider.context("".to_string(), self.user_id.clone())?;
-        let user_service = UserAccountService::new(&service_ctx.connection);
-        // Login just verified the user is active on this site (`NoSiteAccess` otherwise), so a
-        // miss here means the account was removed between the two calls.
-        let user = match user_service.find_user_active_on_this_site(&self.user_id) {
-            Ok(Some(user)) => user,
-            Ok(None) => {
-                return Err(StandardGraphqlError::InternalError(
-                    "Can't find user account data".to_string(),
-                )
-                .extend());
-            }
-            Err(err) => return Err(err.into()),
-        };
-        Ok(UserNode::from_domain(user))
+        // Login has just checked the user has a store here; their access can still be removed
+        // before this field resolves.
+        user_on_this_site(ctx, &self.user_id)
     }
 }
 

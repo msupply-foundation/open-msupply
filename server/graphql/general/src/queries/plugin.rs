@@ -1,5 +1,6 @@
 use async_graphql::*;
-use graphql_core::ContextExt;
+use graphql_core::{ContextExt, standard_graphql_error::validate_auth};
+use service::auth::{Resource, ResourceAccessRequest};
 use service::plugin::{FrontendPluginMetadata, asking_host_or_legacy};
 
 #[derive(PartialEq, Debug, SimpleObject)]
@@ -30,6 +31,14 @@ pub fn frontend_plugin_metadata(
     ctx: &Context<'_>,
     host_runtime: Option<String>,
 ) -> Result<Vec<FrontendPluginMetadataNode>, Error> {
+    validate_auth(
+        ctx,
+        &ResourceAccessRequest {
+            resource: Resource::NoPermissionRequired,
+            store_id: None,
+            require_central_standalone: false,
+        },
+    )?;
     let service_provider = ctx.service_provider();
     let context = service_provider.basic_context()?;
 

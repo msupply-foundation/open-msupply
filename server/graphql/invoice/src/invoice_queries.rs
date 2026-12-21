@@ -157,7 +157,7 @@ pub struct InvoiceFilterInput {
     pub linked_invoice_id: Option<EqualFilterStringInput>,
     pub is_program_invoice: Option<bool>,
     /// Whether the other party is a store's unnamed patient: false leaves
-    /// its dispensing records out, as the patient search's recent patients do
+    /// its dispensing records out, true gives only its records
     pub is_for_unnamed_patient: Option<bool>,
     pub purchase_order_id: Option<EqualFilterStringInput>,
     pub prescription_request_id: Option<EqualFilterStringInput>,

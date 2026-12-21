@@ -1,8 +1,14 @@
 #![recursion_limit = "256"]
 
+mod expanded_size;
 mod logger;
+mod one_sign_in;
 
+use expanded_size::ExpandedSizeLimit;
+pub use expanded_size::QUERY_TOO_LARGE;
 use logger::{GraphQLRequestLogger, QueryLogInfo};
+pub use one_sign_in::{NO_SIGN_IN_OVER_WEBSOCKET, ONE_SIGN_IN_PER_REQUEST};
+use one_sign_in::{OneSignInPerRequest, WebSocketConnection};
 
 use std::sync::Mutex;
 use tokio::sync::RwLock;
@@ -601,13 +607,29 @@ pub fn operational_schema_sdl() -> String {
 /// the limit.
 const MAX_QUERY_COMPLEXITY: usize = 800;
 
-fn with_cost_limits<Q, M, S>(builder: SchemaBuilder<Q, M, S>) -> SchemaBuilder<Q, M, S>
+/// Upper bound on how many selections a request holds with every fragment written out in place
+/// (#2839, see `expanded_size.rs`). It's checked before async-graphql's own depth and complexity
+/// checks, whose work grows with that size.
+///
+/// It counts what the complexity limit doesn't: `__typename`, inline fragments and fragment
+/// spreads, one each. A document inside the complexity limit has at most 800 other fields, one
+/// `__typename` per selection set adds at most as many again, and spreads are rarely more than
+/// that, so four times the complexity limit leaves room to spare. Every query this repo ships is
+/// measured against it in `shipped_queries_are_within_the_expanded_size_limit`.
+const MAX_EXPANDED_SIZE: usize = 4 * MAX_QUERY_COMPLEXITY;
+
+/// The limits every schema gets: the complexity and expanded-size limits above, and one
+/// `authToken` per request (#2839, see `one_sign_in.rs`).
+fn with_request_limits<Q, M, S>(builder: SchemaBuilder<Q, M, S>) -> SchemaBuilder<Q, M, S>
 where
     Q: ObjectType + 'static,
     M: ObjectType + 'static,
     S: SubscriptionType + 'static,
 {
-    builder.limit_complexity(MAX_QUERY_COMPLEXITY)
+    builder
+        .limit_complexity(MAX_QUERY_COMPLEXITY)
+        .extension(ExpandedSizeLimit(MAX_EXPANDED_SIZE))
+        .extension(OneSignInPerRequest)
 }
 
 /// We need to swap schema between initialisation and operational modes
@@ -650,7 +672,7 @@ impl GraphqlSchema {
 
         // Self requester schema is a copy of operational schema, used for reports
         // needs to be available as data in operational schema
-        let self_requester_schema = with_cost_limits(OperationalSchema::build(
+        let self_requester_schema = with_request_limits(OperationalSchema::build(
             Queries::new(),
             Mutations::new(),
             Subscriptions::default(),
@@ -669,7 +691,7 @@ impl GraphqlSchema {
         let operational_status_ref = Data::new(RwLock::new(operational_status.clone()));
 
         // Operational schema
-        let operational_builder = with_cost_limits(OperationalSchema::build(
+        let operational_builder = with_request_limits(OperationalSchema::build(
             Queries::new(),
             Mutations::new(),
             Subscriptions::default(),
@@ -687,7 +709,7 @@ impl GraphqlSchema {
         .extension(GraphQLRequestLogger);
 
         // Initialisation schema should ony need service_provider
-        let initialisation_builder = with_cost_limits(InitialisationSchema::build(
+        let initialisation_builder = with_request_limits(InitialisationSchema::build(
             InitialisationQueries,
             InitialisationMutations,
             InitialisationSubscriptions::default(),
@@ -698,7 +720,7 @@ impl GraphqlSchema {
         .data(subscription_broadcast.clone())
         .extension(GraphQLRequestLogger);
 
-        let migration_builder = with_cost_limits(MigrationSchema::build(
+        let migration_builder = with_request_limits(MigrationSchema::build(
             MigrationQueries,
             EmptyMutation,
             EmptySubscription,
@@ -792,6 +814,8 @@ async fn graphql_ws(
                 .and_then(|v| v.as_str())
                 .map(|t| t.strip_prefix("Bearer ").unwrap_or(t).to_string())
                 .or(cookie_token);
+            // No signing in over the WebSocket (#2839, see `one_sign_in.rs`)
+            data.insert(WebSocketConnection);
             if auth_token.is_some() {
                 data.insert(RequestUserData {
                     auth_token,
@@ -916,9 +940,14 @@ pub fn attach_discovery_graphql_schema(
 ) -> impl FnOnce(&mut actix_web::web::ServiceConfig) {
     |cfg| {
         cfg.app_data(Data::new(
-            DiscoverySchema::build(DiscoveryQueries, EmptyMutation, EmptySubscription)
-                .data(service_provider)
-                .finish(),
+            // Served without signing in, to anyone on the network, so it needs the limits too
+            with_request_limits(DiscoverySchema::build(
+                DiscoveryQueries,
+                EmptyMutation,
+                EmptySubscription,
+            ))
+            .data(service_provider)
+            .finish(),
         ))
         .service(
             web::resource("/graphql")
@@ -962,7 +991,7 @@ impl ExecuteGraphql for PluginExecuteGraphql {
 
 #[cfg(test)]
 mod tests {
-    use super::MAX_QUERY_COMPLEXITY;
+    use super::{MAX_EXPANDED_SIZE, MAX_QUERY_COMPLEXITY, expanded_size};
     use async_graphql::parser::parse_query;
     use async_graphql::parser::types::{FragmentDefinition, Selection, SelectionSet};
     use async_graphql::{EmptyMutation, EmptySubscription, Name, Object, Positioned, Schema};
@@ -987,16 +1016,16 @@ mod tests {
     }
 
     fn build_limited_schema() -> Schema<DepthQuery, EmptyMutation, EmptySubscription> {
-        super::with_cost_limits(Schema::build(DepthQuery, EmptyMutation, EmptySubscription))
+        super::with_request_limits(Schema::build(DepthQuery, EmptyMutation, EmptySubscription))
             .finish()
     }
 
     // Regression test for security finding F-2 (issue #362): the schema builders
     // carried no complexity limit, so a degenerate wide document was planned and
-    // (partially) executed before erroring. Pins the `with_cost_limits` helper at
+    // (partially) executed before erroring. Pins the `with_request_limits` helper at
     // the async-graphql validation layer; the four real builders in
     // `GraphqlSchema::new` are covered because they call the same helper (grep
-    // for `with_cost_limits` to verify).
+    // for `with_request_limits` to verify).
     #[actix_web::test]
     async fn query_complexity_is_bounded() {
         let schema = build_limited_schema();
@@ -1313,6 +1342,118 @@ mod tests {
             worst.0,
             MAX_QUERY_COMPLEXITY,
             worst.1,
+        );
+    }
+
+    // Every query this repo ships, measured against `MAX_EXPANDED_SIZE`: both front ends, the
+    // report and form queries, the country plugins and reports, and the built-in default report
+    // queries.
+    #[test]
+    fn shipped_queries_are_within_the_expanded_size_limit() {
+        let root = repo_root();
+        let mut files = Vec::new();
+        for dir in [
+            "frontend/src",
+            "client/packages",
+            "plugins",
+            "standard_reports",
+            "standard_forms",
+            "private/reports",
+            "private/plugins",
+        ] {
+            graphql_files_under(&root.join(dir), &mut files);
+        }
+        files.retain(|path| {
+            !path
+                .components()
+                .any(|part| part.as_os_str() == "node_modules")
+        });
+        files.sort();
+
+        let mut sources: Vec<(String, String)> = files
+            .iter()
+            .map(|path| {
+                let label = path
+                    .strip_prefix(&root)
+                    .unwrap_or(path)
+                    .display()
+                    .to_string();
+                (label, std::fs::read_to_string(path).unwrap())
+            })
+            .collect();
+        for query in [
+            service::report::definition::DefaultQuery::Invoice,
+            service::report::definition::DefaultQuery::Stocktake,
+            service::report::definition::DefaultQuery::Requisition,
+        ] {
+            sources.push((
+                format!("built-in default query {query:?}"),
+                service::report::default_queries::get_default_gql_query(query).query,
+            ));
+        }
+
+        // A file holding only fragments doesn't parse on its own (a document needs an operation),
+        // so it's parsed with a placeholder operation that isn't measured. Any other file that
+        // doesn't parse fails the test rather than dropping out of it.
+        const PLACEHOLDER: &str = "OnlyFragmentsPlaceholder";
+        let documents: Vec<_> = sources
+            .iter()
+            .map(|(label, source)| {
+                let document = parse_query(source).or_else(|error| {
+                    parse_query(format!("{source}\nquery {PLACEHOLDER} {{ __typename }}"))
+                        .map_err(|_| error)
+                });
+                (
+                    label,
+                    document.unwrap_or_else(|error| panic!("{label} doesn't parse: {error}")),
+                )
+            })
+            .collect();
+        assert!(
+            documents.len() > 200,
+            "expected the shipped queries, found {} — has the layout moved?",
+            documents.len()
+        );
+        // A front end's operations spread fragments from its other files, so fragments are pooled.
+        // Some names are defined differently in different front ends, so a document's own
+        // fragments come first.
+        let mut pool: HashMap<Name, Positioned<FragmentDefinition>> = HashMap::new();
+        for (_, document) in &documents {
+            for (name, fragment) in &document.fragments {
+                pool.entry(name.clone()).or_insert_with(|| fragment.clone());
+            }
+        }
+
+        let mut worst = (0, String::new());
+        let mut operations = 0;
+        for (label, document) in &documents {
+            let mut fragments = pool.clone();
+            fragments.extend(document.fragments.clone());
+            for (name, operation) in document.operations.iter() {
+                if name.is_some_and(|name| name.as_str() == PLACEHOLDER) {
+                    continue;
+                }
+                operations += 1;
+                let size = expanded_size::operation_size(
+                    &operation.node.selection_set.node,
+                    &fragments,
+                    MAX_EXPANDED_SIZE,
+                )
+                .unwrap_or_else(|| {
+                    panic!(
+                        "an operation in {label} is over MAX_EXPANDED_SIZE ({MAX_EXPANDED_SIZE})"
+                    )
+                });
+                if size > worst.0 {
+                    worst = (size, label.to_string());
+                }
+            }
+        }
+        println!(
+            "measured {operations} shipped operations in {} documents; largest {} of {MAX_EXPANDED_SIZE} — {}",
+            documents.len(),
+            worst.0,
+            worst.1
         );
     }
 

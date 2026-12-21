@@ -9197,7 +9197,7 @@ export type InvoiceFilterInput = {
   invoiceNumberOrStatus?: InputMaybe<StringFilterInput>;
   /**
    * Whether the other party is a store's unnamed patient: false leaves
-   * its dispensing records out, as the patient search's recent patients do
+   * its dispensing records out, true gives only its records
    */
   isForUnnamedPatient?: InputMaybe<Scalars['Boolean']['input']>;
   isProgramInvoice?: InputMaybe<Scalars['Boolean']['input']>;
