@@ -118,7 +118,6 @@ describe('OMS-REG-DIS-01.54 — the box opens the patient search, not a type-ahe
     mount({ patient: ANN });
     expect(shown.choose?.title).toBe('label.change');
     expect(shown.choose?.changingFrom).toBe('Brown, Ann');
-    expect(shown.choose?.showRecent).toBe(true);
   });
 
   it('closes the search when it is closed', () => {

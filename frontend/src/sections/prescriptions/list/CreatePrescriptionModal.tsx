@@ -8,8 +8,8 @@ import { InsertPrescription } from './createPrescription.generated';
 
 // Creating a dispensing record (#631 spike; spec/patients S2, after Ling's
 // "Dispensary: choosing a patient" prototype): the patient search opens
-// straight away, listing this store's recent patients, and choosing a patient
-// creates the record for them and opens it. Date, reference, clinician and
+// straight away on its search fields, and choosing a patient creates the
+// record for them and opens it. Date, reference, clinician and
 // program are set on the record afterwards, in its header. New patient opens
 // the shared create form over the search, saving as "Save & dispense". A
 // failure shows in the search, which stays open.
@@ -60,7 +60,6 @@ export const CreatePrescriptionModal: Component<
       storeId={params.storeId}
       title={t('label.create-prescription')}
       saveLabel={t('button.save-and-dispense')}
-      showRecent
       onClose={props.onClose}
       onChosen={patient => create(patient.id)}
     />

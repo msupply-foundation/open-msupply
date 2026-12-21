@@ -27,8 +27,6 @@ export interface ChoosePatientProps {
   }) => Promise<string | undefined> | void;
   /** The create form's save button; Save by default. */
   saveLabel?: string;
-  /** List this store's recent patients before anything is typed. */
-  showRecent?: boolean;
   /** The patient being replaced (Change on a record). */
   changingFrom?: string;
 }
@@ -61,7 +59,6 @@ export const ChoosePatient = (props: ChoosePatientProps): JSX.Element => {
         open={props.open}
         storeId={props.storeId}
         title={props.title}
-        showRecent={props.showRecent}
         changingFrom={props.changingFrom}
         error={error()}
         busy={finishing()}
