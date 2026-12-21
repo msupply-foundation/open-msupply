@@ -32,6 +32,7 @@ import {
   SmallCapsIcon,
   StethoscopeIcon,
   StoreIcon,
+  SunIcon,
   SyncIcon,
   TagIcon,
   TextInputIcon,
@@ -53,6 +54,7 @@ export const CONFIGURE_PAGE_ICONS: Record<
   devices: PrinterIcon,
   // This server
   sync: SyncIcon,
+  appearance: SunIcon,
   'backups-support': LifebuoyIcon,
   configuration: ServerSettingsIcon,
   'health-supply-hub': GlobeIcon,
