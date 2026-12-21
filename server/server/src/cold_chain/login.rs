@@ -48,17 +48,20 @@ async fn do_login(
     auth_data: Data<AuthData>,
 ) -> Result<Option<Cookie<'static>>, RepositoryError> {
     let service_context = service_provider.basic_context()?;
-    let sync_settings = service_provider
+    // The central server to check the password with. A standalone central has no sync
+    // settings and no central above it: the login service checks the password locally there.
+    let central_server_url = service_provider
         .settings
         .sync_settings(&service_context)?
-        .unwrap();
+        .map(|sync_settings| sync_settings.url)
+        .unwrap_or_default();
     let cookie = match LoginService::login(
         &service_provider,
         &auth_data,
         LoginInput {
             username: user_info.username.clone(),
             password: user_info.password.clone(),
-            central_server_url: sync_settings.url.clone(),
+            central_server_url,
         },
         MIN_ERR_RESPONSE_TIME_SEC,
     )
