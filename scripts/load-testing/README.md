@@ -4,9 +4,9 @@ A repeatable, target-agnostic load test that drives the omSupply GraphQL API wit
 concurrent-user workload, to track production performance under load over time. Derived from the
 real workload profile from load testing with 20-30 users in the NZ office.
 
-> **CIV central step-up test (#3124):** [`civ/`](civ/README.md) is a separate test: CIV's busiest hour
-> as a fixed workload, journeys rebuilt from HAR recordings of the Solid front end, one VU per open
-> tab, stepped up until central fails.
+> **Central step-up tests:** a separate test, in `private/internal/load-testing/` (not published), runs
+> a deployment's expected workload against central, with journeys rebuilt from HAR recordings of the
+> Solid front end, one VU per open tab, stepped up until central fails.
 
 ## Requirements
 

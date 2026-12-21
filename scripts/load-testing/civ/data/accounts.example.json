@@ -1,5 +1,0 @@
-[
-  { "username": "k6-civ-01", "password": "<or leave out and pass OMS_PASS>", "storeIds": ["F18EEE24627897419734DD9E9C3F1905"] },
-  { "username": "k6-civ-02", "storeIds": ["09926DBEB191DB45859B14B5667D5134"] },
-  { "username": "k6-civ-03", "storeIds": ["4946E3A90E0682449B1163F9A4A6B009", "6BA55EAE7433B5458F5A2AC9E0331155"] }
-]
