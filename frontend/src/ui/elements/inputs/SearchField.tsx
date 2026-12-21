@@ -17,7 +17,7 @@ export interface SearchFieldProps {
   /** The hint inside the empty field, such as "Search by name or code". */
   placeholder?: string;
   /**
-   * Wait after the last keystroke before searching (default 500 ms). 0 searches
+   * Wait after the last keystroke before searching (default 400 ms). 0 searches
    * on every keystroke, for a set already loaded and narrowed in memory.
    */
   debounceMs?: number;

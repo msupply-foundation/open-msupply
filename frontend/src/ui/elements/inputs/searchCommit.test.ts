@@ -5,7 +5,7 @@ import { createSearchCommit, SEARCH_DEBOUNCE_MS } from './searchCommit';
 /*
  * The free-text search's request behaviour, from
  * spec/ui-standards/inputs.md › Server-bound input: typing reaches the query
- * once per pause (500 ms by default), Enter or blur applies at once, a value
+ * once per pause (400 ms by default), Enter or blur applies at once, a value
  * pending at teardown is dropped, and re-applying the value the query already
  * has issues nothing.
  */
@@ -32,7 +32,7 @@ beforeEach(() => vi.useFakeTimers());
 afterEach(() => vi.useRealTimers());
 
 describe('free-text search: typing is debounced before it reaches the query', () => {
-  it('shows each keystroke at once but searches once, 500 ms after the last', () => {
+  it('shows each keystroke at once but searches once, 400 ms after the last', () => {
     const { commit, searches } = setup();
     commit.input('p');
     commit.input('pa');
@@ -50,9 +50,9 @@ describe('free-text search: typing is debounced before it reaches the query', ()
   it('restarts the wait on every keystroke', () => {
     const { commit, searches } = setup();
     commit.input('ab');
-    vi.advanceTimersByTime(400);
+    vi.advanceTimersByTime(300);
     commit.input('abc');
-    vi.advanceTimersByTime(400);
+    vi.advanceTimersByTime(300);
     expect(searches).toEqual([]);
     vi.advanceTimersByTime(100);
     expect(searches).toEqual(['abc']);

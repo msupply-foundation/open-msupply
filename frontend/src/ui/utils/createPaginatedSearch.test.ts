@@ -266,21 +266,21 @@ describe('createPaginatedSearch pending semantics', () => {
 });
 
 // Fewer round trips (spec/ui-standards/inputs.md › Server-bound input, #3359):
-// a 500 ms wait, and an overtaken fetch aborted so it stops downloading.
+// a 400 ms wait, and an overtaken fetch aborted so it stops downloading.
 describe('createPaginatedSearch round trips', () => {
   beforeEach(() => vi.useFakeTimers());
   afterEach(() => vi.useRealTimers());
 
-  it('waits 500 ms after the last keystroke before searching', async () => {
+  it('waits 400 ms after the last keystroke before searching', async () => {
     const { calls, fetchPage } = createFetcher();
     await createRoot(async dispose => {
       const search = createPaginatedSearch<string>({ fetchPage });
       await respond(calls[0], page('alpha'));
 
       search.setSearch('am');
-      vi.advanceTimersByTime(400);
+      vi.advanceTimersByTime(300);
       search.setSearch('amo');
-      vi.advanceTimersByTime(499);
+      vi.advanceTimersByTime(399);
       expect(calls).toHaveLength(1);
       vi.advanceTimersByTime(1);
       expect(calls).toHaveLength(2);

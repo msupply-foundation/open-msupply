@@ -362,13 +362,13 @@ describe('OMS-REG-DIS-01.56 — the search runs once typing pauses, or on Enter'
     expect(localTable()).toBeUndefined();
   });
 
-  it('searches once, 500ms after the last keystroke', async () => {
+  it('searches once, 400ms after the last keystroke', async () => {
     findPatients.mockResolvedValue(here([row('a')]));
     mount();
     type('lastName', 'S');
-    await vi.advanceTimersByTimeAsync(400);
+    await vi.advanceTimersByTimeAsync(300);
     type('lastName', 'Sm');
-    await vi.advanceTimersByTimeAsync(499);
+    await vi.advanceTimersByTimeAsync(399);
     expect(findPatients).not.toHaveBeenCalled();
     await vi.advanceTimersByTimeAsync(1);
     expect(findPatients).toHaveBeenCalledOnce();

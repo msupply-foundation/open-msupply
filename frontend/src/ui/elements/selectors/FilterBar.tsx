@@ -552,7 +552,7 @@ export interface FilterTextInputProps {
    */
   testId?: string;
   /**
-   * Delay before onInput fires (default 500ms); 0 = every keystroke
+   * Delay before onInput fires (default 400ms); 0 = every keystroke
    * (client-side sets).
    */
   debounceMs?: number;
