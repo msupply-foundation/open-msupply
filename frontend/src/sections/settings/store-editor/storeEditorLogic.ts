@@ -549,7 +549,7 @@ const NUMBER_PREFERENCE_KEYS = [
 
 /** Every store preference this editor saves, by its served key: what the
  *  Configure › Store pages must each place on a card (#3326). */
-export const SAVED_STORE_PREFERENCE_KEYS: readonly StorePreference['key'][] = [
+export const SAVED_STORE_PREFERENCE_KEYS = [
   ...BOOL_PREFERENCE_KEYS,
   ...NUMBER_PREFERENCE_KEYS,
   'storeCustomColour',
@@ -560,7 +560,20 @@ export const SAVED_STORE_PREFERENCE_KEYS: readonly StorePreference['key'][] = [
   'useUnnamedPatient',
   'startWithUnnamedPatient',
   'askForPatientType',
-];
+] as const satisfies readonly StorePreference['key'][];
+
+/** The key a store-scoped input field is served under: a `…StoreOverride`
+ *  field is served as the preference it overrides. */
+type ServedKey<K> = K extends `${infer Key}StoreOverride` ? Key : K;
+
+/** Fails to compile while a preference the save can write is missing from
+ *  SAVED_STORE_PREFERENCE_KEYS, so a new one can't miss the Store pages. */
+export type EverySavedKeyListed<
+  Missing extends never = Exclude<
+    ServedKey<StoreScopedKey>,
+    (typeof SAVED_STORE_PREFERENCE_KEYS)[number]
+  >,
+> = Missing;
 
 /**
  * Compile-time exhaustiveness net: `pnpm codegen` flows a new server store

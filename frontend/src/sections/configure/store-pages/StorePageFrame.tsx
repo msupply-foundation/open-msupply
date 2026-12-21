@@ -1,4 +1,4 @@
-import { createResource, Show, type JSX } from 'solid-js';
+import { createResource, createSignal, For, Show, type JSX } from 'solid-js';
 import {
   useLocation,
   useNavigate,
@@ -51,8 +51,14 @@ export interface ConfiguredStore {
 
 export const StorePageFrame = (props: {
   title: string;
-  /** The page's sections for one store. The page names them to `edit`. */
-  children: (store: ConfiguredStore, edit: PageEdit) => JSX.Element;
+  /** The page's sections for one store. The page names them to `edit`, and
+   *  calls `renamed` when a save may have changed the store's name or code,
+   *  so the picker and the note show the saved ones. */
+  children: (
+    store: ConfiguredStore,
+    edit: PageEdit,
+    renamed: (saved: { code: string; name: string }) => void
+  ) => JSX.Element;
 }) => {
   const params = useParams<{ storeId: string }>();
   const [searchParams] = useSearchParams<{ store?: string }>();
@@ -64,7 +70,7 @@ export const StorePageFrame = (props: {
   // global error modal has it), so the spinner stays. The first read is the
   // page's own load; a switch reads through the `.state` gate below, so the
   // page never suspends under the picker.
-  const [storeData] = createResource(
+  const [storeData, { mutate }] = createResource(
     () => ({ storeId: params.storeId, id: forStoreId() }),
     async ({ storeId, id }) => {
       const result = await graphqlFetch(ConfigureStore, { storeId, id });
@@ -87,6 +93,17 @@ export const StorePageFrame = (props: {
           isOwnStore: current.id === params.storeId,
         }
       : undefined;
+  };
+
+  // The picker keeps its text while the picked id is the same, so a rename
+  // makes it afresh. The cards are keyed by the store's id and stay.
+  const [renamedStore, setRenamedStore] = createSignal('');
+  const renamed = (saved: { code: string; name: string }) => {
+    mutate(
+      current =>
+        current && { ...current, code: saved.code, storeName: saved.name }
+    );
+    setRenamedStore(`${forStoreId()} ${saved.name}`);
   };
 
   const edit = createPageEdit();
@@ -133,15 +150,19 @@ export const StorePageFrame = (props: {
     >
       <DetailCanvas scroll>
         <HStack gap="md" align="end" wrap>
-          <StoreSearch
-            label={t('configure.store.picker')}
-            inputTestId="configure-store-picker"
-            selected={node()}
-            disabled={edit.editing()}
-            onSelect={picked => {
-              if (picked && picked.id !== forStoreId()) goTo(picked.id);
-            }}
-          />
+          <For each={[renamedStore()]}>
+            {_renamed => (
+              <StoreSearch
+                label={t('configure.store.picker')}
+                inputTestId="configure-store-picker"
+                selected={node()}
+                disabled={edit.editing()}
+                onSelect={picked => {
+                  if (picked && picked.id !== forStoreId()) goTo(picked.id);
+                }}
+              />
+            )}
+          </For>
         </HStack>
         <Show when={store() && !store()?.isOwnStore}>
           <Alert severity="info" testId="configure-store-other-store">
@@ -174,7 +195,7 @@ export const StorePageFrame = (props: {
         <Show when={store()?.id} keyed fallback={<Spinner center />}>
           {_id => {
             const current = store();
-            return current ? props.children(current, edit) : null;
+            return current ? props.children(current, edit, renamed) : null;
           }}
         </Show>
       </DetailCanvas>

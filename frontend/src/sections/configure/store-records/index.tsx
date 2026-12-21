@@ -28,12 +28,10 @@ import { storeGeneralPath } from '../store-pages/storeQuery';
  * disabled ones too, by code: its code, name, site, mode, supplying store and
  * whether it is disabled. Search narrows the list in the client (a server has
  * tens of stores, loaded whole). Add store opens a small dialog, then the new
- * store's page; a row opens its page (`store-records/:id`), where its details
- * and its legacy store preferences are edited. A store is never deleted, only
- * disabled.
- *
- * Not Store properties (the facility register, `configure/stores`), which
- * edits each store's facility properties on any central server.
+ * store's page; a row opens the store on Store › General
+ * (`store-general?store=<id>`), where its details and properties are edited,
+ * with its preferences on the Store pages beside it. A store is never deleted,
+ * only disabled.
  */
 
 interface ListState {

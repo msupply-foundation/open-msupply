@@ -27,8 +27,8 @@ import { GENERAL_PREFERENCE_CARDS } from './storePages';
  */
 const GeneralPage: Component = () => (
   <StorePageFrame title={t('label.general')}>
-    {(store, edit) => {
-      const record = createStoreRecord(store);
+    {(store, edit, renamed) => {
+      const record = createStoreRecord(store, renamed);
       const properties = createStorePropertiesEditor(store);
       const preferences = createStorePreferences(store);
       const editor = createStorePreferencesEditor(store, preferences);
@@ -67,7 +67,10 @@ const GeneralPage: Component = () => (
 
 /** The store's own record, as Stores keeps it: read and saved through the
  *  independent central's store API, so read only there. */
-const createStoreRecord = (store: ConfiguredStore) => {
+const createStoreRecord = (
+  store: ConfiguredStore,
+  renamed: (saved: { code: string; name: string }) => void
+) => {
   const standalone = () => capabilityPasses('standaloneCentralData');
   const [recordData, { mutate }] = createResource(
     () =>
@@ -99,7 +102,10 @@ const createStoreRecord = (store: ConfiguredStore) => {
       storeId: store.signedInStoreId,
       store: saved,
       loading: () => recordData.loading,
-      onSaved: next => mutate(next),
+      onSaved: next => {
+        mutate(next);
+        renamed(next);
+      },
     }),
   };
 };
