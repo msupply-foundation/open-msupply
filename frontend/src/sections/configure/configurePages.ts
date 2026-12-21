@@ -60,6 +60,7 @@ export type ConfigureSlug =
   | 'preferences'
   | 'devices'
   | 'sync'
+  | 'appearance'
   | 'backups-support'
   | 'configuration'
   | 'health-supply-hub'
@@ -133,12 +134,21 @@ export const CONFIGURE_PAGES: ConfigurePage[] = [
     redirects: [{ from: 'settings/test-scanner', to: 'test-scanner' }],
   },
 
-  // ── This server ── (settings/sectionVisibility.ts's rules, unchanged:
-  // Sync and Support need Server Admin; Configuration and HSH also central)
+  // ── This server ── (settings/sectionVisibility.ts's rules: Sync,
+  // Appearance and Support need Server Admin; Configuration and HSH also
+  // central)
   {
     slug: 'sync',
     group: 'this-server',
     labelKey: 'configure.page.sync',
+    permission: 'SERVER_ADMIN',
+  },
+  {
+    // The server's Custom theme and Custom logo, for everyone using it: the
+    // Server Admin rows that were on Preferences.
+    slug: 'appearance',
+    group: 'this-server',
+    labelKey: 'configure.page.appearance',
     permission: 'SERVER_ADMIN',
   },
   {

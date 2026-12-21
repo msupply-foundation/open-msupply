@@ -99,6 +99,7 @@ describe('who sees which page', () => {
     const SECTION_PAGE = {
       'display-settings': 'preferences',
       synchronisation: 'sync',
+      appearance: 'appearance',
       support: 'backups-support',
       devices: 'devices',
       configuration: 'configuration',
