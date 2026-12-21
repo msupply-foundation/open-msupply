@@ -51,6 +51,8 @@ export interface ConfiguredStore {
 
 export const StorePageFrame = (props: {
   title: string;
+  /** Actions beside Edit, away while the page is being edited. */
+  actions?: JSX.Element;
   /** The page's sections for one store. The page names them to `edit`, and
    *  calls `renamed` when a save may have changed the store's name or code,
    *  so the picker and the note show the saved ones. */
@@ -118,15 +120,18 @@ export const StorePageFrame = (props: {
         <Show
           when={edit.editing()}
           fallback={
-            <Button
-              variant="secondary"
-              icon={<EditIcon />}
-              data-testid="configure-store-edit"
-              disabled={!edit.canEdit()}
-              onClick={() => edit.edit()}
-            >
-              {t('button.edit')}
-            </Button>
+            <>
+              {props.actions}
+              <Button
+                variant="secondary"
+                icon={<EditIcon />}
+                data-testid="configure-store-edit"
+                disabled={!edit.canEdit()}
+                onClick={() => edit.edit()}
+              >
+                {t('button.edit')}
+              </Button>
+            </>
           }
         >
           <Button

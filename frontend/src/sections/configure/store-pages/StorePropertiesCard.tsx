@@ -42,11 +42,17 @@ import { propertyDisplayValue } from './storePages';
  * (population-based forecasting on an independent central) keep their values.
  */
 /** The store's properties and their draft, opened and saved by the page. */
-export const createStorePropertiesEditor = (store: ConfiguredStore) => {
+export const createStorePropertiesEditor = (
+  store: ConfiguredStore,
+  /** Changes when an import may have written this store's properties: they
+   *  are then read again. */
+  importRun: () => number
+) => {
   const [facilityData, { mutate: setFacility }] = createResource(
     () => ({
       storeId: store.signedInStoreId,
       nameId: store.nameId,
+      importRun: importRun(),
     }),
     async ({ storeId, nameId }) => {
       const result = await graphqlFetch(StoreFacility, { storeId, nameId });
