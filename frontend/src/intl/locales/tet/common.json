@@ -4,6 +4,8 @@
   "app.initialise": "Hahu",
   "app.login": "Login",
   "auth.alert-title": "Autentikasaun Sala",
+  "auth.no-site-access-message": "Ita la iha ona asesu ba Store ruma iha Sitio ida-ne'e. Kontaktu ita nia Admin se ita presiza asesu.",
+  "auth.no-site-access-title": "Asesu hasai ona",
   "auth.no-store-assigned": "Ita la aloka ba Store ruma. Favor tama utiliza ujuáriu seluk, ou kontaktu ita nia Admin.",
   "auth.permission-denied": "Permisaun rejeitadu",
   "auth.timeout-message": "Ita bo'ot sai ona husi ita nia sesaun tamba erru ruma. Hanehan 'OK' atu fila fali ba ekran Login.",

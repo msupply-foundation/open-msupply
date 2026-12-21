@@ -477,3 +477,68 @@ describe("login shows the user's language (spec/i18n § choosing the locale)", (
     expect(applyUserLocale).not.toHaveBeenCalled();
   });
 });
+
+describe('no store left on this site (OMS-REG-LGN-02.39)', () => {
+  it('settles the startup check without a user, so startup never ends on startup-failed', async () => {
+    const auth = await freshModule();
+    // graphqlFetch has already raised the notice by then.
+    graphqlFetch.mockResolvedValueOnce({ kind: 'unauthenticated' });
+    expect(await auth.checkAuth()).toBe(true);
+    expect(auth.authUser()).toBeUndefined();
+  });
+
+  it('never raises the re-login modal over the notice', async () => {
+    const auth = await freshModule();
+    graphqlFetch.mockResolvedValueOnce(meSuccess());
+    await auth.checkAuth();
+    auth.reportNoSiteAccess();
+    auth.reportUnauthenticated();
+    expect(auth.reLoginRequired()).toBe(false);
+  });
+
+  it('does not expire the session for inactivity while the notice shows', async () => {
+    vi.useFakeTimers();
+    vi.stubGlobal('window', {
+      addEventListener: () => {},
+      removeEventListener: () => {},
+      setInterval: globalThis.setInterval,
+      clearInterval: globalThis.clearInterval,
+    });
+    try {
+      const auth = await freshModule();
+      graphqlFetch.mockResolvedValueOnce(meSuccess());
+      await auth.checkAuth();
+      const stop = auth.startActivityTracking();
+      auth.reportNoSiteAccess();
+      // Well past the 600 s inactivity timeout.
+      vi.advanceTimersByTime(3_600_000);
+      stop();
+      expect(auth.reLoginRequired()).toBe(false);
+      expect(sessionStorage.getItem('oms.reLoginRequired')).toBeNull();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('clears the notice when a later check finds the user has a store again', async () => {
+    const auth = await freshModule();
+    auth.reportNoSiteAccess();
+    graphqlFetch.mockResolvedValueOnce(meSuccess());
+    expect(await auth.checkAuth()).toBe(true);
+    expect(auth.noSiteAccess()).toBe(false);
+    expect(auth.authUser()).toBeDefined();
+  });
+
+  it('logging out from the notice clears it and the user', async () => {
+    const auth = await freshModule();
+    graphqlFetch.mockResolvedValueOnce(meSuccess());
+    await auth.checkAuth();
+    auth.reportNoSiteAccess();
+    expect(auth.noSiteAccess()).toBe(true);
+
+    graphqlFetch.mockResolvedValueOnce({ kind: 'success', data: {} });
+    await auth.logout();
+    expect(auth.noSiteAccess()).toBe(false);
+    expect(auth.authUser()).toBeUndefined();
+  });
+});

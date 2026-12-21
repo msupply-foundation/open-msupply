@@ -46,14 +46,19 @@ export const storePageFetcher =
   (excludeIds: () => readonly string[] = () => []) =>
   async (
     search: string,
-    offset: number
+    offset: number,
+    signal?: AbortSignal
   ): Promise<Page<StoreOption> | undefined> => {
-    const result = await graphqlFetch(StoreSearch, {
-      filter: storeSearchFilter(search, excludeIds()),
-      // Sorted by name in the document itself — stable across pages, so
-      // infinite scroll never reshuffles rows as new pages append.
-      page: { first: PAGE_SIZE, offset },
-    });
+    const result = await graphqlFetch(
+      StoreSearch,
+      {
+        filter: storeSearchFilter(search, excludeIds()),
+        // Sorted by name in the document itself — stable across pages, so
+        // infinite scroll never reshuffles rows as new pages append.
+        page: { first: PAGE_SIZE, offset },
+      },
+      { signal }
+    );
     if (result.kind !== 'success') return undefined;
     return {
       nodes: result.data.stores.nodes,
@@ -86,7 +91,10 @@ export const fetchStoresByCode = async (
       if (!wanted) return;
       const result = await graphqlFetch(
         StoreSearch,
-        { filter: { code: { like: code } }, page: { first: PAGE_SIZE, offset: 0 } },
+        {
+          filter: { code: { like: code } },
+          page: { first: PAGE_SIZE, offset: 0 },
+        },
         { background: true }
       );
       if (result.kind !== 'success') return;

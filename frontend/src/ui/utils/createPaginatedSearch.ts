@@ -1,5 +1,6 @@
 import { batch, createSignal, onCleanup } from 'solid-js';
 import { createDebounced } from './createDebounced';
+import { SEARCH_DEBOUNCE_MS } from './serverSearch';
 
 /**
  * Infinite scroll: fetch the next page once the scroll box is within this many
@@ -29,9 +30,18 @@ export interface PaginatedSearchOptions<T> {
    * accumulated). The fetcher owns its own page size. Returns the page, or
    * `undefined` on a failed fetch (graphqlFetch already surfaced the error) —
    * treated as "no rows, stop paging" so the list doesn't spin forever.
+   *
+   * Pass `signal` on to graphqlFetch: it is aborted once a newer search (or
+   * page) replaces this one, so the abandoned answer stops using a slow
+   * connection. The server still finishes the work; aborting only spares the
+   * download. An aborted fetch resolves to undefined like any other failure.
    */
-  fetchPage: (search: string, offset: number) => Promise<Page<T> | undefined>;
-  /** Debounce for the search input, in ms. Defaults to 300. */
+  fetchPage: (
+    search: string,
+    offset: number,
+    signal: AbortSignal
+  ) => Promise<Page<T> | undefined>;
+  /** Debounce for the search input, in ms. Defaults to SEARCH_DEBOUNCE_MS. */
   debounceMs?: number;
   /**
    * Fetch the first (empty-search) page immediately on creation — the default,
@@ -69,6 +79,11 @@ export interface PaginatedSearch<T> {
   /** Set the search text — debounced; resets to page 0 once it settles. */
   setSearch: (value: string) => void;
   /**
+   * Enter in a box searching a list: search for the text now, without the
+   * wait.
+   */
+  submit: (value: string) => void;
+  /**
    * Abandon the current search: forget the typed text AND the pages fetched for
    * it, dropping anything in flight or waiting on the debounce, and re-arm the
    * deferred first fetch so the next `ensure()` fetches page 0 for the empty
@@ -103,8 +118,9 @@ export interface PaginatedSearch<T> {
  * Concurrency: each fetch is tagged with a monotonically increasing request id;
  * a resolved page is applied only if it's still the latest request, so a slow
  * page-0 response for an old search can't clobber a newer search's results
- * (the classic autocomplete race). Reads happen under a reactive owner
- * (a component), so the debounce timer auto-cancels on cleanup.
+ * (the classic autocomplete race). The replaced fetch is also aborted, so its
+ * answer stops downloading (#3359). Reads happen under a reactive owner (a
+ * component), so the debounce timer auto-cancels on cleanup.
  */
 export const createPaginatedSearch = <T>(
   options: PaginatedSearchOptions<T>
@@ -130,6 +146,12 @@ export const createPaginatedSearch = <T>(
   // Whether any fetch has run — gates `ensure()` (the deferred first fetch) so
   // it can't duplicate a page 0 that typing already triggered.
   let armed = false;
+  // The fetch on its way, aborted when a newer one replaces it.
+  let inFlight: AbortController | undefined;
+  const abortInFlight = () => {
+    inFlight?.abort();
+    inFlight = undefined;
+  };
 
   const hasMore = () => items().length < totalCount();
 
@@ -143,12 +165,16 @@ export const createPaginatedSearch = <T>(
   // spinner); offset > 0 = append the next page (show the more spinner).
   const fetchAt = async (value: string, offset: number) => {
     const id = ++requestId;
+    abortInFlight();
     armed = true;
     fetching = true;
     if (offset === 0) setLoading(true);
     else setLoadingMore(true);
 
-    const page = await options.fetchPage(value, offset);
+    const controller = new AbortController();
+    inFlight = controller;
+    const page = await options.fetchPage(value, offset, controller.signal);
+    if (inFlight === controller) inFlight = undefined;
 
     // A newer search/loadMore started while we awaited — discard this response.
     if (id !== requestId) return;
@@ -173,11 +199,17 @@ export const createPaginatedSearch = <T>(
   // burst of keystrokes with the latest text (createDebounced buffers args).
   const runSearch = createDebounced((value: string) => {
     void fetchAt(value, 0);
-  }, options.debounceMs ?? 300);
+  }, options.debounceMs ?? SEARCH_DEBOUNCE_MS);
 
   const setSearch = (value: string) => {
     setSearchSignal(value);
     runSearch(value);
+  };
+
+  const submit = (value: string) => {
+    setSearchSignal(value);
+    runSearch.cancel();
+    void fetchAt(value, 0);
   };
 
   // Abandon the search (see `reset` in the interface). Everything the old text
@@ -192,6 +224,7 @@ export const createPaginatedSearch = <T>(
     // answer the empty search.
     if (search() === '') return;
     requestId++;
+    abortInFlight();
     runSearch.cancel();
     fetching = false;
     armed = false;
@@ -205,9 +238,13 @@ export const createPaginatedSearch = <T>(
     });
   };
 
+  // The next page of what the rows answer (`settled`), not of the text in the
+  // box: text typed during the wait hasn't been asked for yet, and paging it
+  // would add another search's rows after these.
   const loadMore = () => {
-    if (fetching || !hasMore()) return;
-    void fetchAt(search(), items().length);
+    const answered = settled();
+    if (fetching || !hasMore() || answered === undefined) return;
+    void fetchAt(answered, items().length);
   };
 
   // Eager (default): kick off the initial (empty-search) page so the list has
@@ -224,6 +261,7 @@ export const createPaginatedSearch = <T>(
   // createDebounced under the owner).
   onCleanup(() => {
     requestId++;
+    abortInFlight();
   });
 
   return {
@@ -233,6 +271,7 @@ export const createPaginatedSearch = <T>(
     loadingMore,
     hasMore,
     setSearch,
+    submit,
     reset,
     loadMore,
     ensure,

@@ -58,6 +58,7 @@ graphql_central_data = { path = "central_data" }
 actix-web = { workspace = true }
 async-graphql = { workspace = true }
 async-graphql-actix-web = { workspace = true }
+async-graphql-value = { workspace = true }
 async-trait = { workspace = true }
 chrono = { workspace = true }
 futures = { workspace = true }
@@ -71,7 +72,10 @@ tokio = { workspace = true }
 [dev-dependencies]
 actix-rt = { workspace = true }
 assert-json-diff = { workspace = true }
+bcrypt = "0.19.0"
 scraper = "0.26.0"
+tempfile = "3.10.1"
+tungstenite = "0.28.0"
 
 [features]
 default = ["sqlite"]

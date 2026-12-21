@@ -1,6 +1,5 @@
 # The dose editor (spec/vaccination-card ui-surface S3): the dose and its
-# course (items, skip flag — vaccineCourseDose answers without authentication,
-# contract § access), the dose's vaccination when it has one, the store's
+# course (items, skip flag), the dose's vaccination when it has one, the store's
 # batches of a chosen item, and the two writes.
 
 fragment DoseEditorVaccination on VaccinationNode {

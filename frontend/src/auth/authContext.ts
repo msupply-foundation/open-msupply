@@ -120,12 +120,23 @@ export const clearUnauthenticated = (): void => {
 
 const [inactivityExpired, setInactivityExpired] = createSignal(false);
 
+// Spec (Store login, SL-7): the session is still valid but the user has no
+// store left on this site. The notice it raises ends the session on OK.
+const [noSiteAccess, setNoSiteAccess] = createSignal(false);
+export { noSiteAccess };
+export const reportNoSiteAccess = (): void => {
+  setNoSiteAccess(true);
+};
+
 // Spec (Unexpected logout / Inactivity): the re-login modal shows when a
 // session exists and either a GraphQL call came back unauthenticated or the
 // user was inactive too long. The user() guard keeps the startup me check
 // (which also travels through graphqlFetch) from triggering the modal.
+// Never over the access-removed notice: logging in again would only be refused.
 export const reLoginRequired = (): boolean =>
-  Boolean(user()) && (unauthenticated() || inactivityExpired());
+  Boolean(user()) &&
+  !noSiteAccess() &&
+  (unauthenticated() || inactivityExpired());
 
 // Spec (Re-fetching after sync): the store list arrives on the me response, so
 // whatever observes a completed sync calls checkAuth() directly
@@ -139,6 +150,8 @@ export const checkAuth = async (): Promise<boolean> => {
   const result = await graphqlFetch(Me, {});
   if (result.kind === 'success') {
     setUser(result.data.me);
+    // A later sync gave the user a store back before they pressed OK.
+    setNoSiteAccess(false);
     // Spec (The re-login requirement outlives a reload, D69): a reload re-runs
     // this check and, on a still-valid session cookie, succeeds — which would
     // silently re-admit a user who owed a re-login. Re-arm the requirement from
@@ -229,6 +242,7 @@ export const login = async (
 export const logout = async (): Promise<void> => {
   await graphqlFetch(Logout, {});
   clearUnauthenticated();
+  setNoSiteAccess(false);
   setInactivityExpired(false);
   // An explicit logout ends the session — nothing is owed on the next load
   // (D69).
@@ -257,7 +271,7 @@ export const startActivityTracking = (): (() => void) => {
 
   const interval = window.setInterval(() => {
     const currentUser = user();
-    if (!currentUser || reLoginRequired()) return;
+    if (!currentUser || reLoginRequired() || noSiteAccess()) return;
     // Spec (Authentication Logic): both durations come from the me/login
     // response.
     if (

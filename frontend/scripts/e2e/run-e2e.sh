@@ -549,10 +549,22 @@ if [[ -n "$PLUGIN_PROFILE" ]]; then
   }
 
   echo -n "Waiting for discovery to offer $PLUGIN_CODE"
+  # Discovery needs a session (#2838), so sign in as the install did
+  TOKEN=$(curl -s -m 5 "http://localhost:$SERVER_PORT/graphql" \
+    -H 'Content-Type: application/json' \
+    -d "{\"query\":\"query { authToken(username:\\\"$PROBE_USER\\\",password:\\\"$PROBE_PASS\\\") { ... on AuthToken { token } } }\"}" \
+    | sed -n 's/.*"token":"\([^"]*\)".*/\1/p' || true)
+  if [ -z "$TOKEN" ]; then
+    echo
+    echo "Couldn't sign in as $PROBE_USER to check plugin discovery." >&2
+    tail -20 "$LOG_DIR/e2e-server.log" >&2
+    exit 1
+  fi
   DISCOVERED=""
   for _ in $(seq 1 30); do
     DISCOVERED=$(curl -s -m 2 "http://localhost:$SERVER_PORT/graphql" \
       -H 'Content-Type: application/json' \
+      -H "Authorization: Bearer $TOKEN" \
       -d '{"query":"query { frontendPluginMetadata(hostRuntime: \"solid\") { code } }"}' \
       || true)
     grep -q "\"code\":\"$PLUGIN_CODE\"" <<<"$DISCOVERED" && break

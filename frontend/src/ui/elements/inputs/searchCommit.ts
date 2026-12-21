@@ -1,8 +1,9 @@
 import { createSignal } from 'solid-js';
 import { createDebounced } from '../../utils/createDebounced';
+import { SEARCH_DEBOUNCE_MS } from '../../utils/serverSearch';
 
 /** The default wait before typed text reaches the query (ui-standards). */
-export const SEARCH_DEBOUNCE_MS = 300;
+export { SEARCH_DEBOUNCE_MS };
 
 export interface SearchCommitOptions {
   /** The value the query currently runs on (the parent's, often URL-backed). */

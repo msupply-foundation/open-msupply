@@ -37,6 +37,8 @@
   "asset-type.vaccine-carrier-freeze-free": "د واکسین وړونکی - له یخچال څخه پاک",
   "assets": "شتمنۍ",
   "auth.alert-title": "د تصدیق کولو تېروتنه",
+  "auth.no-site-access-message": "تاسو نور پدې سایټ کې هیڅ پلورنځي ته لاسرسی نلرئ. که تاسو لاسرسی ته اړتیا لرئ، د خپل مدیر سره اړیکه ونیسئ.",
+  "auth.no-site-access-title": "لاسرسی لرې شو",
   "auth.no-store-assigned": "تاسو هیڅ پلورنځي ته نه ګمارل شوي. مهرباني وکړئ د یو بل کارونکي په توګه ننوتئ، یا د خپل مدیر سره اړیکه ونیسئ.",
   "auth.not-a-central-server": "عملیات یوازې په مرکزي سرور کې اجازه لري",
   "auth.permission-denied": "اجازه رد شوه",

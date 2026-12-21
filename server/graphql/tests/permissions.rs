@@ -1,6 +1,8 @@
 use std::sync::{Arc, Mutex};
 
 use async_graphql::MergedObject;
+use graphql_asset::property::AssetPropertiesQueries;
+use graphql_asset_catalogue::AssetCatalogueQueries;
 use graphql_cold_chain::{ColdChainMutations, ColdChainQueries};
 use graphql_core::test_helpers::{setup_graphql_test, setup_graphql_test_with_data};
 use repository::{
@@ -29,6 +31,7 @@ use graphql_requisition::{RequisitionMutations, RequisitionQueries};
 use graphql_requisition_line::RequisitionLineMutations;
 use graphql_stocktake::{StocktakeMutations, StocktakeQueries};
 use graphql_stocktake_line::StocktakeLineMutations;
+use graphql_vaccine_course::VaccineCourseQueries;
 
 // TODO for some reason Rust complained when using the Full{Query|Mutation} definition from
 // lib.rs. As a workaround these defs are copied here. Hopefully this should be possible but I
@@ -44,6 +47,9 @@ pub struct FullQuery(
     pub RequisitionQueries,
     pub ReportQueries,
     pub CommonMedicineQueries,
+    pub AssetCatalogueQueries,
+    pub AssetPropertiesQueries,
+    pub VaccineCourseQueries,
 );
 
 #[derive(MergedObject, Default, Clone)]
@@ -72,6 +78,9 @@ pub fn full_query() -> FullQuery {
         RequisitionQueries,
         ReportQueries,
         CommonMedicineQueries,
+        AssetCatalogueQueries,
+        AssetPropertiesQueries,
+        VaccineCourseQueries,
     )
 }
 
@@ -105,6 +114,50 @@ struct TestData {
 
 fn resource_mapping_query_test_data() -> Vec<TestData> {
     vec![
+        TestData {
+            name: "assetCatalogueItem",
+            query: r#"query Query {
+                  assetCatalogueItem(id: "") { __typename }
+                }"#,
+            expected: ResourceAccessRequest {
+                resource: Resource::QueryAsset,
+                store_id: None,
+                require_central_standalone: false,
+            },
+        },
+        TestData {
+            name: "assetProperties",
+            query: r#"query Query {
+                  assetProperties { __typename }
+                }"#,
+            expected: ResourceAccessRequest {
+                resource: Resource::QueryAsset,
+                store_id: None,
+                require_central_standalone: false,
+            },
+        },
+        TestData {
+            name: "vaccineCourse",
+            query: r#"query Query {
+                  vaccineCourse(id: "") { __typename }
+                }"#,
+            expected: ResourceAccessRequest {
+                resource: Resource::QueryVaccineCourse,
+                store_id: None,
+                require_central_standalone: false,
+            },
+        },
+        TestData {
+            name: "vaccineCourseDose",
+            query: r#"query Query {
+                  vaccineCourseDose(id: "") { __typename }
+                }"#,
+            expected: ResourceAccessRequest {
+                resource: Resource::QueryVaccineCourse,
+                store_id: None,
+                require_central_standalone: false,
+            },
+        },
         TestData {
             name: "commonMedicines",
             query: r#"query Query {

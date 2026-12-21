@@ -9,6 +9,8 @@
   "approval-status.pending": "Pendiente",
   "assets": "Activos",
   "auth.alert-title": "Error de autenticación",
+  "auth.no-site-access-message": "Ya no tienes acceso a ningún almacén de este sitio. Contacta con tu administrador si necesitas acceso.",
+  "auth.no-site-access-title": "Acceso retirado",
   "auth.no-store-assigned": "No está asignado a ningún almacén. Inicie sesión como un usuario diferente o comuníquese con su administrador.",
   "auth.not-a-central-server": "Esta operación solo está permitida en el servidor central",
   "auth.permission-denied": "Permiso denegado",

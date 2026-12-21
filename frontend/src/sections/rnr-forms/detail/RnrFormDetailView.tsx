@@ -82,7 +82,7 @@ const AUTOSAVE_MS = 10_000;
 
 // The item search — a CLIENT-side narrowing (the line set is bounded by the
 // program's master list and arrives whole), so no debounce (debounceMs={0};
-// the input's default 300ms is for server-bound filters).
+// the input's default 400ms is for server-bound filters).
 type LineFilter = { itemCodeOrName?: { like: string } | null };
 
 const LINE_FILTERS: Filter<LineFilter>[] = constructFilters<LineFilter>({

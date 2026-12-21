@@ -63,15 +63,17 @@ mod changelog_partitions;
 pub mod cold_chain;
 pub mod configuration;
 pub mod cors;
-mod download_name;
 #[cfg(test)]
 mod cross_store_routes;
+mod download_name;
 pub mod environment;
 mod logging;
 pub mod middleware;
 mod schedule_plugin;
 mod scheduled_tasks;
 mod serve_frontend;
+#[cfg(test)]
+mod sign_in_required_routes;
 pub mod static_files;
 pub mod support;
 mod tender_files;
@@ -86,9 +88,24 @@ pub mod print;
 
 use serve_frontend_plugins::config_server_frontend_plugins;
 use upload::{config_upload, get_default_directory};
+
 // Only import discovery for non android features (otherwise build for android targets would fail due to local-ip-address)
 #[cfg(any(target_os = "macos", target_os = "windows"))]
 mod discovery;
+
+/// Every REST route but the front end's, which is configured last to catch the rest. Shared with
+/// the test that checks which routes answer without signing in (`sign_in_required_routes`).
+pub(crate) fn config_rest_routes(cfg: &mut web::ServiceConfig) {
+    config_static_files(cfg);
+    config_cold_chain(cfg);
+    config_upload_fridge_tag(cfg);
+    config_server_frontend_plugins(cfg);
+    config_central(cfg);
+    config_support(cfg);
+    config_print(cfg);
+    config_custom_translations(cfg);
+    config_upload(cfg);
+}
 
 /// Starts the server
 ///
@@ -336,15 +353,7 @@ pub async fn start_server(
             .app_data(validated_plugins.clone())
             .app_data(get_default_directory(&closure_settings))
             .configure(attach_graphql_schema(closure_schema.clone()))
-            .configure(config_static_files)
-            .configure(config_cold_chain)
-            .configure(config_upload_fridge_tag)
-            .configure(config_server_frontend_plugins)
-            .configure(config_central)
-            .configure(config_support)
-            .configure(config_print)
-            .configure(config_custom_translations)
-            .configure(config_upload)
+            .configure(config_rest_routes)
             // Needs to be last to capture all unmatches routes
             .configure(config_serve_frontend)
     })

@@ -1,6 +1,7 @@
 use super::{Migration, MigrationFragment, version::Version};
 use crate::StorageConnection;
 
+mod add_sync_buffer_table_name_index;
 mod legacy_deletes_on_v7_remote;
 mod requeue_failed_legacy_parent_deletes;
 mod requeue_failed_line_deletes;
@@ -19,6 +20,7 @@ impl Migration for V3_04_03 {
     // The 3.3.4 fragments again: a database already on 3.4.0 or later skips 3.3.4's.
     fn migrate_fragments(&self) -> Vec<Box<dyn MigrationFragment>> {
         vec![
+            Box::new(add_sync_buffer_table_name_index::Migrate),
             Box::new(requeue_failed_legacy_parent_deletes::Migrate),
             Box::new(requeue_failed_line_deletes::Migrate),
         ]

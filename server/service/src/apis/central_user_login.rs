@@ -1,6 +1,6 @@
 use std::time::Duration;
 
-use reqwest::{StatusCode, Url};
+use reqwest::{StatusCode, Url, header::HeaderMap};
 use serde::{Deserialize, Serialize};
 
 const CONNECTION_TIMEOUT_SEC: u64 = 10;
@@ -30,10 +30,15 @@ pub struct UserLoginInput {
 /// `Ok(())` means credentials are valid; `Err` distinguishes "central said no"
 /// from "couldn't ask central." The verdict is carried by the HTTP status
 /// alone — the response body is ignored.
+///
+/// `site_headers` are the site's sync v7 auth headers, when it has them. Central
+/// doesn't need them to check the user; it uses them to name the site in its
+/// request log. They go to the same server sync sends them to.
 pub async fn central_user_login(
     central_server_url: &str,
     username: &str,
     password: &str,
+    site_headers: Option<HeaderMap>,
 ) -> Result<(), CentralUserLoginError> {
     let url = Url::parse(central_server_url)
         .and_then(|u| u.join("/central/user/login"))
@@ -45,8 +50,11 @@ pub async fn central_user_login(
         .build()
         .map_err(|e| CentralUserLoginError::Unreachable(format!("client build failed: {e:?}")))?;
 
-    let response = client
-        .post(url)
+    let mut request = client.post(url);
+    if let Some(site_headers) = site_headers {
+        request = request.headers(site_headers);
+    }
+    let response = request
         .json(&UserLoginInput {
             username: username.to_string(),
             password: password.to_string(),

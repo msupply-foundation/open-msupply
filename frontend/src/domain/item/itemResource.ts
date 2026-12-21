@@ -196,7 +196,8 @@ export const itemPageFetcher =
   (pageSize: number, options: () => ItemPageOptions) =>
   async (
     search: string,
-    offset: number
+    offset: number,
+    signal?: AbortSignal
   ): Promise<Page<ItemOption> | undefined> => {
     const {
       storeId,
@@ -209,32 +210,36 @@ export const itemPageFetcher =
       includeHiddenWithStock,
       includeInactiveWithStock,
     } = options();
-    const result = await graphqlFetch(ItemsWithStock, {
-      storeId,
-      filter: {
-        type: includeServiceItems
-          ? { equalAny: ['STOCK', 'SERVICE'] }
-          : { equalTo: 'STOCK' },
-        ...(includeHiddenWithStock
-          ? { isVisibleOrOnHand: true }
-          : { isVisible: true }),
-        ...(includeInactiveWithStock
-          ? { isActiveOrOnHand: true }
-          : { isActive: true }),
-        ...(hasStockOnHand !== undefined ? { hasStockOnHand } : {}),
-        ...(search ? { codeOrName: { like: search } } : {}),
-        ...(excludeItemIds.length
-          ? { id: { notEqualAll: excludeItemIds } }
-          : {}),
-        ...(masterListId ? { masterListId: { equalTo: masterListId } } : {}),
-        ...(ignoreForOrders !== undefined ? { ignoreForOrders } : {}),
-        ...(categoryName !== undefined ? { categoryName } : {}),
+    const result = await graphqlFetch(
+      ItemsWithStock,
+      {
+        storeId,
+        filter: {
+          type: includeServiceItems
+            ? { equalAny: ['STOCK', 'SERVICE'] }
+            : { equalTo: 'STOCK' },
+          ...(includeHiddenWithStock
+            ? { isVisibleOrOnHand: true }
+            : { isVisible: true }),
+          ...(includeInactiveWithStock
+            ? { isActiveOrOnHand: true }
+            : { isActive: true }),
+          ...(hasStockOnHand !== undefined ? { hasStockOnHand } : {}),
+          ...(search ? { codeOrName: { like: search } } : {}),
+          ...(excludeItemIds.length
+            ? { id: { notEqualAll: excludeItemIds } }
+            : {}),
+          ...(masterListId ? { masterListId: { equalTo: masterListId } } : {}),
+          ...(ignoreForOrders !== undefined ? { ignoreForOrders } : {}),
+          ...(categoryName !== undefined ? { categoryName } : {}),
+        },
+        // Sort by item name ascending — stable across pages so infinite scroll
+        // doesn't reshuffle rows as new pages append.
+        sort: [{ key: 'name', desc: false }],
+        page: { first: pageSize, offset },
       },
-      // Sort by item name ascending — stable across pages so infinite scroll
-      // doesn't reshuffle rows as new pages append.
-      sort: [{ key: 'name', desc: false }],
-      page: { first: pageSize, offset },
-    });
+      { signal }
+    );
     if (result.kind !== 'success') return undefined;
 
     const { items } = result.data;

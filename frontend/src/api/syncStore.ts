@@ -7,7 +7,7 @@ import {
   SyncStatusAndQueue,
 } from './initialisation.generated';
 import { subscribe } from './subscription';
-import { checkAuth, reLoginRequired } from '../auth/authContext';
+import { checkAuth, noSiteAccess, reLoginRequired } from '../auth/authContext';
 import { refetchStoreContext, currentStoreId } from '../store/storeContext';
 import { masterListsResource } from '../domain/masterList/masterListResource';
 import { invalidateCustomTranslations } from '../intl';
@@ -115,18 +115,21 @@ const firstRead = () => {
 // Locations are NOT a shared cache anymore — each view fetches them locally (a
 // fresh view mount re-reads, and the stocktake detail view refetches after
 // every line save), so there is no global locations cache to refresh here.
-const onRunCompleted = () => {
-  void checkAuth();
+const onRunCompleted = async () => {
+  void invalidateCustomTranslations();
+  // The user check goes first: if the sync removed their last store, the
+  // store-scoped reads would only add permission-denied modals over the notice.
+  await checkAuth();
+  if (noSiteAccess()) return;
   if (currentStoreId() != null) void refetchStoreContext(currentStoreId());
   void masterListsResource.refetch();
-  void invalidateCustomTranslations();
 };
 
 const handleStatus = (status: SyncStatusFragment | null | undefined) => {
   setSyncStatusAnswered(true);
   if (status == null) return;
   setSyncStatus(status);
-  if (wasSyncing && !status.isSyncing) onRunCompleted();
+  if (wasSyncing && !status.isSyncing) void onRunCompleted();
   wasSyncing = status.isSyncing;
 };
 

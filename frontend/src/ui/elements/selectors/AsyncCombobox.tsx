@@ -12,9 +12,14 @@ export interface AsyncComboboxProps<T> {
    * Fetch one page of options: server-filtered by `search`, at `offset` into
    * the full result set. Returns the page (rows + grand total) or undefined on
    * a failed fetch. The caller owns the query; this component owns the
-   * fetch/accumulate/paging loop and the widget.
+   * fetch/accumulate/paging loop and the widget. Pass `signal` on to
+   * graphqlFetch: it is aborted when a newer search replaces this one.
    */
-  fetchPage: (search: string, offset: number) => Promise<Page<T> | undefined>;
+  fetchPage: (
+    search: string,
+    offset: number,
+    signal: AbortSignal
+  ) => Promise<Page<T> | undefined>;
   /** The plain-text label of an item — the input text + a11y name. */
   itemToString: (item: T) => string;
   /** Unique string key per item (selection identity + form value). */
@@ -132,7 +137,8 @@ export const AsyncCombobox = <T,>(
   // (`eager: false`): the first page waits for the first open (see
   // onOpenChange).
   const search = createPaginatedSearch<T>({
-    fetchPage: (value, offset) => props.fetchPage(value, offset),
+    fetchPage: (value, offset, signal) =>
+      props.fetchPage(value, offset, signal),
     eager: false,
   });
 

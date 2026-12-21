@@ -24,17 +24,28 @@ vi.mock('./subscription', () => ({
 vi.mock('./graphql', () => ({
   graphqlFetch: vi.fn(async () => ({ kind: 'unexpectedError' })),
 }));
+const after = vi.hoisted(() => ({
+  noSiteAccess: false,
+  storeId: undefined as string | undefined,
+  refetchStoreContext: vi.fn(),
+  refetchMasterLists: vi.fn(),
+}));
 vi.mock('../auth/authContext', async () => {
   const { createSignal } = await import('solid-js');
   const [reLoginRequired, setReLoginRequired] = createSignal(false);
-  return { reLoginRequired, setReLoginRequired, checkAuth: vi.fn() };
+  return {
+    reLoginRequired,
+    setReLoginRequired,
+    checkAuth: vi.fn(async () => true),
+    noSiteAccess: () => after.noSiteAccess,
+  };
 });
 vi.mock('../store/storeContext', () => ({
-  refetchStoreContext: vi.fn(),
-  currentStoreId: () => undefined,
+  refetchStoreContext: after.refetchStoreContext,
+  currentStoreId: () => after.storeId,
 }));
 vi.mock('../domain/masterList/masterListResource', () => ({
-  masterListsResource: { refetch: vi.fn() },
+  masterListsResource: { refetch: after.refetchMasterLists },
 }));
 vi.mock('../intl', () => ({ invalidateCustomTranslations: vi.fn() }));
 
@@ -58,6 +69,10 @@ beforeEach(() => {
   vi.stubGlobal('window', globalThis);
   vi.stubGlobal('document', doc);
   subs.length = 0;
+  after.noSiteAccess = false;
+  after.storeId = undefined;
+  after.refetchStoreContext.mockReset();
+  after.refetchMasterLists.mockReset();
 });
 afterEach(async () => {
   (await import('./syncStore')).stopSyncWatch();
@@ -261,5 +276,36 @@ describe('status reads at session start', () => {
     startSyncWatch();
     vi.advanceTimersByTime(1_000);
     expect(fetch).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('after a sync run completes', () => {
+  const runSync = async () => {
+    const status = (isSyncing: boolean) => ({
+      syncInfoUpdated: { syncStatus: { isSyncing } },
+    });
+    subs[0].onData(status(true));
+    subs[0].onData(status(false));
+    await vi.waitFor(() => undefined);
+  };
+
+  it('re-fetches the store-scoped data while the user keeps a store (OMS-REG-LGN-02.13)', async () => {
+    after.storeId = 's1';
+    await load();
+    await runSync();
+    await vi.waitFor(() => {
+      expect(after.refetchStoreContext).toHaveBeenCalledWith('s1');
+      expect(after.refetchMasterLists).toHaveBeenCalled();
+    });
+  });
+
+  it('skips the store-scoped data once the user has no store left on the site (OMS-REG-LGN-02.39)', async () => {
+    after.storeId = 's1';
+    after.noSiteAccess = true;
+    await load();
+    await runSync();
+    await Promise.resolve();
+    expect(after.refetchStoreContext).not.toHaveBeenCalled();
+    expect(after.refetchMasterLists).not.toHaveBeenCalled();
   });
 });
