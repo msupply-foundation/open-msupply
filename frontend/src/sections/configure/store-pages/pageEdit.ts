@@ -24,6 +24,9 @@ export interface SectionEditor {
   valid: () => boolean;
   /** Saves the draft; true when it saved (and so closed). */
   save: () => Promise<boolean>;
+  /** Its saved values are still being read. False once the read ends, even
+   *  if it failed: the rest of the page can still be edited. */
+  loading: () => boolean;
   /** Loaded, and something in it the user may change. */
   editable: () => boolean;
 }
@@ -31,7 +34,9 @@ export interface SectionEditor {
 export interface PageEdit {
   editing: () => boolean;
   saving: () => boolean;
-  /** Something on the page can be edited. */
+  /** Every section has finished loading, and something on the page can be
+   *  edited. Edit waits for them all: it opens only the sections loaded when
+   *  it is pressed, so one still loading would stay closed. */
   canEdit: () => boolean;
   /** Something on the page changed and all of it can be sent: Save is
    *  offered. */
@@ -53,7 +58,8 @@ export const createPageEdit = (): PageEdit => {
   return {
     editing,
     saving,
-    canEdit: () => editable().length > 0,
+    canEdit: () =>
+      !sections().some(section => section.loading()) && editable().length > 0,
     canSave: () =>
       sections().some(section => section.changed()) &&
       sections().every(section => section.valid()),

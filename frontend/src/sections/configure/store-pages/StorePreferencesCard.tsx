@@ -33,6 +33,7 @@ import { cardPreferences, type StorePreferenceCardLayout } from './storePages';
 export interface StorePreferencesResource {
   preferences: Accessor<StorePreference[]>;
   loaded: Accessor<boolean>;
+  loading: Accessor<boolean>;
   refetch: () => Promise<unknown>;
 }
 
@@ -53,6 +54,7 @@ export const createStorePreferences = (
   return {
     preferences: () => gated(data) ?? [],
     loaded: () => gated(data) !== undefined,
+    loading: () => data.loading,
     refetch: async () => refetch(),
   };
 };
@@ -112,6 +114,7 @@ export const createStorePreferencesEditor = (
     changed: () => Object.keys(draft() ?? {}).length > 0,
     valid: () => true,
     save,
+    loading: () => resource.loading(),
     editable: () => editable() && resource.loaded(),
   };
 

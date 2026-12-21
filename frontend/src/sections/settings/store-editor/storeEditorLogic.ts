@@ -3,6 +3,7 @@
 // maths, and the editability derivations. No Solid, no fetching — the modal
 // composes these.
 
+import { forecastingKeys } from '../configuration/forecastingKeys';
 import { sameFetchedValue } from '@/typeHelpers';
 import type { NamePropertiesResult } from '../configuration/nameProperties.generated';
 import type {
@@ -88,6 +89,22 @@ export const propertyFields = (
       d => d.property.key !== LATITUDE_KEY && d.property.key !== LONGITUDE_KEY
     )
     .toSorted((a, b) => a.property.name.localeCompare(b.property.name));
+
+/*
+ * The properties offered for a store, here and on Configure › Store ›
+ * General. Population-based forecasting (population served, buffer stock and
+ * supply interval) is left out of Independent open mSupply, as programs are;
+ * on a central that shares its data with legacy mSupply they stay. Hidden
+ * ones are still in the store's properties document, so a save keeps their
+ * values.
+ */
+export const shownPropertyFields = (
+  fields: readonly PropertyDefinition[],
+  independent: boolean
+): PropertyDefinition[] =>
+  independent
+    ? fields.filter(field => !forecastingKeys.includes(field.property.key))
+    : [...fields];
 
 /*
  * A definition's allowed values: ONE comma-separated string on the wire, split

@@ -98,6 +98,7 @@ const createStoreRecord = (store: ConfiguredStore) => {
     editor: createGeneralEditor({
       storeId: store.signedInStoreId,
       store: saved,
+      loading: () => recordData.loading,
       onSaved: next => mutate(next),
     }),
   };

@@ -1,6 +1,7 @@
-import { createResource, createSignal } from 'solid-js';
+import { createResource, createSignal, Show } from 'solid-js';
 import { graphqlFetch } from '../../../api/graphql';
 import { gated } from '../../../api/gated';
+import { isCentralStandalone } from '../../../api/serverInfo';
 import { hasPermissionInAnyStore } from '../../../store/storeContext';
 import { FieldRow } from '../../../ui/elements/inputs/FieldRow';
 import { Button } from '../../../ui/elements/buttons/Button';
@@ -105,27 +106,32 @@ export const ConfigurationSection = () => {
           {initialiseLabel(gapsConfigured(existingKeys()))}
         </Button>
       </FieldRow>
-      <FieldRow
-        label={t(
-          'label.initialise-store-properties-population-based-forecasting'
-        )}
-      >
-        <Button
-          variant="secondary"
-          loading={initialising() === 'forecasting'}
-          disabled={loading() || initialising() != null || !!configureReason()}
-          disabledReason={configureReason()}
-          title={t('tooltip.re-initialise-in-language', {
-            language: locale(),
-          })}
-          onClick={() =>
-            void initialise('forecasting', forecastingProperties(locale()))
-          }
-          data-testid="initialise-forecasting"
+      {/* Left out of Independent open mSupply, as programs are. */}
+      <Show when={!isCentralStandalone()}>
+        <FieldRow
+          label={t(
+            'label.initialise-store-properties-population-based-forecasting'
+          )}
         >
-          {initialiseLabel(forecastingConfigured(existingKeys()))}
-        </Button>
-      </FieldRow>
+          <Button
+            variant="secondary"
+            loading={initialising() === 'forecasting'}
+            disabled={
+              loading() || initialising() != null || !!configureReason()
+            }
+            disabledReason={configureReason()}
+            title={t('tooltip.re-initialise-in-language', {
+              language: locale(),
+            })}
+            onClick={() =>
+              void initialise('forecasting', forecastingProperties(locale()))
+            }
+            data-testid="initialise-forecasting"
+          >
+            {initialiseLabel(forecastingConfigured(existingKeys()))}
+          </Button>
+        </FieldRow>
+      </Show>
       <FieldRow label={t('label.configure-supply-level')}>
         <Button
           variant="secondary"

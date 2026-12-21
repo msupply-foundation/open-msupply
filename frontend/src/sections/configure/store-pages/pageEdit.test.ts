@@ -4,9 +4,15 @@ import { createPageEdit, type SectionEditor } from './pageEdit';
 
 /** A section with a draft of one value, saving as `outcome` says. */
 const fakeSection = (
-  options: { editable?: boolean; outcome?: boolean; valid?: boolean } = {}
+  options: {
+    editable?: boolean;
+    outcome?: boolean;
+    valid?: boolean;
+    loading?: boolean;
+  } = {}
 ) => {
   const [draft, setDraft] = createSignal<string>();
+  const [loading, setLoading] = createSignal(options.loading ?? false);
   const saves: string[] = [];
   const section: SectionEditor = {
     open: () => setDraft('saved'),
@@ -19,9 +25,10 @@ const fakeSection = (
       setDraft(undefined);
       return true;
     },
-    editable: () => options.editable ?? true,
+    loading,
+    editable: () => !loading() && (options.editable ?? true),
   };
-  return { section, draft, setDraft, saves };
+  return { section, draft, setDraft, saves, setLoading };
 };
 
 const inRoot = <T>(run: () => T): T => createRoot(() => run());
@@ -45,6 +52,31 @@ describe('one Edit for a whole store page', () => {
       const edit = createPageEdit();
       edit.setSections([fakeSection({ editable: false }).section]);
       expect(edit.canEdit()).toBe(false);
+    }));
+
+  it('holds Edit until every section has loaded, so Edit opens them all', () =>
+    inRoot(() => {
+      const edit = createPageEdit();
+      const loaded = fakeSection();
+      const slow = fakeSection({ loading: true });
+      edit.setSections([loaded.section, slow.section]);
+      expect(edit.canEdit()).toBe(false);
+      slow.setLoading(false);
+      expect(edit.canEdit()).toBe(true);
+      edit.edit();
+      expect(loaded.draft()).toBe('saved');
+      expect(slow.draft()).toBe('saved');
+    }));
+
+  it('a section whose read failed does not hold the rest of the page', () =>
+    inRoot(() => {
+      const edit = createPageEdit();
+      const loaded = fakeSection();
+      // Finished loading with nothing read, so nothing in it to change.
+      const unread = fakeSection({ loading: true, editable: false });
+      edit.setSections([loaded.section, unread.section]);
+      unread.setLoading(false);
+      expect(edit.canEdit()).toBe(true);
     }));
 
   it('offers Save once a section changed, and not while one breaks a rule', () =>

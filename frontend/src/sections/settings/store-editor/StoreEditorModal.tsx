@@ -12,7 +12,7 @@ import {
   hasPermission,
   refetchStoreContext,
 } from '../../../store/storeContext';
-import { isCentralServer } from '../../../api/serverInfo';
+import { isCentralServer, isCentralStandalone } from '../../../api/serverInfo';
 import { Dialog } from '../../../ui/elements/feedback/Dialog';
 import {
   CancelButton,
@@ -47,6 +47,7 @@ import {
   propertyFields,
   serialiseProperties,
   setProperty,
+  shownPropertyFields,
   stagePreference,
   type PreferenceDraft,
   type PropertyDraft,
@@ -242,7 +243,12 @@ export const StoreEditorModal = (props: {
   // disabled until they land), only a user who may edit neither part.
   const saveReason = () => (prefsEditable() ? undefined : propertiesReason());
 
-  const fields = () => propertyFields(definitions());
+  // On an independent central, without population-based forecasting.
+  const fields = () =>
+    shownPropertyFields(
+      propertyFields(definitions()),
+      isCentralServer() && isCentralStandalone()
+    );
 
   const stage = (
     key: string,

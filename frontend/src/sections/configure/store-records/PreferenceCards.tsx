@@ -42,6 +42,8 @@ export const createPreferencesEditor = (props: {
   forStoreId: string;
   /** The saved preferences; undefined until read. */
   preferences: () => StorePreferences | undefined;
+  /** The saved preferences are still being read. */
+  loading: () => boolean;
   onSaved: (preferences: StorePreferences) => void;
 }) => {
   // undefined = viewing; a draft = editing.
@@ -122,6 +124,7 @@ export const createPreferencesEditor = (props: {
     changed,
     valid: () => true,
     save,
+    loading: () => props.loading(),
     editable: () => props.preferences() !== undefined,
   };
 

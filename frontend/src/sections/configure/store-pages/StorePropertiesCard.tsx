@@ -24,12 +24,13 @@ import {
   propertyFields,
   serialiseProperties,
   setProperty,
+  shownPropertyFields,
   type PropertyDraft,
 } from '@/sections/settings/store-editor/storeEditorLogic';
 import { StoreSectionCard } from './StoreSectionCard';
 import type { SectionEditor } from './pageEdit';
 import type { ConfiguredStore } from './StorePageFrame';
-import { propertyDisplayValue, shownPropertyFields } from './storePages';
+import { propertyDisplayValue } from './storePages';
 
 /*
  * Store › General › Properties (#3326): the store's facility properties —
@@ -132,6 +133,7 @@ export const createStorePropertiesEditor = (store: ConfiguredStore) => {
     },
     valid: () => true,
     save,
+    loading: () => facilityData.loading || definitionsData.loading,
     editable: () =>
       gated(facilityData) !== undefined &&
       canEditAnything(definitions(), session()),

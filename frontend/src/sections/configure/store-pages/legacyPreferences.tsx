@@ -45,6 +45,7 @@ export const createLegacyPreferences = (
       storeId: store.signedInStoreId,
       forStoreId: store.id,
       preferences,
+      loading: () => data.loading,
       onSaved: saved => mutate(saved),
     }),
   };

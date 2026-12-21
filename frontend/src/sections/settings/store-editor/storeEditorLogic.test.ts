@@ -30,6 +30,7 @@ import {
   roundCoordinate,
   serialiseProperties,
   setProperty,
+  shownPropertyFields,
   type PropertyDefinition,
 } from './storeEditorLogic';
 
@@ -729,5 +730,27 @@ describe('buildPreferencesVariables (SET-05.37, MNG-02.30)', () => {
 
   it('returns undefined when nothing is staged, so the save skips the call', () => {
     expect(buildPreferencesVariables({}, 'central', 'remote')).toBeUndefined();
+  });
+});
+
+describe('the properties offered for a store', () => {
+  const definition = (key: string) =>
+    ({ property: { key, name: key } }) as PropertyDefinition;
+  const fields = [
+    definition('facility_type'),
+    definition('population_served'),
+    definition('buffer_stock'),
+    definition('supply_interval'),
+    definition('supply_level'),
+  ];
+
+  it('leaves out population-based forecasting on an independent central, as programs are', () => {
+    expect(
+      shownPropertyFields(fields, true).map(field => field.property.key)
+    ).toEqual(['facility_type', 'supply_level']);
+  });
+
+  it('keeps them on a central with legacy mSupply', () => {
+    expect(shownPropertyFields(fields, false)).toEqual(fields);
   });
 });

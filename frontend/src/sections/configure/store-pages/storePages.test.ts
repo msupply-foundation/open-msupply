@@ -1,19 +1,17 @@
 import { describe, expect, it } from 'vitest';
 import {
   SAVED_STORE_PREFERENCE_KEYS,
-  type PropertyDefinition,
   type StorePreference,
 } from '@/sections/settings/store-editor/storeEditorLogic';
 import {
   ALL_PREFERENCE_CARDS,
   cardPreferences,
   propertyDisplayValue,
-  shownPropertyFields,
 } from './storePages';
 import { storeGeneralPath, storeQuery } from './storeQuery';
 
 // Configure › Store › one store's pages (#3326): where each store preference
-// sits, which properties General shows, and the `?store=` the pages share.
+// sits, how a property's value shows, and the `?store=` the pages share.
 
 describe('the store preferences on the Store pages', () => {
   it('puts every preference the store editor saves on exactly one card', () => {
@@ -38,26 +36,6 @@ describe('the store preferences on the Store pages', () => {
 });
 
 describe('the properties on Store › General', () => {
-  const definition = (key: string) =>
-    ({ property: { key, name: key } }) as PropertyDefinition;
-  const fields = [
-    definition('facility_type'),
-    definition('population_served'),
-    definition('buffer_stock'),
-    definition('supply_interval'),
-    definition('supply_level'),
-  ];
-
-  it('leaves out population-based forecasting on an independent central, as programs are', () => {
-    expect(
-      shownPropertyFields(fields, true).map(field => field.property.key)
-    ).toEqual(['facility_type', 'supply_level']);
-  });
-
-  it('keeps them on a central with legacy mSupply', () => {
-    expect(shownPropertyFields(fields, false)).toEqual(fields);
-  });
-
   it('shows an unset property as unset, and a value as text', () => {
     expect(propertyDisplayValue(undefined)).toBeUndefined();
     expect(propertyDisplayValue(null)).toBeUndefined();

@@ -1,9 +1,5 @@
 import type { LocaleKey } from '@/intl';
-import { forecastingKeys } from '@/sections/settings/configuration/propertySets';
-import type {
-  PropertyDefinition,
-  StorePreference,
-} from '@/sections/settings/store-editor/storeEditorLogic';
+import type { StorePreference } from '@/sections/settings/store-editor/storeEditorLogic';
 
 /*
  * Configure › Store › one store's pages (#3326): which of the store's
@@ -138,21 +134,6 @@ export const cardPreferences = (
   keys: readonly StorePreferenceKey[]
 ): StorePreference[] =>
   keys.flatMap(key => preferences.filter(preference => preference.key === key));
-
-/*
- * The store properties the General page shows. Population-based forecasting
- * (population served, buffer stock and supply interval) is left out of
- * Independent open mSupply, as programs are; on a central that shares its
- * data with legacy mSupply they stay. Hidden ones are still in the store's
- * properties document, so a save keeps their values.
- */
-export const shownPropertyFields = (
-  fields: readonly PropertyDefinition[],
-  independent: boolean
-): PropertyDefinition[] =>
-  independent
-    ? fields.filter(field => !forecastingKeys.includes(field.property.key))
-    : [...fields];
 
 /** A property's value as the read-only card shows it; undefined when unset. */
 export const propertyDisplayValue = (value: unknown): string | undefined => {

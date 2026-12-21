@@ -47,6 +47,8 @@ export const createGeneralEditor = (props: {
   storeId: string;
   /** The saved record; undefined until read. */
   store: () => CentralStore | undefined;
+  /** The saved record is still being read. */
+  loading: () => boolean;
   onSaved: (store: CentralStore) => void;
 }) => {
   // undefined = viewing; a draft = editing.
@@ -124,6 +126,7 @@ export const createGeneralEditor = (props: {
       return !current || canSaveStore(current);
     },
     save,
+    loading: () => props.loading(),
     editable: () => props.store() !== undefined,
   };
 
