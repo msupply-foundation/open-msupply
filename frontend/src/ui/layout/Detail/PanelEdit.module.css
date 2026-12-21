@@ -1,0 +1,20 @@
+/* PanelActions and KeptTag (PanelEdit.tsx). */
+
+.actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: var(--space-2);
+  padding-block-start: var(--space-3);
+  border-block-start: 1px solid var(--color-divider);
+}
+
+.keptTag {
+  padding: var(--space-1) var(--space-2);
+  border-radius: var(--radius-sm);
+  /* Light enough that --secondary-text keeps 4.5:1 on it (WCAG 1.4.3). */
+  background: color-mix(in srgb, var(--secondary-main) 6%, transparent);
+  color: var(--secondary-text);
+  font-size: var(--text-xs);
+  font-weight: var(--weight-medium);
+  white-space: nowrap;
+}

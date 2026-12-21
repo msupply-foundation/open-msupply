@@ -305,6 +305,14 @@ impl<'a> ItemRowRepository<'a> {
         Ok(result)
     }
 
+    /// How many items, active or not, have the unit.
+    pub fn count_by_unit_id(&self, unit: &str) -> Result<i64, RepositoryError> {
+        Ok(item
+            .filter(unit_id.eq(unit))
+            .count()
+            .get_result(self.connection.lock().connection())?)
+    }
+
     pub fn check_exists_by_id(&self, item_id: &str) -> Result<bool, RepositoryError> {
         let exists: bool = diesel::select(diesel::dsl::exists(item.filter(id.eq(item_id))))
             .get_result(self.connection.lock().connection())?;

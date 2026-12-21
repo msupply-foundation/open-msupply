@@ -9,6 +9,7 @@ import {
 import { t } from '@/intl';
 import { Button } from '@/ui/elements/buttons/Button';
 import { PrinterIcon } from '@/ui/icons';
+import { viewReportsReason } from '../reportFiles/reportPermission';
 import {
   SelectReportModal,
   type SelectReportModalProps,
@@ -51,8 +52,11 @@ export const ExportPrintButton: Component<ExportPrintButtonProps> = props => {
         // Names the icon once it collapses; the reason's bubble stands in for
         // it while the button is disabled with one.
         title={t('button.export-or-print')}
-        disabled={local.disabled}
-        disabledReason={local.disabledReason}
+        // Without View reports every form is refused, so the trigger says so
+        // before the click (OMS-REG-RPT-12.6); the screen's own reason
+        // follows.
+        disabled={local.disabled || viewReportsReason() !== undefined}
+        disabledReason={viewReportsReason() ?? local.disabledReason}
         data-testid="export-or-print-button"
         onClick={() => setOpen(true)}
       >

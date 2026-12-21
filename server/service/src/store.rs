@@ -144,7 +144,7 @@ pub fn store_errors(
 }
 
 /// Whether `by` could log in to `saved` but not `row`, and has no other store to log in to.
-fn locks_out(
+pub(crate) fn locks_out(
     connection: &StorageConnection,
     by: &str,
     saved: &StoreRow,

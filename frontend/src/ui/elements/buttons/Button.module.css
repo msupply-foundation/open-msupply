@@ -7,11 +7,11 @@
  *
  * Four variants, tone mapped to palette tokens (variants are semantic, never
  * named after a colour — CLAUDE.md):
- *   primary   — filled action blue (--secondary-main); the one main action.
+ *   primary   — filled action blue (--secondary-fill); the one main action.
  *   secondary — outlined; supporting actions. Hover recolours edge + text.
- *   ghost     — text-only action blue (--secondary-main); inline/low-priority
+ *   ghost     — text-only action blue (--secondary-text); inline/low-priority
  *               (ui-standards: ghost is blue, matching primary's tone).
- *   danger    — filled brand orange (--primary-main → --primary-dark on hover),
+ *   danger    — filled brand orange (--primary-fill → --primary-fill-hover on hover),
  *               matching the standard's literal CSS. Per Carl (2026-07-21) this
  *               is a "be careful with this" accent, NOT a hard destructive
  *               error-red; it's the one orange-toned variant (so the one with a
@@ -214,7 +214,7 @@
 
 /* --- Variant tone at rest -------------------------------------------- */
 .button[data-variant='primary'] {
-  background: var(--secondary-main);
+  background: var(--secondary-fill);
   color: var(--primary-contrast);
   --ripple-color: color-mix(in srgb, var(--primary-contrast) 35%, transparent);
 }
@@ -228,12 +228,12 @@
 
 .button[data-variant='ghost'] {
   background: transparent;
-  color: var(--secondary-main);
+  color: var(--secondary-text);
   --ripple-color: color-mix(in srgb, var(--secondary-main) 22%, transparent);
 }
 
 .button[data-variant='danger'] {
-  background: var(--primary-main);
+  background: var(--primary-fill);
   color: var(--primary-contrast);
   --ripple-color: color-mix(in srgb, var(--primary-contrast) 35%, transparent);
 }
@@ -280,12 +280,12 @@
   /* Filled variants darken + lift on hover. box-shadow is painted outside the
      border box, so overflow:hidden (ripple clip) doesn't touch it. */
   .button[data-variant='primary']:hover:not(:disabled, [aria-disabled='true']) {
-    background: var(--secondary-dark);
+    background: var(--secondary-fill-hover);
     box-shadow: var(--shadow-2);
   }
 
   .button[data-variant='danger']:hover:not(:disabled, [aria-disabled='true']) {
-    background: var(--primary-dark);
+    background: var(--primary-fill-hover);
     box-shadow: var(--shadow-2);
   }
 
@@ -295,7 +295,7 @@
       [aria-disabled='true']
     ) {
     border-color: var(--secondary-main);
-    color: var(--secondary-main);
+    color: var(--secondary-text);
   }
 }
 
@@ -311,11 +311,11 @@
       :disabled,
       [aria-disabled='true']
     ) {
-    background: var(--secondary-dark);
+    background: var(--secondary-fill-hover);
   }
 
   .button[data-variant='danger']:active:not(:disabled, [aria-disabled='true']) {
-    background: var(--primary-dark);
+    background: var(--primary-fill-hover);
   }
 
   .button[data-variant='secondary']:active:not(
@@ -323,7 +323,7 @@
       [aria-disabled='true']
     ) {
     border-color: var(--secondary-main);
-    color: var(--secondary-main);
+    color: var(--secondary-text);
   }
 }
 

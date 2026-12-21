@@ -5,7 +5,7 @@ use crate::db_diesel::{
 };
 use crate::{
     ChangelogRepository, ChangelogSyncType, Delete, RepositoryError, RowActionType, SourceSiteId,
-    StorageConnection, Upsert,
+    StorageConnection, Upsert, trim, trim_spaces,
 };
 use diesel::prelude::*;
 use serde::{Deserialize, Serialize};
@@ -85,6 +85,30 @@ impl<'a> VVMStatusRowRepository<'a> {
         let result = vvm_status::table
             .filter(vvm_status::is_active.eq(true))
             .order(vvm_status::priority.asc())
+            .load(self.connection.lock().connection())?;
+        Ok(result)
+    }
+
+    /// Every VVM status, inactive ones too, by priority then code.
+    pub fn find_all(&self) -> Result<Vec<VVMStatusRow>, RepositoryError> {
+        let result = vvm_status::table
+            .order((
+                vvm_status::priority.asc(),
+                vvm_status::code.asc(),
+                vvm_status::id.asc(),
+            ))
+            .load(self.connection.lock().connection())?;
+        Ok(result)
+    }
+
+    /// VVM statuses whose code is `lookup_code`, whatever spaces surround it. Letter case counts.
+    pub fn find_by_trimmed_code(
+        &self,
+        lookup_code: &str,
+    ) -> Result<Vec<VVMStatusRow>, RepositoryError> {
+        let result = vvm_status::table
+            .filter(trim(vvm_status::code).eq(trim_spaces(lookup_code)))
+            .order(vvm_status::id.asc())
             .load(self.connection.lock().connection())?;
         Ok(result)
     }

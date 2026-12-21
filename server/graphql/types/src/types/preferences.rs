@@ -198,6 +198,14 @@ impl PreferencesNode {
         self.load_preference(&self.preferences.can_change_target_months_of_stock)
     }
 
+    pub async fn show_activity_in_internal_orders(&self) -> Result<bool> {
+        self.load_preference(&self.preferences.show_activity_in_internal_orders)
+    }
+
+    pub async fn show_forecasting_in_internal_orders(&self) -> Result<bool> {
+        self.load_preference(&self.preferences.show_forecasting_in_internal_orders)
+    }
+
     pub async fn external_inbound_shipment_lines_must_be_authorised(&self) -> Result<bool> {
         self.load_preference(
             &self
@@ -446,6 +454,8 @@ pub enum PreferenceKey {
     CanCreateInternalOrderFromARequisition,
     SelectDestinationStoreForAnInternalOrder,
     CanChangeTargetMonthsOfStock,
+    ShowActivityInInternalOrders,
+    ShowForecastingInInternalOrders,
     ExternalInboundShipmentLinesMustBeAuthorised,
     NumberOfMonthsToCheckForConsumptionWhenCalculatingOutOfStockProducts,
     NumberOfMonthsThresholdToShowLowStockAlertsForProducts,

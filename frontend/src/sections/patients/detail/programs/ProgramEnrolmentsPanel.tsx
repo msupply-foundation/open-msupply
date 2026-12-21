@@ -114,10 +114,11 @@ export const ProgramEnrolmentsPanel: Component<
       setConfig={tableConfig.setConfig}
       configIsDefault={tableConfig.isConfigDefault()}
       onSaveGlobalDefault={
-        tableConfig.canSaveGlobalDefault()
+        tableConfig.offerGlobalDefault()
           ? tableConfig.saveGlobalTableConfig
           : undefined
       }
+      saveGlobalDefaultReason={tableConfig.globalDefaultReason()}
     />
   );
 };

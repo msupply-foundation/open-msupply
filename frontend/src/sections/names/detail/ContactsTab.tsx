@@ -93,10 +93,11 @@ export const ContactsTab: Component<{ nameId: string }> = props => {
       setConfig={tableConfig.setConfig}
       configIsDefault={tableConfig.isConfigDefault()}
       onSaveGlobalDefault={
-        tableConfig.canSaveGlobalDefault()
+        tableConfig.offerGlobalDefault()
           ? tableConfig.saveGlobalTableConfig
           : undefined
       }
+      saveGlobalDefaultReason={tableConfig.globalDefaultReason()}
     />
   );
 };

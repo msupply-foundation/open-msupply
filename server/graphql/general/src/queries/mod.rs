@@ -34,6 +34,8 @@ pub mod activity_log;
 pub use self::activity_log::*;
 pub mod database_settings;
 pub use self::database_settings::*;
+pub mod ledger_discrepancies;
+pub use self::ledger_discrepancies::*;
 pub mod display_settings;
 pub mod initialisation_status;
 pub mod migration_status;

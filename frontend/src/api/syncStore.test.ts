@@ -27,7 +27,7 @@ const after = vi.hoisted(() => ({
   noSiteAccess: false,
   storeId: undefined as string | undefined,
   refetchStoreContext: vi.fn(),
-  refetchMasterLists: vi.fn(),
+  invalidateSharedCaches: vi.fn(),
 }));
 vi.mock('../auth/authContext', async () => {
   const { createSignal } = await import('solid-js');
@@ -43,8 +43,8 @@ vi.mock('../store/storeContext', () => ({
   refetchStoreContext: after.refetchStoreContext,
   currentStoreId: () => after.storeId,
 }));
-vi.mock('../domain/masterList/masterListResource', () => ({
-  masterListsResource: { refetch: after.refetchMasterLists },
+vi.mock('./sharedCaches', () => ({
+  invalidateSharedCaches: after.invalidateSharedCaches,
 }));
 vi.mock('../intl', () => ({ invalidateCustomTranslations: vi.fn() }));
 
@@ -71,7 +71,7 @@ beforeEach(() => {
   after.noSiteAccess = false;
   after.storeId = undefined;
   after.refetchStoreContext.mockReset();
-  after.refetchMasterLists.mockReset();
+  after.invalidateSharedCaches.mockReset();
 });
 afterEach(async () => {
   (await import('./syncStore')).stopSyncWatch();
@@ -159,7 +159,7 @@ describe('after a sync run completes', () => {
     await runSync();
     await vi.waitFor(() => {
       expect(after.refetchStoreContext).toHaveBeenCalledWith('s1');
-      expect(after.refetchMasterLists).toHaveBeenCalled();
+      expect(after.invalidateSharedCaches).toHaveBeenCalled();
     });
   });
 
@@ -170,6 +170,44 @@ describe('after a sync run completes', () => {
     await runSync();
     await Promise.resolve();
     expect(after.refetchStoreContext).not.toHaveBeenCalled();
-    expect(after.refetchMasterLists).not.toHaveBeenCalled();
+    await vi.dynamicImportSettled();
+    expect(after.invalidateSharedCaches).not.toHaveBeenCalled();
+  });
+
+  // OMS-REG-SYNC-03.31: what a run delivered shows without a reload — a
+  // reason added in mSupply reaches every Reason list (#2828).
+  it('refreshes the shared caches once per completed run, and only then', async () => {
+    const frame = (isSyncing: boolean) => ({
+      syncInfoUpdated: {
+        numberOfRecordsInPushQueue: 0,
+        isSyncPaused: false,
+        isMaintenanceMode: false,
+        isSyncApiPaused: false,
+        syncStatus: { isSyncing },
+      },
+    });
+    await load();
+    // The hook checks the user, then loads the cache list on demand; let both
+    // land before each assertion.
+    const send = async (isSyncing: boolean) => {
+      subs[0].onData(frame(isSyncing));
+      await vi.dynamicImportSettled();
+    };
+    subs[0].onEstablished?.();
+
+    await send(false);
+    expect(after.invalidateSharedCaches).not.toHaveBeenCalled();
+
+    await send(true);
+    await send(true);
+    expect(after.invalidateSharedCaches).not.toHaveBeenCalled();
+
+    await send(false);
+    await vi.waitFor(() =>
+      expect(after.invalidateSharedCaches).toHaveBeenCalledTimes(1)
+    );
+
+    await send(false);
+    expect(after.invalidateSharedCaches).toHaveBeenCalledTimes(1);
   });
 });

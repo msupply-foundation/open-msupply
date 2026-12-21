@@ -40,11 +40,33 @@
      raised card (5.7:1 with -light). */
   --secondary-text: var(--secondary-dark);
 
-  --error-main: #e63535;
+  /* The brand and action colours as FILLS under --primary-contrast text
+     (a primary or danger button, the central-server footer bar): one shade
+     down from -main, since white on the stock orange is 3.5:1 and on the
+     action blue 3.9:1, under AA's 4.5:1 (#3221). Light takes the -dark shades
+     (5.3:1 and 5.1:1); -hover steps one further for the hover state. The
+     -main colours stay for everything that carries no text: borders, icons,
+     tints, the logo. */
+  --primary-fill: #c43c11;
+  --primary-fill-hover: #b23100;
+  --secondary-fill: #3568d4;
+  --secondary-fill-hover: #1c52c5;
+  /* The brand orange as text on a surface (a selected tab, the current step of
+     a status strip): 4.5:1 on --bg-white and --header-bg in both themes, as
+     --secondary-text is for the action blue. Light takes -dark (5.3:1 on
+     white); dark takes -light. */
+  --primary-text: var(--primary-dark);
+
+  /* 5.4:1 on white, so an error message reads at AA (#3221); it was #e63535
+     (4.3:1). The login gradient keeps #e63535 as its decorative end stop. */
+  --error-main: #cc2929;
   --error-bg: #ffcdce;
   --color-warning: #f2a001; /* theme.ts cceStatus/invoiceLineStatus amber */
 
-  --gray-main: #8f90a6;
+  /* Muted ink (hints, placeholders, empty-state messages, the footer bar):
+     4.5:1 on --bg-white, --bg-drawer and --bg-toolbar (#3221 — it was
+     #8f90a6, 2.8:1 on the footer bar). */
+  --gray-main: #696b81;
   --gray-light: #c7c9d9;
   --gray-dark: #555770;
   --gray-pale: #cdf; /* #ccddff */
@@ -608,6 +630,11 @@
   --secondary-light: #7ba5f5;
   --secondary-dark: #4a7ce8;
   --secondary-text: var(--secondary-light);
+  --primary-fill: #b73600;
+  --primary-fill-hover: #a52200;
+  --secondary-fill: #3965bd;
+  --secondary-fill-hover: #2b56ac;
+  --primary-text: var(--primary-light);
 
   /* Feedback */
   --error-main: #ff5f5f;

@@ -156,3 +156,4 @@ Found while counting. The skill doesn't fix these.
 - `label.age-months-and_*` use a Latin comma: _{{count}} شهر, _.
 - Most plural sets copy one form into all six keys, e.g. `label.age-days_two` _{{count}}
   أيام_ (should be _يومان_), `label.items-selected_many` _{{count}} عناصر مختارة_.
+- `auth.no-store-assigned` renders "stores" as _مستودع_ (warehouse); every other store string uses _متجر_.

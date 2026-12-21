@@ -22,6 +22,15 @@ export interface InfoTooltipProps {
   placement?: PopoverPlacement;
   /** `data-testid` stamped on the trigger button (e2e/TESTIDS.md). */
   triggerTestId?: string;
+  /** Extra class on the trigger button, for a caller's sizing (DisabledReason). */
+  triggerClass?: string;
+  /**
+   * Id of an element that describes the trigger, for its `aria-describedby`.
+   * DisabledReason points it at the reason, so a keyboard user landing on the
+   * mark hears it: the bubble's own text is only `aria-controls`-linked, which
+   * screen readers don't read out.
+   */
+  describedBy?: string | undefined;
 }
 
 /*
@@ -42,8 +51,13 @@ export const InfoTooltip = (props: InfoTooltipProps) => (
       placement={props.placement ?? 'top'}
       trigger={<InfoIcon />}
       triggerLabel={props.label ?? t('label.more-information')}
-      triggerClass={styles.trigger}
+      triggerClass={
+        props.triggerClass
+          ? `${styles.trigger} ${props.triggerClass}`
+          : styles.trigger
+      }
       triggerTestId={props.triggerTestId}
+      triggerProps={{ 'aria-describedby': props.describedBy }}
       class={styles.panel}
     >
       <p class={styles.body}>{props.text}</p>

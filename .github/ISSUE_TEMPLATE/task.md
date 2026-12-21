@@ -1,6 +1,6 @@
 ---
 name: Task
-about: Work that isn't itself a change to the product, e.g. a test plan, tooling, CI, docs or an investigation
+about: Work that changes nothing in a build, so there is nothing for QA to check, e.g. a test plan, CI, docs or an investigation
 title: ""
 labels: ""
 type: task

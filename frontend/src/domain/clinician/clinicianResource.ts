@@ -19,8 +19,8 @@ export const clinicianName = (clinician: Clinician): string =>
 // re-fetches.
 export const cliniciansResource = createStoreScopedResource<Clinician>(
   currentStoreId,
-  async storeId => {
-    const result = await graphqlFetch(Clinicians, { storeId });
+  async (storeId, { background }) => {
+    const result = await graphqlFetch(Clinicians, { storeId }, { background });
     return result.kind === 'success' ? result.data.clinicians.nodes : undefined;
   }
 );

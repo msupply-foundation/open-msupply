@@ -1,0 +1,65 @@
+# Configure › Master data › Units — the central server's units (the unit an
+# item is counted in: tablet, vial, bottle). Every unit comes back, inactive
+# ones too: a unit is never deleted, only made inactive, so the list shows both.
+#
+# `storeId` is the entered store: it authorises the call (EDIT_CENTRAL_DATA in
+# that store) and scopes nothing.
+query centralUnits($storeId: String!) {
+  centralServer {
+    unit {
+      units(storeId: $storeId) {
+        totalCount
+        nodes {
+          id
+          name
+          description
+          index
+          isActive
+        }
+      }
+    }
+  }
+}
+
+# Add a unit. The id is client-supplied (a fresh uuid). A rejection is an
+# error object whose `__typename` names the rule it broke — the screen maps
+# that name to a message beside the field it concerns (unitEditor.ts).
+mutation insertCentralUnit($storeId: String!, $input: InsertCentralUnitInput!) {
+  centralServer {
+    unit {
+      insertUnit(storeId: $storeId, input: $input) {
+        __typename
+        ... on CentralUnitNode {
+          id
+        }
+        ... on InsertCentralUnitError {
+          error {
+            __typename
+            description
+          }
+        }
+      }
+    }
+  }
+}
+
+# Change a unit. A field left out keeps its saved value, so the same mutation
+# renames a unit, reorders it, or makes it inactive or active again.
+mutation updateCentralUnit($storeId: String!, $input: UpdateCentralUnitInput!) {
+  centralServer {
+    unit {
+      updateUnit(storeId: $storeId, input: $input) {
+        __typename
+        ... on CentralUnitNode {
+          id
+        }
+        ... on UpdateCentralUnitError {
+          error {
+            __typename
+            description
+          }
+        }
+      }
+    }
+  }
+}

@@ -1,40 +1,130 @@
-/* The line editor's panels (spec/internal-orders S4): the item's statistics
-   and (under the extended gate) its stock movements on the inline-start, the
-   edits at the inline-end, each on a recessed InsetPanel. The row itself is an
-   HStack (wrap, centred, `lg` gap); this only spaces it from the item above. */
-.panels {
+/* The line editor's panels (spec/internal-orders S4 › layout): the item's
+   statistics, the edits, the forecast (store preference) and the stock
+   movements (extended gate), each on a recessed InsetPanel. The frame is the
+   query container — the panels lay out by the room the dialog gives them, not
+   the viewport, so a phone, a portrait tablet and a desktop each get a set
+   layout:
+   - narrow: one column, in source order — statistics, edits, forecast,
+     movements — so Requested is the second thing on a phone, not the fourth;
+   - medium: two columns, statistics | edits over forecast | movements;
+   - wide: one row — statistics, movements, edits, forecast.
+   Source order is the narrow order, so focus order (Requested, then the
+   method select) is the same at every width: only the read-only movements
+   panel moves. Statistics and forecast columns cap at one form column, the
+   edits a step wider — its Requested row splits into a number box AND the
+   entry-mode select, and the select must not truncate its mode word. */
+.panelsFrame {
+  container: line-editor-panels / inline-size;
   margin-block-start: var(--space-3);
 }
 
-/* A statistics column, capped at one form column so each value stays next to
-   its label however wide the modal is. */
-.column {
-  flex: 1 1 14rem;
-  min-inline-size: 0;
-  max-inline-size: var(--measure-form-column);
+.panels {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  justify-content: center;
+  align-items: start;
+  gap: var(--space-6);
 }
 
-/* The edits panel caps a step wider: its Requested row splits into a number
-   box AND the entry-mode select at equal widths, and the select must not
-   truncate its mode word (spec S4). 28rem is the width a field row has in a
-   standard dialog. */
-.edits {
-  flex: 1 1 18rem;
+@container line-editor-panels (min-width: 36rem) {
+  .panels {
+    grid-template-columns:
+      minmax(0, var(--measure-form-column))
+      minmax(0, 28rem);
+  }
+}
+
+/* A row of three: statistics and one of movements / forecast beside the
+   edits. */
+@container line-editor-panels (min-width: 54rem) {
+  .panels[data-layout='movements'] {
+    grid-template-areas: 'stats movements edits';
+    grid-template-columns:
+      minmax(0, var(--measure-form-column))
+      minmax(0, var(--measure-form-column))
+      minmax(0, 28rem);
+  }
+
+  .panels[data-layout='forecast'] {
+    grid-template-areas: 'stats edits forecast';
+    grid-template-columns:
+      minmax(0, var(--measure-form-column))
+      minmax(0, 28rem)
+      minmax(0, var(--measure-form-column));
+  }
+
+  .panels[data-layout='movements'] > .stats,
+  .panels[data-layout='forecast'] > .stats {
+    grid-area: stats;
+  }
+
+  .panels[data-layout='movements'] > .movements {
+    grid-area: movements;
+  }
+
+  .panels[data-layout='movements'] > .edits,
+  .panels[data-layout='forecast'] > .edits {
+    grid-area: edits;
+  }
+
+  .panels[data-layout='forecast'] > .forecast {
+    grid-area: forecast;
+  }
+}
+
+/* A row of four — the extended order with its forecast shown. The columns
+   shrink below their caps together to fit the wide card. */
+@container line-editor-panels (min-width: 70rem) {
+  .panels[data-layout='all'] {
+    grid-template-areas: 'stats movements edits forecast';
+    grid-template-columns:
+      minmax(0, var(--measure-form-column))
+      minmax(0, var(--measure-form-column))
+      minmax(0, 28rem)
+      minmax(0, var(--measure-form-column));
+    gap: var(--space-4);
+  }
+
+  .panels[data-layout='all'] > .stats {
+    grid-area: stats;
+  }
+
+  .panels[data-layout='all'] > .movements {
+    grid-area: movements;
+  }
+
+  .panels[data-layout='all'] > .edits {
+    grid-area: edits;
+  }
+
+  .panels[data-layout='all'] > .forecast {
+    grid-area: forecast;
+  }
+}
+
+/* Each panel's own grid cell; the class only names it for the layouts above. */
+.stats,
+.movements,
+.edits,
+.forecast {
   min-inline-size: 0;
-  max-inline-size: 28rem;
 }
 
 /* Every statistics value sits right-aligned at the row's end. */
+/* The figure and its measure word stay on one line: the label takes the
+   row's free space (FieldRow labelWidth="fill"), so it is the label that
+   wraps when the panel is narrow, never "months" away from its number. */
 .statValue {
   display: block;
   text-align: end;
-  inline-size: 100%;
+  white-space: nowrap;
 }
 
 /* The other-measure dose caption beneath a statistics value (OMS-REG-REPL-04.75) —
    muted, right-aligned like the value above it. */
 .statCaption {
   display: block;
+  white-space: normal;
   color: var(--text-secondary);
   font-size: var(--text-sm);
 }
@@ -90,11 +180,22 @@
   flex-shrink: 0;
 }
 
-/* "Additional charts" — a card accordion, its trigger a chart icon and one
-   line of text, its body the breakdown and stock evolution centred in a
-   column. */
+/* "Forecast calculation" and "Additional charts" — card accordions, each
+   trigger an icon and one line of text. The calculation's body is the
+   forecast's working, capped like the breakdown chart; the charts' body the
+   breakdown and stock evolution centred in a column. */
 .additionalCharts {
   flex-shrink: 0;
+}
+
+.forecastCalculationBody {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  inline-size: 100%;
+  max-inline-size: 56rem;
+  margin-inline: auto;
+  padding-block: var(--space-2);
 }
 
 .additionalChartsTrigger {
@@ -157,5 +258,12 @@
 .caption {
   text-align: end;
   color: var(--text-secondary);
+  font-size: var(--text-sm);
+}
+
+/* "How is this calculated?" — under the forecast panel's figures, at the
+   row's end like them. */
+.calculationLink {
+  text-align: end;
   font-size: var(--text-sm);
 }

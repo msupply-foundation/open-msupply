@@ -162,6 +162,10 @@ describe('fidelity: the example theme reproduces tokens.css', () => {
     '--primary-dark',
     '--secondary-light',
     '--secondary-dark',
+    '--primary-fill',
+    '--primary-fill-hover',
+    '--secondary-fill',
+    '--secondary-fill-hover',
   ]);
   const tolerance = (token: string) => (HUE_LADDER.has(token) ? 9 : 5);
 
@@ -223,6 +227,9 @@ describe('partial themes only touch what they mention', () => {
       '--login-hero-text',
       '--primary-contrast',
       '--primary-dark',
+      // The fills under white text (#3221) step down from the brand too.
+      '--primary-fill',
+      '--primary-fill-hover',
       '--primary-light',
       '--primary-main',
     ]);

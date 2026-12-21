@@ -1,6 +1,7 @@
 use super::{StorageConnection, item_link, item_row::item};
 use crate::{
     ChangelogRepository, ChangelogSyncType, RepositoryError, RowActionType, SourceSiteId, Upsert,
+    trim, trim_spaces,
 };
 
 use diesel::prelude::*;
@@ -69,6 +70,14 @@ impl<'a> WarningRowRepository<'a> {
     pub fn find_many_by_id(&self, ids: &[String]) -> Result<Vec<WarningRow>, RepositoryError> {
         Ok(warning::table
             .filter(warning::id.eq_any(ids))
+            .load(self.connection.lock().connection())?)
+    }
+
+    /// Letter case counts; spaces around either code don't.
+    pub fn find_by_trimmed_code(&self, code: &str) -> Result<Vec<WarningRow>, RepositoryError> {
+        Ok(warning::table
+            .filter(trim(warning::code).eq(trim_spaces(code)))
+            .order(warning::id.asc())
             .load(self.connection.lock().connection())?)
     }
 

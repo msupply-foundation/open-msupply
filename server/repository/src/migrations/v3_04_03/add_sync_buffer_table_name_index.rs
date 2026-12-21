@@ -86,10 +86,8 @@ mod tests {
         };
         // Test databases run 3.3.4 on the way to 3.4.2, so undo its fragment to get a
         // database that never ran it
-        run(
-            "DROP INDEX index_sync_buffer_table_name; \
-             DELETE FROM migration_fragment_log WHERE version_and_identifier = '3.3.4-add_sync_buffer_table_name_index';",
-        );
+        run("DROP INDEX index_sync_buffer_table_name; \
+             DELETE FROM migration_fragment_log WHERE version_and_identifier = '3.3.4-add_sync_buffer_table_name_index';");
 
         migrate(
             &connection,

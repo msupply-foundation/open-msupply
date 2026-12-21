@@ -150,8 +150,12 @@ mod tests {
     use crate::test_helpers::save_checked;
     use chrono::NaiveDate;
     use repository::{
-        PurchaseOrderRow, PurchaseOrderRowRepository,
-        mock::{MockDataInserts, mock_purchase_order_a},
+        PurchaseOrderRow, PurchaseOrderRowRepository, TenderLineRowRepository, TenderQuoteRow,
+        TenderQuoteRowRepository, TenderRowRepository, TenderSupplierRowRepository,
+        mock::{
+            MockDataInserts, mock_purchase_order_a, mock_store_b_tender, mock_store_b_tender_line,
+            mock_store_b_tender_quote, mock_store_b_tender_supplier,
+        },
         test_db::setup_all,
     };
 
@@ -352,6 +356,46 @@ mod tests {
         );
         // Its other columns can still change.
         save(&connection, &currency("usd", "USD", true, true), today()).unwrap();
+    }
+
+    /// A tender's evaluation converts a quote in the home currency at 1, so a quote counts too.
+    #[actix_rt::test]
+    async fn a_home_currency_a_tender_quote_is_in_stays_the_home_currency() {
+        let (_, connection, _, _) = setup_all(
+            "upsert_currency_home_in_tender_quote",
+            MockDataInserts::none()
+                .names()
+                .stores()
+                .units()
+                .items()
+                .user_accounts(),
+        )
+        .await;
+        let usd = currency("usd", "USD", true, true);
+        save(&connection, &usd, today()).unwrap();
+        TenderRowRepository::new(&connection)
+            .upsert_one(&mock_store_b_tender())
+            .unwrap();
+        TenderLineRowRepository::new(&connection)
+            .upsert_one(&mock_store_b_tender_line())
+            .unwrap();
+        TenderSupplierRowRepository::new(&connection)
+            .upsert_one(&mock_store_b_tender_supplier())
+            .unwrap();
+        TenderQuoteRowRepository::new(&connection)
+            .upsert_one(&TenderQuoteRow {
+                currency_id: "usd".to_string(),
+                ..mock_store_b_tender_quote()
+            })
+            .unwrap();
+
+        save(&connection, &currency("nzd", "NZD", true, true), today()).unwrap();
+        assert_eq!(
+            save(&connection, &currency("usd", "USD", false, true), today()),
+            Err(vec![UpsertCurrencyError::HomeCurrencyInUse(
+                CurrencyUser::TenderQuote
+            )])
+        );
     }
 
     #[actix_rt::test]

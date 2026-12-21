@@ -1003,7 +1003,7 @@ export type AnyContribution = {
  * The host's upper menu sections, as published placement targets — a plugin
  * page or nav section MAY place itself against (or, for a page, inside) one of
  * these ids (a section's id is its root path; Home's, whose path is empty, is
- * `'home'`). The pinned lower cluster (Catalogue, Manage, Settings, Help) is
+ * `'home'`). The pinned lower cluster (Catalogue, Configure, Help) is
  * not a target: plugin entries live in the upper list. A host-side test keeps
  * this list identical to the real menu, so it can never drift.
  */
@@ -1014,7 +1014,7 @@ export const HOST_NAV_SECTION_IDS = [
   'distribution',
   'dispensary',
   'cold-chain',
-  'programs',
+  // 'programs' left the menu for Configure (#3326).
   'reports',
 ] as const;
 

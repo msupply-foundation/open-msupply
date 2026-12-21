@@ -1,8 +1,14 @@
 use super::StorageConnection;
 
 use crate::{
-    ChangelogRepository, ChangelogSyncType, Delete, RowActionType, SourceSiteId, StringFilter,
-    Upsert, lower, repository_error::RepositoryError, trim, trim_spaces,
+    ChangelogRepository, ChangelogSyncType, DBType, Delete, EqualFilter, Pagination, RowActionType,
+    Sort, SourceSiteId, StringFilter, Upsert,
+    db_diesel::user_store_join_row::user_store_join,
+    diesel_extensions::OrderByExtensions,
+    diesel_macros::{apply_equal_filter, apply_string_filter, apply_string_or_filter},
+    lower,
+    repository_error::RepositoryError,
+    trim, trim_spaces,
 };
 
 use chrono::NaiveDateTime;
@@ -259,6 +265,106 @@ impl<'a> UserAccountRowRepository<'a> {
         )?;
         ChangelogRepository::new(self.connection).insert(&changelog)?;
         Ok(result)
+    }
+}
+
+/// Narrows user accounts, for a page of them.
+#[derive(Clone, Default)]
+pub struct UserAccountFilter {
+    pub id: Option<EqualFilter<String>>,
+    /// The username, first name or last name.
+    pub username_or_name: Option<StringFilter>,
+    pub is_active: Option<bool>,
+    pub is_deleted: Option<bool>,
+    /// Users with a store join to one of these stores, so they can log in to it.
+    pub store_id: Option<EqualFilter<String>>,
+}
+
+#[derive(PartialEq, Debug)]
+pub enum UserAccountSortField {
+    Username,
+    /// Last name, then first name, then username.
+    Name,
+}
+
+pub type UserAccountSort = Sort<UserAccountSortField>;
+
+type BoxedUserAccountQuery = user_account::BoxedQuery<'static, DBType>;
+
+fn create_filtered_user_account_query(filter: UserAccountFilter) -> BoxedUserAccountQuery {
+    let UserAccountFilter {
+        id,
+        username_or_name,
+        is_active,
+        is_deleted,
+        store_id,
+    } = filter;
+    let mut query = user_account::table.into_boxed();
+
+    // OR filters before AND filters, so the ANDs apply to the whole OR.
+    if username_or_name.is_some() {
+        apply_string_filter!(query, username_or_name.clone(), user_account::username);
+        apply_string_or_filter!(query, username_or_name.clone(), user_account::first_name);
+        apply_string_or_filter!(query, username_or_name, user_account::last_name);
+    }
+    apply_equal_filter!(query, id, user_account::id);
+    if let Some(is_active) = is_active {
+        query = query.filter(user_account::is_active.eq(is_active));
+    }
+    match is_deleted {
+        Some(true) => query = query.filter(user_account::deleted_datetime.is_not_null()),
+        Some(false) => query = query.filter(user_account::deleted_datetime.is_null()),
+        None => {}
+    }
+    if store_id.is_some() {
+        let mut joins = user_store_join::table.into_boxed::<DBType>();
+        apply_equal_filter!(joins, store_id, user_store_join::store_id);
+        query = query.filter(user_account::id.eq_any(joins.select(user_store_join::user_id)));
+    }
+    query
+}
+
+impl<'a> UserAccountRowRepository<'a> {
+    pub fn count(&self, filter: UserAccountFilter) -> Result<i64, RepositoryError> {
+        Ok(create_filtered_user_account_query(filter)
+            .count()
+            .get_result(self.connection.lock().connection())?)
+    }
+
+    /// By username in any letter case unless `sort` says otherwise, then by id, so a page never
+    /// shuffles.
+    pub fn query(
+        &self,
+        pagination: Pagination,
+        filter: UserAccountFilter,
+        sort: Option<UserAccountSort>,
+    ) -> Result<Vec<UserAccountRow>, RepositoryError> {
+        let mut query = create_filtered_user_account_query(filter);
+        let (key, desc) = match sort {
+            Some(sort) => (sort.key, sort.desc.unwrap_or(false)),
+            None => (UserAccountSortField::Username, false),
+        };
+        query = match (key, desc) {
+            (UserAccountSortField::Username, false) => {
+                query.order(user_account::username.asc_no_case())
+            }
+            (UserAccountSortField::Username, true) => {
+                query.order(user_account::username.desc_no_case())
+            }
+            (UserAccountSortField::Name, false) => query
+                .order(user_account::last_name.asc_no_case())
+                .then_order_by(user_account::first_name.asc_no_case())
+                .then_order_by(user_account::username.asc_no_case()),
+            (UserAccountSortField::Name, true) => query
+                .order(user_account::last_name.desc_no_case())
+                .then_order_by(user_account::first_name.desc_no_case())
+                .then_order_by(user_account::username.desc_no_case()),
+        };
+        Ok(query
+            .then_order_by(user_account::id.asc())
+            .offset(pagination.offset as i64)
+            .limit(pagination.limit as i64)
+            .load(self.connection.lock().connection())?)
     }
 }
 

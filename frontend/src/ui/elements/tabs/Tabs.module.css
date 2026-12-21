@@ -109,7 +109,7 @@
 }
 
 .trigger[data-selected] {
-  color: var(--primary-main);
+  color: var(--primary-text);
   font-weight: var(--weight-bold);
 }
 

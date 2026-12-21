@@ -544,6 +544,12 @@ impl GeneralQueries {
         database_settings(ctx)
     }
 
+    /// Ids of the stock lines on this site's active stores whose ledger doesn't match their
+    /// stock on hand.
+    pub async fn stock_line_ledger_discrepancies(&self, ctx: &Context<'_>) -> Result<Vec<String>> {
+        stock_line_ledger_discrepancies(ctx)
+    }
+
     /// Generates new supplier return lines in memory, based on either stock line ids, or an item id.
     /// Optionally includes existing supplier return lines for a specific item in a return.
     /// Provides an friendly shape to edit these lines before calling the insert/update mutations.
