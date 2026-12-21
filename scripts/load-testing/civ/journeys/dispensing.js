@@ -93,6 +93,8 @@ function addPrescriptionLine(invoiceId) {
     ['itemsWithStock', itemsVars(s, null)],
   ]);
   const draft = (edit && edit.draftStockOutLines && edit.draftStockOutLines.draftLines) || [];
+  // By batch, not by object: k6 gives a fresh copy of an element each time an array is read, so
+  // `l === use` never matches.
   const use = draft.find(l => (l.availablePacks || 0) >= PACKS && !l.stockLineOnHold);
   if (!use) {
     metrics.stockUnavailable.add(1, { journey: 'dispense' });
@@ -104,7 +106,7 @@ function addPrescriptionLine(invoiceId) {
     input: {
       invoiceId,
       itemId: item.id,
-      lines: draft.map(l => ({ id: l.id || uuidv7(), stockLineId: l.stockLineId, numberOfPacks: l === use ? PACKS : 0 })),
+      lines: draft.map(l => ({ id: l.id || uuidv7(), stockLineId: l.stockLineId, numberOfPacks: l.stockLineId === use.stockLineId ? PACKS : 0 })),
     },
   });
   gql('prescriptionDetail', { storeId: s, id: invoiceId });
