@@ -57,7 +57,7 @@ export interface SyncStatusProps {
    * The user can't start a sync (on a central server, only a server admin can:
    * issue #3352), so the status line opens the sync modal instead, which says
    * why. It does so even mid-run, and is named "Sync details" rather than
-   * "Sync now" (OMS-REG-FTR-03.29).
+   * "Sync now" (OMS-REG-FTR-03.30).
    */
   opensDetails?: boolean;
   /**

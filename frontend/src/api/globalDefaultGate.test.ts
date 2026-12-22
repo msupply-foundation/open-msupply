@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { globalDefaultGate } from './globalDefaultGate';
 
 // Save as default for all stores (ui-standards › tables;
-// OMS-REG-IMM-01.81).
+// OMS-REG-IMM-01.83).
 describe('Save as default for all stores', () => {
   const REASON = "You don't have permission to edit central data";
 

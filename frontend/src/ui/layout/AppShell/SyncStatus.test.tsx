@@ -55,7 +55,7 @@ describe('SyncStatus line', () => {
     expect(busy.line.getAttribute('aria-disabled')).toBe('true');
   });
 
-  // OMS-REG-FTR-03.29
+  // OMS-REG-FTR-03.30
   it('opens the sync modal for a user who can’t sync, even mid-run', () => {
     for (const syncing of [false, true]) {
       const { line, onSync, onDetails } = render({

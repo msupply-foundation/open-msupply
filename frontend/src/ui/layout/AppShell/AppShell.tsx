@@ -75,7 +75,7 @@ export interface AppShellProps {
   onSyncNow?: () => void;
   /**
    * The user can't start a sync, so the status line opens the sync modal
-   * instead of calling `onSyncNow` (issue #3352, OMS-REG-FTR-03.29).
+   * instead of calling `onSyncNow` (issue #3352, OMS-REG-FTR-03.30).
    */
   syncLineOpensDetails?: boolean;
   /**

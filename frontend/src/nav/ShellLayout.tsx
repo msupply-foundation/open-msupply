@@ -337,7 +337,7 @@ export const ShellLayout: Component<RouteSectionProps> = props => {
         onSyncNow={syncAvailable() ? syncNow : undefined}
         /* On a central server only a server admin can start a sync (issue
            #3352). For anyone else the status line opens the modal, which says
-           why, rather than doing nothing (OMS-REG-FTR-03.29). */
+           why, rather than doing nothing (OMS-REG-FTR-03.30). */
         syncLineOpensDetails={!canTriggerSync()}
         onSyncDetails={openSync}
         storeName={storeName()}

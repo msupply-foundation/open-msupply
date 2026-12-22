@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { saveDefaultControl } from './saveDefaultControl';
 
-// OMS-REG-IMM-01.81 (ui-standards/tables.md § Save as default): the e2e suite
+// OMS-REG-IMM-01.83 (ui-standards/tables.md § Save as default): the e2e suite
 // checks the rendered control; this pins the rule behind it.
 describe('saveDefaultControl', () => {
   it('is disabled with its reason when there is one', () => {
