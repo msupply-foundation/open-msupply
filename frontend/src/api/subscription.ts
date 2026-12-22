@@ -4,7 +4,12 @@
 // Minimal graphql-transport-ws client. Spec (Initialization Logic): we first
 // try the subscription; any failure calls onFailure exactly once so the caller
 // can fall back to polling.
-import type { TypedDocument } from './graphql';
+import {
+  isUnauthenticated,
+  type GraphqlErrorItem,
+  type TypedDocument,
+} from './graphql';
+import { reportUnauthenticated } from '../auth/authContext';
 import {
   GRAPHQL_WS_PATH,
   SUBSCRIPTION_PING_INTERVAL_MS,
@@ -16,9 +21,9 @@ type Handlers<TResult> = {
   onFailure: () => void;
   /**
    * The server acknowledged the connection and the subscribe frame was sent —
-   * the live channel is up. Fires before any data: the server only pushes on
-   * change, so a quiet subscription may deliver nothing for a long time and
-   * callers must not treat "no data yet" as "not connected".
+   * the live channel is up. Fires before any data: a quiet subscription may
+   * deliver nothing for a long time (the server pushes on change), so callers
+   * must not treat "no data yet" as "not connected".
    */
   onEstablished?: () => void;
 };
@@ -96,7 +101,10 @@ export function subscribe<TResult, TVariables>(
     // A pong timeout fails the channel without closing the socket (that is the
     // caller's dispose), so frames can still land after it.
     if (failed || disposed) return;
-    let message: { type?: string; payload?: { data?: unknown } };
+    let message: {
+      type?: string;
+      payload?: { data?: unknown; errors?: GraphqlErrorItem[] };
+    };
     try {
       message = JSON.parse(String(event.data)) as typeof message;
     } catch {
@@ -115,6 +123,16 @@ export function subscribe<TResult, TVariables>(
         handlers.onEstablished?.();
         break;
       case 'next':
+        // Spec (Unexpected logout): a subscribe the server refuses arrives as
+        // a `next` frame carrying the errors, then `complete`. An expired
+        // session (after a server restart, say) raises the re-login modal
+        // here, as a refused query does; nothing else would ask until the
+        // next read, a minute away on an idle page.
+        if (
+          message.payload?.errors &&
+          isUnauthenticated(message.payload.errors)
+        )
+          reportUnauthenticated();
         if (message.payload?.data != null)
           handlers.onData(message.payload.data as TResult);
         break;

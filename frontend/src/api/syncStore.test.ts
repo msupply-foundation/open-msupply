@@ -19,7 +19,8 @@ vi.mock('./subscription', () => ({
     return () => {};
   },
 }));
-// The catch-up read on each established channel; inert here.
+// The status read (the fallback while the channel is down); fails here unless a
+// test says otherwise.
 vi.mock('./graphql', () => ({
   graphqlFetch: vi.fn(async () => ({ kind: 'unexpectedError' })),
 }));
@@ -140,6 +141,141 @@ describe('live channel reconnect', () => {
     // The pending backoff timer was cancelled, not left to open a second one.
     vi.advanceTimersByTime(60_000);
     expect(subs).toHaveLength(3);
+  });
+});
+
+// The status reads at session start and on each established channel
+// (spec/sync-modal/contract.md § Channel heartbeat; #3299). A page load used to
+// read twice: once for the sync cell as it appeared, and once for the channel
+// a few ms later. Now the subscription's first frame carries the status, so a
+// channel that comes up needs no read at all; one is made only when the
+// channel is slow or fails.
+describe('status reads at session start', () => {
+  // The subscription's first frame: the status as it stands.
+  const firstFrame = {
+    syncInfoUpdated: {
+      syncStatus: null,
+      numberOfRecordsInPushQueue: 0,
+      isSyncPaused: false,
+      isMaintenanceMode: false,
+      isSyncApiPaused: false,
+    },
+  };
+  const statusReads = async () => {
+    const { graphqlFetch } = await import('./graphql');
+    const fetch = vi.mocked(graphqlFetch);
+    fetch.mockClear();
+    return fetch;
+  };
+
+  it('makes no read on a page load whose channel comes up in time', async () => {
+    const fetch = await statusReads();
+    await load();
+    vi.advanceTimersByTime(50);
+    subs[0].onEstablished?.();
+    vi.advanceTimersByTime(60_000);
+    expect(fetch).not.toHaveBeenCalled();
+  });
+
+  it('reads without the channel when it is slow, and not again once it is up', async () => {
+    const fetch = await statusReads();
+    await load();
+    vi.advanceTimersByTime(999);
+    expect(fetch).not.toHaveBeenCalled();
+    vi.advanceTimersByTime(1);
+    expect(fetch).toHaveBeenCalledTimes(1);
+    // The channel's first frame catches any change since.
+    subs[0].onEstablished?.();
+    expect(fetch).toHaveBeenCalledTimes(1);
+  });
+
+  it('reads at once when the channel fails before it is up', async () => {
+    const fetch = await statusReads();
+    await load();
+    subs[0].onFailure();
+    expect(fetch).toHaveBeenCalledTimes(1);
+    // Not a second time when the wait runs out, nor when it reconnects.
+    vi.advanceTimersByTime(1_000);
+    subs[1].onEstablished?.();
+    expect(fetch).toHaveBeenCalledTimes(1);
+  });
+
+  it('makes no read on a reconnect: the first frame catches up', async () => {
+    const fetch = await statusReads();
+    await load();
+    subs[0].onEstablished?.();
+    subs[0].onData(firstFrame);
+    subs[0].onFailure();
+    vi.advanceTimersByTime(1_000);
+    subs[1].onEstablished?.();
+    subs[1].onFailure();
+    vi.advanceTimersByTime(2_000);
+    subs[2].onEstablished?.();
+    expect(fetch).not.toHaveBeenCalled();
+  });
+
+  // Accepted, then lost before the first frame (a flaky link, or a subscribe
+  // the server refuses): nothing has brought the status, so it is read at once
+  // rather than at the cell's next minutely tick.
+  it('reads at once when the channel fails after it is up but before its first frame', async () => {
+    const fetch = await statusReads();
+    await load();
+    subs[0].onEstablished?.();
+    vi.advanceTimersByTime(1_000);
+    expect(fetch).not.toHaveBeenCalled();
+    subs[0].onFailure();
+    expect(fetch).toHaveBeenCalledTimes(1);
+    // Once only: not again as it keeps failing.
+    vi.advanceTimersByTime(1_000);
+    subs[1].onEstablished?.();
+    subs[1].onFailure();
+    expect(fetch).toHaveBeenCalledTimes(1);
+  });
+
+  // The sync cell retries its read until the server has answered (#3299). A
+  // standalone central server never syncs, so its answer is "no status" — and
+  // that must count, or every tab would ask it every minute.
+  it('counts a first frame with no status as an answer, and a new watch starts unanswered', async () => {
+    const { syncStatusAnswered, syncStatus, startSyncWatch, stopSyncWatch } =
+      await load();
+    subs[0].onEstablished?.();
+    expect(syncStatusAnswered()).toBe(false);
+    subs[0].onData(firstFrame);
+    expect(syncStatusAnswered()).toBe(true);
+    expect(syncStatus()).toBeUndefined();
+    stopSyncWatch();
+    startSyncWatch();
+    expect(syncStatusAnswered()).toBe(false);
+  });
+
+  it('counts a successful read with no status as an answer, but not a failed one', async () => {
+    const fetch = await statusReads();
+    const { syncStatusAnswered, pollSyncStatus } = await load();
+    await pollSyncStatus();
+    expect(syncStatusAnswered()).toBe(false);
+    fetch.mockResolvedValueOnce({
+      kind: 'success',
+      data: {
+        latestSyncStatus: null,
+        numberOfRecordsInPushQueue: 0,
+        isSyncPaused: false,
+        isMaintenanceMode: false,
+        isSyncApiPaused: false,
+      },
+    } as never);
+    await pollSyncStatus();
+    expect(syncStatusAnswered()).toBe(true);
+  });
+
+  it('does not read after logout, and the next session reads first again', async () => {
+    const fetch = await statusReads();
+    const { startSyncWatch, stopSyncWatch } = await load();
+    stopSyncWatch();
+    vi.advanceTimersByTime(60_000);
+    expect(fetch).not.toHaveBeenCalled();
+    startSyncWatch();
+    vi.advanceTimersByTime(1_000);
+    expect(fetch).toHaveBeenCalledTimes(1);
   });
 });
 

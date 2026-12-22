@@ -63,10 +63,11 @@ const isSameLocalDay = (a: Date, b: Date): boolean =>
  *
  * Reads the shared substrate store for status/count/liveness and adds only its
  * two residual obligations (SYNC-03.22): one immediate poll on open when NO
- * status is cached (the subscription sends no initial frame), and the fast
- * fallback poll while open AND the live channel is down. The live channel, its
- * transport-ack liveness, reconnection, poll supersession, the fire-and-forget
- * trigger, and the post-run app refresh all live in the substrate.
+ * status is cached (the channel may be down, or its first frame skipped), and
+ * the fast fallback poll while open AND the live channel is down. The live
+ * channel, its transport-ack liveness, reconnection, poll supersession, the
+ * fire-and-forget trigger, and the post-run app refresh all live in the
+ * substrate.
  */
 export const SyncModal: Component<{
   open: boolean;
@@ -89,9 +90,9 @@ export const SyncModal: Component<{
       maintenanceMode()
     );
 
-  // SYNC-03.22: fetch once on open when nothing is cached (no initial
-  // subscription frame — contract.md § Records to push). Fires exactly once per
-  // open while uncached; a landed status flips the guard.
+  // SYNC-03.22: fetch once on open when nothing is cached (the channel may be
+  // down, or its first frame skipped — contract.md § Records to push). Fires
+  // exactly once per open while uncached; a landed status flips the guard.
   createEffect(() => {
     if (props.open && syncStatus() == null) void pollSyncStatus();
   });

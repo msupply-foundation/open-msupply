@@ -39,9 +39,15 @@ const [maintenanceMode, setMaintenanceMode] = createSignal(false);
 // Central's sync API pause (central only; always false on a remote), carried
 // and re-emitted the same way.
 const [syncApiPaused, setSyncApiPaused] = createSignal(false);
+// Whether the server has answered with a status this session — a live frame or
+// a successful read — even an answer of "none": a standalone central server
+// never syncs, so it has no status to give. The sync cell retries its read
+// until then, and must stop once the answer is in, status or not (#3299).
+const [syncStatusAnswered, setSyncStatusAnswered] = createSignal(false);
 
 export {
   syncStatus,
+  syncStatusAnswered,
   pushQueueCount,
   liveConnected,
   syncPaused,
@@ -58,8 +64,8 @@ const RECONNECT_MAX_MS = 30_000;
 // A connection must stay up this long before its failure restarts the backoff.
 // The acknowledgement alone proves nothing: a subscription the server refuses
 // (an expired session) is acknowledged and then completed a few ms later, so
-// resetting at the acknowledgement would retry — and re-read the status — every
-// second until the user signs back in.
+// resetting at the acknowledgement would retry every second until the user
+// signs back in.
 const RECONNECT_STABLE_MS = 10_000;
 
 // Whether the watch is running — from the shell's mount (a session exists) to
@@ -73,6 +79,23 @@ let reconnectDelay = RECONNECT_BASE_MS;
 let establishedAt: number | undefined;
 let wasSyncing = false;
 let disposeReconnectTriggers: (() => void) | undefined;
+
+// The session's first status (#3299). The subscription's first frame is the
+// status as it stands — the server starts listening for changes before reading
+// it, so nothing changed in between is missed — and needs no read of ours on
+// connect or reconnect. A read while the channel connects would only repeat it.
+// So the first status waits for the channel, but no longer than this: if the
+// channel is slow or refused, the status is read without it.
+const FIRST_READ_WAIT_MS = 1_000;
+let firstReadTimer: number | undefined;
+let firstReadDone = false;
+const firstRead = () => {
+  if (firstReadTimer != null) clearTimeout(firstReadTimer);
+  firstReadTimer = undefined;
+  if (firstReadDone || !watching()) return;
+  firstReadDone = true;
+  void pollSyncStatus();
+};
 
 // Spec (sync-modal › After a run completes; SYNC-03.31): when a run observed
 // while the app is open completes, re-read the session user (store list), the
@@ -111,6 +134,7 @@ const onRunCompleted = async () => {
 };
 
 const handleStatus = (status: SyncStatusFragment | null | undefined) => {
+  setSyncStatusAnswered(true);
   if (status == null) return;
   setSyncStatus(status);
   if (wasSyncing && !status.isSyncing) void onRunCompleted();
@@ -122,20 +146,27 @@ const connect = () => {
   if (!watching()) return;
   disposeSubscription = subscribe(SyncInfoUpdated, undefined, {
     // The transport acknowledgement proves the channel — NOT the first
-    // delivery: the server only pushes on change, so a healthy subscription
-    // on a quiet site delivers nothing, and consumers must stop their
-    // fallback polling as soon as the channel is up (the sync modal would
-    // otherwise poll for its whole lifetime).
+    // delivery: the server skips the first frame if it can't read the status,
+    // and after it pushes only on change, so a healthy subscription on a
+    // quiet site can deliver nothing for a long time. Consumers must stop
+    // their fallback polling as soon as the channel is up (the sync modal
+    // would otherwise poll for its whole lifetime).
     onEstablished: () => {
       establishedAt = Date.now();
       setLiveConnected(true);
-      // The stream sends no initial frame, so whatever changed while the
-      // channel was down — a run that started or finished, records queued —
-      // would otherwise stay unseen until the next change. One read catches
-      // up (dropped if a live frame lands first).
-      void pollSyncStatus();
+      // The subscription's first frame carries the status as it stands, so
+      // no read here: on a page load it is the session's first status, and
+      // after a reconnect it catches up on whatever changed while the channel
+      // was down. If the server can't read the status for it, the frame is
+      // skipped: at session start the sync cell's minutely read covers it;
+      // after a reconnect the status shown stays until the next change. The
+      // wait for a read stops here, but the first read is only done once a
+      // frame lands: a channel that fails before then still reads at once.
+      if (firstReadTimer != null) clearTimeout(firstReadTimer);
+      firstReadTimer = undefined;
     },
     onData: data => {
+      firstReadDone = true;
       // The delivery counter invalidates any in-flight fallback poll (see
       // below).
       liveDeliveries++;
@@ -153,6 +184,8 @@ const connect = () => {
       setLiveConnected(false);
       disposeSubscription?.();
       disposeSubscription = undefined;
+      // Not waiting out the reconnect for the first read.
+      firstRead();
       if (
         establishedAt != null &&
         Date.now() - establishedAt >= RECONNECT_STABLE_MS
@@ -186,6 +219,9 @@ const onVisibilityChange = () => {
 export const startSyncWatch = (): void => {
   if (watching()) return;
   setWatching(true);
+  firstReadDone = false;
+  setSyncStatusAnswered(false);
+  firstReadTimer = window.setTimeout(firstRead, FIRST_READ_WAIT_MS);
   document.addEventListener('visibilitychange', onVisibilityChange);
   createRoot(dispose => {
     disposeReconnectTriggers = dispose;
@@ -209,6 +245,8 @@ export const stopSyncWatch = (): void => {
   disposeReconnectTriggers = undefined;
   if (reconnectTimer != null) clearTimeout(reconnectTimer);
   reconnectTimer = undefined;
+  if (firstReadTimer != null) clearTimeout(firstReadTimer);
+  firstReadTimer = undefined;
   // The next session's watch starts its backoff afresh.
   reconnectDelay = RECONNECT_BASE_MS;
   establishedAt = undefined;

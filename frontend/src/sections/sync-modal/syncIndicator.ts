@@ -1,6 +1,7 @@
 import { createSignal, onCleanup } from 'solid-js';
 import {
   syncStatus,
+  syncStatusAnswered,
   pushQueueCount,
   liveConnected,
   pollSyncStatus,
@@ -24,12 +25,18 @@ import { syncNow, triggerActive } from './syncTrigger';
 // sync itself — derived from the shared substrate store. Called in component
 // scope by the shell (src/nav/ShellLayout.tsx).
 //
-// Owns the indicator's SLOW cadence (spec/chrome § sync status): an immediate
-// first read at session start (the cell must not wait out the first interval),
-// then a minutely re-evaluation that both re-ages the "Synced …" line and
-// doubles as the slow fallback poll while the live channel is down. The modal
-// owns the fast/live cadence; the subscription + reconnection live in the
-// substrate store.
+// Owns the indicator's SLOW cadence (spec/chrome § sync status): a minutely
+// re-evaluation that both re-ages the "Synced …" line and doubles as the slow
+// fallback poll while the live channel is down. The session's first status is
+// the substrate store's (startSyncWatch): the live channel's first frame, or a
+// read if the channel is slow (#3299), so nothing reads here as the cell
+// appears. If neither answers — a failed read, or a first frame the server
+// skipped — nothing else would until the next live frame, minutes away on a
+// quiet site, so the minutely tick also reads until the server has answered.
+// An answer of "no status" counts: a standalone central server never has one,
+// and must not be asked every minute for the whole session. The modal owns the
+// fast/live cadence; the subscription + reconnection live in the substrate
+// store.
 export const createSyncIndicator = (): {
   status: () => {
     label: string;
@@ -44,10 +51,9 @@ export const createSyncIndicator = (): {
   // "Synced 3 minutes ago" line re-evaluate while the app stays open.
   const [now, setNow] = createSignal(new Date());
 
-  void pollSyncStatus();
   const timer = setInterval(() => {
     setNow(new Date());
-    if (!liveConnected()) void pollSyncStatus();
+    if (!liveConnected() || !syncStatusAnswered()) void pollSyncStatus();
   }, SYNC_INDICATOR_REFRESH_MS);
   onCleanup(() => clearInterval(timer));
 
