@@ -7,8 +7,10 @@ use service::{
 };
 use std::collections::HashMap;
 
-/// A request line's forecast method options, keyed by line id. Batched so a line table
-/// reads each requisition's lines and forecast inputs once.
+/// A request line's forecast method options, keyed by line id. Batched so each requisition's
+/// lines and forecast inputs are read once per request. Still a lookup of the asked-for lines
+/// by id plus a read of their whole requisition, so read it for the line being edited, not
+/// for a line table (issue 3019).
 pub struct ForecastMethodOptionsLoader {
     pub service_provider: Data<ServiceProvider>,
 }
