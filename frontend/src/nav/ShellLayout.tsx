@@ -61,6 +61,8 @@ import {
   syncWithheldReason,
 } from '../sections/sync-modal/syncTrigger';
 import { StoreSwitchModal } from '../store/StoreSwitchModal';
+import { ScreenErrorBoundary } from './ScreenErrorBoundary';
+import { ScreenErrorPage } from './ScreenErrorPage';
 
 // The sync modal is the sync-modal vertical's chunk — loaded on first open,
 // not with the shell (each vertical is its own lazy chunk).
@@ -394,7 +396,23 @@ export const ShellLayout: Component<RouteSectionProps> = props => {
               registerParent: parentCrumb.register,
             }}
           >
-            {props.children}
+            {/* A screen that throws while drawing stands in its place, not
+                a white page: the menu and bottom bar stay usable (#3543,
+                OMS-REG-LGN-05.16). Going anywhere else draws afresh. */}
+            <ScreenErrorBoundary
+              address={() => location.pathname}
+              fallback={retry => (
+                <ScreenErrorPage
+                  onRetry={retry}
+                  homeHref={storeHref('')}
+                  onHome={() => {
+                    if (relativePath() === '') retry();
+                  }}
+                />
+              )}
+            >
+              {props.children}
+            </ScreenErrorBoundary>
           </ShellSectionContext.Provider>
         </Show>
       </AppShell>
