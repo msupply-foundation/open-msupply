@@ -435,6 +435,31 @@ export const readLineForecastOptions = async (
     ?.forecastMethodOptions;
 };
 
+// A read made for one saved line, tagged with that line's id. The editor's
+// per-line reads keep their last value while the next line's loads (Save &
+// next, or picking an item already on the order), so a read is only shown for
+// the line it was made for.
+export type LineRead<T> = { lineId: string; value: T };
+
+// A read's value if it was made for `lineId`, else undefined.
+export const readForLine = <T>(
+  read: LineRead<T> | undefined,
+  lineId: string | undefined
+): T | undefined =>
+  read !== undefined && lineId !== undefined && read.lineId === lineId
+    ? read.value
+    : undefined;
+
+// The method select's options (rules › choosing a method): a preview's own (an
+// unsaved draft, or a method or activity change), else the saved line's read
+// once it is this line's. Undefined while they're still to come, which keeps
+// the select disabled so an unavailable method is never offered as available.
+export const methodOptionsFor = (
+  line: EditorLine | undefined,
+  read: LineRead<ForecastMethodOption[] | undefined> | undefined
+): ForecastMethodOption[] | undefined =>
+  line?.forecastMethodOptions ?? readForLine(read, line?.lineId);
+
 // --- Save (OMS-REG-REPL-04.65/.68)
 // -----------------------------------------------------
 

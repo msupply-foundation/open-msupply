@@ -29,6 +29,8 @@ import {
   buildAddPreview,
   editorLineFromLine,
   readLineForecastOptions,
+  methodOptionsFor,
+  readForLine,
   previewActivity,
   modeToUnits,
   previewForecastMethod,
@@ -617,5 +619,57 @@ describe('a saved line`s forecast method options are read for that line alone (i
   it('gives nothing when the read fails', async () => {
     fetchMock.mockResolvedValue({ kind: 'error' } as never);
     expect(await readLineForecastOptions('store-a', 'line-1')).toBeUndefined();
+  });
+});
+
+describe('the method select shows only the shown line`s options (issue 3019)', () => {
+  const saved = editorLineFromLine(storedLine());
+  const otherLineOptions = [
+    { method: 'AMC' as const, isAvailable: true, unavailableReason: null },
+    {
+      method: 'POPULATION' as const,
+      isAvailable: true,
+      unavailableReason: null,
+    },
+  ];
+
+  it('gives nothing for a saved line whose options are not read yet', () => {
+    expect(methodOptionsFor(saved, undefined)).toBeUndefined();
+  });
+
+  it('gives nothing while the read is still the line before`s (Save & next)', () => {
+    expect(
+      methodOptionsFor(saved, { lineId: 'line-0', value: otherLineOptions })
+    ).toBeUndefined();
+  });
+
+  it('gives the read once it is this line`s', () => {
+    expect(
+      methodOptionsFor(saved, { lineId: 'line-1', value: methodOptions })
+    ).toEqual(methodOptions);
+  });
+
+  it('gives a preview`s own options over a read', () => {
+    const previewed = { ...saved, forecastMethodOptions: otherLineOptions };
+    expect(
+      methodOptionsFor(previewed, { lineId: 'line-1', value: methodOptions })
+    ).toEqual(otherLineOptions);
+  });
+
+  it('gives nothing with no line', () => {
+    expect(
+      methodOptionsFor(undefined, { lineId: 'line-1', value: methodOptions })
+    ).toBeUndefined();
+  });
+
+  it('keeps any read to the line it was made for', () => {
+    expect(readForLine({ lineId: 'line-1', value: 7 }, 'line-1')).toBe(7);
+    expect(
+      readForLine({ lineId: 'line-1', value: 7 }, 'line-2')
+    ).toBeUndefined();
+    expect(readForLine(undefined, 'line-1')).toBeUndefined();
+    expect(
+      readForLine({ lineId: 'line-1', value: 7 }, undefined)
+    ).toBeUndefined();
   });
 });
