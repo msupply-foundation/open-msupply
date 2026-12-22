@@ -91,11 +91,11 @@ describe('Configure pages in the palette (#3326)', () => {
   it('lists a Configure page while it is offered, by its own name', () => {
     withActions(actions => {
       expect(names(actions)).toContain('Go to: Devices');
-      expect(names(actions)).not.toContain('Go to: Store properties');
+      expect(names(actions)).not.toContain('Go to: Shipments & returns');
     });
     state.central = true;
     withActions(actions => {
-      expect(names(actions)).toContain('Go to: Store properties');
+      expect(names(actions)).toContain('Go to: Shipments & returns');
     });
   });
 });

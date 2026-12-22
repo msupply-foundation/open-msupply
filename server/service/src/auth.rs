@@ -1255,9 +1255,12 @@ pub fn validate_auth(
         .write()
         .map_err(|e| AuthError::InternalError(format!("Session store lock poisoned: {e}")))?;
     match session_store.validate_and_slide(auth_token) {
-        Some(session) => Ok(ValidatedUserAuth {
-            user_id: session.user_id,
-        }),
+        Some(session) => {
+            crate::request_log::record_user(&session.user_id);
+            Ok(ValidatedUserAuth {
+                user_id: session.user_id,
+            })
+        }
         None => Err(AuthError::Denied(AuthDeniedKind::NotAuthenticated(
             "Invalid or expired session".to_string(),
         ))),
@@ -1908,6 +1911,37 @@ mod permission_validation_test {
         mock::{MockData, MockDataInserts, mock_user_account_a},
         test_db::{setup_all, setup_all_with_data},
     };
+
+    /// #3385: the request log names the user whose session a request used, and no one for a
+    /// request without a valid session
+    #[actix_rt::test]
+    async fn the_request_log_names_the_signed_in_user() {
+        use crate::request_log::{self, RequestLogFields};
+
+        let auth_data = AuthData {
+            session_store: Arc::new(RwLock::new(SessionStore::new())),
+            cookie_suffix: "test".to_string(),
+            no_ssl: true,
+            debug_no_access_control: false,
+        };
+        let token = auth_data.session_store.write().unwrap().create("user_a");
+
+        let logged_user = |token: Option<String>| {
+            let auth_data = &auth_data;
+            async move {
+                let fields = RequestLogFields::default();
+                request_log::scope(fields.clone(), async {
+                    let _ = validate_auth(auth_data, &token);
+                })
+                .await;
+                fields.caller().user_id
+            }
+        };
+
+        assert_eq!(logged_user(Some(token)).await, Some("user_a".to_string()));
+        assert_eq!(logged_user(Some("expired".to_string())).await, None);
+        assert_eq!(logged_user(None).await, None);
+    }
 
     #[actix_rt::test]
     async fn test_basic_permission_validation() {

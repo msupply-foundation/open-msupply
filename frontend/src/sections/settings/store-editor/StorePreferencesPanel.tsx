@@ -1,4 +1,12 @@
-import { createSignal, For, Match, Show, Switch, type JSX } from 'solid-js';
+import {
+  createMemo,
+  createSignal,
+  For,
+  Match,
+  Show,
+  Switch,
+  type JSX,
+} from 'solid-js';
 import { t, type LocaleKey } from '../../../intl';
 import { TextField } from '../../../ui/elements/inputs/TextField';
 import { NumberField } from '../../../ui/elements/inputs/NumberField';
@@ -76,6 +84,11 @@ export const StorePreferencesPanel = (props: {
    *  empty state so it never flashes before rows land (as Properties). */
   loading: boolean;
   onStage: (preference: StorePreference, value: unknown) => void;
+  /**
+   * Show only these preferences, in this order, as plain rows: no filter and
+   * no groups. A card on a Configure › Store page (#3326) shows its own few.
+   */
+  keys?: readonly StorePreference['key'][];
 }) => {
   const [filter, setFilter] = createSignal('');
   // The invoice-status guard's refusal (SET-05.38) — shown after a refused
@@ -440,66 +453,84 @@ export const StorePreferencesPanel = (props: {
     );
   };
 
+  // A card's own few rows (`keys`), in the card's order.
+  const shownForKeys = createMemo(() =>
+    (props.keys ?? []).flatMap(key =>
+      props.preferences.filter(preference => preference.key === key)
+    )
+  );
+
   return (
-    <Stack>
-      <TextField
-        label={t('label.filter-preferences')}
-        hideLabel
-        value={filter()}
-        onInput={event => setFilter(event.currentTarget.value)}
-        data-testid="store-preferences-filter"
-        endAction={
-          <Show when={filter() !== ''}>
-            <IconButton
-              icon={<CloseIcon />}
-              label={t('label.clear-filter')}
-              size="small"
-              onClick={() => setFilter('')}
-            />
-          </Show>
-        }
-      />
-      <Show
-        when={!nothingVisible()}
-        fallback={
-          <Show when={!props.loading}>
-            <EmptyState
-              message={t('error.no-results')}
-              data-testid="store-preferences-empty"
-            />
-          </Show>
-        }
-      >
+    <Show
+      when={!props.keys}
+      fallback={
         <div class={styles.rows}>
-          <For each={catalogue().ungrouped}>
+          <For each={shownForKeys()}>
             {preference => <PreferenceRow preference={preference} />}
           </For>
         </div>
-        {/* The Procurement and Dispensing groups, closed on arrival; members
+      }
+    >
+      <Stack>
+        <TextField
+          label={t('label.filter-preferences')}
+          hideLabel
+          value={filter()}
+          onInput={event => setFilter(event.currentTarget.value)}
+          data-testid="store-preferences-filter"
+          endAction={
+            <Show when={filter() !== ''}>
+              <IconButton
+                icon={<CloseIcon />}
+                label={t('label.clear-filter')}
+                size="small"
+                onClick={() => setFilter('')}
+              />
+            </Show>
+          }
+        />
+        <Show
+          when={!nothingVisible()}
+          fallback={
+            <Show when={!props.loading}>
+              <EmptyState
+                message={t('error.no-results')}
+                data-testid="store-preferences-empty"
+              />
+            </Show>
+          }
+        >
+          <div class={styles.rows}>
+            <For each={catalogue().ungrouped}>
+              {preference => <PreferenceRow preference={preference} />}
+            </For>
+          </div>
+          {/* The Procurement and Dispensing groups, closed on arrival; members
             keep catalogue order (SET-05.61, SET-05.78). Held
             open while a filter is active; nothing renders when the filter
             leaves no group. */}
-        <Show when={catalogue().groups.length > 0}>
-          <Accordion multiple {...accordionProps}>
-            <For each={catalogue().groups}>
-              {group => (
-                <AccordionItem value={group.id}>
-                  <AccordionTrigger>{groupLabel(group)}</AccordionTrigger>
-                  <AccordionContent>
-                    <div class={styles.rows}>
-                      <For each={group.members}>
-                        {preference => (
-                          <PreferenceRow preference={preference} />
-                        )}
-                      </For>
-                    </div>
-                  </AccordionContent>
-                </AccordionItem>
-              )}
-            </For>
-          </Accordion>
+          <Show when={catalogue().groups.length > 0}>
+            <Accordion multiple {...accordionProps}>
+              <For each={catalogue().groups}>
+                {group => (
+                  <AccordionItem value={group.id}>
+                    <AccordionTrigger>{groupLabel(group)}</AccordionTrigger>
+                    <AccordionContent>
+                      <div class={styles.rows}>
+                        <For each={group.members}>
+                          {preference => (
+                            <PreferenceRow preference={preference} />
+                          )}
+                        </For>
+                      </div>
+                    </AccordionContent>
+                  </AccordionItem>
+                )}
+              </For>
+            </Accordion>
+          </Show>
         </Show>
-      </Show>
-    </Stack>
+      </Stack>
+    </Show>
   );
 };

@@ -5,5 +5,6 @@ mod items;
 mod legacy_barcode;
 mod login;
 mod master_lists;
+mod me;
 mod names;
 mod stock_counts;

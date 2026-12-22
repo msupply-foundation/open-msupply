@@ -1,15 +1,22 @@
 import { t } from '@/intl';
 import { parseCsv, toCsv } from '@/domain/reportFiles';
-import type { NamePropertiesResult } from '../names.generated';
-import type { FacilityRow } from './facilityRegisterLogic';
+import {
+  allowedValues,
+  parseProperties,
+  type PropertyDefinition,
+} from '@/sections/settings/store-editor/storeEditorLogic';
+import type {
+  ImportStoresResult,
+  ImportStoresVariables,
+} from './propertyImport.generated';
 
 /*
- * Pure logic for the register's BULK PROPERTY IMPORT (spec/names § importing
- * facility properties, S6). Everything the import decides — what the template
- * carries, which file is accepted, how a column finds its property, what makes
- * a row fail, and what document each row writes — lives here, framework-free
- * and unit-testable in node. `ImportPropertiesModal` owns only the steps, the
- * requests, and the banner.
+ * Pure logic for Store › General's BULK PROPERTY IMPORT (spec/names §
+ * importing facility properties, S6). Everything the import decides — what
+ * the template carries, which file is accepted, how a column finds its
+ * property, what makes a row fail, and what document each row writes — lives
+ * here, framework-free and unit-testable in node. `ImportPropertiesModal` owns
+ * only the steps, the requests, and the banner.
  *
  * Nothing about the import is server-side: there is no bulk operation, no
  * transaction across rows, and no server-side validation of the file. Partial
@@ -17,51 +24,23 @@ import type { FacilityRow } from './facilityRegisterLogic';
  * importing facility properties).
  */
 
-/**
- * One property definition, as the consumed nameProperties catalogue serves it.
- */
-export type PropertyDefinition =
-  NamePropertiesResult['nameProperties']['nodes'][number];
+/** A store as the import reads it. */
+export type FacilityRow = ImportStoresResult['names']['nodes'][number];
+
+/** Every store on the server, by name: `isStore` and nothing else. */
+export const importStoresVariables = (
+  storeId: string
+): ImportStoresVariables => ({
+  storeId,
+  filter: { isStore: true },
+  sort: [{ key: 'name', desc: false }],
+});
 
 /*
  * Rows are applied ten at a time, with no rollback — captured as-is from the
  * current app (README § captured as-is: "the import is not transactional").
  */
 export const IMPORT_BATCH_SIZE = 10;
-
-/*
- * A definition's allowed values: ONE comma-separated string on the wire, split
- * client-side. (Kept local rather than imported from the settings vertical's
- * store editor so this lazily-loaded chunk doesn't drag that module in — the
- * same call the store editor makes for the same reason.)
- */
-export const allowedValues = (allowed: string | null | undefined): string[] =>
-  (allowed ?? '')
-    .split(',')
-    .map(value => value.trim())
-    .filter(value => value !== '');
-
-/*
- * The facility's recorded property document, parsed. The server fabricates
- * "{}" for a facility whose properties were never set and never validates what
- * it stores, so anything that isn't a JSON object reads as "nothing recorded"
- * rather than blowing up the import.
- */
-export const parseProperties = (
-  json: string | null | undefined
-): Record<string, unknown> => {
-  if (!json) return {};
-  try {
-    const parsed: unknown = JSON.parse(json);
-    return typeof parsed === 'object' &&
-      parsed !== null &&
-      !Array.isArray(parsed)
-      ? (parsed as Record<string, unknown>)
-      : {};
-  } catch {
-    return {};
-  }
-};
 
 /** A recorded value rendered for a template cell (never "[object Object]"). */
 const cellText = (value: unknown): string => {
@@ -171,8 +150,8 @@ const coerce = (
 };
 
 /*
- * Parse and validate the whole file against the definitions and the register's
- * rows. EVERY row is checked before anything is applied (`.38`); a row fails
+ * Parse and validate the whole file against the definitions and the server's
+ * stores. EVERY row is checked before anything is applied (`.38`); a row fails
  * when its code is blank, its name is blank, a value offered for a property
  * with a fixed set of allowed values is not one of them, or a value offered for
  * a numeric property is not a number — and all of a row's reasons are reported

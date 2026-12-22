@@ -25,6 +25,7 @@ import {
   pageForPath,
 } from './configurePages';
 import { CONFIGURE_PAGE_ICONS } from './configureIcons';
+import { storeQuery } from './store-pages/storeQuery';
 import styles from './Configure.module.css';
 
 /*
@@ -97,13 +98,19 @@ const ConfigureLayout: Component<RouteSectionProps> = props => {
  * heading and its pages as links (real links, so a page opens in a new tab),
  * each with its own picture (configureIcons.ts; decorative, the name beside
  * it is the link's name). The search narrows the links by their (translated)
- * names; it searches page names only, not the settings on them.
+ * names; it searches page names only, not the settings on them. A Store
+ * page's link keeps the store the Store pages are on (`?store=`).
  */
 const ConfigureIndex: Component<{
   storeId: string;
   currentSlug: string | undefined;
 }> = props => {
   const [query, setQuery] = createSignal('');
+  // The store the Store pages are showing (`?store=`), carried from one to
+  // the next so the whole group stays on it.
+  const location = useLocation();
+  const storeParam = () =>
+    new URLSearchParams(location.search).get('store') ?? undefined;
   // Inert while a page's slide-over panel covers the viewport, as the menu
   // bar this stands in for is (KB-X2).
   const shellOverlay = useShellOverlay();
@@ -167,7 +174,11 @@ const ConfigureIndex: Component<{
                   <li>
                     <A
                       class={styles.link}
-                      href={storePath(props.storeId, `configure/${page.slug}`)}
+                      href={`${storePath(props.storeId, `configure/${page.slug}`)}${
+                        page.group === 'store' && page.slug !== 'store-records'
+                          ? storeQuery(storeParam(), props.storeId)
+                          : ''
+                      }`}
                       aria-current={
                         props.currentSlug === page.slug ? 'page' : undefined
                       }

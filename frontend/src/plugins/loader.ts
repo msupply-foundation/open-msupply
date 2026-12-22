@@ -165,8 +165,8 @@ export const loadPlugins = async (deps: LoadPluginsDeps): Promise<void> => {
 /**
  * Discovery against the server.
  *
- * Unauthenticated and store-agnostic, so it needs nothing but a reachable
- * backend; a non-success result is a plugin-less app, not an error screen
+ * Needs a session but no store, so it runs as soon as the user has signed in;
+ * a non-success result is a plugin-less app, not an error screen
  * (graphqlFetch has already routed infra failures to the global surfaces).
  *
  * Named and exported rather than inlined into `appDeps` below because it is

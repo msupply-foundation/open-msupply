@@ -1,0 +1,53 @@
+# Store › General's Import properties (#3326; spec/names § importing facility
+# properties): every store on the server, with its recorded properties. Read
+# with no `page`, as any `first` caps it: the template has a row for each
+# store, and the import matches codes against them. `isStore` looks at the
+# name's own store row, so the rows don't depend on `storeId`, which only
+# authorises the read.
+query importStores(
+  $storeId: String!
+  $filter: NameFilterInput
+  $sort: [NameSortInput!]
+) {
+  names(storeId: $storeId, filter: $filter, sort: $sort) {
+    ... on NameConnector {
+      __typename
+      nodes {
+        id
+        code
+        name
+        # The property document, a JSON string: the template's current values,
+        # and what a row's own values are written over.
+        properties
+      }
+    }
+  }
+}
+
+# One store's properties, sent once per row. `properties` replaces the whole
+# document, so each row sends its complete merged set. The only typed error is
+# NameNotFound, whose description is shown as the row's reason: a code that
+# matches no store is sent with an empty id and gets the same answer, so it is
+# refused when applied rather than at review. A permission failure arrives as
+# a top-level Forbidden error.
+mutation updateImportedProperties(
+  $storeId: String!
+  $id: String!
+  $properties: String!
+) {
+  updateNameProperties(
+    storeId: $storeId
+    input: { id: $id, properties: $properties }
+  ) {
+    ... on NameNode {
+      __typename
+      id
+    }
+    ... on UpdateNamePropertiesError {
+      __typename
+      error {
+        description
+      }
+    }
+  }
+}

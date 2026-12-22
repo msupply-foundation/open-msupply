@@ -23,16 +23,29 @@ vi.mock('./subscription', () => ({
 vi.mock('./graphql', () => ({
   graphqlFetch: vi.fn(async () => ({ kind: 'unexpectedError' })),
 }));
+const after = vi.hoisted(() => ({
+  noSiteAccess: false,
+  storeId: undefined as string | undefined,
+  refetchStoreContext: vi.fn(),
+  invalidateSharedCaches: vi.fn(),
+}));
 vi.mock('../auth/authContext', async () => {
   const { createSignal } = await import('solid-js');
   const [reLoginRequired, setReLoginRequired] = createSignal(false);
-  return { reLoginRequired, setReLoginRequired, checkAuth: vi.fn() };
+  return {
+    reLoginRequired,
+    setReLoginRequired,
+    checkAuth: vi.fn(async () => true),
+    noSiteAccess: () => after.noSiteAccess,
+  };
 });
 vi.mock('../store/storeContext', () => ({
-  refetchStoreContext: vi.fn(),
-  currentStoreId: () => undefined,
+  refetchStoreContext: after.refetchStoreContext,
+  currentStoreId: () => after.storeId,
 }));
-vi.mock('./sharedCaches', () => ({ invalidateSharedCaches: vi.fn() }));
+vi.mock('./sharedCaches', () => ({
+  invalidateSharedCaches: after.invalidateSharedCaches,
+}));
 vi.mock('../intl', () => ({ invalidateCustomTranslations: vi.fn() }));
 
 const doc = Object.assign(new EventTarget(), {
@@ -55,6 +68,10 @@ beforeEach(() => {
   vi.stubGlobal('window', globalThis);
   vi.stubGlobal('document', doc);
   subs.length = 0;
+  after.noSiteAccess = false;
+  after.storeId = undefined;
+  after.refetchStoreContext.mockReset();
+  after.invalidateSharedCaches.mockReset();
 });
 afterEach(async () => {
   (await import('./syncStore')).stopSyncWatch();
@@ -126,24 +143,52 @@ describe('live channel reconnect', () => {
   });
 });
 
-describe('after a run completes', () => {
-  // OMS-REG-SYNC-03.31: what a run delivered shows without a reload — a
-  // reason added in mSupply reaches every Reason list (#2828).
-  const frame = (isSyncing: boolean) => ({
-    syncInfoUpdated: {
-      numberOfRecordsInPushQueue: 0,
-      isSyncPaused: false,
-      isMaintenanceMode: false,
-      isSyncApiPaused: false,
-      syncStatus: { isSyncing },
-    },
+describe('after a sync run completes', () => {
+  const runSync = async () => {
+    const status = (isSyncing: boolean) => ({
+      syncInfoUpdated: { syncStatus: { isSyncing } },
+    });
+    subs[0].onData(status(true));
+    subs[0].onData(status(false));
+    await vi.waitFor(() => undefined);
+  };
+
+  it('re-fetches the store-scoped data while the user keeps a store (OMS-REG-LGN-02.13)', async () => {
+    after.storeId = 's1';
+    await load();
+    await runSync();
+    await vi.waitFor(() => {
+      expect(after.refetchStoreContext).toHaveBeenCalledWith('s1');
+      expect(after.invalidateSharedCaches).toHaveBeenCalled();
+    });
   });
 
-  it('refreshes the shared caches once per completed run, and only then', async () => {
+  it('skips the store-scoped data once the user has no store left on the site (OMS-REG-LGN-02.39)', async () => {
+    after.storeId = 's1';
+    after.noSiteAccess = true;
     await load();
-    const { invalidateSharedCaches } = await import('./sharedCaches');
-    // The hook loads the cache list on demand; let that import land before
-    // each assertion.
+    await runSync();
+    await Promise.resolve();
+    expect(after.refetchStoreContext).not.toHaveBeenCalled();
+    await vi.dynamicImportSettled();
+    expect(after.invalidateSharedCaches).not.toHaveBeenCalled();
+  });
+
+  // OMS-REG-SYNC-03.31: what a run delivered shows without a reload — a
+  // reason added in mSupply reaches every Reason list (#2828).
+  it('refreshes the shared caches once per completed run, and only then', async () => {
+    const frame = (isSyncing: boolean) => ({
+      syncInfoUpdated: {
+        numberOfRecordsInPushQueue: 0,
+        isSyncPaused: false,
+        isMaintenanceMode: false,
+        isSyncApiPaused: false,
+        syncStatus: { isSyncing },
+      },
+    });
+    await load();
+    // The hook checks the user, then loads the cache list on demand; let both
+    // land before each assertion.
     const send = async (isSyncing: boolean) => {
       subs[0].onData(frame(isSyncing));
       await vi.dynamicImportSettled();
@@ -151,16 +196,18 @@ describe('after a run completes', () => {
     subs[0].onEstablished?.();
 
     await send(false);
-    expect(invalidateSharedCaches).not.toHaveBeenCalled();
+    expect(after.invalidateSharedCaches).not.toHaveBeenCalled();
 
     await send(true);
     await send(true);
-    expect(invalidateSharedCaches).not.toHaveBeenCalled();
+    expect(after.invalidateSharedCaches).not.toHaveBeenCalled();
 
     await send(false);
-    expect(invalidateSharedCaches).toHaveBeenCalledTimes(1);
+    await vi.waitFor(() =>
+      expect(after.invalidateSharedCaches).toHaveBeenCalledTimes(1)
+    );
 
     await send(false);
-    expect(invalidateSharedCaches).toHaveBeenCalledTimes(1);
+    expect(after.invalidateSharedCaches).toHaveBeenCalledTimes(1);
   });
 });

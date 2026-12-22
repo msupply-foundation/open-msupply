@@ -9,6 +9,7 @@ import {
   genderLabelKey,
   groupPreferences,
   isAmcExplainerShown,
+  offeredPreferences,
   OFFERED_GENDER_OPTIONS,
   preferenceLabelKey,
   selectedGenders,
@@ -74,6 +75,18 @@ const GROUP_LABELS = {
 } as const;
 const groupLabelOf = (group: { labelKey: keyof typeof GROUP_LABELS }) =>
   GROUP_LABELS[group.labelKey];
+
+describe('the preferences offered', () => {
+  it('leaves only population-based forecasting out of an independent central', () => {
+    expect(offeredPreferences(CATALOGUE, true)).toEqual(
+      CATALOGUE.filter(p => p.key !== 'displayPopulationBasedForecasting')
+    );
+  });
+
+  it('offers every preference on a central with legacy mSupply', () => {
+    expect(offeredPreferences(CATALOGUE, false)).toEqual(CATALOGUE);
+  });
+});
 
 describe('grouping (OMS-REG-GPREF-01.2)', () => {
   it('splits the catalogue into ungrouped rows and the five groups, in served order', () => {

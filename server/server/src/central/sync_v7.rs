@@ -275,6 +275,53 @@ mod test_sync_v7_server_api {
             .insert_header((APP_NAME_HEADER, "Open mSupply Desktop"))
     }
 
+    /// #3385: central's request log names the site behind a v7 pull, and behind a user login
+    /// check from a site that sends its sync headers
+    #[actix_rt::test]
+    async fn request_log_names_the_site_for_pull_and_user_login() {
+        use crate::middleware::request_log_scope;
+        use actix_web::{HttpMessage, middleware::from_fn};
+        use service::request_log::RequestLogFields;
+
+        let (sp, _) = site_provider(
+            "sync_v7_http_request_log_site",
+            Some("test_token"),
+            Some("hw-1"),
+        )
+        .await;
+        let app = test::init_service(
+            App::new()
+                .app_data(sp)
+                .wrap(from_fn(request_log_scope))
+                .service(sync_v7_on_central())
+                .service(crate::central::user_login::user_on_central()),
+        )
+        .await;
+        fn logged_site<B>(response: &actix_web::dev::ServiceResponse<B>) -> Option<i32> {
+            response
+                .request()
+                .extensions()
+                .get::<RequestLogFields>()
+                .and_then(|fields| fields.caller().site_id)
+        }
+
+        let req = authed_post("/sync_v7/pull")
+            .set_json(json!({ "cursor": 0, "batchSize": 100, "isInitialising": false }))
+            .to_request();
+        assert_eq!(logged_site(&test::call_service(&app, req).await), Some(1));
+
+        let login = json!({ "username": "nobody", "password": "wrong" });
+        let req = authed_post("/user/login").set_json(&login).to_request();
+        assert_eq!(logged_site(&test::call_service(&app, req).await), Some(1));
+
+        // A site built before #3385 sends no sync headers with the login check
+        let req = test::TestRequest::post()
+            .uri("/user/login")
+            .set_json(&login)
+            .to_request();
+        assert_eq!(logged_site(&test::call_service(&app, req).await), None);
+    }
+
     #[actix_rt::test]
     async fn get_token_endpoint_returns_token_shape() {
         let app = setup!("sync_v7_http_get_token");

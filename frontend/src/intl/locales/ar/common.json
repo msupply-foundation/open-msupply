@@ -12,6 +12,8 @@
   "approval-status.pending": "معلق",
   "assets": "أجهزة",
   "auth.alert-title": "خطأ في المصادقة",
+  "auth.no-site-access-message": "لم تعد لديك إمكانية الوصول إلى أي متجر على هذا الموقع. تواصل مع المسؤول إذا كنت بحاجة إلى الوصول.",
+  "auth.no-site-access-title": "تمت إزالة الوصول",
   "auth.no-store-assigned": "لم يتم تعيينك في أي مستودع. يرجى تسجيل الدخول كمستخدم آخر أو الاتصال بالمسؤول الإداري.",
   "auth.not-a-central-server": "لا يمكن إجراء العملية إلا على الخادم المركزي",
   "auth.permission-denied": "الإذن مرفوض",

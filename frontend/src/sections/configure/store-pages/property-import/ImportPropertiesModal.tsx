@@ -23,30 +23,25 @@ import {
 import { remToPx } from '@/ui/utils/rem';
 import { saveBlob } from '@/platform/openDocument';
 import { readCsvFile } from '@/domain/reportFiles';
+import type { PropertyDefinition } from '@/sections/settings/store-editor/storeEditorLogic';
 import {
-  Facilities,
-  UpdateFacilityProperties,
-} from './facilityRegister.generated';
-import {
-  buildTemplateVariables,
-  type FacilityRow,
-} from './facilityRegisterLogic';
+  ImportStores,
+  UpdateImportedProperties,
+} from './propertyImport.generated';
 import {
   applicableRows,
   batches,
   buildTemplateCsv,
+  importStoresVariables,
   outcomeSucceeded,
   parseImportFile,
   summariseOutcome,
+  type FacilityRow,
   type ImportOutcome,
   type ImportRow,
-  type PropertyDefinition,
   type RowOutcome,
 } from './propertyImport';
-import {
-  CSV_ACCEPT,
-  isCsvFileName,
-} from '@/domain/csvImport';
+import { CSV_ACCEPT, isCsvFileName } from '@/domain/csvImport';
 
 /*
  * S6 — IMPORT FACILITY PROPERTIES (spec/names § importing facility properties):
@@ -74,13 +69,13 @@ type ReviewSortKey = 'code' | 'name';
 export interface ImportPropertiesModalProps {
   storeId: string;
   /**
-   * The configured property definitions — non-empty (the register gates on
-   * it).
+   * The property definitions offered — non-empty (General checks before it
+   * opens this).
    */
   definitions: PropertyDefinition[];
   onClose: () => void;
   /**
-   * A run in which EVERY row succeeded: the modal closes and the register
+   * A run in which EVERY row succeeded: the modal closes and the page
    * reports how many facilities were written (`.43`). Feedback belongs in the
    * surface that initiated the action, never a toast (controls § action
    * feedback) — and the modal is gone by the time it is read.
@@ -102,26 +97,34 @@ export const ImportPropertiesModal: Component<
   });
 
   /*
-   * The register's whole row set, in ONE deliberately unpaginated request: the
+   * Every store on the server, in ONE deliberately unpaginated request: the
    * template's rows come from it (`.12`/`.36`), and so does the code → facility
    * matching that gives each uploaded row its id and its existing property
    * document. Fetched at most once per open and cached as a PROMISE rather than
    * a resource — nothing here reads it during render, so it never touches a
    * Suspense boundary and can never remount the open dialog
    * (kdd/solid-reactivity-pitfalls § no remounts on interaction).
+   *
+   * undefined = the read failed. That is not "no stores": every row would then
+   * be refused as a store that doesn't exist. A failure isn't kept, so the next
+   * download or upload reads again.
    */
-  let facilitiesPromise: Promise<FacilityRow[]> | undefined;
-  const loadFacilities = (): Promise<FacilityRow[]> =>
+  let facilitiesPromise: Promise<FacilityRow[] | undefined> | undefined;
+  const loadFacilities = (): Promise<FacilityRow[] | undefined> =>
     (facilitiesPromise ??= graphqlFetch(
-      Facilities,
-      buildTemplateVariables(props.storeId),
+      ImportStores,
+      importStoresVariables(props.storeId),
       { background: true }
-    ).then(result =>
-      result.kind === 'success' ? result.data.names.nodes : []
-    ));
+    ).then(result => {
+      if (result.kind === 'success') return result.data.names.nodes;
+      facilitiesPromise = undefined;
+      return undefined;
+    }));
 
   const downloadTemplate = async () => {
+    setUploadError(undefined);
     const facilities = await loadFacilities();
+    if (!facilities) return setUploadError(t('error.unable-to-load-data'));
     const csv = buildTemplateCsv(props.definitions, facilities);
     await saveBlob(
       new Blob([csv], { type: 'text/csv;charset=utf-8;' }),
@@ -143,6 +146,7 @@ export const ImportPropertiesModal: Component<
         readCsvFile(file),
         loadFacilities(),
       ]);
+      if (!facilities) return setUploadError(t('error.unable-to-load-data'));
       const parsed = parseImportFile(text, props.definitions, facilities);
       if (parsed.length === 0) {
         return setUploadError(
@@ -178,7 +182,7 @@ export const ImportPropertiesModal: Component<
       const settled = await Promise.all(
         batch.map(async row => {
           const result = await graphqlFetch(
-            UpdateFacilityProperties,
+            UpdateImportedProperties,
             { storeId, id: row.id, properties: row.properties },
             { background: true, returnGraphqlErrors: true }
           );
@@ -209,7 +213,7 @@ export const ImportPropertiesModal: Component<
     setApplying(false);
     setOutcome(summary);
     if (outcomeSucceeded(summary)) {
-      // A successful run closes the modal, and the register states the count
+      // A successful run closes the modal, and the page states the count
       // (`.43`; controls § dialog lifecycle).
       props.onSucceeded(summary.written);
       return;

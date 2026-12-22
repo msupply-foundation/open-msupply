@@ -3,6 +3,7 @@ import {
   createMemo,
   createSignal,
   lazy,
+  Suspense,
   onCleanup,
   onMount,
   Show,
@@ -397,8 +398,12 @@ export const ShellLayout: Component<RouteSectionProps> = props => {
           </ShellSectionContext.Provider>
         </Show>
       </AppShell>
+      {/* Each lazy modal beside the shell gets its own Suspense: without one,
+          logging out after it has opened left a blank page. */}
       <Show when={syncEverOpened() && syncAvailable()}>
-        <SyncModal open={syncOpen()} onClose={() => setSyncOpen(false)} />
+        <Suspense>
+          <SyncModal open={syncOpen()} onClose={() => setSyncOpen(false)} />
+        </Suspense>
       </Show>
       <Show when={storeSwitchOpen()}>
         <StoreSwitchModal
@@ -415,17 +420,20 @@ export const ShellLayout: Component<RouteSectionProps> = props => {
         onConfirm={logoutAndReset}
       />
       <Show when={storeEditEverOpened()}>
-        <StoreEditorModal
-          open={storeEditOpen()}
-          storeId={params.storeId}
-          // The store's FACILITY record — the row the editor reads and writes.
-          // Rides the me/login response's store list (UserStoreNode.nameId).
-          nameId={activeStore()?.nameId ?? ''}
-          // On this path the edited store IS the entered one, so the
-          // preferences subject and the authorisation subject coincide.
-          facilityStoreId={params.storeId}
-          onClose={() => setStoreEditOpen(false)}
-        />
+        <Suspense>
+          <StoreEditorModal
+            open={storeEditOpen()}
+            storeId={params.storeId}
+            // The store's FACILITY record — the row the editor reads and
+            // writes. Rides the me/login response's store list
+            // (UserStoreNode.nameId).
+            nameId={activeStore()?.nameId ?? ''}
+            // On this path the edited store IS the entered one, so the
+            // preferences subject and the authorisation subject coincide.
+            facilityStoreId={params.storeId}
+            onClose={() => setStoreEditOpen(false)}
+          />
+        </Suspense>
       </Show>
     </>
   );

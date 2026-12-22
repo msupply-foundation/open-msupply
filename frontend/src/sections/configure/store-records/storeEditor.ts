@@ -222,14 +222,6 @@ export const updateStoreOutcome = (
     UPDATE_STORE_RULES
   );
 
-/** The Store properties page (the facility register) narrowed to this
- *  store's code, as a store-relative path: its row opens the store's facility
- *  properties. The register keeps its search in one `?query=` JSON param. */
-export const storePropertiesPath = (code: string): string =>
-  `configure/stores?query=${encodeURIComponent(
-    JSON.stringify({ filter: { codeOrName: { like: code } } })
-  )}`;
-
 /** The store as an update saved it, to show without reading it again; undefined
  *  when the save did not go through. */
 export const savedStore = (

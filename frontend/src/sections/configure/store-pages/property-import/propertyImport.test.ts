@@ -2,32 +2,39 @@ import { describe, expect, it } from 'vitest';
 import { parseCsv } from '@/domain/reportFiles';
 import {
   IMPORT_BATCH_SIZE,
-  allowedValues,
   applicableRows,
   batches,
   buildTemplateCsv,
+  importStoresVariables,
   matchColumns,
   outcomeSucceeded,
   parseImportFile,
-  parseProperties,
   summariseOutcome,
   type ImportRow,
-  type PropertyDefinition,
   type RowOutcome,
 } from './propertyImport';
+import { isCsvFileName } from '@/domain/csvImport';
 import {
-  isCsvFileName,
-} from '@/domain/csvImport';
+  allowedValues,
+  parseProperties,
+  shownPropertyFields,
+  type PropertyDefinition,
+} from '@/sections/settings/store-editor/storeEditorLogic';
 
 // Anchors: spec/names/cases/OMS-REG-MNG-02 (the facility-property import).
 // In node the catalog isn't loaded, so t() falls back to its keys — the
 // assertions on failure reasons pin the KEY standing in for the translated
 // message, and the data cells are exact.
 
+// The wire's own property keys, as constants for computed keys.
+const FACILITY_TYPE_KEY = 'facility_type';
+const POPULATION_KEY = 'population_served';
+
 const definition = (
   over: Partial<PropertyDefinition['property']> = {}
 ): PropertyDefinition => ({
   id: over.key ?? 'facility_type',
+  remoteEditable: true,
   property: {
     id: over.key ?? 'facility_type',
     key: 'facility_type',
@@ -179,9 +186,9 @@ describe('OMS-REG-MNG-02.38 — every bad row is flagged, with all its reasons',
     const [row] = parse('Kopu,Kopu Health Centre,Maternal Clinic,1200\n');
     expect(row.errors).toEqual([]);
     expect(row.values).toEqual({
-      'facility_type': 'Maternal Clinic',
+      [FACILITY_TYPE_KEY]: 'Maternal Clinic',
       // A numeric property is written as a NUMBER, not the cell's text.
-      'population_served': 1200,
+      [POPULATION_KEY]: 1200,
     });
   });
 
@@ -307,5 +314,38 @@ describe('OMS-REG-MNG-02.43 — an all-succeed run reports its count and closes'
     expect(outcomeSucceeded({ written: 0, failed: [], attempted: 0 })).toBe(
       false
     );
+  });
+});
+
+describe('OMS-REG-MNG-02.12 — the template covers every store', () => {
+  it('reads every store on the server, with no page to cap them', () => {
+    expect(importStoresVariables('s')).toEqual({
+      storeId: 's',
+      filter: { isStore: true },
+      sort: [{ key: 'name', desc: false }],
+    });
+  });
+});
+
+describe('on an independent central, without Population served', () => {
+  const offered = shownPropertyFields(DEFS, true);
+
+  it('leaves its column out of the template', () => {
+    expect(buildTemplateCsv(offered, []).split('\r\n')[0]).toBe(
+      'label.code,label.name,Facility Type'
+    );
+  });
+
+  it('ignores its column in a file, and keeps the value already recorded', () => {
+    const [row] = parseImportFile(
+      'Code,Name,Facility Type,Population Served\nKopu,Kopu,Maternal Clinic,99',
+      offered,
+      [{ id: 'k', code: 'Kopu', properties: '{"population_served":1200}' }]
+    );
+    expect(row?.errors).toEqual([]);
+    expect(JSON.parse(row?.properties ?? '')).toEqual({
+      [POPULATION_KEY]: 1200,
+      [FACILITY_TYPE_KEY]: 'Maternal Clinic',
+    });
   });
 });

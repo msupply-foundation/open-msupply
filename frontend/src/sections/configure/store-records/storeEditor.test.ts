@@ -13,7 +13,6 @@ import {
   newStoreDraft,
   savedStore,
   storeChanged,
-  storePropertiesPath,
   supplyingStoreChoices,
   updateInput,
   updateStoreOutcome,
@@ -343,17 +342,6 @@ describe('what a save comes back as', () => {
   it('leaves a failed call to the global error modal', () => {
     expect(insertStoreOutcome({ kind: 'unexpectedError' })).toEqual({
       kind: 'failed',
-    });
-  });
-});
-
-describe('the link to Store properties', () => {
-  it('opens the register searched for this store’s code', () => {
-    const path = storePropertiesPath('BHC');
-    expect(path.startsWith('configure/stores?query=')).toBe(true);
-    const query = decodeURIComponent(path.split('?query=')[1] ?? '');
-    expect(JSON.parse(query)).toEqual({
-      filter: { codeOrName: { like: 'BHC' } },
     });
   });
 });

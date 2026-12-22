@@ -68,6 +68,7 @@ import { EntryPage } from './nav/EntryPage';
 import { LoginPage } from './auth/LoginPage';
 import { prefersOldUi } from './preferredFrontend';
 import { ReLoginModal } from './auth/ReLoginModal';
+import { NoSiteAccessModal } from './auth/NoSiteAccessModal';
 import { Alert } from './ui/elements/feedback/Alert';
 import { Button } from './ui/elements/buttons/Button';
 import { UnexpectedErrorModal } from './UnexpectedErrorModal';
@@ -424,6 +425,9 @@ export const App: Component = () => {
           preview is drawn behind the WebView, so this hides the app and is
           all that shows over the camera while a scan runs. */}
       <CameraScanOverlay />
+      {/* Outside the operational switch: it is raised by the startup check
+          too, before any user is set. */}
+      <NoSiteAccessModal />
       {/* On top of everything, including other modals. */}
       <UnexpectedErrorModal />
       <StaleBundleModal />

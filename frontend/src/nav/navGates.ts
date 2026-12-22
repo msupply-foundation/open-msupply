@@ -59,6 +59,7 @@ const CAPABILITY_PREDICATES: Record<NavCapability, () => boolean> = {
     isCentralServer() &&
     isCentralStandalone() &&
     hasPermission('EDIT_CENTRAL_DATA'),
+  legacyCentral: () => isCentralServer() && !isCentralStandalone(),
 };
 
 /** Whether a single capability gate passes (absent gate = always). */

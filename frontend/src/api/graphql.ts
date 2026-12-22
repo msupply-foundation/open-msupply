@@ -14,7 +14,11 @@ import { createSignal } from 'solid-js';
 // Deliberate import cycle (authContext also imports graphqlFetch): both sides
 // only use the other inside function bodies, never during module
 // initialisation.
-import { reportUnauthenticated } from '../auth/authContext';
+import {
+  noSiteAccess,
+  reportNoSiteAccess,
+  reportUnauthenticated,
+} from '../auth/authContext';
 import { GRAPHQL_URL } from '../config';
 
 /**
@@ -105,6 +109,9 @@ type FetchOptions<TResult> = {
 
 export const isUnauthenticated = (errors: GraphqlErrorItem[]): boolean =>
   errors.some(e => e.message === 'Unauthenticated');
+
+export const isNoSiteAccess = (errors: GraphqlErrorItem[]): boolean =>
+  errors.some(e => e.message === 'No site access');
 
 // Spec (Permission denied): a request the user is authenticated for but lacks
 // the permission to make comes back as a plain GraphQL error whose message is
@@ -223,6 +230,7 @@ export const clearForbiddenError = (): void => {
 // the PascalCase form the modal humanises, matching the wire's
 // HasPermission(...) names an actual Forbidden would carry.
 export const reportPermissionDenied = (permissions: string[]): void => {
+  if (noSiteAccess()) return;
   setForbiddenError(permissions);
 };
 
@@ -363,11 +371,20 @@ export async function graphqlFetch<TResult, TVariables>(
       reportUnauthenticated();
       return { kind: 'unauthenticated' };
     }
+    // Spec (Store login, SL-7): signed in, but no store left on this site. Its
+    // own notice ends the session; callers (plugins too) see it as signed out.
+    if (isNoSiteAccess(body.errors)) {
+      reportNoSiteAccess();
+      setForbiddenError(undefined);
+      return { kind: 'unauthenticated' };
+    }
     // A caller opting into its own GraphQL-error handling takes Forbidden too
     // (it may treat a permission-scoped read as an empty/partial result); only
     // the default path routes Forbidden to the global permission-denied modal.
     if (!options.returnGraphqlErrors && isForbidden(body.errors)) {
-      if (!options.background)
+      // Under the access-removed notice, an open screen's own store-scoped
+      // queries fail this way too; the notice stays the only message.
+      if (!options.background && !noSiteAccess())
         setForbiddenError(missingPermissions(body.errors));
       return { kind: 'forbidden' };
     }

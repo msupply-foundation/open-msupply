@@ -23,6 +23,10 @@ pub enum StandardGraphqlError {
 
     #[error("Forbidden")]
     Forbidden(String),
+
+    // Signed in, but no store on this site, e.g. after their store access was removed.
+    #[error("No site access")]
+    NoSiteAccess(String),
 }
 
 impl ErrorExtensions for StandardGraphqlError {
@@ -33,6 +37,7 @@ impl ErrorExtensions for StandardGraphqlError {
             StandardGraphqlError::BadUserInput(details) => e.set("details", details.clone()),
             StandardGraphqlError::Unauthenticated(details) => e.set("details", details.clone()),
             StandardGraphqlError::Forbidden(details) => e.set("details", details.clone()),
+            StandardGraphqlError::NoSiteAccess(details) => e.set("details", details.clone()),
         })
     }
 }
