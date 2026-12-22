@@ -415,7 +415,7 @@ export const App: Component = () => {
                         <For each={pluginPageRoutes()}>
                           {route => (
                             <Route
-                              /* 
+                              /*
                                * Exact path AND everything below it: paths
                                * below a page are the page's own to interpret
                                * (sdk-contract § Paths) — a plugin's record
@@ -440,7 +440,6 @@ export const App: Component = () => {
                       component={() => <Navigate href={resolveStorePath} />}
                     />
                   </Router>
-                  <ReLoginModal />
                 </LegacyTableImportGate>
               </PluginGate>
             </Show>
@@ -461,6 +460,11 @@ export const App: Component = () => {
       {/* Outside the operational switch: it is raised by the startup check
           too, before any user is set. */}
       <NoSiteAccessModal />
+      {/* Outside the error boundary above, so a session that times out
+          while the app-error message shows still asks the user to log in
+          again. It draws only for a signed-in user. Above every modal except
+          the unexpected-error one (spec S4). */}
+      <ReLoginModal />
       {/* On top of everything, including other modals. */}
       <UnexpectedErrorModal />
       <StaleBundleModal />
