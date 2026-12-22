@@ -233,10 +233,23 @@ if [[ -n "$SERVER_PORT" || -n "$FE_PORT" ]]; then
   done
 fi
 
-# Fresh-checkout bootstrap: JS deps and the Playwright browser. Both are
-# fast no-ops when already present. Linux needs the browser's system deps.
+# Fresh-checkout bootstrap: JS deps and the Playwright browser, each skipped
+# when already present. Linux needs the browser's system deps, and installing
+# those asks for sudo even when there is nothing to install, so the check is a
+# real launch: it fails if the browser or a library it needs is missing. That
+# launch uses the headless shell; --headed and --ui need the full Chromium, so
+# its binary must exist too.
+browser_ready() {
+  (cd "$FE_DIR" && node -e '
+    const { chromium } = require("@playwright/test");
+    if (!require("fs").existsSync(chromium.executablePath())) process.exit(1);
+    chromium.launch().then(b => b.close()).catch(() => process.exit(1));
+  ') >/dev/null 2>&1
+}
 [[ -d "$FE_DIR/node_modules" ]] || (cd "$FE_DIR" && pnpm install --frozen-lockfile)
-if [[ "$(uname)" == "Linux" ]]; then
+if browser_ready; then
+  echo "Playwright browser install skipped: Chromium already launches"
+elif [[ "$(uname)" == "Linux" ]]; then
   (cd "$FE_DIR" && pnpm exec playwright install --with-deps chromium)
 else
   (cd "$FE_DIR" && pnpm exec playwright install chromium)
@@ -327,7 +340,8 @@ fi
 AUTO_MAX_SERVERS=3
 if [[ "$SERVERS" == "auto" ]]; then
   BUDGET=${E2E_SERVER_BUDGET:-6}
-  RUNNING=$(lsof -nP -iTCP -sTCP:LISTEN 2>/dev/null |
+  # lsof exits 1 when it finds no listeners, which pipefail would make fatal.
+  RUNNING=$({ lsof -nP -iTCP -sTCP:LISTEN 2>/dev/null || true; } |
     awk '{ n = split($9, a, ":"); p = a[n] + 0
            if (p >= 9930 && p <= 10128 && p % 2 == 0) print p }' |
     sort -u | wc -l | tr -d ' ')
