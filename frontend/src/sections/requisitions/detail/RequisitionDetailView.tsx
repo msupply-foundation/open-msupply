@@ -11,6 +11,14 @@ import type { CellContext } from '@tanstack/solid-table';
 import { useNavigate, useParams, useSearchParams } from '@solidjs/router';
 import { graphqlFetch } from '@/api/graphql';
 import { gated } from '@/api/gated';
+import { useUrlQueryState } from '@/list/urlQueryState';
+import {
+  DEFAULT_PAGE_SIZE,
+  initialPageSize,
+  rememberPageSize,
+} from '@/list/pageSize';
+import { clampPageOffset, settledTotal } from '@/list/clampPageOffset';
+import { pagedNext, rowAfter } from '@/list/pagedNext';
 import { t } from '@/intl';
 import { hasPermission } from '@/store/storeContext';
 import { Num } from '@/ui/elements/typography/Num';
@@ -33,11 +41,14 @@ import {
   type SortState,
 } from '@/ui/elements/table/DataTable';
 import {
+  Pagination,
+  type PaginationProps,
+} from '@/ui/elements/table/Pagination';
+import {
   CellMessage,
   CommentHeader,
   getCellDefinition,
 } from '@/ui/elements/table/tableHelpers';
-import { sortRows } from '@/list/sortRows';
 import {
   FilterBar,
   FilterTextInput,
@@ -53,9 +64,23 @@ import { ALT_M, ALT_N } from '@/ui/utils/shortcuts';
 import { createDebouncedEdit } from '@/domain/debouncedEdit';
 import {
   RequisitionDetail,
+  RequisitionDetailLines,
+  RequisitionForClipboard,
+  RequisitionLineForItem,
+  RequisitionLinePrices,
   type RequisitionInfoFragment,
   type RequisitionDetailLineFragment,
+  type RequisitionDetailLinesVariables,
 } from './requisitionDetail.generated';
+import {
+  DEFAULT_LINE_SORT,
+  grandTotal,
+  linesVariables,
+  noSupplyYet,
+  type LineFilter,
+  type LineSortKey,
+  type LinesUrlState,
+} from './requisitionLines';
 import { RequisitionDetailContext } from './detailContext.generated';
 import {
   addRequisitionFromMasterList,
@@ -95,34 +120,29 @@ import { RequisitionLineEditModal } from './edit-modal/RequisitionLineEditModal'
 // navigation/not-found. The line editor (S4), Create shipment, and the finalise
 // action live in their own modules (edit-modal/, RequisitionStatusFooter).
 //
-// ⚠️ Interim: the line table reads the NESTED `lines` connection with
-// CLIENT-side filter/sort — the spec's server-paginated `requisitionLines`
-// query does not exist yet (a backend gap, PR #12526; the same interim the
-// internal-order detail carries). It moves server-side once the PR lands.
+// The header and the line table are separate reads: the table holds one page
+// of lines, sorted and filtered by the server (rules › server-paginated line
+// table) — the stocktake detail's pattern.
 
 type Line = RequisitionDetailLineFragment;
 
-// The client-side sort keys the read-only line table supports — the spec's
-// sortable columns (spec S2 › columns).
-type SortKey =
-  | 'code'
-  | 'name'
-  | 'ourSoh'
-  | 'customerSoh'
-  | 'requested'
-  | 'approved'
-  | 'supply'
-  | 'issued'
-  | 'remaining';
+// The server's sort keys (from codegen): a column can only name one the server
+// has, and a column without one is not sortable (spec S2 › columns).
+type SortKey = LineSortKey;
 
-// The line filter, shaped like the wire filter the server-paginated lines
-// read will take (itemCodeOrName.like — see the interim note above), so the
-// client-side match swaps to the server filter without a state change.
-type LineFilter = { itemCodeOrName?: { like: string } | null };
+const DEFAULT_URL_STATE: LinesUrlState = {
+  // The item search is the screen's default filter (ui-standards § tables →
+  // filtering): seeded present-as-null so its chip is on the bar from the
+  // start; stripEmpty keeps it out of the read until typed.
+  filter: { itemCodeOrName: null },
+  sort: DEFAULT_LINE_SORT,
+  offset: 0,
+  first: DEFAULT_PAGE_SIZE,
+};
 
 // The line table's filters (ui-standards § tables → filtering): the item
 // code/name search — the same chip the stocktake detail table keeps to hand.
-// Client-side for now, so no debounce.
+// A server-side filter, so typing is debounced (the input's default).
 const lineFilters: Filter<LineFilter>[] = constructFilters<LineFilter>({
   itemCodeOrName: {
     label: () => t('label.code-or-name'),
@@ -131,7 +151,6 @@ const lineFilters: Filter<LineFilter>[] = constructFilters<LineFilter>({
         label={t('label.code-or-name')}
         placeholder={t('placeholder.search')}
         testId={props.testId}
-        debounceMs={0}
         value={props.filter().itemCodeOrName?.like ?? ''}
         onInput={value =>
           props.setPartialFilter({
@@ -148,16 +167,30 @@ const RequisitionDetailView: Component = () => {
   const navigate = useNavigate();
   // The active tab persists in the URL (spec S2 § tabs).
   const [searchParams, setSearchParams] = useSearchParams<{ tab?: string }>();
-  // The item search is the screen's default filter (ui-standards § tables →
-  // filtering): seeded present-as-null so its chip is on the bar from the
-  // start; the client-side match ignores it until typed.
-  const [lineFilter, setLineFilter] = createSignal<LineFilter>({
-    itemCodeOrName: null,
+  // Line-table row selection — see the bulk delete below.
+  const [selectedIds, setSelectedIds] = createSignal<string[]>([]);
+  // The line table's filter, sort and page live in the URL (kdd/url-structure).
+  const { query, setQuery } = useUrlQueryState<LinesUrlState>({
+    ...DEFAULT_URL_STATE,
+    first: initialPageSize(),
   });
-  const [sort, setSort] = createSignal<SortState<SortKey>>({
-    key: 'name',
-    desc: false,
-  });
+  const lineFilter = () => query().filter;
+  const sort = (): SortState<SortKey> | undefined => {
+    const current = query().sort[0];
+    return current
+      ? { key: current.key, desc: current.desc ?? false }
+      : undefined;
+  };
+  // A new sort or filter starts again from the first page; the selection is
+  // of rows that may no longer be shown, so it clears.
+  const onSort = (key: SortKey, desc: boolean) => {
+    setQuery({ ...query(), sort: [{ key, desc }], offset: 0 });
+    setSelectedIds([]);
+  };
+  const onFilterChange = (filter: LineFilter) => {
+    setQuery({ ...query(), filter, offset: 0 });
+    setSelectedIds([]);
+  };
   // A header save's whole-record rejection (rules › header edits), and the
   // lines a reasons rejection named — their Reason cells flag
   // (OMS-REG-DIST-06.19) until a save succeeds.
@@ -201,6 +234,53 @@ const RequisitionDetailView: Component = () => {
   );
   const info = (): RequisitionInfoFragment | undefined => data.latest;
 
+  // The line table's page: its own read, keyed on the serialised variables so
+  // identical content never refetches. Waits for the header to find the
+  // requisition, and reads `.latest` so a refetch keeps the old page on screen
+  // instead of suspending (kdd/solid-reactivity-pitfalls § no remounts).
+  const requisitionFound = () => !!gated(data);
+  const pageVariables = createMemo<RequisitionDetailLinesVariables>(() =>
+    linesVariables(params.storeId, params.requisitionId, query(), query())
+  );
+  const [linesData, { refetch: refetchLines }] = createResource(
+    () => (requisitionFound() ? JSON.stringify(pageVariables()) : false),
+    async serialised => {
+      const result = await graphqlFetch(
+        RequisitionDetailLines,
+        JSON.parse(serialised) as RequisitionDetailLinesVariables
+      );
+      if (result.kind !== 'success') return undefined;
+      return result.data;
+    }
+  );
+  const rows = (): Line[] => linesData.latest?.requisitionLines.nodes ?? [];
+  const totalCount = (): number =>
+    linesData.latest?.requisitionLines.totalCount ?? 0;
+  const anySupply = () => !noSupplyYet(linesData.latest?.topSupply.nodes ?? []);
+
+  // A bulk delete can take out the last page's rows: keep the view on a page
+  // that still has some (src/list/clampPageOffset.ts).
+  clampPageOffset({
+    total: () =>
+      settledTotal(linesData, page => page.requisitionLines.totalCount),
+    offset: () => query().offset,
+    pageSize: () => query().first,
+    setOffset: offset => setQuery({ ...query(), offset }),
+  });
+
+  // The pager rides the screen's bottom bar (the status footer, or the
+  // selection bar while rows are ticked), as on the stocktake detail.
+  const linePagination = (): PaginationProps => ({
+    offset: query().offset,
+    pageSize: query().first,
+    total: totalCount(),
+    onOffsetChange: offset => setQuery({ ...query(), offset }),
+    onPageSizeChange: first => {
+      rememberPageSize(first);
+      setQuery({ ...query(), first, offset: 0 });
+    },
+  });
+
   // Store-context gates, fetched once per store, read non-suspending (safe
   // default OFF while unresolved).
   const [context] = createResource(
@@ -216,6 +296,42 @@ const RequisitionDetailView: Component = () => {
 
   const showDoses = () => prefs()?.manageVaccinesInDoses ?? false;
   const showPricing = () => prefs()?.showIndicativePriceInRequisitions ?? false;
+
+  // The pricing grand total needs every line's price and supply quantity: its
+  // own read, made only where the store shows pricing (rules › pricing).
+  const [prices, { refetch: refetchPrices }] = createResource(
+    () =>
+      requisitionFound() &&
+      showPricing() && { storeId: params.storeId, id: params.requisitionId },
+    async variables => {
+      const result = await graphqlFetch(RequisitionLinePrices, variables);
+      if (result.kind !== 'success') return undefined;
+      return result.data.requisition.__typename === 'RequisitionNode'
+        ? grandTotal(result.data.requisition.lines.nodes)
+        : undefined;
+    }
+  );
+
+  // The clipboard copy (rules › copy to clipboard): the whole requisition,
+  // every line included, read when the user asks for it.
+  const loadForClipboard = async () => {
+    const result = await graphqlFetch(RequisitionForClipboard, {
+      storeId: params.storeId,
+      id: params.requisitionId,
+    });
+    if (result.kind !== 'success') return undefined;
+    return result.data.requisition.__typename === 'RequisitionNode'
+      ? result.data.requisition
+      : undefined;
+  };
+
+  // After anything that changes lines: the header (the remaining-to-supply
+  // count, shipments), the page shown, and the price total where it shows.
+  const refetchAfterLineChange = () => {
+    void refetch();
+    void refetchLines();
+    if (showPricing()) void refetchPrices();
+  };
   const showExcess = () => prefs()?.warningForExcessRequest ?? false;
   // Approval surfaces: the authorisation preference AND the requisition
   // carries an approval state (store-context gates).
@@ -379,7 +495,7 @@ const RequisitionDetailView: Component = () => {
       node.id,
       list.id
     );
-    if (result.kind === 'done') void refetch();
+    if (result.kind === 'done') refetchAfterLineChange();
     else if (result.kind === 'error') setMasterListError(result.message);
   };
 
@@ -387,7 +503,7 @@ const RequisitionDetailView: Component = () => {
   // sort/filter); a non-empty selection swaps the status footer for the
   // bulk-action bar (spec S2 § footer). Checkboxes are always offered — on a
   // blocked requisition the Delete click explains instead (OMS-REG-DIST-06.37).
-  const [selectedIds, setSelectedIds] = createSignal<string[]>([]);
+  // (declared with the table's view state, which clears it.)
   // The standing states the UI mirrors without a server call (rules ›
   // deleting lines): not editable-by-status first, then transfer-linked.
   const deleteBlock = (): DeleteLinesBlock | undefined =>
@@ -399,24 +515,47 @@ const RequisitionDetailView: Component = () => {
 
   // Save & next's walk (OMS-REG-DIST-06.30/.31): the next line after the
   // current one in the table's current sort/filter order, skipping ones already
-  // visited this run. The client-side table holds every line (the
-  // server-paginated walk collapses to a plain scan here — see the interim note
-  // above), so no page advance is needed.
+  // visited this run. Past the end of this page it reads the next pages, and
+  // the table follows each page turned (src/list/pagedNext).
   const resolveNextLine = (
     currentLineId: string,
     covered: Set<string>
-  ): Line | undefined => {
-    const ordered = rows();
-    const start = ordered.findIndex(line => line.id === currentLineId);
-    for (let index = start + 1; index < ordered.length; index++)
-      if (!covered.has(ordered[index]!.id)) return ordered[index];
-    return ordered.find(line => !covered.has(line.id));
-  };
+  ): Promise<Line | undefined> =>
+    pagedNext<Line, Line>({
+      rows,
+      page: () => query(),
+      totalCount,
+      setOffset: offset => setQuery({ ...query(), offset }),
+      fetchPage: async (offset, first) => {
+        const result = await graphqlFetch(
+          RequisitionDetailLines,
+          linesVariables(params.storeId, params.requisitionId, query(), {
+            offset,
+            first,
+          })
+        );
+        return result.kind === 'success'
+          ? result.data.requisitionLines.nodes
+          : undefined;
+      },
+      pick: (pageRows, fromStart) =>
+        rowAfter(pageRows, fromStart, line => line.id, currentLineId, covered),
+    });
 
-  // The requisition's existing line for an item (add mode loads it rather
-  // than duplicating — D60, OMS-REG-DIST-06.27).
-  const findLineForItem = (itemId: string): Line | undefined =>
-    info()?.lines.nodes.find(line => line.itemId === itemId);
+  // The requisition's existing line for an item, on this page or any other
+  // (add mode loads it rather than duplicating — D60, OMS-REG-DIST-06.27).
+  const findLineForItem = async (itemId: string): Promise<Line | undefined> => {
+    const onPage = rows().find(line => line.itemId === itemId);
+    if (onPage) return onPage;
+    const result = await graphqlFetch(RequisitionLineForItem, {
+      storeId: params.storeId,
+      requisitionId: params.requisitionId,
+      itemId,
+    });
+    return result.kind === 'success'
+      ? result.data.requisitionLines.nodes[0]
+      : undefined;
+  };
 
   // ONE debounced buffer for the as-you-type reference (comment rides the
   // same buffer for the side panel).
@@ -451,7 +590,7 @@ const RequisitionDetailView: Component = () => {
     }
   };
 
-  // --- Read-only line table: client-side filter + sort over nested lines. ---
+  // --- Read-only line table: one page, sorted and filtered by the server. ---
 
   // Two client-arithmetic columns (contract › the detail screen): available =
   // initial + incoming + additions − losses − outgoing; months of stock =
@@ -468,43 +607,6 @@ const RequisitionDetailView: Component = () => {
       : available(line) / line.averageMonthlyConsumption;
   const isExcess = (line: Line) =>
     showExcess() && line.requestedQuantity - line.suggestedQuantity >= 1;
-
-  const sortValue = (line: Line, key: SortKey): number | string => {
-    switch (key) {
-      case 'code':
-        return line.item.code.toLowerCase();
-      case 'name':
-        return line.itemName.toLowerCase();
-      case 'ourSoh':
-        return line.itemStats.stockOnHand;
-      case 'customerSoh':
-        return line.availableStockOnHand;
-      case 'requested':
-        return line.requestedQuantity;
-      case 'approved':
-        return line.approvedQuantity;
-      case 'supply':
-        return line.supplyQuantity;
-      case 'issued':
-        return line.alreadyIssued;
-      case 'remaining':
-        return line.remainingQuantityToSupply;
-    }
-  };
-
-  const rows = (): Line[] => {
-    const node = info();
-    if (!node) return [];
-    let lines = node.lines.nodes;
-    const f = (lineFilter().itemCodeOrName?.like ?? '').trim().toLowerCase();
-    if (f)
-      lines = lines.filter(
-        l =>
-          l.item.code.toLowerCase().includes(f) ||
-          l.itemName.toLowerCase().includes(f)
-      );
-    return sortRows(lines, sort(), sortValue);
-  };
 
   // Dose annotation for a unit quantity on a vaccine item under the doses
   // preference — " (N ds)" (label.doses-short), value × doses-per-unit
@@ -561,13 +663,13 @@ const RequisitionDetailView: Component = () => {
     },
     {
       c: { accessor: line => line.item.code, id: 'code' },
-      sortKey: 'code',
+      sortKey: 'itemCode',
       header: () => t('label.code'),
       ...getCellDefinition('itemCode'),
     },
     {
       c: { key: 'itemName' },
-      sortKey: 'name',
+      sortKey: 'itemName',
       header: () => t('label.name'),
       // The text "sink" column: its width floor plus no growth cap lets it
       // absorb the slack the narrow numeric columns leave behind.
@@ -600,7 +702,7 @@ const RequisitionDetailView: Component = () => {
         accessor: line => line.itemStats.stockOnHand,
         id: 'ourSoh',
       },
-      sortKey: 'ourSoh',
+      sortKey: 'stockOnHand',
       header: () => (
         <span title={t('description.our-soh')}>{t('label.our-soh')}</span>
       ),
@@ -616,7 +718,7 @@ const RequisitionDetailView: Component = () => {
               accessor: line => line.availableStockOnHand,
               id: 'customerSoh',
             },
-            sortKey: 'customerSoh',
+            sortKey: 'availableStockOnHand',
             header: () => (
               <span title={t('description.customer-soh')}>
                 {t('label.customer-soh')}
@@ -758,7 +860,7 @@ const RequisitionDetailView: Component = () => {
         accessor: line => line.requestedQuantity,
         id: 'requested',
       },
-      sortKey: 'requested',
+      sortKey: 'requestedQuantity',
       header: () => t('label.customer-requested'),
       // The preset's width + right alignment; the custom cell below overrides
       // its number formatting (the value is pre-formatted with a dose suffix).
@@ -785,7 +887,7 @@ const RequisitionDetailView: Component = () => {
               accessor: l => l.approvedQuantity,
               id: 'approvedQuantity',
             },
-            sortKey: 'approved',
+            sortKey: 'approvedQuantity',
             header: () => t('label.approved-quantity'),
             ...getCellDefinition('approvedQuantity'),
             cell: dosesCell,
@@ -806,7 +908,7 @@ const RequisitionDetailView: Component = () => {
         accessor: line => line.supplyQuantity,
         id: 'supplyQuantity',
       },
-      sortKey: 'supply',
+      sortKey: 'supplyQuantity',
       header: () => t('label.supply-quantity'),
       ...getCellDefinition('supplyQuantity'),
       cell: dosesCell,
@@ -848,7 +950,7 @@ const RequisitionDetailView: Component = () => {
         accessor: line => line.alreadyIssued,
         id: 'alreadyIssued',
       },
-      sortKey: 'issued',
+      sortKey: 'alreadyIssued',
       header: () => (
         <span title={t('description.already-issued')}>
           {t('label.already-issued')}
@@ -863,7 +965,7 @@ const RequisitionDetailView: Component = () => {
         accessor: line => line.remainingQuantityToSupply,
         id: 'remaining',
       },
-      sortKey: 'remaining',
+      sortKey: 'remainingQuantityToSupply',
       header: () => (
         <span title={t('description.remaining-to-supply')}>
           {t('label.remaining-to-supply')}
@@ -968,6 +1070,10 @@ const RequisitionDetailView: Component = () => {
                   editable={canChange()}
                   isProgram={isProgram()}
                   showPricing={showPricing()}
+                  // Non-suspending: its first read starts once the store
+                  // context resolves, under an already-open screen.
+                  grandTotal={gated(prices)}
+                  loadForClipboard={loadForClipboard}
                   edit={edit}
                   onSaveField={patch => void saveField(patch)}
                 />
@@ -1023,7 +1129,7 @@ const RequisitionDetailView: Component = () => {
                       toApproved={node().approvalStatus !== 'NONE'}
                       disabled={!editable()}
                       disabledReason={reasonWhen(editable())}
-                      onApplied={() => void refetch()}
+                      onApplied={refetchAfterLineChange}
                     />
                     {/* Export/Print — a read, offered on every status. */}
                     <ExportPrintRequisitionAction requisitionId={node().id} />
@@ -1094,6 +1200,8 @@ const RequisitionDetailView: Component = () => {
                       node={node()}
                       editable={editable()}
                       editReason={editReason()}
+                      anySupply={anySupply()}
+                      pagination={linePagination()}
                       // ONLY approval blocking → the status button shows disabled
                       // instead of hiding (spec S2 § footer).
                       approvalBlocked={
@@ -1128,9 +1236,12 @@ const RequisitionDetailView: Component = () => {
                       disabledReason={reasonWhen(deleteBlock() === undefined)}
                       onDeleted={() => {
                         setSelectedIds([]);
-                        void refetch();
+                        refetchAfterLineChange();
                       }}
                     />
+                    {/* The pager rides the selection face as well: ticking a
+                        row must not strip the way to the rest of the lines. */}
+                    <Pagination {...linePagination()} inBar />
                     <ContentFooterActions>
                       <Button
                         variant="secondary"
@@ -1149,18 +1260,21 @@ const RequisitionDetailView: Component = () => {
                   columns={columns()}
                   rows={rows()}
                   rowKey={line => line.id}
+                  // The pager is in the bottom bar: `page` lets the table go
+                  // back to its first row when the page changes.
+                  page={linePagination()}
                   // Filters live in the table's own toolbar (ui-standards §
                   // tables → filtering), never the page header.
                   filters={
                     <FilterBar
                       filters={lineFilters}
                       filter={lineFilter()}
-                      onChange={setLineFilter}
+                      onChange={onFilterChange}
                     />
                   }
-                  loading={data.loading}
+                  loading={linesData.loading}
                   sort={sort()}
-                  onSort={(key, desc) => setSort({ key, desc })}
+                  onSort={onSort}
                   // A row click opens the line editor on that line
                   // (OMS-REG-DIST-06.24); on a read-only requisition it opens
                   // all-disabled (OMS-REG-DIST-06.35).
@@ -1274,7 +1388,7 @@ const RequisitionDetailView: Component = () => {
                   // header save's stale flags, then re-read the line list
                   // (rules › drafts: the list is re-read, never patched).
                   setReasonFlaggedIds(new Set<string>());
-                  void refetch();
+                  refetchAfterLineChange();
                 }}
               />
 

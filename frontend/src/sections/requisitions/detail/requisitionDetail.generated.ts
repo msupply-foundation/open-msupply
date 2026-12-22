@@ -166,10 +166,6 @@ export type RequisitionInfoFragment = {
   recordId: string;
 }>;
 };
-  lines: {
-  totalCount: number;
-  nodes: Array<RequisitionDetailLineFragment>;
-};
 };
 
 export type RequisitionDetailVariables = {
@@ -186,8 +182,145 @@ export type RequisitionDetailResult = {
 };
 
 export const RequisitionDetail = {
-  query: "query requisitionDetail($storeId: String!, $id: String!) {\n  requisition(storeId: $storeId, id: $id, type: RESPONSE) {\n    __typename\n    ... on RequisitionNode {\n      ...RequisitionInfo\n    }\n    ... on RecordNotFound {\n      __typename\n    }\n  }\n}\n\nfragment RequisitionInfo on RequisitionNode {\n  id\n  requisitionNumber\n  status\n  colour\n  theirReference\n  comment\n  otherPartyId\n  otherPartyName\n  otherParty(storeId: $storeId) {\n    store {\n      isDisabled\n    }\n  }\n  destinationCustomer(storeId: $storeId) {\n    id\n    name\n  }\n  programName\n  program {\n    id\n  }\n  orderType\n  period {\n    id\n    name\n  }\n  approvalStatus\n  linkedRequisition {\n    id\n  }\n  isEmergency\n  createdDatetime\n  finalisedDatetime\n  user {\n    username\n    email\n  }\n  linesRemainingToSupply {\n    totalCount\n    nodes {\n      id\n      itemId\n      itemName\n    }\n  }\n  shipments {\n    totalCount\n    nodes {\n      id\n      invoiceNumber\n      createdDatetime\n      user {\n        username\n      }\n    }\n  }\n  documents {\n    nodes {\n      id\n      fileName\n      createdDatetime\n      totalBytes\n      recordId\n    }\n  }\n  lines {\n    totalCount\n    nodes {\n      ...RequisitionDetailLine\n    }\n  }\n}\n\nfragment RequisitionDetailLine on RequisitionLineNode {\n  id\n  itemId\n  itemName\n  comment\n  item {\n    code\n    unitName\n    defaultPackSize\n    doses\n    isVaccine\n  }\n  itemStats {\n    stockOnHand\n  }\n  availableStockOnHand\n  linkedRequisitionLine {\n    itemStats {\n      availableMonthsOfStockOnHand\n    }\n  }\n  campaign {\n    id\n    name\n  }\n  initialStockOnHandUnits\n  incomingUnits\n  outgoingUnits\n  lossInUnits\n  additionInUnits\n  expiringUnits\n  daysOutOfStock\n  averageMonthlyConsumption\n  optionId\n  reason {\n    reason\n  }\n  forecastMethod\n  forecastMonthlyConsumption\n  targetStock\n  forecastBreakdown {\n    __typename\n    ... on AmcForecastNode {\n      averageMonthlyConsumption\n    }\n    ... on PopulationForecastNode {\n      populationServed\n      courses {\n        courseName\n        demographicName\n        numberOfDoses\n        coverageRate\n        wastageRate\n        targetPopulation\n        annualDosesPerPerson\n        lossFactor\n        annualTargetDoses\n        dosesPerUnit\n        monthlyDoses\n        monthlyUnits\n      }\n    }\n    ... on AncillaryRatioForecastNode {\n      principals {\n        itemId\n        item {\n          code\n          name\n          unitName\n        }\n        principalMonthlyConsumption\n        itemQuantity\n        ancillaryQuantity\n        wastageRate\n        ownWastageRate\n        principalUsableConsumption\n        monthlyConsumption\n      }\n    }\n  }\n  availableVolumeAtLocationType {\n    locationType {\n      name\n    }\n    availableVolume\n    itemVolumePerUnit\n  }\n  suggestedQuantity\n  requestedQuantity\n  approvedQuantity\n  approvalComment\n  supplyQuantity\n  alreadyIssued\n  remainingQuantityToSupply\n  pricePerUnit\n}",
+  query: "query requisitionDetail($storeId: String!, $id: String!) {\n  requisition(storeId: $storeId, id: $id, type: RESPONSE) {\n    __typename\n    ... on RequisitionNode {\n      ...RequisitionInfo\n    }\n    ... on RecordNotFound {\n      __typename\n    }\n  }\n}\n\nfragment RequisitionInfo on RequisitionNode {\n  id\n  requisitionNumber\n  status\n  colour\n  theirReference\n  comment\n  otherPartyId\n  otherPartyName\n  otherParty(storeId: $storeId) {\n    store {\n      isDisabled\n    }\n  }\n  destinationCustomer(storeId: $storeId) {\n    id\n    name\n  }\n  programName\n  program {\n    id\n  }\n  orderType\n  period {\n    id\n    name\n  }\n  approvalStatus\n  linkedRequisition {\n    id\n  }\n  isEmergency\n  createdDatetime\n  finalisedDatetime\n  user {\n    username\n    email\n  }\n  linesRemainingToSupply {\n    totalCount\n    nodes {\n      id\n      itemId\n      itemName\n    }\n  }\n  shipments {\n    totalCount\n    nodes {\n      id\n      invoiceNumber\n      createdDatetime\n      user {\n        username\n      }\n    }\n  }\n  documents {\n    nodes {\n      id\n      fileName\n      createdDatetime\n      totalBytes\n      recordId\n    }\n  }\n}",
 } as TypedDocument<RequisitionDetailResult, RequisitionDetailVariables>;
+
+export type RequisitionDetailLinesVariables = {
+  storeId: string;
+  requisitionId: string;
+  filter: {
+    id?: {
+    equalTo?: string | null;
+    equalAny?: Array<string> | null;
+    notEqualTo?: string | null;
+    equalAnyOrNull?: Array<string> | null;
+    notEqualAll?: Array<string> | null;
+  } | null;
+    requisitionId?: {
+    equalTo?: string | null;
+    equalAny?: Array<string> | null;
+    notEqualTo?: string | null;
+    equalAnyOrNull?: Array<string> | null;
+    notEqualAll?: Array<string> | null;
+  } | null;
+    itemId?: {
+    equalTo?: string | null;
+    equalAny?: Array<string> | null;
+    notEqualTo?: string | null;
+    equalAnyOrNull?: Array<string> | null;
+    notEqualAll?: Array<string> | null;
+  } | null;
+    itemCodeOrName?: {
+    equalTo?: string | null;
+    like?: string | null;
+    startsWith?: string | null;
+  } | null;
+    requestedQuantity?: {
+    equalTo?: number | null;
+    equalAny?: Array<number> | null;
+    notEqualTo?: number | null;
+    equalAnyOrNull?: Array<number> | null;
+    notEqualAll?: Array<number> | null;
+  } | null;
+    comment?: {
+    equalTo?: string | null;
+    like?: string | null;
+    startsWith?: string | null;
+  } | null;
+    monthsOfStock?: {
+    equalTo?: number | null;
+    belowOrEqualTo?: number | null;
+    aboveOrEqualTo?: number | null;
+    lessThan?: number | null;
+    greaterThan?: number | null;
+  } | null;
+  };
+  sort?: Array<{
+    key: "itemCode" | "itemName" | "requestedQuantity" | "suggestedQuantity" | "supplyQuantity" | "approvedQuantity" | "comment" | "defaultPackSize" | "monthsOfStock" | "availableStockOnHand" | "stockOnHand" | "alreadyIssued" | "remainingQuantityToSupply";
+    desc?: boolean | null;
+  }> | null;
+  page?: {
+    first?: number | null;
+    offset?: number | null;
+  } | null;
+};
+
+export type RequisitionDetailLinesResult = {
+  requisitionLines: ({
+  totalCount: number;
+  nodes: Array<RequisitionDetailLineFragment>;
+});
+  topSupply: ({
+  nodes: Array<{
+  id: string;
+  supplyQuantity: number;
+}>;
+});
+};
+
+export const RequisitionDetailLines = {
+  query: "query requisitionDetailLines($storeId: String!, $requisitionId: String!, $filter: RequisitionLineFilterInput!, $sort: [RequisitionLineSortInput!], $page: PaginationInput) {\n  requisitionLines(storeId: $storeId, filter: $filter, sort: $sort, page: $page) {\n    ... on RequisitionLineConnector {\n      totalCount\n      nodes {\n        ...RequisitionDetailLine\n      }\n    }\n  }\n  topSupply: requisitionLines(\n    storeId: $storeId\n    filter: {requisitionId: {equalTo: $requisitionId}}\n    sort: [{key: supplyQuantity, desc: true}]\n    page: {first: 1}\n  ) {\n    ... on RequisitionLineConnector {\n      nodes {\n        id\n        supplyQuantity\n      }\n    }\n  }\n}\n\nfragment RequisitionDetailLine on RequisitionLineNode {\n  id\n  itemId\n  itemName\n  comment\n  item {\n    code\n    unitName\n    defaultPackSize\n    doses\n    isVaccine\n  }\n  itemStats {\n    stockOnHand\n  }\n  availableStockOnHand\n  linkedRequisitionLine {\n    itemStats {\n      availableMonthsOfStockOnHand\n    }\n  }\n  campaign {\n    id\n    name\n  }\n  initialStockOnHandUnits\n  incomingUnits\n  outgoingUnits\n  lossInUnits\n  additionInUnits\n  expiringUnits\n  daysOutOfStock\n  averageMonthlyConsumption\n  optionId\n  reason {\n    reason\n  }\n  forecastMethod\n  forecastMonthlyConsumption\n  targetStock\n  forecastBreakdown {\n    __typename\n    ... on AmcForecastNode {\n      averageMonthlyConsumption\n    }\n    ... on PopulationForecastNode {\n      populationServed\n      courses {\n        courseName\n        demographicName\n        numberOfDoses\n        coverageRate\n        wastageRate\n        targetPopulation\n        annualDosesPerPerson\n        lossFactor\n        annualTargetDoses\n        dosesPerUnit\n        monthlyDoses\n        monthlyUnits\n      }\n    }\n    ... on AncillaryRatioForecastNode {\n      principals {\n        itemId\n        item {\n          code\n          name\n          unitName\n        }\n        principalMonthlyConsumption\n        itemQuantity\n        ancillaryQuantity\n        wastageRate\n        ownWastageRate\n        principalUsableConsumption\n        monthlyConsumption\n      }\n    }\n  }\n  availableVolumeAtLocationType {\n    locationType {\n      name\n    }\n    availableVolume\n    itemVolumePerUnit\n  }\n  suggestedQuantity\n  requestedQuantity\n  approvedQuantity\n  approvalComment\n  supplyQuantity\n  alreadyIssued\n  remainingQuantityToSupply\n  pricePerUnit\n}",
+} as TypedDocument<RequisitionDetailLinesResult, RequisitionDetailLinesVariables>;
+
+export type RequisitionLineForItemVariables = {
+  storeId: string;
+  requisitionId: string;
+  itemId: string;
+};
+
+export type RequisitionLineForItemResult = {
+  requisitionLines: ({
+  nodes: Array<RequisitionDetailLineFragment>;
+});
+};
+
+export const RequisitionLineForItem = {
+  query: "query requisitionLineForItem($storeId: String!, $requisitionId: String!, $itemId: String!) {\n  requisitionLines(\n    storeId: $storeId\n    filter: {requisitionId: {equalTo: $requisitionId}, itemId: {equalTo: $itemId}}\n    page: {first: 1}\n  ) {\n    ... on RequisitionLineConnector {\n      nodes {\n        ...RequisitionDetailLine\n      }\n    }\n  }\n}\n\nfragment RequisitionDetailLine on RequisitionLineNode {\n  id\n  itemId\n  itemName\n  comment\n  item {\n    code\n    unitName\n    defaultPackSize\n    doses\n    isVaccine\n  }\n  itemStats {\n    stockOnHand\n  }\n  availableStockOnHand\n  linkedRequisitionLine {\n    itemStats {\n      availableMonthsOfStockOnHand\n    }\n  }\n  campaign {\n    id\n    name\n  }\n  initialStockOnHandUnits\n  incomingUnits\n  outgoingUnits\n  lossInUnits\n  additionInUnits\n  expiringUnits\n  daysOutOfStock\n  averageMonthlyConsumption\n  optionId\n  reason {\n    reason\n  }\n  forecastMethod\n  forecastMonthlyConsumption\n  targetStock\n  forecastBreakdown {\n    __typename\n    ... on AmcForecastNode {\n      averageMonthlyConsumption\n    }\n    ... on PopulationForecastNode {\n      populationServed\n      courses {\n        courseName\n        demographicName\n        numberOfDoses\n        coverageRate\n        wastageRate\n        targetPopulation\n        annualDosesPerPerson\n        lossFactor\n        annualTargetDoses\n        dosesPerUnit\n        monthlyDoses\n        monthlyUnits\n      }\n    }\n    ... on AncillaryRatioForecastNode {\n      principals {\n        itemId\n        item {\n          code\n          name\n          unitName\n        }\n        principalMonthlyConsumption\n        itemQuantity\n        ancillaryQuantity\n        wastageRate\n        ownWastageRate\n        principalUsableConsumption\n        monthlyConsumption\n      }\n    }\n  }\n  availableVolumeAtLocationType {\n    locationType {\n      name\n    }\n    availableVolume\n    itemVolumePerUnit\n  }\n  suggestedQuantity\n  requestedQuantity\n  approvedQuantity\n  approvalComment\n  supplyQuantity\n  alreadyIssued\n  remainingQuantityToSupply\n  pricePerUnit\n}",
+} as TypedDocument<RequisitionLineForItemResult, RequisitionLineForItemVariables>;
+
+export type RequisitionLinePricesVariables = {
+  storeId: string;
+  id: string;
+};
+
+export type RequisitionLinePricesResult = {
+  requisition: ({
+  __typename: "RequisitionNode";
+} & {
+  id: string;
+  lines: {
+  nodes: Array<{
+  id: string;
+  pricePerUnit: number | null;
+  supplyQuantity: number;
+}>;
+};
+});
+};
+
+export const RequisitionLinePrices = {
+  query: "query requisitionLinePrices($storeId: String!, $id: String!) {\n  requisition(storeId: $storeId, id: $id, type: RESPONSE) {\n    __typename\n    ... on RequisitionNode {\n      id\n      lines {\n        nodes {\n          id\n          pricePerUnit\n          supplyQuantity\n        }\n      }\n    }\n  }\n}",
+} as TypedDocument<RequisitionLinePricesResult, RequisitionLinePricesVariables>;
+
+export type RequisitionForClipboardVariables = {
+  storeId: string;
+  id: string;
+};
+
+export type RequisitionForClipboardResult = {
+  requisition: ({
+  __typename: "RequisitionNode";
+} & {
+  lines: {
+  totalCount: number;
+  nodes: Array<RequisitionDetailLineFragment>;
+};
+} & RequisitionInfoFragment);
+};
+
+export const RequisitionForClipboard = {
+  query: "query requisitionForClipboard($storeId: String!, $id: String!) {\n  requisition(storeId: $storeId, id: $id, type: RESPONSE) {\n    __typename\n    ... on RequisitionNode {\n      ...RequisitionInfo\n      lines {\n        totalCount\n        nodes {\n          ...RequisitionDetailLine\n        }\n      }\n    }\n  }\n}\n\nfragment RequisitionInfo on RequisitionNode {\n  id\n  requisitionNumber\n  status\n  colour\n  theirReference\n  comment\n  otherPartyId\n  otherPartyName\n  otherParty(storeId: $storeId) {\n    store {\n      isDisabled\n    }\n  }\n  destinationCustomer(storeId: $storeId) {\n    id\n    name\n  }\n  programName\n  program {\n    id\n  }\n  orderType\n  period {\n    id\n    name\n  }\n  approvalStatus\n  linkedRequisition {\n    id\n  }\n  isEmergency\n  createdDatetime\n  finalisedDatetime\n  user {\n    username\n    email\n  }\n  linesRemainingToSupply {\n    totalCount\n    nodes {\n      id\n      itemId\n      itemName\n    }\n  }\n  shipments {\n    totalCount\n    nodes {\n      id\n      invoiceNumber\n      createdDatetime\n      user {\n        username\n      }\n    }\n  }\n  documents {\n    nodes {\n      id\n      fileName\n      createdDatetime\n      totalBytes\n      recordId\n    }\n  }\n}\n\nfragment RequisitionDetailLine on RequisitionLineNode {\n  id\n  itemId\n  itemName\n  comment\n  item {\n    code\n    unitName\n    defaultPackSize\n    doses\n    isVaccine\n  }\n  itemStats {\n    stockOnHand\n  }\n  availableStockOnHand\n  linkedRequisitionLine {\n    itemStats {\n      availableMonthsOfStockOnHand\n    }\n  }\n  campaign {\n    id\n    name\n  }\n  initialStockOnHandUnits\n  incomingUnits\n  outgoingUnits\n  lossInUnits\n  additionInUnits\n  expiringUnits\n  daysOutOfStock\n  averageMonthlyConsumption\n  optionId\n  reason {\n    reason\n  }\n  forecastMethod\n  forecastMonthlyConsumption\n  targetStock\n  forecastBreakdown {\n    __typename\n    ... on AmcForecastNode {\n      averageMonthlyConsumption\n    }\n    ... on PopulationForecastNode {\n      populationServed\n      courses {\n        courseName\n        demographicName\n        numberOfDoses\n        coverageRate\n        wastageRate\n        targetPopulation\n        annualDosesPerPerson\n        lossFactor\n        annualTargetDoses\n        dosesPerUnit\n        monthlyDoses\n        monthlyUnits\n      }\n    }\n    ... on AncillaryRatioForecastNode {\n      principals {\n        itemId\n        item {\n          code\n          name\n          unitName\n        }\n        principalMonthlyConsumption\n        itemQuantity\n        ancillaryQuantity\n        wastageRate\n        ownWastageRate\n        principalUsableConsumption\n        monthlyConsumption\n      }\n    }\n  }\n  availableVolumeAtLocationType {\n    locationType {\n      name\n    }\n    availableVolume\n    itemVolumePerUnit\n  }\n  suggestedQuantity\n  requestedQuantity\n  approvedQuantity\n  approvalComment\n  supplyQuantity\n  alreadyIssued\n  remainingQuantityToSupply\n  pricePerUnit\n}",
+} as TypedDocument<RequisitionForClipboardResult, RequisitionForClipboardVariables>;
 
 export type CreateShipmentFromRequisitionVariables = {
   storeId: string;
@@ -253,7 +386,7 @@ export type UpdateRequisitionResult = {
 };
 
 export const UpdateRequisition = {
-  query: "mutation updateRequisition($storeId: String!, $input: UpdateResponseRequisitionInput!) {\n  updateResponseRequisition(storeId: $storeId, input: $input) {\n    __typename\n    ... on RequisitionNode {\n      ...RequisitionInfo\n    }\n    ... on UpdateResponseRequisitionError {\n      error {\n        __typename\n        description\n        ... on OrderingTooManyItems {\n          maxItemsInEmergencyOrder\n        }\n        ... on RequisitionReasonsNotProvided {\n          errors {\n            requisitionLine {\n              id\n            }\n          }\n        }\n      }\n    }\n  }\n}\n\nfragment RequisitionInfo on RequisitionNode {\n  id\n  requisitionNumber\n  status\n  colour\n  theirReference\n  comment\n  otherPartyId\n  otherPartyName\n  otherParty(storeId: $storeId) {\n    store {\n      isDisabled\n    }\n  }\n  destinationCustomer(storeId: $storeId) {\n    id\n    name\n  }\n  programName\n  program {\n    id\n  }\n  orderType\n  period {\n    id\n    name\n  }\n  approvalStatus\n  linkedRequisition {\n    id\n  }\n  isEmergency\n  createdDatetime\n  finalisedDatetime\n  user {\n    username\n    email\n  }\n  linesRemainingToSupply {\n    totalCount\n    nodes {\n      id\n      itemId\n      itemName\n    }\n  }\n  shipments {\n    totalCount\n    nodes {\n      id\n      invoiceNumber\n      createdDatetime\n      user {\n        username\n      }\n    }\n  }\n  documents {\n    nodes {\n      id\n      fileName\n      createdDatetime\n      totalBytes\n      recordId\n    }\n  }\n  lines {\n    totalCount\n    nodes {\n      ...RequisitionDetailLine\n    }\n  }\n}\n\nfragment RequisitionDetailLine on RequisitionLineNode {\n  id\n  itemId\n  itemName\n  comment\n  item {\n    code\n    unitName\n    defaultPackSize\n    doses\n    isVaccine\n  }\n  itemStats {\n    stockOnHand\n  }\n  availableStockOnHand\n  linkedRequisitionLine {\n    itemStats {\n      availableMonthsOfStockOnHand\n    }\n  }\n  campaign {\n    id\n    name\n  }\n  initialStockOnHandUnits\n  incomingUnits\n  outgoingUnits\n  lossInUnits\n  additionInUnits\n  expiringUnits\n  daysOutOfStock\n  averageMonthlyConsumption\n  optionId\n  reason {\n    reason\n  }\n  forecastMethod\n  forecastMonthlyConsumption\n  targetStock\n  forecastBreakdown {\n    __typename\n    ... on AmcForecastNode {\n      averageMonthlyConsumption\n    }\n    ... on PopulationForecastNode {\n      populationServed\n      courses {\n        courseName\n        demographicName\n        numberOfDoses\n        coverageRate\n        wastageRate\n        targetPopulation\n        annualDosesPerPerson\n        lossFactor\n        annualTargetDoses\n        dosesPerUnit\n        monthlyDoses\n        monthlyUnits\n      }\n    }\n    ... on AncillaryRatioForecastNode {\n      principals {\n        itemId\n        item {\n          code\n          name\n          unitName\n        }\n        principalMonthlyConsumption\n        itemQuantity\n        ancillaryQuantity\n        wastageRate\n        ownWastageRate\n        principalUsableConsumption\n        monthlyConsumption\n      }\n    }\n  }\n  availableVolumeAtLocationType {\n    locationType {\n      name\n    }\n    availableVolume\n    itemVolumePerUnit\n  }\n  suggestedQuantity\n  requestedQuantity\n  approvedQuantity\n  approvalComment\n  supplyQuantity\n  alreadyIssued\n  remainingQuantityToSupply\n  pricePerUnit\n}",
+  query: "mutation updateRequisition($storeId: String!, $input: UpdateResponseRequisitionInput!) {\n  updateResponseRequisition(storeId: $storeId, input: $input) {\n    __typename\n    ... on RequisitionNode {\n      ...RequisitionInfo\n    }\n    ... on UpdateResponseRequisitionError {\n      error {\n        __typename\n        description\n        ... on OrderingTooManyItems {\n          maxItemsInEmergencyOrder\n        }\n        ... on RequisitionReasonsNotProvided {\n          errors {\n            requisitionLine {\n              id\n            }\n          }\n        }\n      }\n    }\n  }\n}\n\nfragment RequisitionInfo on RequisitionNode {\n  id\n  requisitionNumber\n  status\n  colour\n  theirReference\n  comment\n  otherPartyId\n  otherPartyName\n  otherParty(storeId: $storeId) {\n    store {\n      isDisabled\n    }\n  }\n  destinationCustomer(storeId: $storeId) {\n    id\n    name\n  }\n  programName\n  program {\n    id\n  }\n  orderType\n  period {\n    id\n    name\n  }\n  approvalStatus\n  linkedRequisition {\n    id\n  }\n  isEmergency\n  createdDatetime\n  finalisedDatetime\n  user {\n    username\n    email\n  }\n  linesRemainingToSupply {\n    totalCount\n    nodes {\n      id\n      itemId\n      itemName\n    }\n  }\n  shipments {\n    totalCount\n    nodes {\n      id\n      invoiceNumber\n      createdDatetime\n      user {\n        username\n      }\n    }\n  }\n  documents {\n    nodes {\n      id\n      fileName\n      createdDatetime\n      totalBytes\n      recordId\n    }\n  }\n}",
 } as TypedDocument<UpdateRequisitionResult, UpdateRequisitionVariables>;
 
 export type AddRequisitionFromMasterListVariables = {
