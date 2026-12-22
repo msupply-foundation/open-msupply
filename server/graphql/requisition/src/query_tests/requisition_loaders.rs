@@ -386,7 +386,11 @@ mod test {
                     nodes {
                         id
                         remainingQuantityToSupply
+                        alreadyIssued
                     }
+                }
+                linesRemainingToSupply {
+                    totalCount
                 }
               }
             }
@@ -413,13 +417,19 @@ mod test {
                          "nodes": [
                             {
                               "id": "mock_new_response_requisition_test1",
-                              "remainingQuantityToSupply": 44.0
+                              "remainingQuantityToSupply": 44.0,
+                              "alreadyIssued": 6.0
                             },
                             {
                               "id": "mock_new_response_requisition_test2",
-                              "remainingQuantityToSupply": 100.0
+                              "remainingQuantityToSupply": 100.0,
+                              "alreadyIssued": 0.0
                             }
                           ]
+                    },
+                    // Both lines still have something to supply.
+                    "linesRemainingToSupply": {
+                        "totalCount": 2
                     }
                 }]
             }

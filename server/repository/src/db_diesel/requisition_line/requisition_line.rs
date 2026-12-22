@@ -1,6 +1,10 @@
 use crate::{
     DBType, ItemRow, Pagination, RequisitionRow, StorageConnection,
-    db_diesel::item_row::item,
+    db_diesel::{
+        invoice_line_row::invoice_line, invoice_row::invoice, item_row::item,
+        stock_on_hand::store_stock_on_hand,
+    },
+    diesel_extensions::double_coalesce,
     diesel_macros::{
         apply_equal_filter, apply_float_filter, apply_sort, apply_sort_asc_nulls_last,
         apply_sort_no_case, apply_string_filter, apply_string_or_filter,
@@ -9,8 +13,9 @@ use crate::{
     requisition_row::requisition,
 };
 
+use diesel::helper_types::sum;
 use diesel::{
-    dsl::{IntoBoxed, case_when},
+    dsl::{IntoBoxed, case_when, sum},
     prelude::*,
 };
 
@@ -95,6 +100,18 @@ impl<'a> RequisitionLineRepository<'a> {
                 RequisitionLineSortField::MonthsOfStock => {
                     apply_sort_asc_nulls_last!(query, sort, months_of_stock());
                 }
+                RequisitionLineSortField::AvailableStockOnHand => {
+                    apply_sort!(query, sort, requisition_line::available_stock_on_hand);
+                }
+                RequisitionLineSortField::StockOnHand => {
+                    apply_sort!(query, sort, stock_on_hand());
+                }
+                RequisitionLineSortField::AlreadyIssued => {
+                    apply_sort!(query, sort, already_issued());
+                }
+                RequisitionLineSortField::RemainingQuantityToSupply => {
+                    apply_sort!(query, sort, remaining_quantity_to_supply());
+                }
             };
         }
 
@@ -143,6 +160,51 @@ fn months_of_stock() -> _ {
     )
 }
 
+// The units of the line's item already on its requisition's shipments: every
+// invoice line, placeholders included, whatever the invoice's status — the
+// same sum as `RequisitionLineSupplyStatus::quantity_in_invoices`. A
+// correlated subquery rather than a join, so each line stays one row on a page.
+#[diesel::dsl::auto_type]
+fn already_issued() -> _ {
+    let zero: f64 = 0.0;
+    double_coalesce::coalesce(
+        invoice_line::table
+            .inner_join(invoice::table)
+            .filter(invoice::requisition_id.eq(requisition_line::requisition_id.nullable()))
+            .filter(invoice_line::item_id.eq(requisition_line::item_id))
+            .select(sum(invoice_line::pack_size * invoice_line::number_of_packs))
+            .single_value(),
+        zero,
+    )
+}
+
+// Supply quantity less what is already issued, clamped at zero — the same
+// figure as `RequisitionLineSupplyStatus::remaining_quantity`.
+#[diesel::dsl::auto_type]
+fn remaining_quantity_to_supply() -> _ {
+    let zero: f64 = 0.0;
+    case_when(
+        requisition_line::supply_quantity.gt(already_issued()),
+        requisition_line::supply_quantity - already_issued(),
+    )
+    .otherwise(zero.into_sql::<diesel::sql_types::Double>())
+}
+
+// The requisition's store's current total stock of the item, zero when it has
+// none — what `itemStats.stockOnHand` shows on a response line.
+#[diesel::dsl::auto_type]
+fn stock_on_hand() -> _ {
+    let zero: f64 = 0.0;
+    double_coalesce::coalesce(
+        store_stock_on_hand::table
+            .filter(store_stock_on_hand::store_id.eq(requisition::store_id))
+            .filter(store_stock_on_hand::item_id.eq(requisition_line::item_id))
+            .select(store_stock_on_hand::total_stock_on_hand)
+            .single_value(),
+        zero,
+    )
+}
+
 type BoxedRequisitionLineQuery = IntoBoxed<'static, query, DBType>;
 
 fn create_filtered_query(
@@ -170,6 +232,11 @@ fn create_filtered_query(
         apply_equal_filter!(query, f.status, requisition::status);
         apply_string_filter!(query, f.comment, requisition_line::comment);
         apply_float_filter!(query, f.months_of_stock, months_of_stock());
+        apply_float_filter!(
+            query,
+            f.remaining_quantity_to_supply,
+            remaining_quantity_to_supply()
+        );
     }
 
     Ok(query)
@@ -178,13 +245,15 @@ fn create_filtered_query(
 #[cfg(test)]
 mod test {
     use crate::{
-        EqualFilter, FloatFilter, Pagination, RequisitionLineFilter, RequisitionLineRepository,
-        RequisitionLineRow, RequisitionLineSort, RequisitionLineSortField, StringFilter,
+        EqualFilter, FloatFilter, InvoiceLineRow, InvoiceRow, InvoiceType, Pagination,
+        RequisitionLineFilter, RequisitionLineRepository, RequisitionLineRow, RequisitionLineSort,
+        RequisitionLineSortField, StockLineRow, StringFilter,
+        mock::mock_item_c,
         mock::{
             MockData, MockDataInserts, mock_item_a, mock_item_b, mock_name_a,
             mock_request_draft_requisition, mock_store_a,
         },
-        requisition_row::RequisitionRow,
+        requisition_row::{RequisitionRow, RequisitionType},
         test_db,
     };
 
@@ -331,6 +400,148 @@ mod test {
                 "two_months",
                 "stock_no_consumption"
             ]
+        );
+    }
+
+    // OMS-REG-DIST-06: the paged line table sorts on figures worked out from
+    // the requisition's shipments and the store's stock, so the server has to
+    // compute them the same way the line's own fields do.
+    #[actix_rt::test]
+    async fn test_requisition_line_supply_and_stock_sorts() {
+        let requisition = RequisitionRow {
+            id: "supply_requisition".to_string(),
+            name_id: mock_name_a().id,
+            store_id: mock_store_a().id,
+            r#type: RequisitionType::Response,
+            ..Default::default()
+        };
+        let line =
+            |id: &str, item_id: String, supply: f64, customer_stock: f64| RequisitionLineRow {
+                id: id.to_string(),
+                requisition_id: requisition.id.clone(),
+                item_id,
+                supply_quantity: supply,
+                available_stock_on_hand: customer_stock,
+                ..Default::default()
+            };
+        // a: 10 to supply, 10 issued -> 0 remaining
+        // b: 20 to supply, 7 issued over two shipment lines -> 13 remaining
+        // c: 5 to supply, 9 issued (over-issued) -> 0 remaining, not negative
+        let line_a = line("supply_line_a", mock_item_a().id, 10.0, 3.0);
+        let line_b = line("supply_line_b", mock_item_b().id, 20.0, 1.0);
+        let line_c = line("supply_line_c", mock_item_c().id, 5.0, 2.0);
+
+        let shipment = InvoiceRow {
+            id: "supply_shipment".to_string(),
+            name_id: mock_name_a().id,
+            store_id: mock_store_a().id,
+            r#type: InvoiceType::OutboundShipment,
+            requisition_id: Some(requisition.id.clone()),
+            ..Default::default()
+        };
+        // Not linked to the requisition: its item b must not count as issued.
+        let other_shipment = InvoiceRow {
+            id: "unlinked_shipment".to_string(),
+            requisition_id: None,
+            ..shipment.clone()
+        };
+        let shipped =
+            |id: &str, invoice: &InvoiceRow, item_id: String, pack_size: f64, packs: f64| {
+                InvoiceLineRow {
+                    id: id.to_string(),
+                    invoice_id: invoice.id.clone(),
+                    item_id,
+                    pack_size,
+                    number_of_packs: packs,
+                    ..Default::default()
+                }
+            };
+        let stock = |id: &str, item_id: String, packs: f64| StockLineRow {
+            id: id.to_string(),
+            item_id,
+            store_id: mock_store_a().id,
+            pack_size: 1.0,
+            available_number_of_packs: packs,
+            total_number_of_packs: packs,
+            ..Default::default()
+        };
+
+        let (_, connection, _, _) = test_db::setup_all_with_data(
+            "test_requisition_line_supply_and_stock_sorts",
+            MockDataInserts::none().names().stores().units().items(),
+            MockData {
+                requisitions: vec![requisition.clone()],
+                requisition_lines: vec![line_a.clone(), line_b.clone(), line_c.clone()],
+                invoices: vec![shipment.clone(), other_shipment.clone()],
+                invoice_lines: vec![
+                    shipped("issued_a", &shipment, mock_item_a().id, 2.0, 5.0),
+                    shipped("issued_b_1", &shipment, mock_item_b().id, 1.0, 3.0),
+                    shipped("issued_b_2", &shipment, mock_item_b().id, 2.0, 2.0),
+                    shipped("issued_c", &shipment, mock_item_c().id, 9.0, 1.0),
+                    shipped("unlinked_b", &other_shipment, mock_item_b().id, 1.0, 100.0),
+                ],
+                // b has no stock at all, so it sorts as zero
+                stock_lines: vec![
+                    stock("stock_a", mock_item_a().id, 50.0),
+                    stock("stock_c", mock_item_c().id, 8.0),
+                ],
+                ..Default::default()
+            },
+        )
+        .await;
+        let repo = RequisitionLineRepository::new(&connection);
+        let this_requisition = || {
+            RequisitionLineFilter::new()
+                .requisition_id(EqualFilter::equal_to(requisition.id.clone()))
+        };
+        let sorted = |key: RequisitionLineSortField, desc: bool| -> Vec<String> {
+            repo.query(
+                Pagination::all(),
+                Some(this_requisition()),
+                Some(RequisitionLineSort {
+                    key,
+                    desc: Some(desc),
+                }),
+            )
+            .unwrap()
+            .into_iter()
+            .map(|l| l.requisition_line_row.id)
+            .collect()
+        };
+
+        // Issued: b 7, a 10, c 9 -> ascending b, c, a
+        assert_eq!(
+            sorted(RequisitionLineSortField::AlreadyIssued, false),
+            vec![line_b.id.clone(), line_c.id.clone(), line_a.id.clone()]
+        );
+        // Remaining: b 13, a and c both 0 (ties fall back to line id)
+        assert_eq!(
+            sorted(RequisitionLineSortField::RemainingQuantityToSupply, true),
+            vec![line_b.id.clone(), line_a.id.clone(), line_c.id.clone()]
+        );
+        // Our stock: a 50, c 8, b none (0)
+        assert_eq!(
+            sorted(RequisitionLineSortField::StockOnHand, true),
+            vec![line_a.id.clone(), line_c.id.clone(), line_b.id.clone()]
+        );
+        // Their stock: b 1, c 2, a 3
+        assert_eq!(
+            sorted(RequisitionLineSortField::AvailableStockOnHand, false),
+            vec![line_b.id.clone(), line_c.id.clone(), line_a.id.clone()]
+        );
+
+        // Only b still has something to supply
+        let remaining = repo
+            .query_by_filter(
+                this_requisition().remaining_quantity_to_supply(FloatFilter::greater_than(0.0)),
+            )
+            .unwrap();
+        assert_eq!(
+            remaining
+                .into_iter()
+                .map(|l| l.requisition_line_row.id)
+                .collect::<Vec<_>>(),
+            vec![line_b.id]
         );
     }
 }

@@ -12821,6 +12821,22 @@ enum RequisitionLineSortFieldInput {
 	comment
 	defaultPackSize
 	monthsOfStock
+	"""
+	The customer's available stock, as stored on the line (`availableStockOnHand`)
+	"""
+	availableStockOnHand
+	"""
+	The requisition's store's current stock of the item (`itemStats.stockOnHand`)
+	"""
+	stockOnHand
+	"""
+	Units already on the requisition's shipments (`alreadyIssued`)
+	"""
+	alreadyIssued
+	"""
+	`remainingQuantityToSupply`
+	"""
+	remainingQuantityToSupply
 }
 
 input RequisitionLineSortInput {

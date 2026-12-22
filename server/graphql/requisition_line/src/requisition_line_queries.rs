@@ -37,6 +37,7 @@ impl From<RequisitionLineFilterInput> for RequisitionLineFilter {
             requested_quantity: f.requested_quantity.map(EqualFilter::from),
             comment: f.comment.map(StringFilterInput::into),
             months_of_stock: f.months_of_stock.map(FloatFilter::from),
+            remaining_quantity_to_supply: None,
             r#type: None,
             status: None,
         }
@@ -56,6 +57,14 @@ pub enum RequisitionLineSortFieldInput {
     Comment,
     DefaultPackSize,
     MonthsOfStock,
+    /// The customer's available stock, as stored on the line (`availableStockOnHand`)
+    AvailableStockOnHand,
+    /// The requisition's store's current stock of the item (`itemStats.stockOnHand`)
+    StockOnHand,
+    /// Units already on the requisition's shipments (`alreadyIssued`)
+    AlreadyIssued,
+    /// `remainingQuantityToSupply`
+    RemainingQuantityToSupply,
 }
 
 #[derive(InputObject)]

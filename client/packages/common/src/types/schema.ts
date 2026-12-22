@@ -15482,13 +15482,21 @@ export type RequisitionLineNodeItemStatsArgs = {
 };
 
 export enum RequisitionLineSortFieldInput {
+  /** Units already on the requisition's shipments (`alreadyIssued`) */
+  AlreadyIssued = 'alreadyIssued',
   ApprovedQuantity = 'approvedQuantity',
+  /** The customer's available stock, as stored on the line (`availableStockOnHand`) */
+  AvailableStockOnHand = 'availableStockOnHand',
   Comment = 'comment',
   DefaultPackSize = 'defaultPackSize',
   ItemCode = 'itemCode',
   ItemName = 'itemName',
   MonthsOfStock = 'monthsOfStock',
+  /** `remainingQuantityToSupply` */
+  RemainingQuantityToSupply = 'remainingQuantityToSupply',
   RequestedQuantity = 'requestedQuantity',
+  /** The requisition's store's current stock of the item (`itemStats.stockOnHand`) */
+  StockOnHand = 'stockOnHand',
   SuggestedQuantity = 'suggestedQuantity',
   SupplyQuantity = 'supplyQuantity',
 }

@@ -13,7 +13,7 @@ use graphql_core::{
         AvailableVolumeOnRequisitionLoaderInput, CampaignByIdLoader, ForecastMethodOptionsLoader,
         InvoiceLineForRequisitionLine, ItemLoader, ItemStatsLoaderInput, ItemsStatsForItemLoader,
         LinkedRequisitionLineLoader, ReasonOptionLoader, RequisitionAndItemId,
-        RequisitionLineSupplyStatusLoader,
+        RequisitionItemIssuedLoader,
     },
     standard_graphql_error::StandardGraphqlError,
 };
@@ -228,34 +228,13 @@ impl RequisitionLineNode {
             return Ok(0.0);
         }
 
-        let loader = ctx.get_loader::<DataLoader<RequisitionLineSupplyStatusLoader>>();
-
-        let response_option = loader
-            .load_one(RequisitionAndItemId::new(
-                &self.row().requisition_id,
-                &self.item_row().id,
-            ))
-            .await?;
-
-        Ok(response_option
-            .map(|requisition_line_status| requisition_line_status.remaining_quantity())
-            .unwrap_or(0.0))
+        let remaining = self.row().supply_quantity - self.issued(ctx).await?;
+        Ok(if remaining > 0.0 { remaining } else { 0.0 })
     }
 
     /// Quantity already issued in outbound shipments
     pub async fn already_issued(&self, ctx: &Context<'_>) -> Result<f64> {
-        let loader = ctx.get_loader::<DataLoader<RequisitionLineSupplyStatusLoader>>();
-
-        let response_option = loader
-            .load_one(RequisitionAndItemId::new(
-                &self.row().requisition_id,
-                &self.item_row().id,
-            ))
-            .await?;
-
-        Ok(response_option
-            .map(|requisition_line_status| requisition_line_status.quantity_in_invoices())
-            .unwrap_or(0.0))
+        self.issued(ctx).await
     }
 
     pub async fn linked_requisition_line(
@@ -445,6 +424,19 @@ impl RequisitionLineConnector {
 }
 
 impl RequisitionLineNode {
+    /// Units of this line's item already on its requisition's shipments; zero
+    /// when none (`RequisitionItemIssuedLoader`).
+    async fn issued(&self, ctx: &Context<'_>) -> Result<f64> {
+        let loader = ctx.get_loader::<DataLoader<RequisitionItemIssuedLoader>>();
+        Ok(loader
+            .load_one(RequisitionAndItemId::new(
+                &self.row().requisition_id,
+                &self.item_row().id,
+            ))
+            .await?
+            .unwrap_or(0.0))
+    }
+
     pub fn row(&self) -> &RequisitionLineRow {
         &self.requisition_line.requisition_line_row
     }
