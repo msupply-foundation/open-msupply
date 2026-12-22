@@ -26,8 +26,8 @@ Check a change against both. They fail in different ways.
    - Whole table in order: size ÷ sequential read rate.
    - One row at a time (a nested loop, or a lookup per row): rows ÷ random lookup rate.
    - Rewrites every row (`UPDATE` without a selective `WHERE`, a column type change, a default that isn't constant, a SQLite table rebuild): rows ÷ rewrite rate.
-3. **Multiply by the number of passes.** Each statement that filters `sync_buffer` by `table_name` is one full read of it on a database without a `table_name` index. msupply-foundation/open-msupply#12477 adds one from 3.3.4; check the site has run that migration before counting on it. Two such statements in one fragment are two full reads.
-4. **Check the plan** with `EXPLAIN` (Postgres) or `EXPLAIN QUERY PLAN` (SQLite) on a database of production size, not test data.
+3. **Multiply by the number of passes.** Each statement that filters `sync_buffer` by `table_name` is one full read of it on a database without a `table_name` index. The fragment `add_sync_buffer_table_name_index` adds one, in 3.3.4, 3.4.3 and 3.5.1; count on it only for sites that have it in `migration_fragment_log`. Two such statements in one fragment are two full reads.
+4. **Check the plan.** On Postgres, run `EXPLAIN` on a database of production size, because the plan depends on the table's size. Without one, say so, and assume rows are read one at a time wherever the query looks them up by a join or a subquery. On SQLite, run `EXPLAIN QUERY PLAN` on any database: SQLite sites never run `ANALYZE`, so the plan doesn't depend on size.
 5. **Add up the fragments in the release.** A release has dozens. The 3.4.0 → 3.5.0 upgrade had about 10 that each read the whole `sync_buffer`.
 
 If the total is more than a few minutes on either target, change the migration, or agree with the team how the upgrade will be run.
@@ -97,7 +97,7 @@ Estimated from Postgres's statistics, so approximate. `sync_buffer` uses the leg
 #### Things that aren't obvious from the schema
 
 - **`sync_buffer.data` is stored in the row, not out of line.** `sync_buffer` had 197 GB of rows and only 181 MB stored separately (TOAST). So any query that has to look at every `sync_buffer` row reads about 200 GB, even if it selects only `table_name`.
-- **`sync_buffer` keeps every record ever received.** It only grows. A migration that reads it by `table_name` reads the whole archive unless there's an index on `table_name` (added in 3.3.4 by msupply-foundation/open-msupply#12477).
+- **`sync_buffer` keeps every record ever received.** It only grows. A migration that reads it by `table_name` reads the whole archive unless there's an index on `table_name` (the fragment `add_sync_buffer_table_name_index`, from 3.3.4).
 - **`sync_buffer_pending` isn't a backlog.** On that server, 1.5M of its 1.8M rows were `log` records, and most of the rest were other tables OMS has no translator for. They stay pending for good.
 - **Requisition lines are the largest OMS table**, larger than invoice lines and stocktake lines put together. A migration that touches every requisition line rewrites 45 GB.
 
@@ -168,20 +168,20 @@ What that means on a Tab A8 for the largest site, using the rates below:
 | `UPDATE` every `requisition_line` row | ~13 s |
 | Rebuilding `requisition_line` (SQLite's way to change a column) | ~2 min, ~1 min with a 64 MB cache |
 | `CREATE INDEX` on `requisition_line` | ~5 s |
-| Reading `sync_buffer` by `table_name` with no index (~2 GB, not in RAM) | ~2 min a statement, at ~16 MB/s |
+| Reading `sync_buffer` by `table_name` with no index (~2 GB, not in RAM) | ~45 s a statement, at ~45 MB/s |
 
-So a single change to `requisition_line` is fine on a tablet, but ten fragments that each read `sync_buffer` without an index, as the 3.4.0–3.5.0 upgrade had, would take about 20 minutes. The `sync_buffer` figure is an estimate from the size above, not a measured run.
+So a single change to `requisition_line` is fine on a tablet, but ten fragments that each read `sync_buffer` without an index, as the 3.4.0–3.5.0 upgrade had, would take about 8 minutes. The `sync_buffer` figure is an estimate from the size above, not a measured run.
 
 ### How fast it is
 
-Measured 18 December 2026 on a Samsung Galaxy Tab A8 (SM-X200: UNISOC T618, 3.4 GB RAM, Android 14) with [`scripts/sqlite_bench/`](scripts/sqlite_bench/). The tables are 1M rows: a requisition line-shaped table of 691 MB, and a `sync_buffer`-shaped one of about 1 GB, so 1.7 GB of database in all.
+Measured 18 and 22 December 2026 on a Samsung Galaxy Tab A8 (SM-X200: UNISOC T618, 3.4 GB RAM, Android 14) with [`scripts/sqlite_bench/`](scripts/sqlite_bench/). The tables are 1M rows: a requisition line-shaped table of 691 MB, and a `sync_buffer`-shaped one of about 1 GB, so 1.7 GB of database in all.
 
 | What | Rate on the tablet | 1M rows took | Compared to an M-series Mac |
 |---|---|---|---|
 | Storage, reading in order | 120 MB/s | | |
 | Storage, random 4 KB reads | ~2,900/s | | |
-| Full scan, table cached in RAM | ~270 MB/s | 2.5 s for 691 MB | 2.4× slower |
-| Full scan, table read from storage | ~16 MB/s | 24 s for 1 GB | (the Mac had it cached) |
+| Full scan, table cached in RAM | 270–450 MB/s | 1.5–2.5 s for 691 MB | 1.5–2.4× slower |
+| Full scan, table read from storage | 40–55 MB/s | 18–24 s for 1 GB | (the Mac had it cached) |
 | Random primary key lookups | ~60,000/s | | 5× slower |
 | `UPDATE` every row, no `WHERE` | ~100,000 rows/s | 10 s | 5× slower |
 | `UPDATE` 10% of rows, `WHERE` on an unindexed column | | 9 s | 10× slower |
@@ -195,7 +195,7 @@ Measured 18 December 2026 on a Samsung Galaxy Tab A8 (SM-X200: UNISOC T618, 3.4 
 
 What this means:
 
-- **Reads are fine while the data fits in RAM, and slow once it doesn't.** The tablet has 3.4 GB, shared with Android and the app. The `sync_buffer`-shaped table came out of storage at about 16 MB/s, though the storage can do 120 MB/s, because SQLite reads it a page at a time. Only one cold read was measured, so treat that number as rough.
+- **Reads are fine while the data fits in RAM, and slow once it doesn't.** The tablet has 3.4 GB, shared with Android and the app. The `sync_buffer`-shaped table came out of storage at 40–55 MB/s, though the storage can do 120 MB/s reading in order: SQLite reads a page at a time, and the table was partly in pages freed by an earlier table rebuild, so it was scattered through the file, as a tablet's `sync_buffer` likely is after a few upgrades. Two runs were measured, and the tablet may still have held some of it in RAM, so treat the range as rough.
 - **Writing into large indexes with random keys is the slow part.** Our primary keys are UUIDs, so each insert lands on a random page of the index. With SQLite's default page cache of about 2 MB (the server doesn't set `cache_size`), almost every one misses. That's why inserts and table rebuilds run at 6,000–11,000 rows/s, about as slow as the central server's `UPDATE`.
 - **A bigger page cache halves the slow writes.** Run again with `PRAGMA cache_size` at 64 MB on 22 December 2026, the same tablet took 67 s for the UUID insert (was 173 s) and 47 s for the table rebuild (was 90 s). Every other step was within 10% of the default. The cache size applies to each connection and the server's pool holds up to 10, so setting it for all of them could cost up to 640 MB on a 3.4 GB tablet. Setting it on the connection that runs migrations and sync integration would get the gain without that. Not changed in the server yet.
 - **A dev laptop is 5–16 times faster.** A migration that takes 10 seconds on your laptop, with a remote site's data, can take 2–3 minutes on a tablet.

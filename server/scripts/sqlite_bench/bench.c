@@ -36,6 +36,13 @@ static double file_mb(void) {
   return stat(path, &st) == 0 ? st.st_size / 1048576.0 : 0;
 }
 
+// Pages in use, not the file's size: a dropped table's pages stay in the file (auto_vacuum is off)
+// and the next table fills them first, so file growth undercounts it.
+static long pragma_long(const char *sql);
+static double used_mb(void) {
+  return (pragma_long("PRAGMA page_count") - pragma_long("PRAGMA freelist_count")) * (double)pragma_long("PRAGMA page_size") / 1048576.0;
+}
+
 static void report(const char *step, long rows, double secs, double mb) {
   printf("%s\t%ld\t%.2f\t%.0f\t", step, rows, secs, rows > 0 && secs > 0 ? rows / secs : 0);
   if (mb > 0 && secs > 0) printf("%.1f", mb / secs);
@@ -64,6 +71,14 @@ static void reopen(void) {
   exec("PRAGMA wal_checkpoint(TRUNCATE);");
   sqlite3_close(db);
   open_db();
+}
+
+static long pragma_long(const char *sql) {
+  sqlite3_stmt *s;
+  sqlite3_prepare_v2(db, sql, -1, &s, NULL);
+  long n = sqlite3_step(s) == SQLITE_ROW ? sqlite3_column_int64(s, 0) : -1;
+  sqlite3_finalize(s);
+  return n;
 }
 
 static long count(const char *sql) {
@@ -110,7 +125,7 @@ int main(int argc, char **argv) {
   sqlite3_finalize(ins);
   exec("COMMIT");
   reopen();
-  double mb = file_mb();
+  double mb = used_mb();
   report("insert_rows_one_transaction", n, now() - t, mb);
   printf("# line table and indexes: %.0f MB, %.0f bytes a row\n", mb, mb * 1048576 / n);
 
@@ -169,7 +184,7 @@ int main(int argc, char **argv) {
 
   // A table shaped like sync_buffer: integer cursor, ~1 KB JSON per record.
   exec("CREATE TABLE sb (cursor INTEGER PRIMARY KEY, record_id TEXT NOT NULL, table_name TEXT NOT NULL, data TEXT NOT NULL)");
-  double before = file_mb();
+  double before = used_mb();
   t = now();
   exec("BEGIN");
   sqlite3_prepare_v2(db, "INSERT INTO sb (record_id, table_name, data) VALUES (?, ?, ?)", -1, &ins, NULL);
@@ -186,8 +201,9 @@ int main(int argc, char **argv) {
   sqlite3_finalize(ins);
   exec("COMMIT");
   reopen();
-  double sb_mb = file_mb() - before;
+  double sb_mb = used_mb() - before;
   report("insert_sync_buffer_rows", n, now() - t, sb_mb);
+  printf("# sync_buffer table: %.0f MB, %.0f bytes a row, partly in pages freed by the rebuild\n", sb_mb, sb_mb * 1048576 / n);
 
   t = now();
   c = count("SELECT count(*) FROM sb WHERE table_name = 'name_store_join'");

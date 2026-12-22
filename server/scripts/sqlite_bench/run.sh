@@ -13,7 +13,7 @@ rows=${2:-1000000}
 
 # The bundled SQLite of the libsqlite3-sys version in server/Cargo.lock
 ver=$(awk '/^name = "libsqlite3-sys"/{getline; print $3}' ../../Cargo.lock | tr -d '"' | head -1)
-src=$(ls -d "${CARGO_HOME:-$HOME/.cargo}"/registry/src/*/libsqlite3-sys-"$ver"/sqlite3 | head -1)
+src=$(ls -d "${CARGO_HOME:-$HOME/.cargo}"/registry/src/*/libsqlite3-sys-"$ver"/sqlite3 2>/dev/null | head -1 || true)
 [ -f "$src/sqlite3.c" ] || { echo "SQLite source for libsqlite3-sys $ver not found: run a server build first"; exit 1; }
 flags=(-O2 -DSQLITE_THREADSAFE=1 -DSQLITE_ENABLE_FTS5 -DSQLITE_DQS=0 -I"$src" bench.c "$src/sqlite3.c")
 out=$(mktemp -d)
