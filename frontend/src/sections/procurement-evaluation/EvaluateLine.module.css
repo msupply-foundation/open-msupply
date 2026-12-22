@@ -344,13 +344,15 @@
 }
 
 /* With a comment. Named with :hover and :active too, so it keeps its blue
-   while the pointer is over it. */
+   while the pointer is over it. The icon takes -main like the lit star's, not
+   --secondary-text: it carries no text, so the text-contrast shade doesn't
+   apply, and the darker icon read as a different blue from its own outline. */
 .note .noteTrigger.noteFilled,
 .note .noteTrigger.noteFilled:hover,
 .note .noteTrigger.noteFilled:active {
   border-color: var(--secondary-main);
   background: color-mix(in srgb, var(--secondary-main) 12%, transparent);
-  color: var(--secondary-text);
+  color: var(--secondary-main);
 }
 
 /* The box the Note opens (a Stack): the comment, the common comments, then
