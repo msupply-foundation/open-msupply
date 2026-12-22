@@ -1,7 +1,9 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
-// Configure › Store › Stores in the registry: where it sits, who sees it, and
-// that the index never shows two pages called "Stores".
+// Configure › Store in the registry (#3326): Stores, then one store's pages
+// (as the Settings prototype has them), where they sit and who sees them. The
+// facility register (Store properties) is gone: a store's properties are on
+// Store › General.
 const state = {
   central: false,
   standalone: false,
@@ -35,42 +37,56 @@ const storeGroup = () =>
     .find(entry => entry.group === 'store')
     ?.pages.map(page => page.slug) ?? [];
 
-describe('the Stores page', () => {
-  it('leads the Store group, then Store properties', () => {
+const STORE_PAGES = [
+  'store-general',
+  'store-features',
+  'store-stock',
+  'store-ordering',
+  'store-shipments',
+  'store-dispensing',
+];
+
+describe('the Store group', () => {
+  it('is Stores, then one store’s pages in the prototype’s order', () => {
     expect(
       CONFIGURE_PAGES.filter(page => page.group === 'store').map(
         page => page.slug
       )
-    ).toEqual(['store-records', 'stores']);
+    ).toEqual(['store-records', ...STORE_PAGES]);
   });
 
-  it('is labelled Stores, and the facility register Store properties', () => {
-    const labelOf = (slug: string) =>
-      CONFIGURE_PAGES.find(page => page.slug === slug)?.labelKey;
-    expect(labelOf('store-records')).toBe('stores');
-    expect(labelOf('stores')).toBe(
+  it('has no Store properties page', () => {
+    expect(CONFIGURE_PAGES.map(page => page.slug)).not.toContain('stores');
+    expect(CONFIGURE_PAGES.map(page => page.labelKey as string)).not.toContain(
       'configure.store-records.page-store-properties'
     );
   });
 
-  it('is offered where central data is edited here, beside Store properties', () => {
+  it('offers everything to an editor of central data on an independent central', () => {
     state.central = true;
     state.standalone = true;
     state.permissions = new Set(['EDIT_CENTRAL_DATA']);
-    expect(storeGroup()).toEqual(['store-records', 'stores']);
+    expect(storeGroup()).toEqual(['store-records', ...STORE_PAGES]);
   });
 
-  it('is not offered without EDIT_CENTRAL_DATA, or on a central server with legacy mSupply', () => {
+  it('offers a store’s pages on any central, without Stores or Features where legacy mSupply owns them', () => {
     state.central = true;
-    state.standalone = true;
-    expect(storeGroup()).toEqual(['stores']);
+    expect(storeGroup()).toEqual(
+      STORE_PAGES.filter(slug => slug !== 'store-features')
+    );
 
-    state.standalone = false;
     state.permissions = new Set(['EDIT_CENTRAL_DATA']);
-    expect(storeGroup()).toEqual(['stores']);
+    expect(storeGroup()).toEqual(
+      STORE_PAGES.filter(slug => slug !== 'store-features')
+    );
   });
 
-  it('never shares its label with another page in the index', () => {
+  it('is not offered on a remote site', () => {
+    state.permissions = new Set(['EDIT_CENTRAL_DATA']);
+    expect(storeGroup()).toEqual([]);
+  });
+
+  it('never shares the Stores label with another page in the index', () => {
     const labels = CONFIGURE_PAGES.map(page => page.labelKey);
     expect(labels.filter(label => label === 'stores')).toHaveLength(1);
   });

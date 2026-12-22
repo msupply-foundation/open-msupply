@@ -105,7 +105,6 @@ export const PatientField = (props: PatientFieldProps): JSX.Element => {
         storeId={props.storeId}
         title={props.patient ? t('label.change') : t('label.patient')}
         saveLabel={props.saveLabel}
-        showRecent
         changingFrom={props.patient?.name}
         onClose={() => setChoosing(false)}
         onChosen={patient => {

@@ -278,3 +278,25 @@ export type InternalOrderLineForecastPreviewResult = {
 export const InternalOrderLineForecastPreview = {
   query: "query internalOrderLineForecastPreview($storeId: String!, $input: RequisitionLineForecastPreviewInput!) {\n  requisitionLineForecastPreview(storeId: $storeId, input: $input) {\n    __typename\n    ... on RequisitionLineForecastPreviewNode {\n      suggestedQuantity\n      averageMonthlyConsumption\n      availableStockOnHand\n      forecastMethod\n      forecastMonthlyConsumption\n      targetStock\n      forecastBreakdown {\n        __typename\n        ... on AmcForecastNode {\n          averageMonthlyConsumption\n        }\n        ... on PopulationForecastNode {\n          populationServed\n          courses {\n            courseName\n            demographicName\n            numberOfDoses\n            coverageRate\n            wastageRate\n            targetPopulation\n            annualDosesPerPerson\n            lossFactor\n            annualTargetDoses\n            dosesPerUnit\n            monthlyDoses\n            monthlyUnits\n          }\n        }\n        ... on AncillaryRatioForecastNode {\n          principals {\n            itemId\n            item {\n              code\n              name\n              unitName\n            }\n            principalMonthlyConsumption\n            itemQuantity\n            ancillaryQuantity\n            wastageRate\n            ownWastageRate\n            principalUsableConsumption\n            monthlyConsumption\n          }\n        }\n      }\n      forecastMethodOptions {\n        method\n        isAvailable\n        unavailableReason\n      }\n      chart(consumptionOptionsInput: {numberOfDataPoints: 12}) {\n        consumptionHistory {\n          nodes {\n            date\n            consumption\n            averageMonthlyConsumption\n            isHistoric\n            isCurrent\n          }\n        }\n      }\n    }\n    ... on RequisitionLineForecastPreviewError {\n      error {\n        __typename\n        description\n        ... on ForecastMethodNotAvailable {\n          unavailableReason\n        }\n      }\n    }\n  }\n}",
 } as TypedDocument<InternalOrderLineForecastPreviewResult, InternalOrderLineForecastPreviewVariables>;
+
+export type InternalOrderLineForecastOptionsVariables = {
+  storeId: string;
+  lineId: string;
+};
+
+export type InternalOrderLineForecastOptionsResult = {
+  requisitionLines: ({
+  nodes: Array<{
+  id: string;
+  forecastMethodOptions: Array<{
+  method: "AMC" | "POPULATION" | "ANCILLARY_RATIO";
+  isAvailable: boolean;
+  unavailableReason: "POPULATION_PREFERENCE_OFF" | "NO_POPULATION_SERVED" | "NO_VACCINE_COURSE" | "NO_PRINCIPAL_ON_ORDER" | null;
+}>;
+}>;
+});
+};
+
+export const InternalOrderLineForecastOptions = {
+  query: "query internalOrderLineForecastOptions($storeId: String!, $lineId: String!) {\n  requisitionLines(storeId: $storeId, filter: {id: {equalTo: $lineId}}) {\n    ... on RequisitionLineConnector {\n      nodes {\n        id\n        forecastMethodOptions {\n          method\n          isAvailable\n          unavailableReason\n        }\n      }\n    }\n  }\n}",
+} as TypedDocument<InternalOrderLineForecastOptionsResult, InternalOrderLineForecastOptionsVariables>;

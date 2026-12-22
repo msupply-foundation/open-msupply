@@ -4,7 +4,6 @@ import { type DobRange } from './dobSearch';
 import { searchCentralPatients } from './patientResource';
 import {
   PatientFind,
-  RecentPrescriptionPatients,
   type PatientFindRowFragment,
   type PatientFindVariables,
 } from './patientSearchDialog.generated';
@@ -236,34 +235,6 @@ export const findOtherFacilityPatients = async (
     rows: [...rows, ...notYetOnCentral].sort(byName),
     more,
   };
-};
-
-/** The patients of this store's latest prescriptions, newest first. */
-export const recentPatients = async (
-  storeId: string,
-  count: number
-): Promise<PatientFindRow[]> => {
-  // A list to save looking someone up, so a failure leaves it empty rather
-  // than raising the error dialog — e.g. a patient soft-deleted in legacy
-  // mSupply, which the invoice's patient refuses to resolve (#659).
-  const result = await graphqlFetch(
-    RecentPrescriptionPatients,
-    { storeId, first: count * 4 },
-    { returnGraphqlErrors: true }
-  );
-  if (result.kind !== 'success') return [];
-  const invoices = result.data.invoices;
-  if (invoices.__typename !== 'InvoiceConnector') return [];
-  const seen = new Set<string>();
-  const rows: PatientFindRow[] = [];
-  for (const invoice of invoices.nodes) {
-    const patient = invoice.patient;
-    if (!patient || seen.has(patient.id)) continue;
-    seen.add(patient.id);
-    rows.push(patient);
-    if (rows.length === count) break;
-  }
-  return rows;
 };
 
 /** Accent- and case-free, for comparing what's been checked. */

@@ -12,6 +12,7 @@ import {
   SetMaintenanceMode,
 } from './syncSettings.generated';
 import { createSaveOnToggle } from './saveOnToggle';
+import { maintenanceModeWording } from './maintenanceModeWording';
 
 type Failure =
   { kind: 'integration-incomplete'; pending: number } | { kind: 'failed' };
@@ -38,7 +39,12 @@ export const MaintenanceMode = (props: {
   onChanged: () => void;
   /** Reports whether the mode is on, so the section can hold its pauses. */
   onState: (on: boolean) => void;
+  /** Whether this server has a sync of its own to integrate. A standalone
+   * central doesn't, so the mode's wording leaves that out
+   * (OMS-REG-SET-02.18). */
+  ownSync: boolean;
 }) => {
+  const wording = () => maintenanceModeWording(props.ownSync);
   const [stateData, { mutate, refetch }] = createResource(async () => {
     const result = await graphqlFetch(MaintenanceModeQuery, {});
     return result.kind === 'success' ? result.data.maintenanceMode : null;
@@ -102,7 +108,7 @@ export const MaintenanceMode = (props: {
         variant="caution"
         labelInfo={
           <InfoTooltip
-            text={t('label.maintenance-mode-info')}
+            text={t(wording().info)}
             label={t('label.maintenance-mode')}
             triggerTestId="sync-settings-maintenance-mode-info"
           />
@@ -111,7 +117,7 @@ export const MaintenanceMode = (props: {
       />
       <Show when={isOn()}>
         <Alert severity="warning" testId="sync-settings-maintenance-mode-on">
-          <div>{t('messages.maintenance-mode-on')}</div>
+          <div>{t(wording().on)}</div>
           <Show when={state()?.pendingIntegrationRecords}>
             {pending => (
               <div>

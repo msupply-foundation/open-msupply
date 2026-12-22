@@ -8,6 +8,12 @@
 // not rendered UI copy).
 
 import type { ConfigureNamePropertiesVariables } from './nameProperties.generated';
+import {
+  BUFFER_STOCK_KEY,
+  forecastingKeys,
+  POPULATION_SERVED_KEY,
+  SUPPLY_INTERVAL_KEY,
+} from './forecastingKeys';
 
 export type NamePropertyInput =
   ConfigureNamePropertiesVariables['input'][number];
@@ -18,10 +24,7 @@ const LATITUDE_KEY = 'latitude';
 const LONGITUDE_KEY = 'longitude';
 const FACILITY_TYPE_KEY = 'facility_type';
 const OWNERSHIP_TYPE_KEY = 'ownership_type';
-const BUFFER_STOCK_KEY = 'buffer_stock';
-const SUPPLY_INTERVAL_KEY = 'supply_interval';
 const PACKAGING_LEVEL_KEY = 'packaging_level';
-const POPULATION_SERVED_KEY = 'population_served';
 const ELECTRICITY_AVAILABILITY_KEY = 'electricity_availability';
 const SOLAR_AVAILABILITY_KEY = 'solar_availability';
 const GAS_AVAILABILITY_KEY = 'gas_availability';
@@ -45,12 +48,6 @@ export const gapsKeys = [
   KEROSENE_AVAILABILITY_KEY,
   PENTA_3_KEY,
   ZERO_DOSE_KEY,
-];
-
-export const forecastingKeys = [
-  POPULATION_SERVED_KEY,
-  BUFFER_STOCK_KEY,
-  SUPPLY_INTERVAL_KEY,
 ];
 
 // Seeded property display names and allowed values, per data language. The

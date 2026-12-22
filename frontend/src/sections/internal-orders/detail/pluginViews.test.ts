@@ -53,7 +53,6 @@ const line = (
     __typename: 'AmcForecastNode',
     averageMonthlyConsumption: 30,
   },
-  forecastMethodOptions: [],
   optionId: null,
   reason: { reason: 'Stock out' },
   ancillaryParents: [],

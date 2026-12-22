@@ -1,0 +1,22 @@
+# Configure › Store › one store's pages (#3326): the store they are for. Any
+# store the server holds, on any central server (the general `stores` read,
+# not the standalone-only centralServer one), with its name record's id, which
+# its properties are saved against. `storeId` is the store the admin is
+# signed in to; `id` the store being set up.
+query configureStore($storeId: String!, $id: String!) {
+  stores(filter: { id: { equalTo: $id } }) {
+    ... on StoreConnector {
+      __typename
+      nodes {
+        __typename
+        id
+        code
+        storeName
+        siteId
+        name(storeId: $storeId) {
+          id
+        }
+      }
+    }
+  }
+}

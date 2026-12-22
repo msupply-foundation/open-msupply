@@ -31,7 +31,8 @@ import {
   navDestinations,
 } from './nav/navConfig';
 import { dispensingHref, storeHomeHref } from './nav/legacyPaths';
-import { routerBase } from './nav/storeRelativePath';
+import { documentHref, routerBase } from './nav/storeRelativePath';
+import { ScreenErrorBoundary } from './nav/ScreenErrorBoundary';
 import { DashboardPage } from './sections/dashboard';
 import { stocktakesRoutes } from './sections/stocktakes';
 import { stockMovementsRoutes } from './sections/stock-movements';
@@ -254,126 +255,156 @@ export const App: Component = () => {
     // follow the browser's language, so in Arabic, Dari or Pashto on an
     // English browser their arrow keys run against the page's direction.
     <I18nProvider locale={locale()}>
-      <Switch>
-        <Match when={phase() === 'loading'}>
-          <div class={styles.page}>
-            <p>{t('loading')}</p>
-          </div>
-        </Match>
-        {/* Spec S7: the error's description belongs to the global modal, so this
-            surface only states that startup failed and offers to re-run it — in
-            place, since there is no entered state to preserve with a reload. */}
-        <Match when={phase() === 'failed'}>
+      {/* An error the shell's own boundary can't catch — in the shell itself,
+          or outside a store — shows this rather than a white page (#3543,
+          OMS-REG-LGN-05.19). Go to Home loads the app's root, which resolves
+          the store; the session survives it, so nobody logs in again. The
+          global modals stay outside it, so they still show over it. */}
+      <ScreenErrorBoundary
+        fallback={retry => (
           <div class={styles.page}>
             <div class={styles.card}>
-              <Alert severity="error" testId="startup-failed">
-                {t('error.startup-failed')}
+              <Alert severity="error" testId="app-error">
+                <strong>{t('error.something-wrong')}</strong>
+                <br />
+                {t('error.unmapped-body')}
               </Alert>
+              <Button data-testid="app-error-retry" onClick={retry}>
+                {t('button.try-again')}
+              </Button>
               <Button
-                data-testid="startup-retry"
-                onClick={() => void runStartup()}
+                variant="ghost"
+                data-testid="app-error-home"
+                onClick={() => location.assign(documentHref('/'))}
               >
-                {t('button.retry')}
+                {t('error.go-to-home')}
               </Button>
             </div>
           </div>
-        </Match>
-        <Match when={phase() === 'initialisation'}>
-          <InitialisationPage onComplete={() => void runStartup()} />
-        </Match>
-        <Match when={phase() === 'operational'}>
-          <Show when={authUser()} fallback={<LoginPage />}>
-            {/* Installed frontend plugins load here (spec/plugins/rules.md §
+        )}
+      >
+        <Switch>
+          <Match when={phase() === 'loading'}>
+            <div class={styles.page}>
+              <p>{t('loading')}</p>
+            </div>
+          </Match>
+          {/* Spec S7: the error's description belongs to the global modal, so this
+            surface only states that startup failed and offers to re-run it — in
+            place, since there is no entered state to preserve with a reload. */}
+          <Match when={phase() === 'failed'}>
+            <div class={styles.page}>
+              <div class={styles.card}>
+                <Alert severity="error" testId="startup-failed">
+                  {t('error.startup-failed')}
+                </Alert>
+                <Button
+                  data-testid="startup-retry"
+                  onClick={() => void runStartup()}
+                >
+                  {t('button.retry')}
+                </Button>
+              </div>
+            </div>
+          </Match>
+          <Match when={phase() === 'initialisation'}>
+            <InitialisationPage onComplete={() => void runStartup()} />
+          </Match>
+          <Match when={phase() === 'operational'}>
+            <Show when={authUser()} fallback={<LoginPage />}>
+              {/* Installed frontend plugins load here (spec/plugins/rules.md §
                 lifecycle): a session exists, and nothing operational has
                 rendered yet, so a contribution can never pop into an
                 already-rendered screen. Store context is deliberately NOT
                 waited for — it is a render-time input to each contribution's
                 visibility gate. */}
-            <PluginGate>
-              {/* The one-time import of the React front end's table layouts
+              <PluginGate>
+                {/* The one-time import of the React front end's table layouts
                   (#2072) finishes before the first screen renders, so it
                   opens with the imported layouts. Inside the session, and
                   tracking the user, because the re-login modal can sign a
                   different user in without unmounting this: that user's
                   import runs with the screen left in place. */}
-              <LegacyTableImportGate>
-                {/* `routerBase` matches Vite's `base` config so the same build
+                <LegacyTableImportGate>
+                  {/* `routerBase` matches Vite's `base` config so the same build
                 can be mounted at a non-root path — the deployed /rc/ track,
                 and every branch deploy, which build-and-deploy.sh mounts at
                 its own BASE_PATH ('/pr-123/'). It is shared with
                 storeRelativePath, which has to take the same prefix back OFF
                 the location — the router never does that itself (#1141). */}
-                <Router base={routerBase}>
-                  {/* Store guard wraps the routed app shell; the shell mounts once and
+                  <Router base={routerBase}>
+                    {/* Store guard wraps the routed app shell; the shell mounts once and
                   pages swap inside it. One route per nav destination renders its
                   (empty) entry page until a real section is registered above. */}
-                  <Route path="/:storeId" component={StoreGuardLayout}>
-                    <Route path="/" component={ShellLayout}>
-                      {/* Home: the store root IS the landing screen
+                    <Route path="/:storeId" component={StoreGuardLayout}>
+                      <Route path="/" component={ShellLayout}>
+                        {/* Home: the store root IS the landing screen
                       (spec/dashboard S1, spec/navigation § the registry). One
                       screen, one URL — the nav entry, the brand mark and a
                       bare store link all resolve here. */}
-                      <Route path="/" component={DashboardPage} />
-                      {/* Bookmarks and links made before Home moved off its own
+                        <Route path="/" component={DashboardPage} />
+                        {/* Bookmarks and links made before Home moved off its own
                       segment. Without this the old address falls through to
                       the not-found catch-all below, which is a worse answer
                       than the screen the user asked for. */}
-                      <Route
-                        /* The shared constant, not a literal: validate.ts
-                         * reserves this path against plugin pages through the
-                         * same export, so the redirect and the reservation
-                         * cannot drift apart.
-                         */
-                        path={`/${DASHBOARD_LEGACY_PATH}`}
-                        component={DashboardRedirect}
-                      />
-                      {/* Likewise for the dispensing vertical's old segment
+                        <Route
+                          /* The shared constant, not a literal: validate.ts
+                           * reserves this path against plugin pages through the
+                           * same export, so the redirect and the reservation
+                           * cannot drift apart.
+                           */
+                          path={`/${DASHBOARD_LEGACY_PATH}`}
+                          component={DashboardRedirect}
+                        />
+                        {/* Likewise for the dispensing vertical's old segment
                       (issue #551) — both the list and any detail beneath it,
                       and likewise through the reserved constant. */}
-                      <Route
-                        path={`/${DISPENSING_LEGACY_PATH}/*rest`}
-                        component={DispensingRedirect}
-                      />
-                      <Route
-                        path={`/${DISPENSING_LEGACY_PATH}`}
-                        component={DispensingRedirect}
-                      />
-                      {/* The addresses Configure took over (#3326) — each old
+                        <Route
+                          path={`/${DISPENSING_LEGACY_PATH}/*rest`}
+                          component={DispensingRedirect}
+                        />
+                        <Route
+                          path={`/${DISPENSING_LEGACY_PATH}`}
+                          component={DispensingRedirect}
+                        />
+                        {/* The addresses Configure took over (#3326) — each old
                       page, and any record beneath it, lands on its Configure
                       page. Derived from the Configure registry, whose
                       redirect paths sit under CONFIGURE_LEGACY_PATHS, which
                       plugin validation reserves. */}
-                      <For each={CONFIGURE_REDIRECTS}>
-                        {redirect => (
-                          <Route
-                            path={[
-                              `/${redirect.from}`,
-                              `/${redirect.from}/*rest`,
-                            ]}
-                            component={ConfigureRedirect(redirect.to)}
-                          />
-                        )}
-                      </For>
-                      <For each={Object.entries(sectionRoutes)}>
-                        {([path, routes]) => (
-                          <Route path={`/${path}`}>{routes()}</Route>
-                        )}
-                      </For>
-                      <For
-                        each={navDestinations.filter(
-                          // Home's route is the `/` above, not a generated one:
-                          // its path is '' and would generate a second `/`.
-                          dest => dest.path !== '' && !sectionRoutes[dest.path]
-                        )}
-                      >
-                        {dest => (
-                          <Route
-                            path={`/${dest.path}`}
-                            component={() => <EntryPage dest={dest} />}
-                          />
-                        )}
-                      </For>
-                      {/* Plugin-contributed pages (spec/plugins/rules.md § pages
+                        <For each={CONFIGURE_REDIRECTS}>
+                          {redirect => (
+                            <Route
+                              path={[
+                                `/${redirect.from}`,
+                                `/${redirect.from}/*rest`,
+                              ]}
+                              component={ConfigureRedirect(redirect.to)}
+                            />
+                          )}
+                        </For>
+                        <For each={Object.entries(sectionRoutes)}>
+                          {([path, routes]) => (
+                            <Route path={`/${path}`}>{routes()}</Route>
+                          )}
+                        </For>
+                        <For
+                          each={navDestinations.filter(
+                            // Home's route is the `/` above, not a generated
+                            // one: its path is '' and would generate a second
+                            // `/`.
+                            dest =>
+                              dest.path !== '' && !sectionRoutes[dest.path]
+                          )}
+                        >
+                          {dest => (
+                            <Route
+                              path={`/${dest.path}`}
+                              component={() => <EntryPage dest={dest} />}
+                            />
+                          )}
+                        </For>
+                        {/* Plugin-contributed pages (spec/plugins/rules.md § pages
                       & navigation): one route per page a loaded plugin
                       declares — the set is settled here, since PluginGate has
                       already opened. Each component is the host frame around
@@ -381,39 +412,40 @@ export const App: Component = () => {
                       reactive routeAccess verdict, exactly as for the routes
                       above. A plugin nav group has no path and no route: an
                       unclaimed prefix falls to the catch-all below. */}
-                      <For each={pluginPageRoutes()}>
-                        {route => (
-                          <Route
-                            /* Exact path AND everything below it: paths below a
-                             * page are the page's own to interpret
-                             * (sdk-contract § Paths) — a plugin's record
-                             * screen at `.../count/item-7` must mount the
-                             * page, not fall through to the not-found
-                             * catch-all the highlight and tab title already
-                             * disown.
-                             */
-                            path={[`/${route.path}`, `/${route.path}/*`]}
-                            component={route.Component}
-                          />
-                        )}
-                      </For>
-                      {/* Catch-all inside the shell: an unknown in-store path is
+                        <For each={pluginPageRoutes()}>
+                          {route => (
+                            <Route
+                              /*
+                               * Exact path AND everything below it: paths
+                               * below a page are the page's own to interpret
+                               * (sdk-contract § Paths) — a plugin's record
+                               * screen at `.../count/item-7` must mount the
+                               * page, not fall through to the not-found
+                               * catch-all the highlight and tab title already
+                               * disown.
+                               */
+                              path={[`/${route.path}`, `/${route.path}/*`]}
+                              component={route.Component}
+                            />
+                          )}
+                        </For>
+                        {/* Catch-all inside the shell: an unknown in-store path is
                       the not-found page (no destination), which keeps the app
                       bar — and so the menu — reachable. */}
-                      <Route path="*" component={() => <EntryPage />} />
+                        <Route path="*" component={() => <EntryPage />} />
+                      </Route>
                     </Route>
-                  </Route>
-                  <Route
-                    path="*"
-                    component={() => <Navigate href={resolveStorePath} />}
-                  />
-                </Router>
-                <ReLoginModal />
-              </LegacyTableImportGate>
-            </PluginGate>
-          </Show>
-        </Match>
-      </Switch>
+                    <Route
+                      path="*"
+                      component={() => <Navigate href={resolveStorePath} />}
+                    />
+                  </Router>
+                </LegacyTableImportGate>
+              </PluginGate>
+            </Show>
+          </Match>
+        </Switch>
+      </ScreenErrorBoundary>
       {/* Manual barcode input (spec/settings § Devices — barcode scanner):
           mounted once for the whole app because any screen that scans can
           raise it, and it must sit ABOVE the screen that is scanning (the
@@ -428,6 +460,11 @@ export const App: Component = () => {
       {/* Outside the operational switch: it is raised by the startup check
           too, before any user is set. */}
       <NoSiteAccessModal />
+      {/* Outside the error boundary above, so a session that times out
+          while the app-error message shows still asks the user to log in
+          again. It draws only for a signed-in user. Above every modal except
+          the unexpected-error one (spec S4). */}
+      <ReLoginModal />
       {/* On top of everything, including other modals. */}
       <UnexpectedErrorModal />
       <StaleBundleModal />

@@ -35,7 +35,6 @@ import {
   findPatients,
   fold,
   hasTerms,
-  recentPatients,
   type FindTerms,
   type PatientFindRow,
 } from './patientFind';
@@ -57,8 +56,6 @@ const EMPTY_FIELDS: SearchFields = {
   dateOfBirth: '',
   id: '',
 };
-
-const RECENT_COUNT = 10;
 
 // One page of results. Pages have no total: `more` says there's a next.
 type Page = { rows: PatientFindRow[]; offset: number; more: boolean };
@@ -118,8 +115,6 @@ export interface PatientSearchDialogProps {
   onChoose: (patient: PatientFindRow) => Promise<string | undefined> | void;
   /** When set, **New patient** opens the create form from what was typed. */
   onCreatePatient?: (seed: NewPatientSeed) => void;
-  /** List this store's recent patients before anything is typed. */
-  showRecent?: boolean;
   /** The patient being replaced (Change on a record), shown as a reminder. */
   changingFrom?: string;
   /** A failure from the caller's own action (e.g. after creating a patient). */
@@ -148,7 +143,6 @@ export const PatientSearchDialog = (
   const [local, setLocal] = createSignal<LocalState>({ kind: 'idle' });
   const [central, setCentral] = createSignal<CentralState>({ kind: 'idle' });
   const [link, setLink] = createSignal<LinkState>({ kind: 'idle' });
-  const [recent, setRecent] = createSignal<PatientFindRow[]>([]);
   const [choosing, setChoosing] = createSignal(false);
   const [chooseError, setChooseError] = createSignal<string>();
   // The terms the shown results are for. Searches overlap when typing
@@ -383,12 +377,6 @@ export const PatientSearchDialog = (
         setCentral({ kind: 'idle' });
         setLink({ kind: 'idle' });
         setChooseError(undefined);
-        // Recent patients come from dispensing records, so only for a user
-        // who can read them: without PRESCRIPTION_QUERY the read is refused
-        // and raises the global permission-denied modal (as #637), e.g. for a
-        // prescriber opening the search from a prescription request.
-        if (props.showRecent && hasPermission('PRESCRIPTION_QUERY'))
-          void recentPatients(props.storeId, RECENT_COUNT).then(setRecent);
       }
     )
   );
@@ -414,8 +402,8 @@ export const PatientSearchDialog = (
   };
 
   const localRows = () => pageOf(local())?.rows ?? [];
-  // A patient from this store or the recent list is being acted on (one from
-  // another facility shows "Getting patient…" instead).
+  // A patient from this store is being acted on (one from another facility
+  // shows "Getting patient…" instead).
   const choosingHere = () => choosing() && link().kind === 'idle';
   const failedLink = () => {
     const l = link();
@@ -637,31 +625,12 @@ export const PatientSearchDialog = (
         <Show
           when={searched()}
           fallback={
-            <Show
-              when={props.showRecent && recent().length > 0}
-              fallback={
-                <EmptyState
-                  data-testid="patient-search-prompt"
-                  illustration={<SearchIcon class={styles.searchGraphic} />}
-                  title={t('heading.find-patient')}
-                  message={t('messages.patient-search-hint')}
-                />
-              }
-            >
-              <Stack gap="sm" data-testid="patient-search-recent">
-                <Text variant="subtitle">{t('heading.recent-patients')}</Text>
-                <DataTable
-                  dialogTable
-                  columns={columns}
-                  rows={recent()}
-                  rowKey={r => r.id}
-                  loading={choosingHere()}
-                  onRowClick={row => void choose(row)}
-                  showFullScreen={false}
-                  emptyMessage={t('messages.no-matching-patients')}
-                />
-              </Stack>
-            </Show>
+            <EmptyState
+              data-testid="patient-search-prompt"
+              illustration={<SearchIcon class={styles.searchGraphic} />}
+              title={t('heading.find-patient')}
+              message={t('messages.patient-search-hint')}
+            />
           }
         >
           <div ref={localTable}>

@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import {
   showPrintViaUsbRow,
   showCentralSyncControls,
-  showThemeAndLogoRows,
+  showOwnSyncSettings,
   visibleSections,
 } from './sectionVisibility';
 
@@ -12,23 +12,25 @@ const adminCentral = { serverAdmin: true, centralServer: true };
 const nonAdminCentral = { serverAdmin: false, centralServer: true };
 
 // OMS-REG-SET-01.14, -02.11, -03.14, -05.20, -05.56 — Section visibility by
-// permission: a signed-in non-Server-Admin sees Display settings (language
-// only) and all of Devices; Synchronisation, Support and Configuration are
-// not shown.
+// permission: a signed-in non-Server-Admin sees Display settings (language and
+// dark mode) and all of Devices; Synchronisation, Appearance, Support and
+// Configuration are not shown.
 describe('section visibility by permission (SET-01.14, -02.11, -03.14, -05.20, -05.56)', () => {
   it('shows only Display settings and Devices to a non-Server-Admin', () => {
     expect(visibleSections(nonAdmin)).toEqual(['display-settings', 'devices']);
   });
 
-  it('hides the theme/logo rows from a non-Server-Admin (language only)', () => {
-    expect(showThemeAndLogoRows(nonAdmin)).toBe(false);
-    expect(showThemeAndLogoRows(adminRemote)).toBe(true);
+  it('shows Appearance (custom theme and logo) only to a Server Admin', () => {
+    expect(visibleSections(nonAdmin)).not.toContain('appearance');
+    expect(visibleSections(nonAdminCentral)).not.toContain('appearance');
+    expect(visibleSections(adminRemote)).toContain('appearance');
   });
 
-  it('shows Synchronisation and Support to a Server Admin', () => {
+  it('shows Synchronisation, Appearance and Support to a Server Admin', () => {
     expect(visibleSections(adminRemote)).toEqual([
       'display-settings',
       'synchronisation',
+      'appearance',
       'support',
       'devices',
     ]);
@@ -38,6 +40,7 @@ describe('section visibility by permission (SET-01.14, -02.11, -03.14, -05.20, -
     expect(visibleSections(adminCentral)).toEqual([
       'display-settings',
       'synchronisation',
+      'appearance',
       'support',
       'devices',
       'configuration',
@@ -95,6 +98,19 @@ describe('Central sync controls visibility', () => {
     expect(showCentralSyncControls(adminRemote)).toBe(false);
     expect(showCentralSyncControls(nonAdminCentral)).toBe(false);
     expect(showCentralSyncControls(nonAdmin)).toBe(false);
+  });
+});
+
+// OMS-REG-SET-02.17 — a standalone central syncs with nothing above it, so
+// its Synchronisation page has only the switches it serves remote sites with:
+// no Pause sync and no connection form.
+describe('own sync settings are absent on a standalone central (SET-02.17)', () => {
+  it('hides them on a standalone central', () => {
+    expect(showOwnSyncSettings(true)).toBe(false);
+  });
+
+  it('shows them on a remote site and on a central that syncs with legacy mSupply', () => {
+    expect(showOwnSyncSettings(false)).toBe(true);
   });
 });
 

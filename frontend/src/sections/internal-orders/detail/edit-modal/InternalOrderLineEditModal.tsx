@@ -63,6 +63,9 @@ import type { InternalOrderLineFragment } from '../internalOrderDetail.generated
 import {
   buildAddPreview,
   editorLineFromLine,
+  readLineForecastOptions,
+  methodOptionsFor,
+  readForLine,
   defaultEntryMode,
   modeToUnits,
   unitsToMode,
@@ -257,21 +260,42 @@ const LineEditContent = (
           prev.lineId === next.lineId),
     }
   );
+  // Tagged with the line it was read for, so after Save & next the line
+  // before's chart never shows under the next line while that one loads.
   const [chart] = createResource(chartKey, async variables => {
     const result = await graphqlFetch(
       RequisitionLineConsumptionChart,
       variables
     );
-    if (result.kind !== 'success') return undefined;
-    const response = result.data.requisitionLineChart;
-    return response.__typename === 'ItemChartNode' ? response : undefined;
+    const response =
+      result.kind === 'success' ? result.data.requisitionLineChart : undefined;
+    return {
+      lineId: variables.lineId,
+      value: response?.__typename === 'ItemChartNode' ? response : undefined,
+    };
   });
+  // A saved line's forecast method options, for the method select (rules ›
+  // choosing a method). Read here for the one line shown, not with the detail
+  // screen's lines (issue 3019); a preview brings its own, and takes over once
+  // there is one. Same saved-line key as the chart, read only where the select
+  // can open: the store shows the forecast and the order can be edited. Read
+  // non-suspending, and tagged with its line, as the chart is.
+  const [savedOptions] = createResource(
+    () => props.showForecasting && props.editable && chartKey(),
+    async key => ({
+      lineId: key.lineId,
+      value: await readLineForecastOptions(key.storeId, key.lineId),
+    })
+  );
+  const methodOptions = () => methodOptionsFor(line(), gated(savedOptions));
+  const methodOptionsPending = () => methodOptions() === undefined;
+
   // Null when there's no series — an order with no expected-delivery-date.
   const consumptionHistory = () => {
     const editorLine = line();
     return editorLine?.isNew
       ? editorLine.previewChart?.consumptionHistory
-      : gated(chart)?.consumptionHistory;
+      : readForLine(gated(chart), editorLine?.lineId)?.consumptionHistory;
   };
 
   // "Additional charts" (OMS-REG-REPL-04.107): the target-quantity breakdown
@@ -1075,9 +1099,14 @@ const LineEditContent = (
                   >
                     <ForecastMethodRow
                       line={editorLine().forecast}
-                      options={editorLine().forecastMethodOptions}
+                      options={methodOptions() ?? []}
                       ownMethod={editorLine().ownForecastMethod}
-                      disabled={disabled() || saving() || previewing()}
+                      disabled={
+                        disabled() ||
+                        saving() ||
+                        previewing() ||
+                        methodOptionsPending()
+                      }
                       onMethodChange={method => void onMethodChange(method)}
                     />
                     <ForecastFigures

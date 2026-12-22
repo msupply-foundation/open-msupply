@@ -28,6 +28,9 @@ import {
 import {
   buildAddPreview,
   editorLineFromLine,
+  readLineForecastOptions,
+  methodOptionsFor,
+  readForLine,
   previewActivity,
   modeToUnits,
   previewForecastMethod,
@@ -54,6 +57,17 @@ beforeAll(() => {
 });
 afterAll(() => setDictionaries({}));
 beforeEach(() => fetchMock.mockReset());
+
+// The line's forecast method options: Ancillary ratio unavailable.
+const methodOptions = [
+  { method: 'AMC' as const, isAvailable: true, unavailableReason: null },
+  { method: 'POPULATION' as const, isAvailable: true, unavailableReason: null },
+  {
+    method: 'ANCILLARY_RATIO' as const,
+    isAvailable: false,
+    unavailableReason: 'NO_PRINCIPAL_ON_ORDER' as const,
+  },
+];
 
 // A stored AMC line: 60 in stock, 30 a month.
 const storedLine = (): InternalOrderLineFragment => ({
@@ -90,15 +104,6 @@ const storedLine = (): InternalOrderLineFragment => ({
     __typename: 'AmcForecastNode',
     averageMonthlyConsumption: 30,
   },
-  forecastMethodOptions: [
-    { method: 'AMC', isAvailable: true, unavailableReason: null },
-    { method: 'POPULATION', isAvailable: true, unavailableReason: null },
-    {
-      method: 'ANCILLARY_RATIO',
-      isAvailable: false,
-      unavailableReason: 'NO_PRINCIPAL_ON_ORDER',
-    },
-  ],
   optionId: null,
   reason: null,
   ancillaryParents: [],
@@ -118,7 +123,7 @@ const populationPreview = {
     populationServed: 1000,
     courses: [],
   },
-  forecastMethodOptions: storedLine().forecastMethodOptions,
+  forecastMethodOptions: methodOptions,
 };
 
 // Minimal wire payloads; the cast is the test's trusted seam (the real shapes
@@ -581,5 +586,90 @@ describe('OMS-REG-REPL-04.110 — the charts follow the entry mode', () => {
   it('leaves the other fields alone', () => {
     const [converted] = seriesInMode([month], ['consumption'], n => n * 10);
     expect(converted).toEqual({ ...month, consumption: 300 });
+  });
+});
+
+describe('a saved line`s forecast method options are read for that line alone (issue 3019)', () => {
+  it('opens a saved line with no options of its own, so the editor reads them', () => {
+    expect(editorLineFromLine(storedLine()).forecastMethodOptions).toBeNull();
+  });
+
+  it('reads the one line by id and gives its options', async () => {
+    fetchMock.mockResolvedValue(
+      success({
+        requisitionLines: {
+          nodes: [{ id: 'line-1', forecastMethodOptions: methodOptions }],
+        },
+      })
+    );
+    const options = await readLineForecastOptions('store-a', 'line-1');
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    expect(fetchMock.mock.calls[0]?.[1]).toEqual({
+      storeId: 'store-a',
+      lineId: 'line-1',
+    });
+    expect(options).toEqual(methodOptions);
+  });
+
+  it('gives nothing for a line that is gone', async () => {
+    fetchMock.mockResolvedValue(success({ requisitionLines: { nodes: [] } }));
+    expect(await readLineForecastOptions('store-a', 'line-1')).toBeUndefined();
+  });
+
+  it('gives nothing when the read fails', async () => {
+    fetchMock.mockResolvedValue({ kind: 'error' } as never);
+    expect(await readLineForecastOptions('store-a', 'line-1')).toBeUndefined();
+  });
+});
+
+describe('the method select shows only the shown line`s options (issue 3019)', () => {
+  const saved = editorLineFromLine(storedLine());
+  const otherLineOptions = [
+    { method: 'AMC' as const, isAvailable: true, unavailableReason: null },
+    {
+      method: 'POPULATION' as const,
+      isAvailable: true,
+      unavailableReason: null,
+    },
+  ];
+
+  it('gives nothing for a saved line whose options are not read yet', () => {
+    expect(methodOptionsFor(saved, undefined)).toBeUndefined();
+  });
+
+  it('gives nothing while the read is still the line before`s (Save & next)', () => {
+    expect(
+      methodOptionsFor(saved, { lineId: 'line-0', value: otherLineOptions })
+    ).toBeUndefined();
+  });
+
+  it('gives the read once it is this line`s', () => {
+    expect(
+      methodOptionsFor(saved, { lineId: 'line-1', value: methodOptions })
+    ).toEqual(methodOptions);
+  });
+
+  it('gives a preview`s own options over a read', () => {
+    const previewed = { ...saved, forecastMethodOptions: otherLineOptions };
+    expect(
+      methodOptionsFor(previewed, { lineId: 'line-1', value: methodOptions })
+    ).toEqual(otherLineOptions);
+  });
+
+  it('gives nothing with no line', () => {
+    expect(
+      methodOptionsFor(undefined, { lineId: 'line-1', value: methodOptions })
+    ).toBeUndefined();
+  });
+
+  it('keeps any read to the line it was made for', () => {
+    expect(readForLine({ lineId: 'line-1', value: 7 }, 'line-1')).toBe(7);
+    expect(
+      readForLine({ lineId: 'line-1', value: 7 }, 'line-2')
+    ).toBeUndefined();
+    expect(readForLine(undefined, 'line-1')).toBeUndefined();
+    expect(
+      readForLine({ lineId: 'line-1', value: 7 }, undefined)
+    ).toBeUndefined();
   });
 });

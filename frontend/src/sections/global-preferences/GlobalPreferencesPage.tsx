@@ -11,7 +11,7 @@ import {
 } from 'solid-js';
 import { useParams } from '@solidjs/router';
 import { graphqlFetch } from '../../api/graphql';
-import { isCentralServer } from '../../api/serverInfo';
+import { isCentralServer, isCentralStandalone } from '../../api/serverInfo';
 import { hasPermission } from '../../store/storeContext';
 import { MAX_FRACTION_DIGITS, t, tPlural, type LocaleKey } from '../../intl';
 import { Page } from '../../ui/layout/Page/Page';
@@ -55,6 +55,7 @@ import {
   canEditGlobalPreferences,
   genderLabelKey,
   groupPreferences,
+  offeredPreferences,
   isAmcExplainerShown,
   OFFERED_GENDER_OPTIONS,
   preferenceLabelKey,
@@ -103,7 +104,11 @@ const GlobalPreferencesPage: Component = () => {
         : [];
     }
   );
-  const preferences = () => preferencesData.latest ?? [];
+  const preferences = () =>
+    offeredPreferences(
+      preferencesData.latest ?? [],
+      isCentralServer() && isCentralStandalone()
+    );
 
   const [filter, setFilter] = createSignal('');
   // Values saved (or being saved) this visit, keyed by preference key —

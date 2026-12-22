@@ -3,6 +3,7 @@
 // maths, and the editability derivations. No Solid, no fetching — the modal
 // composes these.
 
+import { POPULATION_SERVED_KEY } from '../configuration/forecastingKeys';
 import { sameFetchedValue } from '@/typeHelpers';
 import type { NamePropertiesResult } from '../configuration/nameProperties.generated';
 import type {
@@ -88,6 +89,24 @@ export const propertyFields = (
       d => d.property.key !== LATITUDE_KEY && d.property.key !== LONGITUDE_KEY
     )
     .toSorted((a, b) => a.property.name.localeCompare(b.property.name));
+
+/*
+ * The properties offered for a store, here, on Configure › Store › General and
+ * in its import. Population served is left out of Independent open mSupply:
+ * only population-based forecasting reads it, which needs vaccine courses, and
+ * so programs. On a central that shares its data with legacy mSupply it stays.
+ * Supply interval and buffer stock are initialised with it, but stay
+ * everywhere: they set the default target months of any general internal
+ * order. The hidden property is still in the store's properties document, so a
+ * save keeps its value.
+ */
+export const shownPropertyFields = (
+  fields: readonly PropertyDefinition[],
+  independent: boolean
+): PropertyDefinition[] =>
+  independent
+    ? fields.filter(field => field.property.key !== POPULATION_SERVED_KEY)
+    : [...fields];
 
 /*
  * A definition's allowed values: ONE comma-separated string on the wire, split
@@ -529,6 +548,34 @@ const NUMBER_PREFERENCE_KEYS = [
   'firstThresholdForExpiringItems',
   'secondThresholdForExpiringItems',
 ] as const satisfies readonly PreferenceKeyOf<number>[];
+
+/** Every store preference this editor saves, by its served key: what the
+ *  Configure › Store pages must each place on a card (#3326). */
+export const SAVED_STORE_PREFERENCE_KEYS = [
+  ...BOOL_PREFERENCE_KEYS,
+  ...NUMBER_PREFERENCE_KEYS,
+  'storeCustomColour',
+  'warnWhenMissingRecentStocktake',
+  'invoiceStatusOptions',
+  'authorisePurchaseOrder',
+  'dispensingScreen',
+  'useUnnamedPatient',
+  'startWithUnnamedPatient',
+  'askForPatientType',
+] as const satisfies readonly StorePreference['key'][];
+
+/** The key a store-scoped input field is served under: a `…StoreOverride`
+ *  field is served as the preference it overrides. */
+type ServedKey<K> = K extends `${infer Key}StoreOverride` ? Key : K;
+
+/** Fails to compile while a preference the save can write is missing from
+ *  SAVED_STORE_PREFERENCE_KEYS, so a new one can't miss the Store pages. */
+export type EverySavedKeyListed<
+  Missing extends never = Exclude<
+    ServedKey<StoreScopedKey>,
+    (typeof SAVED_STORE_PREFERENCE_KEYS)[number]
+  >,
+> = Missing;
 
 /**
  * Compile-time exhaustiveness net: `pnpm codegen` flows a new server store

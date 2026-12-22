@@ -60,11 +60,17 @@ export type ConfigureSlug =
   | 'preferences'
   | 'devices'
   | 'sync'
+  | 'appearance'
   | 'backups-support'
   | 'configuration'
   | 'health-supply-hub'
   | 'store-records'
-  | 'stores'
+  | 'store-general'
+  | 'store-features'
+  | 'store-stock'
+  | 'store-ordering'
+  | 'store-shipments'
+  | 'store-dispensing'
   | 'general'
   | 'custom-fields'
   | 'plugins'
@@ -128,12 +134,21 @@ export const CONFIGURE_PAGES: ConfigurePage[] = [
     redirects: [{ from: 'settings/test-scanner', to: 'test-scanner' }],
   },
 
-  // ── This server ── (settings/sectionVisibility.ts's rules, unchanged:
-  // Sync and Support need Server Admin; Configuration and HSH also central)
+  // ── This server ── (settings/sectionVisibility.ts's rules: Sync,
+  // Appearance and Support need Server Admin; Configuration and HSH also
+  // central)
   {
     slug: 'sync',
     group: 'this-server',
     labelKey: 'configure.page.sync',
+    permission: 'SERVER_ADMIN',
+  },
+  {
+    // The server's Custom theme and Custom logo, for everyone using it: the
+    // Server Admin rows that were on Preferences.
+    slug: 'appearance',
+    group: 'this-server',
+    labelKey: 'configure.page.appearance',
     permission: 'SERVER_ADMIN',
   },
   {
@@ -155,23 +170,58 @@ export const CONFIGURE_PAGES: ConfigurePage[] = [
     gates: ['centralAdmin'],
   },
 
-  // ── Store ── (Stores, then each store's facility properties)
+  // ── Store ── (Stores, then one store's pages, as the prototype has them)
   {
-    // Every store: add one, change its name, code, site, mode and supplying
-    // store, disable it, and set its legacy store preferences.
+    // Every store: add one, and open one on its Store pages below.
     slug: 'store-records',
     group: 'store',
     labelKey: 'stores',
     gates: CENTRAL_DATA,
   },
+  // One store's pages: the store you are signed in to, or the one chosen with
+  // `?store=` (from Stores, or the switcher on each page). On any central
+  // server, as the facility register (Store properties) they replace was.
+  // Each card on them says itself what it needs to be edited.
   {
-    // The facility register: each store's facility properties, on any
-    // central server.
-    slug: 'stores',
+    slug: 'store-general',
     group: 'store',
-    labelKey: 'configure.store-records.page-store-properties',
+    labelKey: 'label.general',
     gates: ['central'],
+    // Shares its label with All stores › General.
+    cmdkKey: 'cmdk.goto-configure-store-general',
     redirects: [{ from: 'manage/stores' }],
+  },
+  {
+    slug: 'store-features',
+    group: 'store',
+    labelKey: 'configure.store-records.group.features',
+    // Only the legacy store preferences (the modules) sit here, which only
+    // an independent central saves.
+    gates: CENTRAL_DATA,
+  },
+  {
+    slug: 'store-stock',
+    group: 'store',
+    labelKey: 'configure.store-records.group.stock',
+    gates: ['central'],
+  },
+  {
+    slug: 'store-ordering',
+    group: 'store',
+    labelKey: 'title.ordering',
+    gates: ['central'],
+  },
+  {
+    slug: 'store-shipments',
+    group: 'store',
+    labelKey: 'configure.store-records.group.shipments',
+    gates: ['central'],
+  },
+  {
+    slug: 'store-dispensing',
+    group: 'store',
+    labelKey: 'dispensing',
+    gates: ['central'],
   },
 
   // ── All stores ── (General first, then alphabetical)
@@ -266,7 +316,8 @@ export const CONFIGURE_PAGES: ConfigurePage[] = [
     slug: 'immunisations',
     group: 'master-data',
     labelKey: 'label.programs-immunisations',
-    gates: ['central', 'vaccineModule'],
+    // Left out of Independent open mSupply, as programs are.
+    gates: ['legacyCentral', 'vaccineModule'],
     redirects: [{ from: 'programs/immunisations' }],
   },
   {
@@ -280,7 +331,8 @@ export const CONFIGURE_PAGES: ConfigurePage[] = [
     slug: 'indicators-demographics',
     group: 'master-data',
     labelKey: 'indicators-demographics',
-    gates: ['central', 'vaccineModule'],
+    // Left out of Independent open mSupply, as programs are.
+    gates: ['legacyCentral', 'vaccineModule'],
     redirects: [{ from: 'manage/indicators-demographics' }],
   },
   {

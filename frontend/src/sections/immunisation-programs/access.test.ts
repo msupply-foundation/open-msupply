@@ -61,11 +61,11 @@ beforeEach(() => {
 });
 
 describe('the registry rows (navigation § central administration destinations)', () => {
-  it('is a Configure › Master data page, gated on central and the vaccine module, with no permission', () => {
+  it('is a Configure › Master data page, gated on a central with legacy mSupply and the vaccine module, with no permission (left out of Independent open mSupply)', () => {
     const entry = configureEntry(PATH);
     expect(entry?.group).toBe('master-data');
     expect(entry?.labelKey).toBe('label.programs-immunisations');
-    expect(entry?.gates).toEqual(['central', 'vaccineModule']);
+    expect(entry?.gates).toEqual(['legacyCentral', 'vaccineModule']);
     expect(entry?.permission).toBeUndefined();
   });
 });

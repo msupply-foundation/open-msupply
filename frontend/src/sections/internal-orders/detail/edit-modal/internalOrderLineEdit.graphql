@@ -217,3 +217,23 @@ query internalOrderLineForecastPreview(
     }
   }
 }
+
+# A SAVED line's forecast method options — the method select's (rules ›
+# choosing a method). Read here for the one line the editor shows, not with the
+# detail screen's lines: asking for every line's made the server look up the
+# whole order by id on every reload (issue 3019). An unsaved draft's options
+# come with its forecast preview above.
+query internalOrderLineForecastOptions($storeId: String!, $lineId: String!) {
+  requisitionLines(storeId: $storeId, filter: { id: { equalTo: $lineId } }) {
+    ... on RequisitionLineConnector {
+      nodes {
+        id
+        forecastMethodOptions {
+          method
+          isAvailable
+          unavailableReason
+        }
+      }
+    }
+  }
+}

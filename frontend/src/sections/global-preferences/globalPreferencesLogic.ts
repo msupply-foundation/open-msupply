@@ -62,6 +62,19 @@ const GROUP_OF: Partial<
   askForPatientType: PREFERENCE_GROUPS.dispensing,
 };
 
+/** The preferences the page offers. Population-based forecasting is left out
+ *  of Independent open mSupply: it needs vaccine courses, and so programs,
+ *  which are left out too. */
+export const offeredPreferences = (
+  preferences: GlobalPreference[],
+  independent: boolean
+): GlobalPreference[] =>
+  independent
+    ? preferences.filter(
+        preference => preference.key !== 'displayPopulationBasedForecasting'
+      )
+    : preferences;
+
 /** The served catalogue split into ungrouped rows and the five groups, both
  *  in served order (OMS-REG-GPREF-01.2). */
 export const groupPreferences = (preferences: GlobalPreference[]) =>
