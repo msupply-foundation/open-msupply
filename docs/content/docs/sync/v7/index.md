@@ -648,7 +648,7 @@ It’s important to note that push needs to be done first, to avoid override of 
 
 A process that waits for sync interval or can be interrupted by a manual sync request, either will result in Synchroniser to be called, this process is initiated at the start, with a trigger to start on startup if settings are provided on startup.
 
-The scheduled sync runs once every sync interval, at the site's own point in the interval (its slot), taken from a hash of the machine id and site name. A slot less than half an interval away is skipped for the next one. Sites therefore spread evenly over the interval, and sites that finished together, for example when a stall on central ended, are back at their own slots after one sync. A fixed wait after each sync kept such sites in step for hours.
+The scheduled sync runs once every sync interval, at the site's own point in the interval (its slot). The sync interval is set on each site, not on central. The slot is a random point in the interval, picked each time the server starts, and timed from a clock the system clock can't change. A slot less than half an interval away is skipped for the next one. Sites therefore spread over the interval, and sites that finished together, for example when a stall on central ended, are back at their own slots after one sync. A fixed wait after each sync kept such sites in step for hours.
 
 ### **Push synchronisation** {#push-synchronisation}
 
