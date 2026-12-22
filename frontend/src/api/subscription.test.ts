@@ -1,10 +1,13 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { subscribe } from './subscription';
+import { reportUnauthenticated } from '../auth/authContext';
 import type { TypedDocument } from './graphql';
 import {
   SUBSCRIPTION_PING_INTERVAL_MS,
   SUBSCRIPTION_PONG_TIMEOUT_MS,
 } from '../config';
+
+vi.mock('../auth/authContext', () => ({ reportUnauthenticated: vi.fn() }));
 
 // The heartbeat that exposes a half-open live channel: Android drops the
 // embedded server's end of the loopback socket while the device dozes and the
@@ -65,6 +68,7 @@ beforeEach(() => {
 afterEach(() => {
   vi.useRealTimers();
   vi.unstubAllGlobals();
+  vi.mocked(reportUnauthenticated).mockClear();
 });
 
 describe('subscription heartbeat', () => {
@@ -127,5 +131,55 @@ describe('subscription heartbeat', () => {
     expect(ws.pings()).toBe(0);
     expect(ws.closed).toBe(true);
     expect(handlers.onFailure).not.toHaveBeenCalled();
+  });
+});
+
+// A subscribe the server refuses comes back as a `next` frame carrying the
+// errors (async-graphql), then `complete`.
+describe('a refused subscribe', () => {
+  it('raises the re-login modal when the session has expired (OMS-REG-LGN-01.38)', () => {
+    const { handlers, dispose, ws } = connect();
+    ws.receive({
+      type: 'next',
+      id: '1',
+      payload: { data: null, errors: [{ message: 'Unauthenticated' }] },
+    });
+    expect(reportUnauthenticated).toHaveBeenCalledOnce();
+    expect(handlers.onData).not.toHaveBeenCalled();
+    ws.receive({ type: 'complete', id: '1' });
+    expect(handlers.onFailure).toHaveBeenCalledOnce();
+    dispose();
+  });
+
+  it('does not raise it for any other error', () => {
+    const { handlers, dispose, ws } = connect();
+    ws.receive({
+      type: 'next',
+      id: '1',
+      payload: { data: null, errors: [{ message: 'Forbidden' }] },
+    });
+    ws.receive({ type: 'complete', id: '1' });
+    expect(reportUnauthenticated).not.toHaveBeenCalled();
+    expect(handlers.onFailure).toHaveBeenCalledOnce();
+    dispose();
+  });
+
+  it('does not raise it for a frame with data', () => {
+    const { handlers, dispose, ws } = connect();
+    ws.receive({ type: 'next', id: '1', payload: { data: { x: 1 } } });
+    expect(reportUnauthenticated).not.toHaveBeenCalled();
+    expect(handlers.onData).toHaveBeenCalledWith({ x: 1 });
+    dispose();
+  });
+
+  it('ignores a refusal that lands after dispose', () => {
+    const { dispose, ws } = connect();
+    dispose();
+    ws.receive({
+      type: 'next',
+      id: '1',
+      payload: { data: null, errors: [{ message: 'Unauthenticated' }] },
+    });
+    expect(reportUnauthenticated).not.toHaveBeenCalled();
   });
 });
