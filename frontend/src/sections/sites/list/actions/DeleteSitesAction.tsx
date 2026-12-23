@@ -14,17 +14,14 @@ import type { SiteRow } from '../siteEdit';
 export interface DeleteSitesActionProps {
   /** The selected rows, live — snapshotted when the dialog opens. */
   rows: () => SiteRow[];
-  /**
-   * The interaction ended: clear the selection and re-read the register. Called
-   * on a wholly successful delete and on dismissing a partial-failure report.
-   */
+  /** Every site was deleted: clear the selection and re-read the register. */
   onFinished: () => void;
   /**
-   * Some sites were deleted and some refused: re-read the register BEHIND the
-   * report (the deleted ones are already gone) but keep the selection, so the
-   * user can retry after moving the blocking stores off.
+   * At least one site was refused: re-read the register BEHIND the report (the
+   * deleted ones are already gone) and leave only the refused ones selected, so
+   * the user can retry after moving the blocking stores off.
    */
-  onPartiallyRefused: () => void;
+  onPartiallyRefused: (refusedIds: number[]) => void;
 }
 
 export const DeleteSitesAction: Component<DeleteSitesActionProps> = props => {
@@ -55,10 +52,7 @@ export const DeleteSitesAction: Component<DeleteSitesActionProps> = props => {
             props.onFinished();
           }}
           onPartiallyDeleted={props.onPartiallyRefused}
-          onReportDismissed={() => {
-            setOpen(false);
-            props.onFinished();
-          }}
+          onReportDismissed={() => setOpen(false)}
         />
       </Show>
     </>

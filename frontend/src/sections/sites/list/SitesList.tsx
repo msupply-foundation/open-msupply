@@ -198,7 +198,10 @@ const SitesList: Component = () => {
                 setSelectedIds([]);
                 void refetch();
               }}
-              onPartiallyRefused={() => void refetch()}
+              onPartiallyRefused={refusedIds => {
+                setSelectedIds(refusedIds.map(String));
+                void refetch();
+              }}
             />
             <ContentFooterActions>
               <Button

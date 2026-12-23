@@ -36,7 +36,7 @@ import type { SiteRow } from '../siteEdit';
 // A wholly successful delete needs no announcement: the dialog closes, the rows
 // leave the register (D21 — closure IS the confirmation; the spec's success
 // toast is not available to this app, see BUILD_REPORT). Any refusal switches
-// the dialog to the report instead, and the SELECTION IS KEPT so the user can
+// the dialog to the report instead, and the REFUSED SITES STAY SELECTED so the user can
 // retry after fixing the cause — clearing it here would also unmount the
 // selection-gated footer this dialog lives in, disposing the dialog before the
 // report renders (the same trap as the locations reference, issue #374).
@@ -55,9 +55,9 @@ export interface SiteDeleteFlowProps {
   onAllDeleted: () => void;
   /**
    * Some went, some were refused — the register must re-read behind the report
-   * because the deleted ones are already gone.
+   * because the deleted ones are already gone. Given the refused sites' ids.
    */
-  onPartiallyDeleted: () => void;
+  onPartiallyDeleted: (refusedIds: number[]) => void;
   /** The report was acknowledged: the interaction has ended. */
   onReportDismissed: () => void;
 }
@@ -104,7 +104,7 @@ export const SiteDeleteFlow: Component<SiteDeleteFlowProps> = props => {
       props.onAllDeleted();
       return;
     }
-    props.onPartiallyDeleted();
+    props.onPartiallyDeleted(summary.refused.map(refusal => refusal.id));
     setPhase({ kind: 'report', summary });
   };
 
