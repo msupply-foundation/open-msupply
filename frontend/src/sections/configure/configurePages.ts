@@ -240,6 +240,16 @@ export const CONFIGURE_PAGES: ConfigurePage[] = [
     redirects: [{ from: 'manage/custom-fields' }],
   },
   {
+    // The same register as Cold chain › Equipment, for every store at once — so
+    // it takes the same read permission. Not admin only.
+    slug: 'equipment',
+    group: 'all-stores',
+    labelKey: 'manage-equipment',
+    gates: ['central', 'vaccineModule'],
+    permission: 'ASSET_QUERY',
+    redirects: [{ from: 'manage/equipment' }],
+  },
+  {
     slug: 'plugins',
     group: 'all-stores',
     labelKey: 'plugins',
@@ -294,16 +304,6 @@ export const CONFIGURE_PAGES: ConfigurePage[] = [
     group: 'master-data',
     labelKey: 'configure.page.diagnoses',
     gates: CENTRAL_DATA,
-  },
-  {
-    // The same register as Cold chain › Equipment, unscoped by store — so it
-    // takes the same read permission (navConfig's Manage › Equipment).
-    slug: 'equipment',
-    group: 'master-data',
-    labelKey: 'manage-equipment',
-    gates: ['central', 'vaccineModule'],
-    permission: 'ASSET_QUERY',
-    redirects: [{ from: 'manage/equipment' }],
   },
   {
     slug: 'help-documents',

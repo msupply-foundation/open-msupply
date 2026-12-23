@@ -59,6 +59,7 @@ import {
 import {
   DEFAULT_STATE,
   SORTABLE_KEYS,
+  assetPath,
   buildListFilter,
   buildListVariables,
   clearTypeOnCategoryChange,
@@ -82,10 +83,10 @@ import { scannedAssetFacts } from './assetScan';
 // vertical, UI from the library components, no page CSS.
 //
 // ONE screen, TWO destinations. Cold chain › Equipment pins the read to the
-// active store; Manage › Equipment sends no store restriction at all and adds
-// the Store column and filter on a central server (rules › the two
-// destinations). The server scopes neither, so the pinning here is the
-// frontend's whole obligation.
+// active store; Configure › Equipment, on a central server, sends no store
+// restriction at all and adds the Store column and filter (rules › the two
+// destinations). A central server doesn't limit the read to a store, so there
+// the pinning is the frontend's to send.
 
 type SortKey = AssetSortKey;
 
@@ -103,8 +104,7 @@ const EquipmentList: Component = () => {
   const destination = () =>
     location.pathname.includes('/configure/') ? 'all-stores' : 'store';
   // The Store column and filter belong to the wider view on a central server
-  // (OMS-REG-CCE-04.17). On any other site Manage › Equipment is just as unscoped, without
-  // them — captured as-is (OMS-REG-CCE-04.18).
+  // (OMS-REG-CCE-04.17), the only place Configure offers that view.
   const showStore = () => isCentralServer() && destination() === 'all-stores';
 
   const { query, setQuery } = useUrlQueryState<EquipmentListState>({
@@ -256,10 +256,8 @@ const EquipmentList: Component = () => {
       setQuery({ ...query(), filter: cleared, offset: 0 });
   });
 
-  // Absolute, under whichever destination is mounted (navConfig: cold-chain/
-  // equipment or manage/equipment) — a link can't resolve a relative path.
   const rowHref = (row: AssetRow) =>
-    `/${params.storeId}/${destination() === 'all-stores' ? 'manage' : 'cold-chain'}/equipment/${row.id}`;
+    assetPath(params.storeId, destination(), row.id);
   const openRow = (row: AssetRow) => navigate(rowHref(row));
 
   const afterWrite = () => {
@@ -270,8 +268,8 @@ const EquipmentList: Component = () => {
   // Columns are an accessor: their text comes from t(), which must be read in a
   // reactive scope to re-translate on a language switch.
   const columns = (): Column<AssetRow, SortKey>[] => [
-    // Central server, Manage › Equipment only — which store holds the asset
-    // (OMS-REG-CCE-04.17). Elsewhere the list is unscoped without it (OMS-REG-CCE-04.18).
+    // Configure › Equipment only — which store holds the asset
+    // (OMS-REG-CCE-04.17).
     ...(showStore()
       ? [
           {

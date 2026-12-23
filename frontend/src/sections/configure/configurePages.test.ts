@@ -181,6 +181,55 @@ describe('who sees which page', () => {
     expect(offered()).toContain('users');
   });
 
+  it('lists the All stores pages with General first, then alphabetically', () => {
+    expect(
+      CONFIGURE_PAGES.filter(entry => entry.group === 'all-stores').map(
+        entry => entry.slug
+      )
+    ).toEqual([
+      'general',
+      'custom-fields',
+      'equipment',
+      'plugins',
+      'reports',
+      'sync-message',
+    ]);
+  });
+
+  it('gates Equipment on central, the vaccine module and ASSET_QUERY, never on server admin (OMS-REG-CCE-04.41–.43)', () => {
+    const equipment = page('equipment');
+    const permissionSets = [
+      [],
+      ['ASSET_QUERY'],
+      ['SERVER_ADMIN', 'EDIT_CENTRAL_DATA'],
+    ];
+    for (const central of [false, true])
+      for (const vaccineModule of [false, true])
+        for (const standalone of [false, true])
+          for (const permissions of permissionSets) {
+            state.central = central;
+            state.vaccineModule = vaccineModule;
+            state.standalone = standalone;
+            state.permissions = new Set(permissions);
+            const there = central && vaccineModule;
+            const mayRead = permissions.includes('ASSET_QUERY');
+            const where = JSON.stringify({
+              central,
+              vaccineModule,
+              standalone,
+              permissions,
+            });
+            expect(offered().includes('equipment'), where).toBe(
+              there && mayRead
+            );
+            // Blocked goes to the first page offered; denied keeps the
+            // address and shows the no-permission notice.
+            expect(pageAccess(equipment).kind, where).toBe(
+              !there ? 'blocked' : mayRead ? 'ok' : 'denied'
+            );
+          }
+  });
+
   it('leaves out a group none of whose pages are offered', () => {
     state.central = true;
     state.standalone = true;
@@ -244,6 +293,7 @@ describe('old addresses', () => {
     expect(target('manage/stores')).toBe('store-general');
     expect(target('manage/global-preferences')).toBe('general');
     expect(target('manage/campaigns')).toBe('activities');
+    // OMS-REG-CCE-04.45
     expect(target('manage/equipment')).toBe('equipment');
     expect(target('manage/central-data')).toBe('import-export');
     expect(target('manage/reports')).toBe('reports');
