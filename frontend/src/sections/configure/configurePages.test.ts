@@ -237,6 +237,17 @@ describe('on each kind of server', () => {
       }
     });
 
+    it('offers Health Supply Hub to a Server Admin on a central server only, and opens Preferences for anyone else (OMS-REG-PRCM-HSH-01.6)', () => {
+      expect(offered()).not.toContain('health-supply-hub');
+      expect(pageAccess(page('health-supply-hub')).kind).toBe('blocked');
+      expect(offered()[0]).toBe('preferences');
+      state.permissions = new Set(['SERVER_ADMIN']);
+      expect(offered().includes('health-supply-hub')).toBe(server.central);
+      expect(pageAccess(page('health-supply-hub')).kind).toBe(
+        server.central ? 'ok' : 'blocked'
+      );
+    });
+
     it('offers Backups & support to a Server Admin only, and says no permission to anyone else (OMS-REG-SET-03.14)', () => {
       expect(offered()).not.toContain('backups-support');
       expect(pageAccess(page('backups-support')).kind).toBe('denied');
