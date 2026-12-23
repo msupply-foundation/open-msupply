@@ -2,6 +2,7 @@ use super::{Migration, MigrationFragment, version::Version};
 use crate::StorageConnection;
 
 mod add_site_token_index;
+mod add_stock_line_store_item_index;
 
 pub(crate) struct V3_06_00;
 
@@ -15,7 +16,10 @@ impl Migration for V3_06_00 {
     }
 
     fn migrate_fragments(&self) -> Vec<Box<dyn MigrationFragment>> {
-        vec![Box::new(add_site_token_index::Migrate)]
+        vec![
+            Box::new(add_site_token_index::Migrate),
+            Box::new(add_stock_line_store_item_index::Migrate),
+        ]
     }
 }
 
