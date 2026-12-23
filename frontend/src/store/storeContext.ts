@@ -415,7 +415,7 @@ const holdsIn = (
  * its `disabledReason`, so the action stays on screen, disabled, with this
  * reason beside it, rather than being refused after the click.
  *
- * Used by Manage › Activities (campaigns), Manage › Demographics,
+ * Used by Configure › Activities (campaigns), Manage › Demographics,
  * Programs › Immunizations and the tables' Save as default for all stores.
  * Pass the scope the server checks that write in (`any-store` where it
  * passes no store). The server stays the real guard.
