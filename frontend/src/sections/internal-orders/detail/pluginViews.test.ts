@@ -88,7 +88,6 @@ const order = (
   createdFromRequisition: null,
   documents: { nodes: [] },
   ancillaryState: { state: 'NONE', count: 0, toAdd: [], toUpdate: [] },
-  lines: { totalCount: 0, nodes: [] },
   ...overrides,
 });
 

@@ -1,14 +1,14 @@
 # Internal-order DETAIL screen (spec/internal-orders S3).
 #
-# The header read is `requisition(storeId, id, type)` → RecordNotFound | RequisitionNode.
-# ⚠️ Interim divergence: the lines come from the NESTED `lines` connection
-# (client-side sort/filter/pagination), NOT a server-paginated root
-# `requisitionLines` query — that query does not exist in the pinned schema or
-# the live server (backend gap, open-msupply PR #12526). The spec's
-# "server-paginated line table (non-negotiable)" moves server-side once the PR
-# lands and the schema is re-pinned. Documented as a backend gap in
-# spec/internal-orders/contract.md § "Backend gaps" — a server gap, not a
-# frontend divergence.
+# The header read is `requisition(storeId, id, type)` → RecordNotFound |
+# RequisitionNode, and never carries its lines: the line table reads one page
+# at a time through the root `requisitionLines` query, sorted and filtered by
+# the server (contract › server-paginated line table). An order can have over
+# 1,000 lines and each line costs the server forecast and stock work, so
+# reading them all on every header save and line edit made the screen slow
+# (issue 3019). The surfaces that need every line — the pricing grand total,
+# the clipboard copy, the plugin side-panel slot — read them in their own
+# queries below, only where they are shown or asked for.
 
 fragment InternalOrderLine on RequisitionLineNode {
   id
@@ -213,12 +213,6 @@ fragment InternalOrderInfo on RequisitionNode {
       }
     }
   }
-  lines {
-    totalCount
-    nodes {
-      ...InternalOrderLine
-    }
-  }
 }
 
 # `type: REQUEST` filters: the server ANDs the type onto the id + store
@@ -233,6 +227,116 @@ query internalOrderDetail($storeId: String!, $id: String!) {
     }
     ... on RecordNotFound {
       __typename
+    }
+  }
+}
+
+# One page of the line table. `$filter` carries the order id with the table's
+# own filters; the sort keys are the server's (a column without one is not
+# sortable). With no `$page` it reads every line under the filter: the screen
+# does that only while a plugin column's sort is active, since that sort runs in
+# the browser over the full set (spec/plugins sdk-contract › column slot).
+# `allLines` and `requestedLines` count the order's lines and those requesting
+# something, for the empty-send check (contract › lifecycle) — counts, so the
+# check needs no line in the browser.
+query internalOrderLines(
+  $storeId: String!
+  $requisitionId: String!
+  $filter: RequisitionLineFilterInput!
+  $sort: [RequisitionLineSortInput!]
+  $page: PaginationInput
+) {
+  requisitionLines(
+    storeId: $storeId
+    filter: $filter
+    sort: $sort
+    page: $page
+  ) {
+    ... on RequisitionLineConnector {
+      totalCount
+      nodes {
+        ...InternalOrderLine
+      }
+    }
+  }
+  allLines: requisitionLines(
+    storeId: $storeId
+    filter: { requisitionId: { equalTo: $requisitionId } }
+    page: { first: 1 }
+  ) {
+    ... on RequisitionLineConnector {
+      totalCount
+    }
+  }
+  requestedLines: requisitionLines(
+    storeId: $storeId
+    filter: {
+      requisitionId: { equalTo: $requisitionId }
+      requestedQuantity: { notEqualTo: 0 }
+    }
+    page: { first: 1 }
+  ) {
+    ... on RequisitionLineConnector {
+      totalCount
+    }
+  }
+}
+
+# The order's line for an item, wherever it sits in the table: add mode loads
+# it rather than starting a duplicate (OMS-REG-REPL-04.64).
+query internalOrderLineForItem(
+  $storeId: String!
+  $requisitionId: String!
+  $itemId: String!
+) {
+  requisitionLines(
+    storeId: $storeId
+    filter: {
+      requisitionId: { equalTo: $requisitionId }
+      itemId: { equalTo: $itemId }
+    }
+    page: { first: 1 }
+  ) {
+    ... on RequisitionLineConnector {
+      nodes {
+        ...InternalOrderLine
+      }
+    }
+  }
+}
+
+# The pricing grand total (rules › indicative pricing) needs every line's price
+# and requested quantity: read only where the store shows indicative pricing,
+# and only those two figures, so no per-line forecast or stock work runs.
+query internalOrderLinePrices($storeId: String!, $id: String!) {
+  requisition(storeId: $storeId, id: $id, type: REQUEST) {
+    __typename
+    ... on RequisitionNode {
+      id
+      lines {
+        nodes {
+          id
+          pricePerUnit
+          requestedQuantity
+        }
+      }
+    }
+  }
+}
+
+# The clipboard copy (contract › copy to clipboard): the whole order, every
+# line included, read when the user asks for it.
+query internalOrderForClipboard($storeId: String!, $id: String!) {
+  requisition(storeId: $storeId, id: $id, type: REQUEST) {
+    __typename
+    ... on RequisitionNode {
+      ...InternalOrderInfo
+      lines {
+        totalCount
+        nodes {
+          ...InternalOrderLine
+        }
+      }
     }
   }
 }

@@ -14,17 +14,15 @@ export const isOrderEditable = (node: InternalOrderInfoFragment): boolean =>
 // with no lines is never sendable; an all-zero order is sendable only where the
 // store keeps zero-requested lines on send
 // (keepRequisitionLinesWithZeroRequestedQuantityOnFinalised) — its lines
-// survive the send. The all-zero test scans the loaded lines — currently the
-// full set, since the lines ride the nested connection (see
-// internalOrderDetail.graphql's server-pagination note); it becomes a server
-// count when that gap closes.
+// survive the send. Judged on the server's counts of the order's lines and of
+// those requesting something, since the screen holds only a page of lines.
 export const isEmptySend = (
-  lines: { requestedQuantity: number }[],
+  counts: { allLines: number; requestedLines: number },
   keepZeroLines: boolean
 ): boolean => {
-  if (lines.length === 0) return true;
+  if (counts.allLines === 0) return true;
   if (keepZeroLines) return false;
-  return !lines.some(line => line.requestedQuantity > 0);
+  return counts.requestedLines === 0;
 };
 
 // The lifecycle trail shown in the footer StatusIndicator: DRAFT → SENT →
