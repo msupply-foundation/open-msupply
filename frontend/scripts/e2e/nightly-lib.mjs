@@ -130,24 +130,114 @@ const OUTCOME_MARK = {
 };
 
 /**
- * One test's recent history, oldest first, as a strip plus a count. `outcomes`
- * is one entry per previous run (undefined = the test wasn't in that run).
+ * A history entry is one previous run: either a bare outcome (undefined = the
+ * test wasn't in that run) or { outcome, startTime, commit, url }, which also
+ * says when, at what commit and in which run it happened.
  */
-export const historyLine = (outcomes, now) => {
-  const present = outcomes.filter(Boolean);
+const entryOf = e => (e && typeof e === 'object' ? e : { outcome: e });
+
+// A red run of at least this many, this one included, is called consistent.
+// Two in a row can still be chance.
+const CONSISTENT_STREAK = 3;
+
+/**
+ * The shape of a test's history ending in a failure tonight. How MANY runs
+ * failed doesn't separate a flaky test from a broken one; whether they are in
+ * a row does: `✅✅❌❌❌❌❌❌❌❌` failed 8 of 10 and is broken, not flaky
+ * (#3377). Runs that skipped the test, or didn't carry it, neither extend nor
+ * break a streak.
+ *   kind       none | first | streak | intermittent
+ *   streak     failing runs in a row up to and including this one
+ *   first      the entry the streak started on (null when it started tonight)
+ *   lastPass   the entry before it, the last pass (null: before the window)
+ *   earlier    whether it failed or needed a retry before the streak too
+ */
+export const historyShape = entries => {
+  const runs = entries.map(entryOf);
+  const present = runs.filter(r => r.outcome);
+  if (!present.length) return { kind: 'none', streak: 1 };
+  const counted = present.filter(r => r.outcome !== 'skipped');
+  let i = counted.length - 1;
+  while (i >= 0 && counted[i].outcome === 'unexpected') i--;
+  const streak = counted.length - i; // this run + the failures before it
+  const first = streak > 1 ? counted[i + 1] : null;
+  const lastPass = i >= 0 ? counted[i] : null;
+  const earlier = counted
+    .slice(0, i + 1)
+    .some(r => r.outcome === 'unexpected' || r.outcome === 'flaky');
+  let kind;
+  if (streak === 1) kind = earlier ? 'intermittent' : 'first';
+  else if (earlier && streak < CONSISTENT_STREAK) kind = 'intermittent';
+  else kind = 'streak';
+  return { kind, streak, first, lastPass, earlier };
+};
+
+/** "2026-12-14 at `abc1234`", linked to its run when the run is known. */
+const runLabel = r => {
+  const text = [
+    r.startTime?.slice(0, 10),
+    r.commit && `\`${r.commit.slice(0, 7)}\``,
+  ]
+    .filter(Boolean)
+    .join(' at ');
+  if (!text) return null;
+  return r.url ? `[${text}](${r.url})` : text;
+};
+
+/**
+ * One test's recent history, oldest first, as a strip plus a count and a
+ * verdict on its shape (historyShape). `entries` is one per previous run.
+ * `repoUrl` (https://github.com/<owner>/<repo>) links the commits between the
+ * last pass and the first failure, when both runs' commits are known.
+ */
+export const historyLine = (entries, now, { repoUrl = null } = {}) => {
+  const runs = entries.map(entryOf);
+  const present = runs.filter(r => r.outcome);
   if (!present.length) return '_no earlier runs carry this test_';
-  const failed = present.filter(o => o === 'unexpected').length;
-  const flaky = present.filter(o => o === 'flaky').length;
-  const strip = outcomes
-    .map(o => (o ? (OUTCOME_MARK[o] ?? '·') : '·'))
+  const failed = present.filter(r => r.outcome === 'unexpected').length;
+  const flaky = present.filter(r => r.outcome === 'flaky').length;
+  const strip = runs
+    .map(r => (r.outcome ? (OUTCOME_MARK[r.outcome] ?? '·') : '·'))
     .join('');
   const parts = [`failed ${failed} of the previous ${present.length} runs`];
   if (flaky) parts.push(`passed on retry in ${flaky}`);
-  const verdict =
-    failed + flaky > 0
-      ? ' — **has failed before; likely intermittent**'
-      : ' — first failure in this window';
-  return `\`${strip}\` → ${OUTCOME_MARK[now] ?? '·'} (${parts.join(', ')})${verdict}`;
+  const head = `\`${strip}\` → ${OUTCOME_MARK[now] ?? '·'} (${parts.join(', ')})`;
+
+  const shape = historyShape(entries);
+  if (shape.kind === 'first') return `${head} — first failure in this window`;
+  if (shape.kind === 'intermittent')
+    return `${head} — **has failed before; likely intermittent**`;
+
+  // A streak: say where it started, since that is where to look.
+  const { streak, first, lastPass, earlier } = shape;
+  const since = runLabel(first);
+  const inARow = `${streak} in a row with this one`;
+  const started = lastPass
+    ? since
+      ? `failing on every run since ${since} (${inARow})`
+      : `failing on the last ${streak} runs in a row`
+    : `failing on every run in this window (${inARow}; it started before the window)`;
+  const call = earlier
+    ? 'consistent now, though it also failed earlier in the window'
+    : streak >= CONSISTENT_STREAK
+      ? 'consistent, not intermittent'
+      : lastPass && 'passed every run before';
+  let pointer;
+  if (!lastPass) {
+    pointer = 'Look from the baseline.';
+  } else {
+    const passed = runLabel(lastPass);
+    const a = lastPass.commit;
+    const b = first?.commit;
+    if (a && b && a === b)
+      pointer = `It last passed ${passed} — the same commit, so look beyond the code: dates, data, the runner.`;
+    else if (a && b && repoUrl)
+      pointer = `It last passed ${passed}: look at [what changed between the two](${repoUrl}/compare/${a.slice(0, 12)}...${b.slice(0, 12)}).`;
+    else if (passed)
+      pointer = `It last passed ${passed}: look at what changed between the two.`;
+    else pointer = 'Look at what changed just before it started.';
+  }
+  return `${head} — **${[started, call].filter(Boolean).join('; ')}.** ${pointer}`;
 };
 
 /**
@@ -207,13 +297,16 @@ export const earlierIssuesFor = (issues, key) =>
 /**
  * The "🔎 Clues" markdown section. Pure: every input is already fetched.
  *   regressions  [{ key, error }]
- *   history      Map key → [outcome per previous run, oldest first]
+ *   history      Map key → [entry per previous run, oldest first]: an
+ *                outcome, or { outcome, startTime, commit, url } (historyLine)
  *   commits      [{ sha, message, files }] in baseline..current, or null
  *   range        { total, checked } — the range's size and how many of its
  *                newest commits `commits` came from; omitted when they are
  *                the whole range
  *   compareUrl   link to the full range, or null
  *   earlier      Map key → [{ number, closed_at }]
+ *   repoUrl      https://github.com/<owner>/<repo>, to link the commits
+ *                around where a streak started; optional
  */
 export const cluesMarkdown = ({
   regressions,
@@ -222,6 +315,7 @@ export const cluesMarkdown = ({
   range = null,
   compareUrl,
   earlier,
+  repoUrl = null,
 }) => {
   const lines = ['### 🔎 Clues', ''];
   lines.push(
@@ -252,9 +346,8 @@ export const cluesMarkdown = ({
   }
   for (const { key } of regressions) {
     lines.push(`**\`${key}\`**`, '');
-    lines.push(
-      `- History: ${historyLine(history.get(key) ?? [], 'unexpected')}`
-    );
+    const past = history.get(key) ?? [];
+    lines.push(`- History: ${historyLine(past, 'unexpected', { repoUrl })}`);
     const before = earlier.get(key) ?? [];
     if (before.length)
       lines.push(
@@ -282,8 +375,11 @@ export const cluesMarkdown = ({
           `- None of the newest ${range.checked} commits touches this spec or the shared suite support — the other ${unchecked} weren't checked, so search the full range before ruling the suite out.`
         );
       } else {
+        // A test red on every run of a streak isn't flaky: don't send the
+        // reader looking for intermittency.
+        const streak = historyShape(past).kind === 'streak';
         lines.push(
-          '- No commit in the range touches this spec or the shared suite support — look at app or server changes, or at intermittency.'
+          `- No commit in the range touches this spec or the shared suite support — look at app or server changes${streak ? '' : ', or at intermittency'}.`
         );
       }
     }
@@ -505,7 +601,15 @@ export const gatherClues = async ({
           readZipEntry(zip.data, `${name}/results.json`) ??
           readZipEntry(zip.data, 'results.json');
         if (!json) continue;
-        list.push(testsFromReport(JSON.parse(json.toString('utf8'))));
+        // When and at what commit, as nightly-report.mjs reads them, so a
+        // streak can say where it started.
+        const report = JSON.parse(json.toString('utf8'));
+        list.push({
+          tests: testsFromReport(report),
+          startTime: report.stats?.startTime,
+          commit: report.config?.metadata?.commit,
+          url: run.html_url,
+        });
       }
     }
     for (const list of found.values()) list.reverse(); // oldest first
@@ -513,7 +617,10 @@ export const gatherClues = async ({
       const testKey = splitLegKey(r.key).key;
       history.set(
         r.key,
-        found.get(artifactOf(r.key)).map(tests => tests.get(testKey)?.outcome)
+        found.get(artifactOf(r.key)).map(({ tests, ...run }) => ({
+          ...run,
+          outcome: tests.get(testKey)?.outcome,
+        }))
       );
     }
   } catch (e) {
@@ -595,5 +702,6 @@ export const gatherClues = async ({
     range,
     compareUrl,
     earlier,
+    repoUrl: `${serverUrl}/${owner}/${repo}`,
   });
 };
