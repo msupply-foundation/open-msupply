@@ -12,6 +12,14 @@ import type { CellContext } from '@tanstack/solid-table';
 import { useNavigate, useParams } from '@solidjs/router';
 import { graphqlFetch } from '../../../api/graphql';
 import { gated } from '../../../api/gated';
+import { useUrlQueryState } from '@/list/urlQueryState';
+import {
+  DEFAULT_PAGE_SIZE,
+  initialPageSize,
+  rememberPageSize,
+} from '@/list/pageSize';
+import { clampPageOffset, settledTotal } from '@/list/clampPageOffset';
+import { pagedNext, rowAfter } from '@/list/pagedNext';
 import { t } from '../../../intl';
 import { hasPermission } from '../../../store/storeContext';
 import { Num } from '../../../ui/elements/typography/Num';
@@ -40,11 +48,14 @@ import {
   type SortState,
 } from '../../../ui/elements/table/DataTable';
 import {
+  Pagination,
+  type PaginationProps,
+} from '../../../ui/elements/table/Pagination';
+import {
   CellMessage,
   CommentHeader,
   getCellDefinition,
 } from '../../../ui/elements/table/tableHelpers';
-import { sortRows } from '@/list/sortRows';
 import {
   FilterBar,
   FilterCheckbox,
@@ -75,9 +86,24 @@ import {
 } from './pluginViews';
 import {
   InternalOrderDetail,
+  InternalOrderForClipboard,
+  InternalOrderLineForItem,
+  InternalOrderLinePrices,
+  InternalOrderLines,
   type InternalOrderInfoFragment,
   type InternalOrderLineFragment,
+  type InternalOrderLinesVariables,
 } from './internalOrderDetail.generated';
+import {
+  DEFAULT_LINE_SORT,
+  grandTotal,
+  isServerSortKey,
+  linesVariables,
+  monthsThreshold,
+  type LineFilter,
+  type LineSortKey,
+  type LinesUrlState,
+} from './internalOrderLines';
 import { InternalOrderDetailContext } from './detailContext.generated';
 import { StoreOwnName } from './indicators.generated';
 import {
@@ -116,10 +142,11 @@ import { PlusCircleIcon, MinusCircleIcon } from '../../../ui/icons';
 // (S4 — Add item + row-click edit), the master-list picker (S7),
 // use-suggested, and bulk line delete.
 //
-// ⚠️ Interim: the line table reads the NESTED `lines` connection with
-// CLIENT-side filter/sort — the spec's server-paginated `requisitionLines`
-// query does not exist yet (a backend gap, PR #12526; see contract.md
-// § "Backend gaps"). It moves server-side once the PR lands.
+// The header and the line table are separate reads: the table holds one page
+// of lines, sorted and filtered by the server (contract › server-paginated
+// line table) — the customer requisition's pattern. A plugin column's sort is
+// the one exception: the server can't sort by a plugin's data, so that sort
+// reads every line under the filter and sorts and pages them here.
 
 type Line = InternalOrderLineFragment;
 
@@ -131,32 +158,26 @@ const EMPTY_BATCH_DATA: ReadonlyMap<
   ReadonlyMap<string, unknown>
 > = new Map();
 
-// The client-side sort keys the read-only line table supports.
-type SortKey =
-  | 'code'
-  | 'name'
-  | 'dps'
-  | 'available'
-  | 'amc'
-  | 'mos'
-  | 'target'
-  | 'suggested'
-  | 'requested';
+// The server's sort keys (from codegen): a host column can only name one the
+// server has, and a column without one is not sortable.
+type SortKey = LineSortKey;
 
-// The line filter, shaped like the wire filter the server-paginated lines
-// read will take (itemCodeOrName.like, hideOverMinimum, hideZeroRequested —
-// see the interim note above), so the client-side match swaps to the server
-// filter without a state change.
-type LineFilter = {
-  itemCodeOrName?: { like: string } | null;
-  hideOverMinimum?: boolean | null;
-  hideZeroRequested?: boolean | null;
+const DEFAULT_URL_STATE: LinesUrlState = {
+  // The item search and hide-over-minimum are the screen's default filters
+  // (ui-standards § tables → filtering): seeded present-as-null so their
+  // chips are on the bar from the start; the read leaves each out until typed
+  // or ticked.
+  filter: { itemCodeOrName: null, hideOverMinimum: null },
+  sort: DEFAULT_LINE_SORT,
+  offset: 0,
+  first: DEFAULT_PAGE_SIZE,
 };
 
 // The line table's filters (ui-standards § tables → filtering): the item
 // code/name search — the same chip the stocktake detail table keeps to hand —
 // the hide-stock-over-minimum narrowing, and the optional hide-zero-quantity
-// narrowing (OMS-REG-REPL-04.105). Client-side for now, so no debounce.
+// narrowing (OMS-REG-REPL-04.105). Server-side filters, so typing is debounced
+// (the input's default).
 const lineFilters: Filter<LineFilter>[] = constructFilters<LineFilter>({
   itemCodeOrName: {
     label: () => t('label.code-or-name'),
@@ -165,7 +186,6 @@ const lineFilters: Filter<LineFilter>[] = constructFilters<LineFilter>({
         label={t('label.code-or-name')}
         placeholder={t('placeholder.search')}
         testId={props.testId}
-        debounceMs={0}
         value={props.filter().itemCodeOrName?.like ?? ''}
         onInput={value =>
           props.setPartialFilter({
@@ -212,30 +232,35 @@ const lineFilters: Filter<LineFilter>[] = constructFilters<LineFilter>({
 const InternalOrderDetailView: Component = () => {
   const params = useParams<{ storeId: string; orderId: string }>();
   const navigate = useNavigate();
-  // The item search and hide-over-minimum are the screen's default filters
-  // (ui-standards § tables → filtering): seeded present-as-null so their chips
-  // are on the bar from the start; the client-side match ignores each until
-  // typed / ticked.
-  const [lineFilter, setLineFilter] = createSignal<LineFilter>({
-    itemCodeOrName: null,
-    hideOverMinimum: null,
-  });
   // Line-table row selection (OMS-REG-REPL-04.71). Owned by the page (like
   // sort/filter); a non-empty selection swaps the status footer for the
   // bulk-action bar.
   const [selectedIds, setSelectedIds] = createSignal<string[]>([]);
+  // The line table's filter, sort and page live in the URL (kdd/url-structure).
+  const { query, setQuery } = useUrlQueryState<LinesUrlState>({
+    ...DEFAULT_URL_STATE,
+    first: initialPageSize(),
+  });
+  const lineFilter = () => query().filter;
+  // Keyed as `string`, not the host `SortKey` union: a contributed sortable
+  // column's key is its namespaced id (lineColumns § the contributed sort).
+  const sort = (): SortState<string> => query().sort;
+  // A new sort or filter starts again from the first page; the selection is
+  // of rows that may no longer be shown, so it clears.
+  const onSort = (key: string, desc: boolean) => {
+    setQuery({ ...query(), sort: { key, desc }, offset: 0 });
+    setSelectedIds([]);
+  };
+  const onFilterChange = (filter: LineFilter) => {
+    setQuery({ ...query(), filter, offset: 0 });
+    setSelectedIds([]);
+  };
   // Lines a reasons refusal named — a send's (OMS-REG-REPL-04.81) or a header
   // save's (OMS-REG-REPL-04.112): their Reason cells flag until a send or
   // header save succeeds, or a line edit refetches the table.
   const [reasonFlaggedIds, setReasonFlaggedIds] = createSignal<Set<string>>(
     new Set()
   );
-  // Keyed as `string`, not the host `SortKey` union: a contributed sortable
-  // column's key is its namespaced id (lineColumns § the contributed sort).
-  const [sort, setSort] = createSignal<SortState<string>>({
-    key: 'name',
-    desc: false,
-  });
   const [supplierError, setSupplierError] = createSignal<string>();
   // A header save's whole-order refusal (the variance-reason scan, the
   // emergency cap, cannot-edit — rules › editing lines / emergency orders):
@@ -311,6 +336,72 @@ const InternalOrderDetailView: Component = () => {
   );
   const info = (): InternalOrderInfoFragment | undefined => data.latest;
 
+  // The line table's read: its own resource, keyed on the serialised variables
+  // so identical content never refetches. Waits for the header to find the
+  // order (the over-minimum filter needs its months), and reads `.latest` so a
+  // refetch keeps the old page on screen instead of suspending
+  // (kdd/solid-reactivity-pitfalls § no remounts). Under a plugin column's
+  // sort it reads every line under the filter (internalOrderLines.ts).
+  const orderFound = () => !!gated(data);
+  const threshold = () => {
+    const node = gated(data);
+    return node ? monthsThreshold(node) : 0;
+  };
+  const pageVariables = createMemo<InternalOrderLinesVariables>(() =>
+    linesVariables(
+      params.storeId,
+      params.orderId,
+      threshold(),
+      query(),
+      query()
+    )
+  );
+  const [linesData, { refetch: refetchLines }] = createResource(
+    () => (orderFound() ? JSON.stringify(pageVariables()) : false),
+    async serialised => {
+      const result = await graphqlFetch(
+        InternalOrderLines,
+        JSON.parse(serialised) as InternalOrderLinesVariables
+      );
+      if (result.kind !== 'success') return undefined;
+      return result.data;
+    }
+  );
+  // The lines read: one page, or under a plugin column's sort every line
+  // under the filter. `rows()` below is what the table shows.
+  const loadedLines = (): Line[] =>
+    linesData.latest?.requisitionLines.nodes ?? [];
+  const totalCount = (): number =>
+    linesData.latest?.requisitionLines.totalCount ?? 0;
+  // The empty-send check's counts (OMS-REG-REPL-05.17).
+  const lineCounts = () => ({
+    allLines: linesData.latest?.allLines.totalCount ?? 0,
+    requestedLines: linesData.latest?.requestedLines.totalCount ?? 0,
+  });
+
+  // A bulk delete can take out the last page's rows: keep the view on a page
+  // that still has some (src/list/clampPageOffset.ts).
+  clampPageOffset({
+    total: () =>
+      settledTotal(linesData, page => page.requisitionLines.totalCount),
+    offset: () => query().offset,
+    pageSize: () => query().first,
+    setOffset: offset => setQuery({ ...query(), offset }),
+  });
+
+  // The pager rides the screen's bottom bar (the status footer, or the
+  // selection bar while rows are ticked), as on the customer requisition.
+  const linePagination = (): PaginationProps => ({
+    offset: query().offset,
+    pageSize: query().first,
+    total: totalCount(),
+    onOffsetChange: offset => setQuery({ ...query(), offset }),
+    onPageSizeChange: first => {
+      rememberPageSize(first);
+      setQuery({ ...query(), first, offset: 0 });
+    },
+  });
+
   // Store-context gates, fetched once per store, read non-suspending (safe
   // default OFF while unresolved).
   const [context] = createResource(
@@ -380,6 +471,73 @@ const InternalOrderDetailView: Component = () => {
   const showDoses = () => prefs()?.manageVaccinesInDoses ?? false;
   const showPricing = () => prefs()?.showIndicativePriceInRequisitions ?? false;
   const showExcess = () => prefs()?.warningForExcessRequest ?? false;
+
+  // The pricing grand total needs every line's price and requested quantity:
+  // its own read, made only where the store shows pricing (rules › indicative
+  // pricing).
+  const [prices, { refetch: refetchPrices }] = createResource(
+    () =>
+      orderFound() &&
+      showPricing() && { storeId: params.storeId, id: params.orderId },
+    async variables => {
+      const result = await graphqlFetch(InternalOrderLinePrices, variables);
+      if (result.kind !== 'success') return undefined;
+      return result.data.requisition.__typename === 'RequisitionNode'
+        ? grandTotal(result.data.requisition.lines.nodes)
+        : undefined;
+    }
+  );
+
+  // The plugin side-panel region receives every line of the order
+  // (spec/plugins sdk-contract › side-panel section): read only while a plugin
+  // contributes there, so an order with no such plugin never reads them all.
+  const sidePanelContributed = createMemo(
+    () => visibleContributions('internalOrder.sidePanelSection').length > 0
+  );
+  const [slotLines, { refetch: refetchSlotLines }] = createResource(
+    () =>
+      orderFound() &&
+      sidePanelContributed() &&
+      linesVariables(
+        params.storeId,
+        params.orderId,
+        0,
+        { filter: {}, sort: DEFAULT_LINE_SORT },
+        undefined
+      ),
+    async variables => {
+      const result = await graphqlFetch(InternalOrderLines, variables);
+      if (result.kind !== 'success') return undefined;
+      return result.data.requisitionLines.nodes.map(toLineView);
+    }
+  );
+
+  // The clipboard copy (contract › copy to clipboard): the whole order, every
+  // line included, read when the user asks for it.
+  const loadForClipboard = async () => {
+    const result = await graphqlFetch(InternalOrderForClipboard, {
+      storeId: params.storeId,
+      id: params.orderId,
+    });
+    if (result.kind !== 'success') return undefined;
+    return result.data.requisition.__typename === 'RequisitionNode'
+      ? result.data.requisition
+      : undefined;
+  };
+
+  // After anything that changes lines: the header (the ancillary plan), the
+  // lines shown and the send counts, and the full-set reads where they show.
+  const refetchAfterLineChange = () => {
+    void refetch();
+    refetchLineReads();
+  };
+  // The line reads alone, for a header save or send that hands back the
+  // header itself.
+  const refetchLineReads = () => {
+    void refetchLines();
+    if (showPricing()) void refetchPrices();
+    if (sidePanelContributed()) void refetchSlotLines();
+  };
   // The line's Activity — editor picker and table column — and the editor's
   // forecast panel (OMS-REG-REPL-04.116, OMS-REG-REPL-17.33). Store
   // preferences on unless set on the server; off here only until the read
@@ -458,23 +616,50 @@ const InternalOrderDetailView: Component = () => {
 
   // Save & next's walk (OMS-REG-REPL-04.77): the next line after the current in
   // the table's current sort/filter order, skipping ones already visited this
-  // run. The client-side table holds every line (the server-paginated walk
-  // collapses to a plain scan here), so no page advance is needed.
+  // run. Past the end of this page it reads the next pages, and the table
+  // follows each page turned (src/list/pagedNext). Under a plugin column's
+  // sort every line is already here, so a later page is a slice of them.
   const resolveNextLine = (
     currentLineId: string,
     covered: Set<string>
-  ): Line | undefined => {
-    const ordered = rows();
-    const start = ordered.findIndex(line => line.id === currentLineId);
-    for (let index = start + 1; index < ordered.length; index++)
-      if (!covered.has(ordered[index]!.id)) return ordered[index];
-    return ordered.find(line => !covered.has(line.id));
-  };
+  ): Promise<Line | undefined> =>
+    pagedNext<Line, Line>({
+      rows,
+      page: () => query(),
+      totalCount,
+      setOffset: offset => setQuery({ ...query(), offset }),
+      fetchPage: async (offset, first) => {
+        if (!isServerSortKey(query().sort.key))
+          return sortedLines().slice(offset, offset + first);
+        const result = await graphqlFetch(
+          InternalOrderLines,
+          linesVariables(params.storeId, params.orderId, threshold(), query(), {
+            offset,
+            first,
+          })
+        );
+        return result.kind === 'success'
+          ? result.data.requisitionLines.nodes
+          : undefined;
+      },
+      pick: (pageRows, fromStart) =>
+        rowAfter(pageRows, fromStart, line => line.id, currentLineId, covered),
+    });
 
-  // The order's existing line for an item (add mode loads it rather than
-  // duplicating, OMS-REG-REPL-04.64).
-  const findLineForItem = (itemId: string): Line | undefined =>
-    info()?.lines.nodes.find(line => line.itemId === itemId);
+  // The order's existing line for an item, on this page or any other (add
+  // mode loads it rather than duplicating, OMS-REG-REPL-04.64).
+  const findLineForItem = async (itemId: string): Promise<Line | undefined> => {
+    const loaded = loadedLines().find(line => line.itemId === itemId);
+    if (loaded) return loaded;
+    const result = await graphqlFetch(InternalOrderLineForItem, {
+      storeId: params.storeId,
+      requisitionId: params.orderId,
+      itemId,
+    });
+    return result.kind === 'success'
+      ? result.data.requisitionLines.nodes[0]
+      : undefined;
+  };
 
   // The Add split button's action (OMS-REG-REPL-04.63): Add item opens the line
   // editor, Add from master list opens the S7 picker.
@@ -519,7 +704,7 @@ const InternalOrderDetailView: Component = () => {
       node.id,
       list.id
     );
-    if (result.kind === 'done') void refetch();
+    if (result.kind === 'done') refetchAfterLineChange();
     else if (result.kind === 'error') setMasterListError(result.message);
   };
 
@@ -535,8 +720,9 @@ const InternalOrderDetailView: Component = () => {
   });
 
   // Header-level save (updateRequestRequisition), spliced back wholesale — the
-  // response carries the refreshed node (with recalculated suggestions after a
-  // threshold change), so no refetch is needed. A whole-order refusal shows
+  // response carries the refreshed header, so it needs no refetch. A change to
+  // the minimum or target months recalculates every line's suggestion, so the
+  // line reads are refetched after one. A whole-order refusal shows
   // on the header banner and — for the reasons scan — flags the offending
   // lines' Reason cells (OMS-REG-REPL-04.112), keeping the entered value in
   // the buffer.
@@ -551,6 +737,8 @@ const InternalOrderDetailView: Component = () => {
       setHeaderError(undefined);
       setReasonFlaggedIds(new Set<string>());
       mutate(() => result.node);
+      if ('minMonthsOfStock' in patch || 'maxMonthsOfStock' in patch)
+        refetchLineReads();
     }
     if (result.kind === 'error') {
       if (result.field === 'order') {
@@ -574,15 +762,15 @@ const InternalOrderDetailView: Component = () => {
     return saveField({ maxMonthsOfStock: months });
   };
 
+  // A send can take out the zero-requested lines (where the store doesn't keep
+  // them), so the line reads follow it.
   const onSent = (node: InternalOrderInfoFragment) => {
     setHeaderError(undefined);
     mutate(() => node);
+    refetchLineReads();
   };
 
-  // --- Read-only line table: client-side filter + sort over nested lines. ---
-
-  const monthsThreshold = (node: InternalOrderInfoFragment) =>
-    node.minMonthsOfStock > 0 ? node.minMonthsOfStock : node.maxMonthsOfStock;
+  // --- Read-only line table: one page, sorted and filtered by the server. ---
 
   // The one MOS formula, shared with the SDK line view (pluginViews) so the
   // figure a plugin reads is the figure this column shows.
@@ -592,63 +780,6 @@ const InternalOrderDetailView: Component = () => {
   const targetStock = (line: Line) => line.targetStock;
   const isExcess = (line: Line) =>
     showExcess() && line.requestedQuantity - line.suggestedQuantity >= 1;
-
-  const sortValue = (line: Line, key: string): number | string => {
-    switch (key) {
-      case 'code':
-        return line.item.code.toLowerCase();
-      case 'name':
-        return line.itemName.toLowerCase();
-      case 'dps':
-        return line.item.defaultPackSize;
-      case 'available':
-        return line.availableStockOnHand;
-      case 'amc':
-        return line.averageMonthlyConsumption;
-      case 'mos':
-        return mos(line);
-      case 'target':
-        return targetStock(line);
-      case 'suggested':
-        return line.suggestedQuantity;
-      case 'requested':
-        return line.requestedQuantity;
-      // A key that is neither a host key nor a resolvable contributed sort —
-      // a plugin uninstalled under a remembered sort — leaves the set as it
-      // arrived rather than guessing an order.
-      default:
-        return 0;
-    }
-  };
-
-  // Membership only — `rows()` below is the sorted view. Split because the
-  // loaders' batch is keyed on membership: a sort must never refetch it, and
-  // the CONTRIBUTED sort reads the batch, so keying the resource on sorted
-  // order would cycle (sort → key → refetch → data → resort).
-  const filteredLines = (): Line[] => {
-    const node = info();
-    if (!node) return [];
-    let lines = node.lines.nodes;
-    const f = (lineFilter().itemCodeOrName?.like ?? '').trim().toLowerCase();
-    if (f)
-      lines = lines.filter(
-        l =>
-          l.item.code.toLowerCase().includes(f) ||
-          l.itemName.toLowerCase().includes(f)
-      );
-    if (lineFilter().hideZeroRequested === true)
-      lines = lines.filter(l => l.requestedQuantity !== 0);
-    if (lineFilter().hideOverMinimum === true) {
-      const months = monthsThreshold(node);
-      // Stock against the threshold months of the line's monthly demand.
-      lines = lines.filter(
-        l =>
-          l.availableStockOnHand < l.forecastMonthlyConsumption * months ||
-          (l.availableStockOnHand === 0 && l.forecastMonthlyConsumption === 0)
-      );
-    }
-    return lines;
-  };
 
   // The active sort's contribution, where the key names a contributed column
   // that declares one (OMS-REG-PLG-02.10) — the merge put its namespaced id in
@@ -660,25 +791,36 @@ const InternalOrderDetailView: Component = () => {
         contribution.sortValue !== undefined
     );
 
-  const rows = (): Line[] => {
-    const lines = filteredLines();
+  // Under a plugin column's sort the read holds every line under the filter:
+  // sorted here by the contribution's value. A key that is neither the
+  // server's nor a resolvable contribution — a plugin uninstalled under a
+  // sort kept in the URL — leaves the lines in the server's default order
+  // rather than guessing one.
+  const sortedLines = (): Line[] => {
+    const lines = loadedLines();
     const contribution = sortContribution();
-    if (contribution !== undefined) {
-      // Non-suspending read, like the cells' own (the editor may be open
-      // above this table); until the batch resolves every value reads
-      // undefined and the set keeps its arrival order.
-      const entries = (gated(lineColumnData) ?? EMPTY_BATCH_DATA).get(
-        contributionId(contribution)
-      );
-      return sortLinesByContribution(
-        lines,
-        toLineView,
-        contribution,
-        entries,
-        sort().desc
-      );
-    }
-    return sortRows(lines, sort(), sortValue);
+    if (contribution === undefined) return lines;
+    // Non-suspending read, like the cells' own (the editor may be open above
+    // this table); until the batch resolves every value reads undefined and
+    // the set keeps its arrival order.
+    const entries = (gated(lineColumnData) ?? EMPTY_BATCH_DATA).get(
+      contributionId(contribution)
+    );
+    return sortLinesByContribution(
+      lines,
+      toLineView,
+      contribution,
+      entries,
+      sort().desc
+    );
+  };
+
+  // What the table shows: the page the server read, or this page's slice of
+  // every line when the browser sorted them.
+  const rows = (): Line[] => {
+    if (isServerSortKey(sort().key)) return loadedLines();
+    const { offset, first } = query();
+    return sortedLines().slice(offset, offset + first);
   };
 
   // Dose annotation for a unit quantity on a vaccine item under the doses
@@ -727,13 +869,13 @@ const InternalOrderDetailView: Component = () => {
     },
     {
       c: { accessor: line => line.item.code, id: COL.code },
-      sortKey: 'code',
+      sortKey: 'itemCode',
       header: () => t('label.code'),
       ...getCellDefinition('itemCode'),
     },
     {
       c: { key: COL.name },
-      sortKey: 'name',
+      sortKey: 'itemName',
       header: () => t('label.name'),
       // The text "sink" column: its width floor plus no growth cap lets it
       // absorb the slack the narrow numeric columns leave behind.
@@ -782,7 +924,7 @@ const InternalOrderDetailView: Component = () => {
       : []),
     {
       c: { accessor: line => line.item.defaultPackSize, id: COL.dps },
-      sortKey: 'dps',
+      sortKey: 'defaultPackSize',
       header: () => t('label.dps'),
       ...getCellDefinition('dps'),
     },
@@ -791,7 +933,7 @@ const InternalOrderDetailView: Component = () => {
         accessor: line => line.availableStockOnHand,
         id: COL.available,
       },
-      sortKey: 'available',
+      sortKey: 'availableStockOnHand',
       header: () => t('label.available-soh'),
       ...getCellDefinition('available'),
       cell: dosesCell,
@@ -802,7 +944,7 @@ const InternalOrderDetailView: Component = () => {
         accessor: line => Math.ceil(line.averageMonthlyConsumption),
         id: COL.amc,
       },
-      sortKey: 'amc',
+      sortKey: 'averageMonthlyConsumption',
       header: () => (showExtended() ? t('label.area-amc') : t('label.amc')),
       ...getCellDefinition('amc'),
       cell: dosesCell,
@@ -810,7 +952,7 @@ const InternalOrderDetailView: Component = () => {
     {
       // MOS: the raw figure, so the number cell applies display rounding.
       c: { accessor: line => mos(line), id: COL.mos },
-      sortKey: 'mos',
+      sortKey: 'monthsOfStock',
       // Stock ÷ the line's FORECAST monthly demand, so headed as such beside
       // the measured AMC column (#12082); the published column id stays `mos`.
       header: () => t('label.months-of-stock-forecast-demand'),
@@ -821,7 +963,7 @@ const InternalOrderDetailView: Component = () => {
         accessor: line => targetStock(line),
         id: COL.targetStock,
       },
-      sortKey: 'target',
+      sortKey: 'targetStock',
       header: () => t('label.target-stock'),
       ...getCellDefinition('targetStock'),
       cell: dosesCell,
@@ -831,7 +973,7 @@ const InternalOrderDetailView: Component = () => {
         accessor: line => line.suggestedQuantity,
         id: COL.suggested,
       },
-      sortKey: 'suggested',
+      sortKey: 'suggestedQuantity',
       // The reference keys this column "forecast quantity" (cite it).
       header: () => t('label.forecast-quantity'),
       ...getCellDefinition('suggested'),
@@ -847,7 +989,7 @@ const InternalOrderDetailView: Component = () => {
         accessor: line => line.requestedQuantity,
         id: COL.requested,
       },
-      sortKey: 'requested',
+      sortKey: 'requestedQuantity',
       header: () => t('label.requested'),
       // The preset's width + right alignment; the custom cell below overrides
       // its number formatting (the value is pre-formatted with a dose suffix).
@@ -1048,24 +1190,26 @@ const InternalOrderDetailView: Component = () => {
     }))
   );
 
-  // The lines a contributed column sees, as the SDK's published DTO — in
-  // arrival order, not display order: loaders MUST tolerate any order, and
-  // the contributed sort reads what they load, so the batch cannot follow it.
-  const lineViews = createMemo(() => filteredLines().map(toLineView));
+  // The lines a contributed column sees, as the SDK's published DTO — the
+  // lines read, in arrival order, not display order: loaders MUST tolerate
+  // any order, and the contributed sort reads what they load, so the batch
+  // cannot follow it. That is the page shown, or under a contributed sort
+  // every line under the filter, so the sort has data for every line.
+  const lineViews = createMemo(() => loadedLines().map(toLineView));
 
   // The batched per-page column data (OMS-REG-PLG-02.5): one loader call per
-  // contribution per rendered set of rows, never per cell. The resource key
-  // is the MEMBERSHIP — the unsorted row-id list plus the contributing ids —
-  // so re-reading the same lines (a header save splicing the node back, a
-  // locale switch) or re-ordering them (a sort, contributed ones included)
-  // does not refetch, while a filter/refetch that changes the set does.
+  // contribution per set of lines read, never per cell. The resource key is
+  // the MEMBERSHIP — the unsorted row-id list plus the contributing ids — so
+  // re-reading the same lines (a refetch that changed nothing, a locale
+  // switch) or re-ordering them does not refetch, while a page turn, filter
+  // or refetch that changes the set does.
   const batchKey = () => {
     const loaders = lineColumnContributions().filter(
       contribution => contribution.loadData !== undefined
     );
     if (loaders.length === 0) return false;
     return JSON.stringify({
-      rows: filteredLines().map(line => line.id),
+      rows: loadedLines().map(line => line.id),
       contributions: loaders.map(contributionId),
     });
   };
@@ -1176,6 +1320,11 @@ const InternalOrderDetailView: Component = () => {
                   showApproval={showApproval()}
                   showPricing={showPricing()}
                   showSourceLink={showSourceLink()}
+                  // Non-suspending: these reads start once the store context
+                  // resolves, under an already-open screen.
+                  grandTotal={gated(prices)}
+                  loadForClipboard={loadForClipboard}
+                  slotLines={gated(slotLines) ?? []}
                   edit={edit}
                   onSaveField={patch => void saveField(patch)}
                   onDeleted={() =>
@@ -1235,7 +1384,7 @@ const InternalOrderDetailView: Component = () => {
                       orderId={node().id}
                       disabled={!editable()}
                       disabledReason={reasonWhen(editable())}
-                      onApplied={() => void refetch()}
+                      onApplied={refetchAfterLineChange}
                     />
                     {/* Export/Print — a read, offered on every status (OMS-REG-REPL-04.82). */}
                     {/* Sub-context-less forms only: a program R&R form has
@@ -1342,7 +1491,7 @@ const InternalOrderDetailView: Component = () => {
                         ancillary={node().ancillaryState}
                         editable={editable()}
                         disabledReason={editReason()}
-                        onRefreshed={() => void refetch()}
+                        onRefreshed={refetchAfterLineChange}
                       />
                     </Toolbar>
                   </Show>
@@ -1369,6 +1518,8 @@ const InternalOrderDetailView: Component = () => {
                       editReason={editReason()}
                       requiresAuthorisation={requiresAuth()}
                       keepZeroLines={keepZeroLines()}
+                      lineCounts={lineCounts()}
+                      pagination={linePagination()}
                       indicatorsMissing={indicatorsMissing()}
                       onGoToIndicators={() => setActiveTab('indicators')}
                       onSent={onSent}
@@ -1393,9 +1544,12 @@ const InternalOrderDetailView: Component = () => {
                       disabledReason={reasonWhen(editable())}
                       onDeleted={() => {
                         setSelectedIds([]);
-                        void refetch();
+                        refetchAfterLineChange();
                       }}
                     />
+                    {/* The pager rides the selection face as well: ticking a
+                        row must not strip the way to the rest of the lines. */}
+                    <Pagination {...linePagination()} inBar />
                     <ContentFooterActions>
                       <Button
                         variant="secondary"
@@ -1414,18 +1568,21 @@ const InternalOrderDetailView: Component = () => {
                   columns={columns()}
                   rows={rows()}
                   rowKey={line => line.id}
+                  // The pager is in the bottom bar: `page` lets the table go
+                  // back to its first row when the page changes.
+                  page={linePagination()}
                   // Filters live in the table's own toolbar (ui-standards §
                   // tables → filtering), never the page header.
                   filters={
                     <FilterBar
                       filters={lineFilters}
                       filter={lineFilter()}
-                      onChange={setLineFilter}
+                      onChange={onFilterChange}
                     />
                   }
-                  loading={data.loading}
+                  loading={linesData.loading}
                   sort={sort()}
-                  onSort={(key, desc) => setSort({ key, desc })}
+                  onSort={onSort}
                   // A row click opens the line editor on that line
                   // (OMS-REG-REPL-04.68); on a read-only order it opens with
                   // every control disabled.
@@ -1551,7 +1708,7 @@ const InternalOrderDetailView: Component = () => {
                   // send-backstop flags so they don't linger stale
                   // (OMS-REG-REPL-04.81).
                   setReasonFlaggedIds(new Set<string>());
-                  void refetch();
+                  refetchAfterLineChange();
                 }}
               />
 

@@ -14,6 +14,10 @@ import { ContentFooter } from '../../../ui/layout/ContentFooter/ContentFooter';
 import { ContentFooterActions } from '../../../ui/layout/ContentFooter/ContentFooterActions';
 import { ContentFooterMessage } from '../../../ui/layout/ContentFooter/ContentFooterMessage';
 import { createFlash } from '../../../ui/utils/createFlash';
+import {
+  Pagination,
+  type PaginationProps,
+} from '../../../ui/elements/table/Pagination';
 import { CheckIcon } from '../../../ui/icons';
 import { sendInternalOrder } from './internalOrderUpdate';
 import { statusLabel } from '../list/internalOrderStatus';
@@ -90,6 +94,18 @@ export interface InternalOrderStatusFooterProps {
    * order is then sendable (OMS-REG-REPL-05.17, D20).
    */
   keepZeroLines: boolean;
+  /**
+   * How many lines the order has, and how many request something — the
+   * server's counts, since the screen holds only a page of lines. They decide
+   * the empty-send refusal (OMS-REG-REPL-05.17).
+   */
+  lineCounts: { allLines: number; requestedLines: number };
+  /**
+   * The line table's pager, hosted in this bar rather than a band of its own
+   * (spec/ui-standards § tables → pagination). It renders nothing until the
+   * lines outrun one page.
+   */
+  pagination: PaginationProps;
   /** The order shows indicators and none is entered (OMS-REG-REPL-12.12). */
   indicatorsMissing: boolean;
   /** Switch to the Indicators tab — the indicators warning's decline. */
@@ -120,8 +136,7 @@ export const InternalOrderStatusFooter: Component<
     if (indicatorsWarning() && phase() === 'confirm') props.onGoToIndicators();
   };
 
-  const emptySend = () =>
-    isEmptySend(props.node.lines.nodes, props.keepZeroLines);
+  const emptySend = () => isEmptySend(props.lineCounts, props.keepZeroLines);
 
   // Outstanding-ancillary send warning (OMS-REG-REPL-13.8): alert-styled, never
   // blocks the send. The plan is computed server-side and rides the node.
@@ -195,6 +210,9 @@ export const InternalOrderStatusFooter: Component<
         steps={statusSteps(props.node)}
         current={currentStatusStep(props.node.status)}
       />
+      {/* Spread from the LIVE prop object, so offset and total changes
+          reach it. */}
+      <Pagination {...props.pagination} inBar />
       <ContentFooterMessage message={saved.value()} recordId={props.node.id} />
       <ContentFooterActions>
         {/* No Close here (D103): leaving the order is the breadcrumb's job, in
