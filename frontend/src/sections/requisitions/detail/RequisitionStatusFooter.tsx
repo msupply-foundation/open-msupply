@@ -13,6 +13,10 @@ import { ContentFooter } from '@/ui/layout/ContentFooter/ContentFooter';
 import { ContentFooterActions } from '@/ui/layout/ContentFooter/ContentFooterActions';
 import { ContentFooterMessage } from '@/ui/layout/ContentFooter/ContentFooterMessage';
 import { createFlash } from '@/ui/utils/createFlash';
+import {
+  Pagination,
+  type PaginationProps,
+} from '@/ui/elements/table/Pagination';
 import { ArrowRightIcon, PlusCircleIcon } from '@/ui/icons';
 import {
   createShipmentFromRequisition,
@@ -72,6 +76,17 @@ export interface RequisitionStatusFooterProps {
   approvalBlocked: boolean;
   /** Why the user can't change the requisition (no edit permission). */
   editReason?: string | undefined;
+  /**
+   * Some line has a supply quantity. The screen holds one page of lines, so
+   * it asks the server rather than looking at every line.
+   */
+  anySupply: boolean;
+  /**
+   * The line table's pager, hosted in this bar rather than a band of its own
+   * (spec/ui-standards § tables → pagination). It renders nothing until the
+   * lines outrun one page.
+   */
+  pagination: PaginationProps;
   /** A finalise succeeded — splice the returned node back (no refetch). */
   onSaved: (node: RequisitionInfoFragment) => void;
   /**
@@ -104,8 +119,7 @@ export const RequisitionStatusFooter: Component<
   // shipment): the lines with a positive remainder, server-computed.
   const remainingCount = () => props.node.linesRemainingToSupply.totalCount;
   // No line has a supply quantity at all — the other nothing-to-raise message.
-  const noSupplyYet = () =>
-    props.node.lines.nodes.every(line => line.supplyQuantity === 0);
+  const noSupplyYet = () => !props.anySupply;
 
   // The preselected primary action (spec S2 § footer): Create shipment while
   // any line remains unsupplied (or none has a supply quantity); Confirm
@@ -243,6 +257,9 @@ export const RequisitionStatusFooter: Component<
         steps={statusSteps(props.node)}
         current={currentStatusStep(props.node.status)}
       />
+      {/* Spread from the LIVE prop object, so offset and total changes
+          reach it. */}
+      <Pagination {...props.pagination} inBar />
       <ContentFooterMessage message={saved.value()} recordId={props.node.id} />
       <ContentFooterActions>
         {/* No Close here (D103): leaving the requisition is the breadcrumb's

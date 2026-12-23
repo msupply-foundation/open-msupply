@@ -87,20 +87,22 @@ export interface RequisitionLineEditModalProps {
   initialLine?: RequisitionDetailLineFragment;
   /**
    * Save & next (edit mode): the next line to step to in the table's current
-   * sort/filter order, skipping ones already visited this run; undefined when
-   * the set is exhausted (→ add mode where adding is offered, else close).
+   * sort/filter order, skipping ones already visited this run, read from a
+   * later page where this one is exhausted; undefined when the set is
+   * exhausted (→ add mode where adding is offered, else close).
    */
   nextLine: (
     currentLineId: string,
     covered: Set<string>
-  ) => RequisitionDetailLineFragment | undefined;
+  ) => Promise<RequisitionDetailLineFragment | undefined>;
   /**
-   * The requisition's existing line for an item, if any — add mode loads it
-   * for editing rather than starting a duplicate (D60, OMS-REG-DIST-06.27).
+   * The requisition's existing line for an item, if any, on any page — add
+   * mode loads it for editing rather than starting a duplicate (D60,
+   * OMS-REG-DIST-06.27).
    */
   findLineForItem: (
     itemId: string
-  ) => RequisitionDetailLineFragment | undefined;
+  ) => Promise<RequisitionDetailLineFragment | undefined>;
   /** A save committed — the parent re-reads the line list (rules › drafts). */
   onCommitted: () => void;
 }
@@ -220,13 +222,15 @@ const LineEditContent = (props: RequisitionLineEditModalProps): JSX.Element => {
     // duplicate (D60, OMS-REG-DIST-06.27). The picker stays live (mode stays
     // 'add'), but the loaded line's isNew=false makes the save an update, not
     // an insert.
-    const existing = props.findLineForItem(itemId);
+    setLoading(true);
+    setErrorMessage(undefined);
+    const existing = await props.findLineForItem(itemId);
+    if (disposed) return;
     if (existing) {
+      setLoading(false);
       seedLine(editorLineFromLine(existing));
       return;
     }
-    setLoading(true);
-    setErrorMessage(undefined);
     const preview = await buildAddPreview(
       props.storeId,
       itemId,
@@ -440,8 +444,9 @@ const LineEditContent = (props: RequisitionLineEditModalProps): JSX.Element => {
   // reopens the empty picker; edit mode advances the walk (skipping covered),
   // dropping into add mode when exhausted where adding is offered, else
   // closing.
-  const advance = (fromLineId: string) => {
-    const next = props.nextLine(fromLineId, covered);
+  const advance = async (fromLineId: string) => {
+    const next = await props.nextLine(fromLineId, covered);
+    if (disposed) return;
     if (next) seedLine(editorLineFromLine(next));
     else if (props.canAdd) backToSearch();
     else props.onClose();
@@ -457,10 +462,13 @@ const LineEditContent = (props: RequisitionLineEditModalProps): JSX.Element => {
       // persists, including a fresh zero-quantity placeholder
       // (OMS-REG-DIST-06.26).
       const ok = props.editable ? await save() : true;
+      // Still advancing while the walk reads a later page, so a second click
+      // can't start a second walk.
+      if (ok && editorLine) {
+        if (mode() === 'add') backToSearch();
+        else await advance(editorLine.lineId);
+      }
       setAdvancing(false);
-      if (!ok || !editorLine) return;
-      if (mode() === 'add') backToSearch();
-      else advance(editorLine.lineId);
     })();
   };
 

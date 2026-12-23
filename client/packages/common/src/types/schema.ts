@@ -15333,9 +15333,9 @@ export type RequisitionLineFilterInput = {
   itemCodeOrName?: InputMaybe<StringFilterInput>;
   itemId?: InputMaybe<EqualFilterStringInput>;
   /**
-   * Filter by months of stock (available_stock_on_hand / average_monthly_consumption).
-   * No stock and no consumption is 0; stock but no consumption has no value and
-   * never matches.
+   * Filter by months of stock (`availableStockOnHand / forecastMonthlyConsumption`).
+   * No stock and no demand is 0; stock but no demand has no value and never
+   * matches.
    */
   monthsOfStock?: InputMaybe<FloatFilterInput>;
   requestedQuantity?: InputMaybe<EqualFilterBigFloatingNumberInput>;
@@ -15482,15 +15482,37 @@ export type RequisitionLineNodeItemStatsArgs = {
 };
 
 export enum RequisitionLineSortFieldInput {
+  /** Units already on the requisition's shipments (`alreadyIssued`) */
+  AlreadyIssued = 'alreadyIssued',
   ApprovedQuantity = 'approvedQuantity',
+  /**
+   * The available stock stored on the line (`availableStockOnHand`): the
+   * customer's on a customer requisition, this store's on an internal order
+   */
+  AvailableStockOnHand = 'availableStockOnHand',
+  /** `averageMonthlyConsumption` */
+  AverageMonthlyConsumption = 'averageMonthlyConsumption',
   Comment = 'comment',
   DefaultPackSize = 'defaultPackSize',
   ItemCode = 'itemCode',
   ItemName = 'itemName',
+  /**
+   * `availableStockOnHand / forecastMonthlyConsumption`; a line with stock but no
+   * demand has no value and sorts last
+   */
   MonthsOfStock = 'monthsOfStock',
+  /** `remainingQuantityToSupply` */
+  RemainingQuantityToSupply = 'remainingQuantityToSupply',
   RequestedQuantity = 'requestedQuantity',
+  /** The requisition's store's current stock of the item (`itemStats.stockOnHand`) */
+  StockOnHand = 'stockOnHand',
   SuggestedQuantity = 'suggestedQuantity',
   SupplyQuantity = 'supplyQuantity',
+  /**
+   * `targetStock`: the requisition's target months of stock times the line's
+   * forecast monthly demand
+   */
+  TargetStock = 'targetStock',
 }
 
 export type RequisitionLineSortInput = {

@@ -170,7 +170,10 @@ const HelpPage: Component = () => {
 
           {/* Block 3 — help documents; whole block absent when none showable (OMS-REG-HLP-01.18/.19). */}
           <Show when={documents().length > 0}>
-            <FormSection title={t('heading.help-documents')}>
+            <FormSection
+              title={t('heading.help-documents')}
+              data-testid="help-documents-section"
+            >
               <Show when={openError()}>
                 <Alert severity="error">{openError()}</Alert>
               </Show>
@@ -183,6 +186,7 @@ const HelpPage: Component = () => {
                   );
                   return (
                     <a
+                      data-testid="help-document-link"
                       href={url}
                       target="_blank"
                       rel="noopener noreferrer"

@@ -318,6 +318,13 @@ impl FloatFilter {
             ..Default::default()
         }
     }
+
+    pub fn greater_than(value: f64) -> Self {
+        Self {
+            greater_than: Some(value),
+            ..Default::default()
+        }
+    }
 }
 
 #[derive(Clone, PartialEq, Eq, Hash, Debug)]

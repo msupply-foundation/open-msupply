@@ -1,7 +1,12 @@
 use super::StorageConnection;
 
 use crate::{
-    EqualFilter, RepositoryError, db_diesel::item_row::item, diesel_macros::apply_equal_filter,
+    EqualFilter, RepositoryError,
+    db_diesel::{
+        item_row::item, requisition_line::requisition_line_row::requisition_line,
+        requisition_row::requisition,
+    },
+    diesel_macros::apply_equal_filter,
 };
 use diesel::prelude::*;
 
@@ -38,6 +43,9 @@ pub struct StockOnHandFilter {
 
 joinable!(store_stock_on_hand -> item (item_id));
 allow_tables_to_appear_in_same_query!(item, store_stock_on_hand);
+// The requisition line table sorts on a line's store stock (a correlated subquery).
+allow_tables_to_appear_in_same_query!(store_stock_on_hand, requisition_line);
+allow_tables_to_appear_in_same_query!(store_stock_on_hand, requisition);
 
 pub struct StockOnHandRepository<'a> {
     connection: &'a StorageConnection,

@@ -26,7 +26,8 @@ import {
   contributionId,
   visibleContributions,
 } from '../../../plugins/PluginSlot';
-import { toInternalOrderView, toLineView } from './pluginViews';
+import { toInternalOrderView } from './pluginViews';
+import type { InternalOrderLineView } from '../../../plugin-sdk/types';
 import { approvalStatusLabel } from '../list/internalOrderStatus';
 import type { InternalOrderInfoFragment } from './internalOrderDetail.generated';
 import { type HeaderEditFields } from './InternalOrderToolbar';
@@ -55,6 +56,19 @@ export interface InternalOrderSidePanelProps {
   /** create-internal-order-from-a-requisition preference → the source row. */
   showSourceLink: boolean;
   /**
+   * The grand total (rules › indicative pricing), read over every line by the
+   * screen; undefined until that read lands.
+   */
+  grandTotal: number | undefined;
+  /** The whole order, every line included, for the clipboard copy. */
+  loadForClipboard: () => Promise<unknown>;
+  /**
+   * Every line of the order as the SDK publishes it, for the plugin
+   * side-panel region. The screen reads them only while a plugin contributes
+   * there; empty otherwise.
+   */
+  slotLines: readonly InternalOrderLineView[];
+  /**
    * The shared header edit buffer (comment rides it, as theirReference does).
    */
   edit: DebouncedEdit<HeaderEditFields>;
@@ -66,12 +80,6 @@ export interface InternalOrderSidePanelProps {
 export const InternalOrderSidePanel: Component<
   InternalOrderSidePanelProps
 > = props => {
-  const grandTotal = () =>
-    props.node.lines.nodes.reduce(
-      (sum, line) => sum + (line.pricePerUnit ?? 0) * line.requestedQuantity,
-      0
-    );
-
   // The shipment row's hover annotation — created date + by whom
   // (OMS-REG-REPL-04.84).
   const shipmentTooltip = (createdDatetime: string, username?: string) =>
@@ -103,7 +111,6 @@ export const InternalOrderSidePanel: Component<
   const slotOrder = createMemo(() =>
     toInternalOrderView(props.node, props.editable)
   );
-  const slotLines = createMemo(() => props.node.lines.nodes.map(toLineView));
 
   return (
     <>
@@ -268,7 +275,7 @@ export const InternalOrderSidePanel: Component<
         >
           <FieldRow label={t('heading.grand-total')}>
             <strong data-testid="grand-total-field">
-              {formatCurrency(grandTotal())}
+              {formatCurrency(props.grandTotal ?? 0)}
             </strong>
           </FieldRow>
         </SidePanelSection>
@@ -281,7 +288,7 @@ export const InternalOrderSidePanel: Component<
           (spec/plugins § S1). */}
       <PluginSlotOutlet
         contributions={sectionContributions()}
-        slotProps={() => ({ order: slotOrder(), lines: slotLines() })}
+        slotProps={() => ({ order: slotOrder(), lines: props.slotLines })}
         errorFallback={t('error.plugin-unavailable')}
       />
 
@@ -297,11 +304,11 @@ export const InternalOrderSidePanel: Component<
             onDeleted={props.onDeleted}
           />
           {/* Copy to clipboard — the shared control (controls § copy to
-              clipboard). No extra fetch: the detail node this panel renders
-              already carries the header, the UNPAGINATED lines connector, and
-              the linked references (contract § copy to clipboard), and the
-              order's JSON is 4-space indented. */}
-          <CopyToClipboardButton load={() => props.node} indent={4} />
+              clipboard). The click reads the whole order — the header, every
+              line and the linked references (contract § copy to clipboard) —
+              since the screen holds only a page of lines; the order's JSON is
+              4-space indented. */}
+          <CopyToClipboardButton load={props.loadForClipboard} indent={4} />
         </SidePanelActions>
       </SidePanelSection>
     </>

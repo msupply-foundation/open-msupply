@@ -165,7 +165,7 @@ SYNC_OFF=(
 # The sync-modal suite asserts triggering, so it needs runs to happen. Pin it
 # so local and CI agree. NB the pin is stack-wide, so it reaches every suite:
 # a central server additively exposes its central-only affordances (this FE:
-# Manage › Help documents in the nav, the save-as-global-default action in the
+# Configure › Help documents, the save-as-global-default action in the
 # table-settings popover — both SERVER_ADMIN-gated; the current app gates the
 # same way). No suite asserts an exhaustive nav or popover, which is why this
 # is safe today — a suite that starts to should scope its assertion rather
@@ -464,7 +464,8 @@ for i in "${!SERVER_PORTS[@]}"; do
     APP__DATABASE__DATABASE_NAME="${DB_NAMES[$i]}" \
     APP__SERVER__PORT="${SERVER_PORTS[$i]}" \
     APP__SERVER__BASE_DIR=app_data/"${DB_NAMES[$i]}" \
-    APP__LOGGING__MODE=Console \
+    APP__LOGGING__MODE=All \
+    APP__LOGGING__DIRECTORY=app_data/"${DB_NAMES[$i]}"/log \
     "${SYNC_OFF[@]}" "${SERVER_ROLE_PIN[@]}" \
     "$BIN_DIR/remote_server" > "${LOG_DIRS[$i]}/e2e-server.log" 2>&1) &
   SERVER_PIDS+=($!)

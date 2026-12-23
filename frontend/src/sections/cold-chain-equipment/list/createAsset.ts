@@ -22,7 +22,7 @@ export type CreateAssetForm = {
   typeId: string;
   assetNumber: string;
   notes: string;
-  /** Central server, Manage › Equipment only — which store holds the asset. */
+  /** Configure › Equipment only — which store holds the asset. */
   storeId: string;
 };
 

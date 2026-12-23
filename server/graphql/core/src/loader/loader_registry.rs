@@ -224,8 +224,8 @@ pub async fn get_loaders(
     .delay(std::time::Duration::from_millis(50))
     .max_batch_size(20_000);
 
-    let requisition_line_supply_status_loader = DataLoader::new(
-        RequisitionLineSupplyStatusLoader {
+    let requisition_item_issued_loader = DataLoader::new(
+        RequisitionItemIssuedLoader {
             service_provider: service_provider.clone(),
         },
         tokio::spawn,
@@ -333,7 +333,7 @@ pub async fn get_loaders(
     loaders.insert(stocktake_line_loader);
     loaders.insert(stock_relocation_lines_loader);
     loaders.insert(prescription_request_lines_loader);
-    loaders.insert(requisition_line_supply_status_loader);
+    loaders.insert(requisition_item_issued_loader);
     loaders.insert(requisition_lines_remaining_to_supply_loader);
     loaders.insert(name_row_loader);
     loaders.insert(stock_on_hand);

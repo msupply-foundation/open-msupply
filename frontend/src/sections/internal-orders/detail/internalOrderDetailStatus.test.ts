@@ -8,13 +8,17 @@ import { isEmptySend } from './internalOrderDetailStatus';
 // (keepRequisitionLinesWithZeroRequestedQuantityOnFinalised), an all-zero
 // order is sendable, its lines surviving the send.
 
-const lines = (...requested: number[]) =>
-  requested.map(requestedQuantity => ({ requestedQuantity }));
+// The server's counts: every line of the order, and those requesting
+// something (the screen holds only a page of lines).
+const lines = (...requested: number[]) => ({
+  allLines: requested.length,
+  requestedLines: requested.filter(quantity => quantity !== 0).length,
+});
 
 describe('isEmptySend', () => {
   it('refuses an order with no lines regardless of the preference', () => {
-    expect(isEmptySend([], false)).toBe(true);
-    expect(isEmptySend([], true)).toBe(true);
+    expect(isEmptySend(lines(), false)).toBe(true);
+    expect(isEmptySend(lines(), true)).toBe(true);
   });
 
   it('refuses an all-zero order where the store trims zero lines', () => {
