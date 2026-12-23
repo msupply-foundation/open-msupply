@@ -68,7 +68,7 @@ The `v` prefix will get picked up by our actions and kick of a build.
 * [ ] Merge main to develop
 * [ ] Delete the release branch
 * [ ] Create a tag for the release version e.g. `v2.1.0` and push to kick of installers
-* [ ] Post in `omSupply Releases` in Telegram to announce the new release
+* [ ] Post in `#releases-open-msupply` in Slack to announce the new release
 
 ## Branches overview
 This is the branching strategy that we're using ([ref](https://github.com/mobify/branching-strategy/tree/master))
@@ -161,7 +161,7 @@ We create the release candidate branch after PR merge deadline.
       * All the assets from the jenkins build. Note that dropbox is much faster to download from!
    * Set as latest release
    * Click `Publish release`
-   * Post in `omSupply Releases` in Telegram to announce the new release
+   * Post in `#releases-open-msupply` in Slack to announce the new release
 
 ## QA Cycle
 
