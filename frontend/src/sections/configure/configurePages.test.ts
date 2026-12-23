@@ -156,6 +156,27 @@ describe('who sees which page', () => {
     expect(offered()).toContain('import-export');
   });
 
+  it('offers Plugins to a server admin on any central server, nowhere else (OMS-REG-MNG-07.7, .85)', () => {
+    const plugins = page('plugins');
+    expect(plugins.group).toBe('all-stores');
+    for (const central of [false, true])
+      for (const standalone of [false, true])
+        for (const serverAdmin of [false, true]) {
+          state.central = central;
+          state.standalone = standalone;
+          state.permissions = new Set(serverAdmin ? ['SERVER_ADMIN'] : []);
+          const allowed = central && serverAdmin;
+          const where = JSON.stringify({ central, standalone, serverAdmin });
+          expect(offered().includes('plugins'), where).toBe(allowed);
+          // Blocked, not denied: its address goes to the first page offered,
+          // which is Preferences for everyone.
+          expect(pageAccess(plugins).kind, where).toBe(
+            allowed ? 'ok' : 'blocked'
+          );
+          expect(offered()[0], where).toBe('preferences');
+        }
+  });
+
   it('offers the central-record pages only on a standalone central server, with EDIT_CENTRAL_DATA', () => {
     state.central = true;
     state.permissions = new Set(['EDIT_CENTRAL_DATA', 'SERVER_ADMIN']);
@@ -246,6 +267,8 @@ describe('old addresses', () => {
     expect(target('manage/campaigns')).toBe('activities');
     expect(target('manage/equipment')).toBe('equipment');
     expect(target('manage/central-data')).toBe('import-export');
+    // OMS-REG-MNG-07.86
+    expect(target('manage/plugins')).toBe('plugins');
     expect(target('manage/reports')).toBe('reports');
     expect(target('manage/sites')).toBe('sites');
     expect(target('programs/immunisations')).toBe('immunisations');
