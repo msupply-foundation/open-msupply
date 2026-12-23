@@ -196,7 +196,7 @@ no-permission notice in place of the screen.
 
 `configuration: { defaultConfig, Editor }` is the plugin's settings editor
 ([sdk-contract § the configuration contribution](../../../spec/plugins/sdk-contract.md#the-configuration-contribution-specified-in-full)).
-Manage › Plugins shows it on the central server once this plugin is installed and loaded, and saves the
+Configure › Plugins shows it on the central server once this plugin is installed and loaded, and saves the
 whole value as one installation-wide `configuration` record. The editor here is one field, a greeting; the
 dashboard stat reads the saved record and shows it in place of the default. Two things it demonstrates:
 
