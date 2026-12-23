@@ -71,6 +71,7 @@ import {
   type RequisitionInfoFragment,
   type RequisitionDetailLineFragment,
   type RequisitionDetailLinesVariables,
+  type RequisitionLinePricesVariables,
 } from './requisitionDetail.generated';
 import {
   DEFAULT_LINE_SORT,
@@ -299,12 +300,19 @@ const RequisitionDetailView: Component = () => {
 
   // The pricing grand total needs every line's price and supply quantity: its
   // own read, made only where the store shows pricing (rules › pricing).
+  // Keyed on a string: the key reruns on every header save and refetch (it
+  // reads the header through requisitionFound), and a fresh object each time
+  // would read every line again.
   const [prices, { refetch: refetchPrices }] = createResource(
     () =>
       requisitionFound() &&
-      showPricing() && { storeId: params.storeId, id: params.requisitionId },
-    async variables => {
-      const result = await graphqlFetch(RequisitionLinePrices, variables);
+      showPricing() &&
+      JSON.stringify({ storeId: params.storeId, id: params.requisitionId }),
+    async serialised => {
+      const result = await graphqlFetch(
+        RequisitionLinePrices,
+        JSON.parse(serialised) as RequisitionLinePricesVariables
+      );
       if (result.kind !== 'success') return undefined;
       return result.data.requisition.__typename === 'RequisitionNode'
         ? grandTotal(result.data.requisition.lines.nodes)
