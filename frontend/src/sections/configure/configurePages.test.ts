@@ -181,6 +181,26 @@ describe('who sees which page', () => {
     expect(offered()).toContain('users');
   });
 
+  it('offers Activities to every user of any central server, and to nobody on a remote site (OMS-REG-MNG-04.42, .43)', () => {
+    const activities = page('activities');
+    expect(activities.group).toBe('master-data');
+    for (const central of [false, true])
+      for (const standalone of [false, true])
+        for (const permission of [undefined, 'EDIT_CENTRAL_DATA']) {
+          state.central = central;
+          state.standalone = standalone;
+          state.permissions = new Set(permission ? [permission] : []);
+          const where = JSON.stringify({ central, standalone, permission });
+          expect(offered().includes('activities'), where).toBe(central);
+          // Blocked, not denied: its address goes to the first page offered,
+          // which is Preferences for everyone.
+          expect(pageAccess(activities).kind, where).toBe(
+            central ? 'ok' : 'blocked'
+          );
+          expect(offered()[0], where).toBe('preferences');
+        }
+  });
+
   it('leaves out a group none of whose pages are offered', () => {
     state.central = true;
     state.standalone = true;
@@ -243,6 +263,7 @@ describe('old addresses', () => {
     expect(target('settings/test-scanner')).toBe('devices/test-scanner');
     expect(target('manage/stores')).toBe('store-general');
     expect(target('manage/global-preferences')).toBe('general');
+    // OMS-REG-MNG-04.44
     expect(target('manage/campaigns')).toBe('activities');
     expect(target('manage/equipment')).toBe('equipment');
     expect(target('manage/central-data')).toBe('import-export');
