@@ -237,6 +237,14 @@ describe('on each kind of server', () => {
       }
     });
 
+    it('offers Backups & support to a Server Admin only, and says no permission to anyone else (OMS-REG-SET-03.14)', () => {
+      expect(offered()).not.toContain('backups-support');
+      expect(pageAccess(page('backups-support')).kind).toBe('denied');
+      state.permissions = new Set(['SERVER_ADMIN']);
+      expect(offered()).toContain('backups-support');
+      expect(pageAccess(page('backups-support')).kind).toBe('ok');
+    });
+
     it('offers Devices to every user, under You and your device (OMS-REG-SET-05.85)', () => {
       for (const permissions of [[], ['SERVER_ADMIN']]) {
         state.permissions = new Set(permissions);
