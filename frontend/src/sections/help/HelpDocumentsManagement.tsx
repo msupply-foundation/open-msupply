@@ -31,8 +31,8 @@ import { UploadHelpDocumentModal } from './UploadHelpDocumentModal';
 
 // S2 — central help-document management (spec/help S2). Publish (via S3) and
 // remove the documents every site lists. Reached only on a central server by a
-// server admin (the nav entry is gated in ShellLayout; a route guard blocks
-// direct-URL entry — see index.tsx). Not store-scoped: the list is server-wide,
+// server admin (gated by its configurePages entry, with a route guard behind it
+// — see index.tsx). Not store-scoped: the list is server-wide,
 // loaded in full (no paging), newest-first, with a client-side Title sort.
 // Composes library components only (no page CSS — principle #10); mirrors the
 // reference list screen (StocktakesList).
@@ -158,8 +158,12 @@ const HelpDocumentsManagement: Component = () => {
 
   const crumbs = () => [{ label: t('help-documents') }];
 
-  const uploadButton = () => (
-    <Button icon={<PlusCircleIcon />} onClick={() => setUploadOpen(true)}>
+  const uploadButton = (testId?: string) => (
+    <Button
+      data-testid={testId}
+      icon={<PlusCircleIcon />}
+      onClick={() => setUploadOpen(true)}
+    >
       {t('button.upload-help-document')}
     </Button>
   );
@@ -170,7 +174,9 @@ const HelpDocumentsManagement: Component = () => {
       header={
         <Header>
           <Breadcrumb crumbs={crumbs()} />
-          <HeaderButtons>{uploadButton()}</HeaderButtons>
+          <HeaderButtons>
+            {uploadButton('upload-help-document-button')}
+          </HeaderButtons>
         </Header>
       }
       contentFooter={
@@ -196,6 +202,7 @@ const HelpDocumentsManagement: Component = () => {
                 : t('button.download')}
             </Button>
             <Button
+              data-testid="delete-help-documents-button"
               variant="danger"
               icon={<TrashIcon />}
               onClick={() => setDeleteOpen(true)}
