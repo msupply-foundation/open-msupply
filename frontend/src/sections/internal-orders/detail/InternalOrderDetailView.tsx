@@ -92,6 +92,7 @@ import {
   InternalOrderLines,
   type InternalOrderInfoFragment,
   type InternalOrderLineFragment,
+  type InternalOrderLinePricesVariables,
   type InternalOrderLinesVariables,
 } from './internalOrderDetail.generated';
 import {
@@ -475,12 +476,19 @@ const InternalOrderDetailView: Component = () => {
   // The pricing grand total needs every line's price and requested quantity:
   // its own read, made only where the store shows pricing (rules › indicative
   // pricing).
+  // This read and the slot's below are keyed on a string: each key reruns on
+  // every header save and refetch (it reads the header through orderFound),
+  // and a fresh object each time would read every line again.
   const [prices, { refetch: refetchPrices }] = createResource(
     () =>
       orderFound() &&
-      showPricing() && { storeId: params.storeId, id: params.orderId },
-    async variables => {
-      const result = await graphqlFetch(InternalOrderLinePrices, variables);
+      showPricing() &&
+      JSON.stringify({ storeId: params.storeId, id: params.orderId }),
+    async serialised => {
+      const result = await graphqlFetch(
+        InternalOrderLinePrices,
+        JSON.parse(serialised) as InternalOrderLinePricesVariables
+      );
       if (result.kind !== 'success') return undefined;
       return result.data.requisition.__typename === 'RequisitionNode'
         ? grandTotal(result.data.requisition.lines.nodes)
@@ -498,15 +506,20 @@ const InternalOrderDetailView: Component = () => {
     () =>
       orderFound() &&
       sidePanelContributed() &&
-      linesVariables(
-        params.storeId,
-        params.orderId,
-        0,
-        { filter: {}, sort: DEFAULT_LINE_SORT },
-        undefined
+      JSON.stringify(
+        linesVariables(
+          params.storeId,
+          params.orderId,
+          0,
+          { filter: {}, sort: DEFAULT_LINE_SORT },
+          undefined
+        )
       ),
-    async variables => {
-      const result = await graphqlFetch(InternalOrderLines, variables);
+    async serialised => {
+      const result = await graphqlFetch(
+        InternalOrderLines,
+        JSON.parse(serialised) as InternalOrderLinesVariables
+      );
       if (result.kind !== 'success') return undefined;
       return result.data.requisitionLines.nodes.map(toLineView);
     }
