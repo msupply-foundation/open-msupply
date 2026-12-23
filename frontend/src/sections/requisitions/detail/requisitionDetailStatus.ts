@@ -14,9 +14,7 @@ export const isApprovalBlocked = (node: RequisitionInfoFragment): boolean =>
   node.approvalStatus === 'DENIED' ||
   node.approvalStatus === 'DENIED_BY_ANOTHER';
 
-export const isRequisitionEditable = (
-  node: RequisitionInfoFragment
-): boolean =>
+export const isRequisitionEditable = (node: RequisitionInfoFragment): boolean =>
   node.status === 'NEW' &&
   !isApprovalBlocked(node) &&
   !node.otherParty.store?.isDisabled;

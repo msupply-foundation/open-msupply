@@ -5,13 +5,13 @@
 # indistinguishable from a missing one on the wire (contract › the detail
 # screen).
 #
-# ⚠️ Interim divergence: the lines come from the NESTED `lines` connection
-# (client-side sort/filter), NOT a server-paginated root `requisitionLines`
-# query — that query does not exist in the pinned schema or the live server
-# (backend gap, open-msupply PR #12526; the same interim the internal-order
-# detail carries). The spec's "server-paginated line table (non-negotiable)"
-# moves server-side once the PR lands and the schema is re-pinned. Carried as a
-# known gap in spec/requisitions/README.md › status.
+# The header never carries its lines: the line table reads one page at a time
+# through `requisitionLines`, sorted and filtered by the server (rules ›
+# server-paginated line table). Only the clipboard copy and the price total read
+# every line, each through its own read below. A customer requisition can hold
+# over 1,000 lines, and each line asks the server for live stock and
+# shipment figures, so reading them all on every open and every save was the
+# slow part of this screen (issue 3019).
 
 fragment RequisitionDetailLine on RequisitionLineNode {
   id
@@ -216,12 +216,6 @@ fragment RequisitionInfo on RequisitionNode {
       recordId
     }
   }
-  lines {
-    totalCount
-    nodes {
-      ...RequisitionDetailLine
-    }
-  }
 }
 
 # `type: RESPONSE` filters: the server ANDs the type onto the id + store
@@ -236,6 +230,106 @@ query requisitionDetail($storeId: String!, $id: String!) {
     }
     ... on RecordNotFound {
       __typename
+    }
+  }
+}
+
+# One page of the line table. `$filter` carries the requisition id with the
+# table's own filter; the sort keys are the server's (a column without one is
+# not sortable). `topSupply` is the line with the largest units to supply: a
+# zero there means no line has a supply quantity yet, which decides the status
+# footer's preselected action (rules › raising a shipment) without reading
+# every line.
+query requisitionDetailLines(
+  $storeId: String!
+  $requisitionId: String!
+  $filter: RequisitionLineFilterInput!
+  $sort: [RequisitionLineSortInput!]
+  $page: PaginationInput
+) {
+  requisitionLines(
+    storeId: $storeId
+    filter: $filter
+    sort: $sort
+    page: $page
+  ) {
+    ... on RequisitionLineConnector {
+      totalCount
+      nodes {
+        ...RequisitionDetailLine
+      }
+    }
+  }
+  topSupply: requisitionLines(
+    storeId: $storeId
+    filter: { requisitionId: { equalTo: $requisitionId } }
+    sort: [{ key: supplyQuantity, desc: true }]
+    page: { first: 1 }
+  ) {
+    ... on RequisitionLineConnector {
+      nodes {
+        id
+        supplyQuantity
+      }
+    }
+  }
+}
+
+# The requisition's line for an item, wherever it sits in the table: add mode
+# loads it rather than starting a duplicate (OMS-REG-DIST-06.27).
+query requisitionLineForItem(
+  $storeId: String!
+  $requisitionId: String!
+  $itemId: String!
+) {
+  requisitionLines(
+    storeId: $storeId
+    filter: {
+      requisitionId: { equalTo: $requisitionId }
+      itemId: { equalTo: $itemId }
+    }
+    page: { first: 1 }
+  ) {
+    ... on RequisitionLineConnector {
+      nodes {
+        ...RequisitionDetailLine
+      }
+    }
+  }
+}
+
+# The pricing grand total (rules › pricing) needs every line's price and
+# supply quantity — read only where the store shows indicative pricing, and
+# only those two figures, so no per-line stock or shipment work runs.
+query requisitionLinePrices($storeId: String!, $id: String!) {
+  requisition(storeId: $storeId, id: $id, type: RESPONSE) {
+    __typename
+    ... on RequisitionNode {
+      id
+      lines {
+        nodes {
+          id
+          pricePerUnit
+          supplyQuantity
+        }
+      }
+    }
+  }
+}
+
+# The clipboard copy (rules › copy to clipboard): the whole requisition, every
+# line included, read when the user asks for it.
+query requisitionForClipboard($storeId: String!, $id: String!) {
+  requisition(storeId: $storeId, id: $id, type: RESPONSE) {
+    __typename
+    ... on RequisitionNode {
+      ...RequisitionInfo
+      lines {
+        totalCount
+        nodes {
+          ...RequisitionDetailLine
+        }
+      }
     }
   }
 }

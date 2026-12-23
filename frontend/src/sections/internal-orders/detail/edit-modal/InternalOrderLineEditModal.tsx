@@ -141,19 +141,22 @@ export interface InternalOrderLineEditModalProps {
   initialLine?: InternalOrderLineFragment;
   /**
    * Save & next (edit mode): the next line to step to in the table's current
-   * sort/filter order, skipping ones already visited this run; undefined when
-   * the list is exhausted (→ add mode on a general order, else close).
+   * sort/filter order, skipping ones already visited this run, read from a
+   * later page where this one is exhausted; undefined when the list is
+   * exhausted (→ add mode on a general order, else close).
    */
   nextLine: (
     currentLineId: string,
     covered: Set<string>
-  ) => InternalOrderLineFragment | undefined;
+  ) => Promise<InternalOrderLineFragment | undefined>;
   /**
-   * The order's existing line for an item, if any — so add mode loads that
-   * line to edit rather than starting a duplicate (OMS-REG-REPL-04.64, the
-   * one-line-per-item rule).
+   * The order's existing line for an item, if any, on any page — so add mode
+   * loads that line to edit rather than starting a duplicate
+   * (OMS-REG-REPL-04.64, the one-line-per-item rule).
    */
-  findLineForItem: (itemId: string) => InternalOrderLineFragment | undefined;
+  findLineForItem: (
+    itemId: string
+  ) => Promise<InternalOrderLineFragment | undefined>;
   /** A save committed — the parent refetches the line table (OMS-REG-REPL-04.76). */
   onCommitted: () => void;
   /**
@@ -440,13 +443,15 @@ const LineEditContent = (
     // duplicate (OMS-REG-REPL-04.64). The picker stays live (mode stays 'add'),
     // but the loaded line's isNew=false makes the save an update, not an
     // insert.
-    const existing = props.findLineForItem(itemId);
+    setLoading(true);
+    setErrorMessage(undefined);
+    const existing = await props.findLineForItem(itemId);
+    if (disposed) return;
     if (existing) {
+      setLoading(false);
       seedLine(editorLineFromLine(existing));
       return;
     }
-    setLoading(true);
-    setErrorMessage(undefined);
     const preview = await buildAddPreview(
       props.storeId,
       props.requisitionId,
@@ -669,8 +674,9 @@ const LineEditContent = (
   // Save & next (OMS-REG-REPL-04.77/.78): save, then continue. Add mode reopens
   // the empty picker; update mode advances the walk (skipping covered),
   // dropping into add mode when exhausted on a general order, else closing.
-  const advance = (fromLineId: string) => {
-    const next = props.nextLine(fromLineId, covered);
+  const advance = async (fromLineId: string) => {
+    const next = await props.nextLine(fromLineId, covered);
+    if (disposed) return;
     if (next) seedLine(editorLineFromLine(next));
     else if (props.canAdd) backToSearch();
     else props.onClose();
@@ -681,10 +687,13 @@ const LineEditContent = (
     void (async () => {
       const editorLine = current();
       const ok = await save();
+      // Still advancing while the walk reads a later page, so a second click
+      // can't start a second walk.
+      if (ok && editorLine) {
+        if (mode() === 'add') backToSearch();
+        else await advance(editorLine.lineId);
+      }
       setAdvancing(false);
-      if (!ok || !editorLine) return;
-      if (mode() === 'add') backToSearch();
-      else advance(editorLine.lineId);
     })();
   };
 

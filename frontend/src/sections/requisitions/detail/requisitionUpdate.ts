@@ -78,9 +78,7 @@ export const saveRequisitionFields = async (
 // (spec S2): the not-found member under its own message, anything else under
 // the generic cannot-add copy.
 export type AddFromMasterListResult =
-  | { kind: 'done' }
-  | { kind: 'error'; message: string }
-  | { kind: 'failed' };
+  { kind: 'done' } | { kind: 'error'; message: string } | { kind: 'failed' };
 
 export const addRequisitionFromMasterList = async (
   storeId: string,
@@ -113,9 +111,7 @@ export const addRequisitionFromMasterList = async (
 // cannot-edit rejection is normally unreachable (the button is disabled while
 // the requisition is not editable) — the server backstop for a race.
 export type SupplyRequestedResult =
-  | { kind: 'done' }
-  | { kind: 'error'; message: string }
-  | { kind: 'failed' };
+  { kind: 'done' } | { kind: 'error'; message: string } | { kind: 'failed' };
 
 export const supplyRequestedQuantities = async (
   storeId: string,

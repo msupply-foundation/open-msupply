@@ -37,6 +37,13 @@ export interface RequisitionSidePanelProps {
   /** Indicative-pricing preference on → the Pricing grand total. */
   showPricing: boolean;
   /**
+   * The grand total (rules › pricing), read over every line by the screen;
+   * undefined until that read lands.
+   */
+  grandTotal: number | undefined;
+  /** The whole requisition, every line included, for the clipboard copy. */
+  loadForClipboard: () => Promise<unknown>;
+  /**
    * The shared header edit buffer (comment rides it, as theirReference does).
    */
   edit: DebouncedEdit<HeaderEditFields>;
@@ -47,16 +54,6 @@ export interface RequisitionSidePanelProps {
 export const RequisitionSidePanel: Component<
   RequisitionSidePanelProps
 > = props => {
-  // The grand total (rules › pricing): Σ captured price × SUPPLY quantity —
-  // this side prices what the store intends to send; priceless lines
-  // contribute zero. Over the node's unpaginated lines connection (the full
-  // set — contract › pricing).
-  const grandTotal = () =>
-    props.node.lines.nodes.reduce(
-      (sum, line) => sum + (line.pricePerUnit ?? 0) * line.supplyQuantity,
-      0
-    );
-
   // The shipment row's hover annotation — created date + by whom (a missing
   // user shown as a dash; rules › related documents).
   const shipmentTooltip = (createdDatetime: string, username?: string) =>
@@ -185,20 +182,20 @@ export const RequisitionSidePanel: Component<
         >
           <FieldRow label={t('heading.grand-total')}>
             <strong data-testid="grand-total-field">
-              {formatCurrency(grandTotal())}
+              {formatCurrency(props.grandTotal ?? 0)}
             </strong>
           </FieldRow>
         </SidePanelSection>
       </Show>
 
       {/* Actions — Copy to clipboard only (no Delete on this panel; rules ›
-          deletion). Always enabled, whatever the status (rules › copy). No
-          extra fetch: the detail node already carries the header, the
-          UNPAGINATED lines connector, and the linked references (contract §
-          copy to clipboard), serialised with 4-space indentation. */}
+          deletion). Always enabled, whatever the status (rules › copy). The
+          click reads the whole requisition — the header, every line and the
+          linked references (contract § copy to clipboard) — since the screen
+          holds only a page of lines; serialised with 4-space indentation. */}
       <SidePanelSection value="actions" title={t('heading.actions')}>
         <SidePanelActions>
-          <CopyToClipboardButton load={() => props.node} indent={4} />
+          <CopyToClipboardButton load={props.loadForClipboard} indent={4} />
         </SidePanelActions>
       </SidePanelSection>
     </>

@@ -10,7 +10,6 @@ use self::{
         insert_program_request_requisition, insert_request_requisition, update_request_requisition,
         use_suggested_quantity,
     },
-    requisition_supply_status::{RequisitionLineSupplyStatus, get_requisitions_supply_statuses},
     response_requisition::{
         CreateRequisitionShipment, CreateRequisitionShipmentError,
         InsertProgramResponseRequisition, InsertProgramResponseRequisitionError,
@@ -89,14 +88,6 @@ pub trait RequisitionServiceTrait: Sync + Send {
         r#type: RequisitionType,
     ) -> Result<Option<Requisition>, RepositoryError> {
         get_requisition_by_number(ctx, store_id, requisition_number, r#type)
-    }
-
-    fn get_requisitions_supply_status(
-        &self,
-        ctx: &ServiceContext,
-        requisition_ids: Vec<String>,
-    ) -> Result<Vec<RequisitionLineSupplyStatus>, RepositoryError> {
-        get_requisitions_supply_statuses(&ctx.connection, requisition_ids)
     }
 
     fn insert_request_requisition(

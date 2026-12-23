@@ -464,7 +464,8 @@ for i in "${!SERVER_PORTS[@]}"; do
     APP__DATABASE__DATABASE_NAME="${DB_NAMES[$i]}" \
     APP__SERVER__PORT="${SERVER_PORTS[$i]}" \
     APP__SERVER__BASE_DIR=app_data/"${DB_NAMES[$i]}" \
-    APP__LOGGING__MODE=Console \
+    APP__LOGGING__MODE=All \
+    APP__LOGGING__DIRECTORY=app_data/"${DB_NAMES[$i]}"/log \
     "${SYNC_OFF[@]}" "${SERVER_ROLE_PIN[@]}" \
     "$BIN_DIR/remote_server" > "${LOG_DIRS[$i]}/e2e-server.log" 2>&1) &
   SERVER_PIDS+=($!)

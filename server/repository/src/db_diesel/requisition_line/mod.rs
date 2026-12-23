@@ -25,6 +25,10 @@ pub struct RequisitionLineFilter {
     pub status: Option<EqualFilter<RequisitionStatus>>,
     pub comment: Option<StringFilter>,
     pub months_of_stock: Option<FloatFilter>,
+    /// The line's supply quantity less what its requisition's shipments already
+    /// carry of the item, clamped at zero, and always zero on a request
+    /// requisition (`remaining_quantity_to_supply()`).
+    pub remaining_quantity_to_supply: Option<FloatFilter>,
 }
 
 #[derive(PartialEq, Debug)]
@@ -37,7 +41,20 @@ pub enum RequisitionLineSortField {
     ApprovedQuantity,
     Comment,
     DefaultPackSize,
+    /// Stock on hand over the line's forecast monthly demand.
     MonthsOfStock,
+    AverageMonthlyConsumption,
+    /// The requisition's target months of stock times the line's forecast
+    /// monthly demand.
+    TargetStock,
+    /// The available stock stored on the line: the customer's on a response
+    /// requisition, this store's on a request requisition.
+    AvailableStockOnHand,
+    /// The requisition's store's current total stock of the item.
+    StockOnHand,
+    /// Units of the item already on the requisition's shipments.
+    AlreadyIssued,
+    RemainingQuantityToSupply,
 }
 
 pub type RequisitionLineSort = Sort<RequisitionLineSortField>;
@@ -89,6 +106,11 @@ impl RequisitionLineFilter {
 
     pub fn months_of_stock(mut self, filter: FloatFilter) -> Self {
         self.months_of_stock = Some(filter);
+        self
+    }
+
+    pub fn remaining_quantity_to_supply(mut self, filter: FloatFilter) -> Self {
+        self.remaining_quantity_to_supply = Some(filter);
         self
     }
 }

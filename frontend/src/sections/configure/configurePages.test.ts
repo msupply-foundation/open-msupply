@@ -156,6 +156,27 @@ describe('who sees which page', () => {
     expect(offered()).toContain('import-export');
   });
 
+  it('offers Plugins to a server admin on any central server, nowhere else (OMS-REG-MNG-07.7, .85)', () => {
+    const plugins = page('plugins');
+    expect(plugins.group).toBe('all-stores');
+    for (const central of [false, true])
+      for (const standalone of [false, true])
+        for (const serverAdmin of [false, true]) {
+          state.central = central;
+          state.standalone = standalone;
+          state.permissions = new Set(serverAdmin ? ['SERVER_ADMIN'] : []);
+          const allowed = central && serverAdmin;
+          const where = JSON.stringify({ central, standalone, serverAdmin });
+          expect(offered().includes('plugins'), where).toBe(allowed);
+          // Blocked, not denied: its address goes to the first page offered,
+          // which is Preferences for everyone.
+          expect(pageAccess(plugins).kind, where).toBe(
+            allowed ? 'ok' : 'blocked'
+          );
+          expect(offered()[0], where).toBe('preferences');
+        }
+  });
+
   it('offers Help documents to a server admin on any central server, nowhere else (OMS-REG-HLP-01.28, .38, .39)', () => {
     const helpDocuments = page('help-documents');
     expect(helpDocuments.group).toBe('master-data');
@@ -202,6 +223,26 @@ describe('who sees which page', () => {
     expect(offered()).toContain('users');
   });
 
+  it('offers Activities to every user of any central server, and to nobody on a remote site (OMS-REG-MNG-04.42, .43)', () => {
+    const activities = page('activities');
+    expect(activities.group).toBe('master-data');
+    for (const central of [false, true])
+      for (const standalone of [false, true])
+        for (const permission of [undefined, 'EDIT_CENTRAL_DATA']) {
+          state.central = central;
+          state.standalone = standalone;
+          state.permissions = new Set(permission ? [permission] : []);
+          const where = JSON.stringify({ central, standalone, permission });
+          expect(offered().includes('activities'), where).toBe(central);
+          // Blocked, not denied: its address goes to the first page offered,
+          // which is Preferences for everyone.
+          expect(pageAccess(activities).kind, where).toBe(
+            central ? 'ok' : 'blocked'
+          );
+          expect(offered()[0], where).toBe('preferences');
+        }
+  });
+
   it('leaves out a group none of whose pages are offered', () => {
     state.central = true;
     state.standalone = true;
@@ -209,6 +250,60 @@ describe('who sees which page', () => {
     const groups = offeredGroups().map(entry => entry.group);
     expect(groups).not.toContain('access');
     expect(groups).toContain('store');
+  });
+});
+
+describe('on each kind of server', () => {
+  const SERVERS = [
+    { name: 'a remote site', central: false, standalone: false },
+    {
+      name: 'a central server with legacy mSupply',
+      central: true,
+      standalone: false,
+    },
+    { name: 'a standalone central server', central: true, standalone: true },
+  ];
+
+  describe.each(SERVERS)('$name', server => {
+    beforeEach(() => {
+      state.central = server.central;
+      state.standalone = server.standalone;
+    });
+
+    it('offers Preferences to every user, under You and your device (OMS-REG-SET-01.23)', () => {
+      for (const permissions of [[], ['SERVER_ADMIN']]) {
+        state.permissions = new Set(permissions);
+        expect(offered()).toContain('preferences');
+        expect(page('preferences').group).toBe('you-and-your-device');
+      }
+    });
+
+    it('offers Health Supply Hub to a Server Admin on a central server only, and opens Preferences for anyone else (OMS-REG-PRCM-HSH-01.6)', () => {
+      expect(offered()).not.toContain('health-supply-hub');
+      expect(pageAccess(page('health-supply-hub')).kind).toBe('blocked');
+      expect(offered()[0]).toBe('preferences');
+      state.permissions = new Set(['SERVER_ADMIN']);
+      expect(offered().includes('health-supply-hub')).toBe(server.central);
+      expect(pageAccess(page('health-supply-hub')).kind).toBe(
+        server.central ? 'ok' : 'blocked'
+      );
+    });
+
+    it('offers Backups & support to a Server Admin only, and says no permission to anyone else (OMS-REG-SET-03.14)', () => {
+      expect(offered()).not.toContain('backups-support');
+      expect(pageAccess(page('backups-support')).kind).toBe('denied');
+      state.permissions = new Set(['SERVER_ADMIN']);
+      expect(offered()).toContain('backups-support');
+      expect(pageAccess(page('backups-support')).kind).toBe('ok');
+    });
+
+    it('offers Devices to every user, under You and your device (OMS-REG-SET-05.85)', () => {
+      for (const permissions of [[], ['SERVER_ADMIN']]) {
+        state.permissions = new Set(permissions);
+        expect(offered()).toContain('devices');
+        expect(page('devices').group).toBe('you-and-your-device');
+      }
+    });
   });
 });
 
@@ -259,14 +354,18 @@ describe('old addresses', () => {
   const target = (from: string) =>
     CONFIGURE_REDIRECTS.find(redirect => redirect.from === from)?.to;
 
+  // OMS-REG-SET-01.22 (Settings), OMS-REG-SET-05.84 (Test scanner).
   it('sends each old Settings, Manage and Programs page to its Configure page', () => {
     expect(target('settings')).toBe('preferences');
     expect(target('settings/test-scanner')).toBe('devices/test-scanner');
     expect(target('manage/stores')).toBe('store-general');
     expect(target('manage/global-preferences')).toBe('general');
+    // OMS-REG-MNG-04.44
     expect(target('manage/campaigns')).toBe('activities');
     expect(target('manage/equipment')).toBe('equipment');
     expect(target('manage/central-data')).toBe('import-export');
+    // OMS-REG-MNG-07.86
+    expect(target('manage/plugins')).toBe('plugins');
     // OMS-REG-HLP-01.40
     expect(target('manage/help-documents')).toBe('help-documents');
     expect(target('manage/reports')).toBe('reports');

@@ -12657,9 +12657,9 @@ input RequisitionLineFilterInput {
 	requestedQuantity: EqualFilterBigFloatingNumberInput
 	comment: StringFilterInput
 	"""
-	Filter by months of stock (available_stock_on_hand / average_monthly_consumption).
-	No stock and no consumption is 0; stock but no consumption has no value and
-	never matches.
+	Filter by months of stock (`availableStockOnHand / forecastMonthlyConsumption`).
+	No stock and no demand is 0; stock but no demand has no value and never
+	matches.
 	"""
 	monthsOfStock: FloatFilterInput
 }
@@ -12820,7 +12820,37 @@ enum RequisitionLineSortFieldInput {
 	approvedQuantity
 	comment
 	defaultPackSize
+	"""
+	`availableStockOnHand / forecastMonthlyConsumption`; a line with stock but no
+	demand has no value and sorts last
+	"""
 	monthsOfStock
+	"""
+	`averageMonthlyConsumption`
+	"""
+	averageMonthlyConsumption
+	"""
+	`targetStock`: the requisition's target months of stock times the line's
+	forecast monthly demand
+	"""
+	targetStock
+	"""
+	The available stock stored on the line (`availableStockOnHand`): the
+	customer's on a customer requisition, this store's on an internal order
+	"""
+	availableStockOnHand
+	"""
+	The requisition's store's current stock of the item (`itemStats.stockOnHand`)
+	"""
+	stockOnHand
+	"""
+	Units already on the requisition's shipments (`alreadyIssued`)
+	"""
+	alreadyIssued
+	"""
+	`remainingQuantityToSupply`
+	"""
+	remainingQuantityToSupply
 }
 
 input RequisitionLineSortInput {

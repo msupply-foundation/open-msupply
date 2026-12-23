@@ -179,10 +179,6 @@ export type InternalOrderInfoFragment = {
 };
 }>;
 };
-  lines: {
-  totalCount: number;
-  nodes: Array<InternalOrderLineFragment>;
-};
 };
 
 export type InternalOrderDetailVariables = {
@@ -199,8 +195,145 @@ export type InternalOrderDetailResult = {
 };
 
 export const InternalOrderDetail = {
-  query: "query internalOrderDetail($storeId: String!, $id: String!) {\n  requisition(storeId: $storeId, id: $id, type: REQUEST) {\n    __typename\n    ... on RequisitionNode {\n      ...InternalOrderInfo\n    }\n    ... on RecordNotFound {\n      __typename\n    }\n  }\n}\n\nfragment InternalOrderInfo on RequisitionNode {\n  id\n  requisitionNumber\n  status\n  colour\n  theirReference\n  comment\n  otherPartyId\n  otherPartyName\n  otherParty(storeId: $storeId) {\n    store {\n      isDisabled\n    }\n  }\n  destinationCustomer(storeId: $storeId) {\n    id\n    name\n  }\n  minMonthsOfStock\n  maxMonthsOfStock\n  supplyIntervalAndBuffer {\n    supplyIntervalMonths\n    safetyBufferMonths\n    deliveryLeadTimeMonths\n  }\n  program {\n    id\n    name\n  }\n  orderType\n  period {\n    id\n    name\n  }\n  approvalStatus\n  isEmergency\n  createdDatetime\n  sentDatetime\n  finalisedDatetime\n  user {\n    username\n    email\n  }\n  shipments {\n    nodes {\n      id\n      invoiceNumber\n      createdDatetime\n      purchaseOrderId\n      user {\n        username\n      }\n    }\n  }\n  createdFromRequisition {\n    id\n    requisitionNumber\n    createdDatetime\n    user {\n      username\n    }\n  }\n  documents {\n    nodes {\n      id\n      fileName\n      createdDatetime\n      totalBytes\n    }\n  }\n  ancillaryState {\n    state\n    count\n    toAdd {\n      itemId\n      requiredQuantity\n      item {\n        code\n        name\n        unitName\n      }\n    }\n    toUpdate {\n      itemId\n      requiredQuantity\n      currentQuantity\n      item {\n        code\n        name\n        unitName\n      }\n    }\n  }\n  lines {\n    totalCount\n    nodes {\n      ...InternalOrderLine\n    }\n  }\n}\n\nfragment InternalOrderLine on RequisitionLineNode {\n  id\n  itemId\n  itemName\n  comment\n  item {\n    code\n    unitName\n    defaultPackSize\n    doses\n    isVaccine\n  }\n  requestedQuantity\n  suggestedQuantity\n  approvedQuantity\n  approvalComment\n  availableStockOnHand\n  averageMonthlyConsumption\n  initialStockOnHandUnits\n  incomingUnits\n  outgoingUnits\n  lossInUnits\n  additionInUnits\n  expiringUnits\n  daysOutOfStock\n  pricePerUnit\n  forecastMethod\n  forecastMonthlyConsumption\n  targetStock\n  forecastBreakdown {\n    __typename\n    ... on AmcForecastNode {\n      averageMonthlyConsumption\n    }\n    ... on PopulationForecastNode {\n      populationServed\n      courses {\n        courseName\n        demographicName\n        numberOfDoses\n        coverageRate\n        wastageRate\n        targetPopulation\n        annualDosesPerPerson\n        lossFactor\n        annualTargetDoses\n        dosesPerUnit\n        monthlyDoses\n        monthlyUnits\n      }\n    }\n    ... on AncillaryRatioForecastNode {\n      principals {\n        itemId\n        item {\n          code\n          name\n          unitName\n        }\n        principalMonthlyConsumption\n        itemQuantity\n        ancillaryQuantity\n        wastageRate\n        ownWastageRate\n        principalUsableConsumption\n        monthlyConsumption\n      }\n    }\n  }\n  optionId\n  reason {\n    reason\n  }\n  campaign {\n    id\n    name\n  }\n  ancillaryParents {\n    id\n    name\n  }\n}",
+  query: "query internalOrderDetail($storeId: String!, $id: String!) {\n  requisition(storeId: $storeId, id: $id, type: REQUEST) {\n    __typename\n    ... on RequisitionNode {\n      ...InternalOrderInfo\n    }\n    ... on RecordNotFound {\n      __typename\n    }\n  }\n}\n\nfragment InternalOrderInfo on RequisitionNode {\n  id\n  requisitionNumber\n  status\n  colour\n  theirReference\n  comment\n  otherPartyId\n  otherPartyName\n  otherParty(storeId: $storeId) {\n    store {\n      isDisabled\n    }\n  }\n  destinationCustomer(storeId: $storeId) {\n    id\n    name\n  }\n  minMonthsOfStock\n  maxMonthsOfStock\n  supplyIntervalAndBuffer {\n    supplyIntervalMonths\n    safetyBufferMonths\n    deliveryLeadTimeMonths\n  }\n  program {\n    id\n    name\n  }\n  orderType\n  period {\n    id\n    name\n  }\n  approvalStatus\n  isEmergency\n  createdDatetime\n  sentDatetime\n  finalisedDatetime\n  user {\n    username\n    email\n  }\n  shipments {\n    nodes {\n      id\n      invoiceNumber\n      createdDatetime\n      purchaseOrderId\n      user {\n        username\n      }\n    }\n  }\n  createdFromRequisition {\n    id\n    requisitionNumber\n    createdDatetime\n    user {\n      username\n    }\n  }\n  documents {\n    nodes {\n      id\n      fileName\n      createdDatetime\n      totalBytes\n    }\n  }\n  ancillaryState {\n    state\n    count\n    toAdd {\n      itemId\n      requiredQuantity\n      item {\n        code\n        name\n        unitName\n      }\n    }\n    toUpdate {\n      itemId\n      requiredQuantity\n      currentQuantity\n      item {\n        code\n        name\n        unitName\n      }\n    }\n  }\n}",
 } as TypedDocument<InternalOrderDetailResult, InternalOrderDetailVariables>;
+
+export type InternalOrderLinesVariables = {
+  storeId: string;
+  requisitionId: string;
+  filter: {
+    id?: {
+    equalTo?: string | null;
+    equalAny?: Array<string> | null;
+    notEqualTo?: string | null;
+    equalAnyOrNull?: Array<string> | null;
+    notEqualAll?: Array<string> | null;
+  } | null;
+    requisitionId?: {
+    equalTo?: string | null;
+    equalAny?: Array<string> | null;
+    notEqualTo?: string | null;
+    equalAnyOrNull?: Array<string> | null;
+    notEqualAll?: Array<string> | null;
+  } | null;
+    itemId?: {
+    equalTo?: string | null;
+    equalAny?: Array<string> | null;
+    notEqualTo?: string | null;
+    equalAnyOrNull?: Array<string> | null;
+    notEqualAll?: Array<string> | null;
+  } | null;
+    itemCodeOrName?: {
+    equalTo?: string | null;
+    like?: string | null;
+    startsWith?: string | null;
+  } | null;
+    requestedQuantity?: {
+    equalTo?: number | null;
+    equalAny?: Array<number> | null;
+    notEqualTo?: number | null;
+    equalAnyOrNull?: Array<number> | null;
+    notEqualAll?: Array<number> | null;
+  } | null;
+    comment?: {
+    equalTo?: string | null;
+    like?: string | null;
+    startsWith?: string | null;
+  } | null;
+    monthsOfStock?: {
+    equalTo?: number | null;
+    belowOrEqualTo?: number | null;
+    aboveOrEqualTo?: number | null;
+    lessThan?: number | null;
+    greaterThan?: number | null;
+  } | null;
+  };
+  sort?: Array<{
+    key: "itemCode" | "itemName" | "requestedQuantity" | "suggestedQuantity" | "supplyQuantity" | "approvedQuantity" | "comment" | "defaultPackSize" | "monthsOfStock" | "averageMonthlyConsumption" | "targetStock" | "availableStockOnHand" | "stockOnHand" | "alreadyIssued" | "remainingQuantityToSupply";
+    desc?: boolean | null;
+  }> | null;
+  page?: {
+    first?: number | null;
+    offset?: number | null;
+  } | null;
+};
+
+export type InternalOrderLinesResult = {
+  requisitionLines: ({
+  totalCount: number;
+  nodes: Array<InternalOrderLineFragment>;
+});
+  allLines: ({
+  totalCount: number;
+});
+  requestedLines: ({
+  totalCount: number;
+});
+};
+
+export const InternalOrderLines = {
+  query: "query internalOrderLines($storeId: String!, $requisitionId: String!, $filter: RequisitionLineFilterInput!, $sort: [RequisitionLineSortInput!], $page: PaginationInput) {\n  requisitionLines(storeId: $storeId, filter: $filter, sort: $sort, page: $page) {\n    ... on RequisitionLineConnector {\n      totalCount\n      nodes {\n        ...InternalOrderLine\n      }\n    }\n  }\n  allLines: requisitionLines(\n    storeId: $storeId\n    filter: {requisitionId: {equalTo: $requisitionId}}\n    page: {first: 1}\n  ) {\n    ... on RequisitionLineConnector {\n      totalCount\n    }\n  }\n  requestedLines: requisitionLines(\n    storeId: $storeId\n    filter: {requisitionId: {equalTo: $requisitionId}, requestedQuantity: {notEqualTo: 0}}\n    page: {first: 1}\n  ) {\n    ... on RequisitionLineConnector {\n      totalCount\n    }\n  }\n}\n\nfragment InternalOrderLine on RequisitionLineNode {\n  id\n  itemId\n  itemName\n  comment\n  item {\n    code\n    unitName\n    defaultPackSize\n    doses\n    isVaccine\n  }\n  requestedQuantity\n  suggestedQuantity\n  approvedQuantity\n  approvalComment\n  availableStockOnHand\n  averageMonthlyConsumption\n  initialStockOnHandUnits\n  incomingUnits\n  outgoingUnits\n  lossInUnits\n  additionInUnits\n  expiringUnits\n  daysOutOfStock\n  pricePerUnit\n  forecastMethod\n  forecastMonthlyConsumption\n  targetStock\n  forecastBreakdown {\n    __typename\n    ... on AmcForecastNode {\n      averageMonthlyConsumption\n    }\n    ... on PopulationForecastNode {\n      populationServed\n      courses {\n        courseName\n        demographicName\n        numberOfDoses\n        coverageRate\n        wastageRate\n        targetPopulation\n        annualDosesPerPerson\n        lossFactor\n        annualTargetDoses\n        dosesPerUnit\n        monthlyDoses\n        monthlyUnits\n      }\n    }\n    ... on AncillaryRatioForecastNode {\n      principals {\n        itemId\n        item {\n          code\n          name\n          unitName\n        }\n        principalMonthlyConsumption\n        itemQuantity\n        ancillaryQuantity\n        wastageRate\n        ownWastageRate\n        principalUsableConsumption\n        monthlyConsumption\n      }\n    }\n  }\n  optionId\n  reason {\n    reason\n  }\n  campaign {\n    id\n    name\n  }\n  ancillaryParents {\n    id\n    name\n  }\n}",
+} as TypedDocument<InternalOrderLinesResult, InternalOrderLinesVariables>;
+
+export type InternalOrderLineForItemVariables = {
+  storeId: string;
+  requisitionId: string;
+  itemId: string;
+};
+
+export type InternalOrderLineForItemResult = {
+  requisitionLines: ({
+  nodes: Array<InternalOrderLineFragment>;
+});
+};
+
+export const InternalOrderLineForItem = {
+  query: "query internalOrderLineForItem($storeId: String!, $requisitionId: String!, $itemId: String!) {\n  requisitionLines(\n    storeId: $storeId\n    filter: {requisitionId: {equalTo: $requisitionId}, itemId: {equalTo: $itemId}}\n    page: {first: 1}\n  ) {\n    ... on RequisitionLineConnector {\n      nodes {\n        ...InternalOrderLine\n      }\n    }\n  }\n}\n\nfragment InternalOrderLine on RequisitionLineNode {\n  id\n  itemId\n  itemName\n  comment\n  item {\n    code\n    unitName\n    defaultPackSize\n    doses\n    isVaccine\n  }\n  requestedQuantity\n  suggestedQuantity\n  approvedQuantity\n  approvalComment\n  availableStockOnHand\n  averageMonthlyConsumption\n  initialStockOnHandUnits\n  incomingUnits\n  outgoingUnits\n  lossInUnits\n  additionInUnits\n  expiringUnits\n  daysOutOfStock\n  pricePerUnit\n  forecastMethod\n  forecastMonthlyConsumption\n  targetStock\n  forecastBreakdown {\n    __typename\n    ... on AmcForecastNode {\n      averageMonthlyConsumption\n    }\n    ... on PopulationForecastNode {\n      populationServed\n      courses {\n        courseName\n        demographicName\n        numberOfDoses\n        coverageRate\n        wastageRate\n        targetPopulation\n        annualDosesPerPerson\n        lossFactor\n        annualTargetDoses\n        dosesPerUnit\n        monthlyDoses\n        monthlyUnits\n      }\n    }\n    ... on AncillaryRatioForecastNode {\n      principals {\n        itemId\n        item {\n          code\n          name\n          unitName\n        }\n        principalMonthlyConsumption\n        itemQuantity\n        ancillaryQuantity\n        wastageRate\n        ownWastageRate\n        principalUsableConsumption\n        monthlyConsumption\n      }\n    }\n  }\n  optionId\n  reason {\n    reason\n  }\n  campaign {\n    id\n    name\n  }\n  ancillaryParents {\n    id\n    name\n  }\n}",
+} as TypedDocument<InternalOrderLineForItemResult, InternalOrderLineForItemVariables>;
+
+export type InternalOrderLinePricesVariables = {
+  storeId: string;
+  id: string;
+};
+
+export type InternalOrderLinePricesResult = {
+  requisition: ({
+  __typename: "RequisitionNode";
+} & {
+  id: string;
+  lines: {
+  nodes: Array<{
+  id: string;
+  pricePerUnit: number | null;
+  requestedQuantity: number;
+}>;
+};
+});
+};
+
+export const InternalOrderLinePrices = {
+  query: "query internalOrderLinePrices($storeId: String!, $id: String!) {\n  requisition(storeId: $storeId, id: $id, type: REQUEST) {\n    __typename\n    ... on RequisitionNode {\n      id\n      lines {\n        nodes {\n          id\n          pricePerUnit\n          requestedQuantity\n        }\n      }\n    }\n  }\n}",
+} as TypedDocument<InternalOrderLinePricesResult, InternalOrderLinePricesVariables>;
+
+export type InternalOrderForClipboardVariables = {
+  storeId: string;
+  id: string;
+};
+
+export type InternalOrderForClipboardResult = {
+  requisition: ({
+  __typename: "RequisitionNode";
+} & {
+  lines: {
+  totalCount: number;
+  nodes: Array<InternalOrderLineFragment>;
+};
+} & InternalOrderInfoFragment);
+};
+
+export const InternalOrderForClipboard = {
+  query: "query internalOrderForClipboard($storeId: String!, $id: String!) {\n  requisition(storeId: $storeId, id: $id, type: REQUEST) {\n    __typename\n    ... on RequisitionNode {\n      ...InternalOrderInfo\n      lines {\n        totalCount\n        nodes {\n          ...InternalOrderLine\n        }\n      }\n    }\n  }\n}\n\nfragment InternalOrderInfo on RequisitionNode {\n  id\n  requisitionNumber\n  status\n  colour\n  theirReference\n  comment\n  otherPartyId\n  otherPartyName\n  otherParty(storeId: $storeId) {\n    store {\n      isDisabled\n    }\n  }\n  destinationCustomer(storeId: $storeId) {\n    id\n    name\n  }\n  minMonthsOfStock\n  maxMonthsOfStock\n  supplyIntervalAndBuffer {\n    supplyIntervalMonths\n    safetyBufferMonths\n    deliveryLeadTimeMonths\n  }\n  program {\n    id\n    name\n  }\n  orderType\n  period {\n    id\n    name\n  }\n  approvalStatus\n  isEmergency\n  createdDatetime\n  sentDatetime\n  finalisedDatetime\n  user {\n    username\n    email\n  }\n  shipments {\n    nodes {\n      id\n      invoiceNumber\n      createdDatetime\n      purchaseOrderId\n      user {\n        username\n      }\n    }\n  }\n  createdFromRequisition {\n    id\n    requisitionNumber\n    createdDatetime\n    user {\n      username\n    }\n  }\n  documents {\n    nodes {\n      id\n      fileName\n      createdDatetime\n      totalBytes\n    }\n  }\n  ancillaryState {\n    state\n    count\n    toAdd {\n      itemId\n      requiredQuantity\n      item {\n        code\n        name\n        unitName\n      }\n    }\n    toUpdate {\n      itemId\n      requiredQuantity\n      currentQuantity\n      item {\n        code\n        name\n        unitName\n      }\n    }\n  }\n}\n\nfragment InternalOrderLine on RequisitionLineNode {\n  id\n  itemId\n  itemName\n  comment\n  item {\n    code\n    unitName\n    defaultPackSize\n    doses\n    isVaccine\n  }\n  requestedQuantity\n  suggestedQuantity\n  approvedQuantity\n  approvalComment\n  availableStockOnHand\n  averageMonthlyConsumption\n  initialStockOnHandUnits\n  incomingUnits\n  outgoingUnits\n  lossInUnits\n  additionInUnits\n  expiringUnits\n  daysOutOfStock\n  pricePerUnit\n  forecastMethod\n  forecastMonthlyConsumption\n  targetStock\n  forecastBreakdown {\n    __typename\n    ... on AmcForecastNode {\n      averageMonthlyConsumption\n    }\n    ... on PopulationForecastNode {\n      populationServed\n      courses {\n        courseName\n        demographicName\n        numberOfDoses\n        coverageRate\n        wastageRate\n        targetPopulation\n        annualDosesPerPerson\n        lossFactor\n        annualTargetDoses\n        dosesPerUnit\n        monthlyDoses\n        monthlyUnits\n      }\n    }\n    ... on AncillaryRatioForecastNode {\n      principals {\n        itemId\n        item {\n          code\n          name\n          unitName\n        }\n        principalMonthlyConsumption\n        itemQuantity\n        ancillaryQuantity\n        wastageRate\n        ownWastageRate\n        principalUsableConsumption\n        monthlyConsumption\n      }\n    }\n  }\n  optionId\n  reason {\n    reason\n  }\n  campaign {\n    id\n    name\n  }\n  ancillaryParents {\n    id\n    name\n  }\n}",
+} as TypedDocument<InternalOrderForClipboardResult, InternalOrderForClipboardVariables>;
 
 export type UpdateInternalOrderVariables = {
   storeId: string;
@@ -256,7 +389,7 @@ export type UpdateInternalOrderResult = {
 };
 
 export const UpdateInternalOrder = {
-  query: "mutation updateInternalOrder($storeId: String!, $input: UpdateRequestRequisitionInput!) {\n  updateRequestRequisition(storeId: $storeId, input: $input) {\n    __typename\n    ... on RequisitionNode {\n      ...InternalOrderInfo\n    }\n    ... on UpdateRequestRequisitionError {\n      error {\n        __typename\n        description\n        ... on OrderingTooManyItems {\n          maxItemsInEmergencyOrder\n        }\n        ... on CannotChangeTargetMonthsOfStock {\n          description\n        }\n        ... on RequisitionReasonsNotProvided {\n          errors {\n            requisitionLine {\n              id\n            }\n          }\n        }\n      }\n    }\n  }\n}\n\nfragment InternalOrderInfo on RequisitionNode {\n  id\n  requisitionNumber\n  status\n  colour\n  theirReference\n  comment\n  otherPartyId\n  otherPartyName\n  otherParty(storeId: $storeId) {\n    store {\n      isDisabled\n    }\n  }\n  destinationCustomer(storeId: $storeId) {\n    id\n    name\n  }\n  minMonthsOfStock\n  maxMonthsOfStock\n  supplyIntervalAndBuffer {\n    supplyIntervalMonths\n    safetyBufferMonths\n    deliveryLeadTimeMonths\n  }\n  program {\n    id\n    name\n  }\n  orderType\n  period {\n    id\n    name\n  }\n  approvalStatus\n  isEmergency\n  createdDatetime\n  sentDatetime\n  finalisedDatetime\n  user {\n    username\n    email\n  }\n  shipments {\n    nodes {\n      id\n      invoiceNumber\n      createdDatetime\n      purchaseOrderId\n      user {\n        username\n      }\n    }\n  }\n  createdFromRequisition {\n    id\n    requisitionNumber\n    createdDatetime\n    user {\n      username\n    }\n  }\n  documents {\n    nodes {\n      id\n      fileName\n      createdDatetime\n      totalBytes\n    }\n  }\n  ancillaryState {\n    state\n    count\n    toAdd {\n      itemId\n      requiredQuantity\n      item {\n        code\n        name\n        unitName\n      }\n    }\n    toUpdate {\n      itemId\n      requiredQuantity\n      currentQuantity\n      item {\n        code\n        name\n        unitName\n      }\n    }\n  }\n  lines {\n    totalCount\n    nodes {\n      ...InternalOrderLine\n    }\n  }\n}\n\nfragment InternalOrderLine on RequisitionLineNode {\n  id\n  itemId\n  itemName\n  comment\n  item {\n    code\n    unitName\n    defaultPackSize\n    doses\n    isVaccine\n  }\n  requestedQuantity\n  suggestedQuantity\n  approvedQuantity\n  approvalComment\n  availableStockOnHand\n  averageMonthlyConsumption\n  initialStockOnHandUnits\n  incomingUnits\n  outgoingUnits\n  lossInUnits\n  additionInUnits\n  expiringUnits\n  daysOutOfStock\n  pricePerUnit\n  forecastMethod\n  forecastMonthlyConsumption\n  targetStock\n  forecastBreakdown {\n    __typename\n    ... on AmcForecastNode {\n      averageMonthlyConsumption\n    }\n    ... on PopulationForecastNode {\n      populationServed\n      courses {\n        courseName\n        demographicName\n        numberOfDoses\n        coverageRate\n        wastageRate\n        targetPopulation\n        annualDosesPerPerson\n        lossFactor\n        annualTargetDoses\n        dosesPerUnit\n        monthlyDoses\n        monthlyUnits\n      }\n    }\n    ... on AncillaryRatioForecastNode {\n      principals {\n        itemId\n        item {\n          code\n          name\n          unitName\n        }\n        principalMonthlyConsumption\n        itemQuantity\n        ancillaryQuantity\n        wastageRate\n        ownWastageRate\n        principalUsableConsumption\n        monthlyConsumption\n      }\n    }\n  }\n  optionId\n  reason {\n    reason\n  }\n  campaign {\n    id\n    name\n  }\n  ancillaryParents {\n    id\n    name\n  }\n}",
+  query: "mutation updateInternalOrder($storeId: String!, $input: UpdateRequestRequisitionInput!) {\n  updateRequestRequisition(storeId: $storeId, input: $input) {\n    __typename\n    ... on RequisitionNode {\n      ...InternalOrderInfo\n    }\n    ... on UpdateRequestRequisitionError {\n      error {\n        __typename\n        description\n        ... on OrderingTooManyItems {\n          maxItemsInEmergencyOrder\n        }\n        ... on CannotChangeTargetMonthsOfStock {\n          description\n        }\n        ... on RequisitionReasonsNotProvided {\n          errors {\n            requisitionLine {\n              id\n            }\n          }\n        }\n      }\n    }\n  }\n}\n\nfragment InternalOrderInfo on RequisitionNode {\n  id\n  requisitionNumber\n  status\n  colour\n  theirReference\n  comment\n  otherPartyId\n  otherPartyName\n  otherParty(storeId: $storeId) {\n    store {\n      isDisabled\n    }\n  }\n  destinationCustomer(storeId: $storeId) {\n    id\n    name\n  }\n  minMonthsOfStock\n  maxMonthsOfStock\n  supplyIntervalAndBuffer {\n    supplyIntervalMonths\n    safetyBufferMonths\n    deliveryLeadTimeMonths\n  }\n  program {\n    id\n    name\n  }\n  orderType\n  period {\n    id\n    name\n  }\n  approvalStatus\n  isEmergency\n  createdDatetime\n  sentDatetime\n  finalisedDatetime\n  user {\n    username\n    email\n  }\n  shipments {\n    nodes {\n      id\n      invoiceNumber\n      createdDatetime\n      purchaseOrderId\n      user {\n        username\n      }\n    }\n  }\n  createdFromRequisition {\n    id\n    requisitionNumber\n    createdDatetime\n    user {\n      username\n    }\n  }\n  documents {\n    nodes {\n      id\n      fileName\n      createdDatetime\n      totalBytes\n    }\n  }\n  ancillaryState {\n    state\n    count\n    toAdd {\n      itemId\n      requiredQuantity\n      item {\n        code\n        name\n        unitName\n      }\n    }\n    toUpdate {\n      itemId\n      requiredQuantity\n      currentQuantity\n      item {\n        code\n        name\n        unitName\n      }\n    }\n  }\n}",
 } as TypedDocument<UpdateInternalOrderResult, UpdateInternalOrderVariables>;
 
 export type RefreshAncillaryItemsVariables = {
