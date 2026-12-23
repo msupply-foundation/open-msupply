@@ -52,7 +52,7 @@ const configureEntry = (path: string) =>
   CONFIGURE_PAGES.find(page => `configure/${page.slug}` === path);
 
 const COLD_CHAIN = 'cold-chain/equipment';
-const MANAGE = 'configure/equipment';
+const CONFIGURE = 'configure/equipment';
 
 beforeEach(() => {
   state.vaccineModule = false;
@@ -72,7 +72,7 @@ describe('the destination declares both of its gates', () => {
   it('names the second destination in Configure, behind BOTH gates', () => {
     // The two are the same screens; only the store scope differs (rules › the
     // two destinations). So the read permission is the same too.
-    const entry = configureEntry(MANAGE);
+    const entry = configureEntry(CONFIGURE);
     expect(entry?.gates).toEqual(['central', 'vaccineModule']);
     expect(entry?.permission).toBe('ASSET_QUERY');
   });
@@ -104,32 +104,32 @@ describe('the vaccine module gates the whole Cold chain section', () => {
   });
 });
 
-describe('the second destination is withheld without the permission too', () => {
+describe('OMS-REG-CCE-04.43 — the second destination is withheld without the permission too', () => {
   it('withholds it from a central-server user who lacks the read permission', () => {
     state.central = true;
     state.vaccineModule = true;
-    expect(offeredPaths()).not.toContain(MANAGE);
+    expect(offeredPaths()).not.toContain(CONFIGURE);
   });
 
   it('refuses the URL rather than redirecting', () => {
     state.central = true;
     state.vaccineModule = true;
-    expect(routeAccess(MANAGE)).toEqual({ kind: 'denied' });
+    expect(routeAccess(CONFIGURE)).toEqual({ kind: 'denied' });
   });
 });
 
-describe('OMS-REG-CCE-04.17 — Manage › Equipment is a central-server destination', () => {
+describe('OMS-REG-CCE-04.41 / .42 — Configure › Equipment is a central-server page', () => {
   it('is withheld on a site that is not central', () => {
     state.vaccineModule = true;
     state.permissions = new Set(['ASSET_QUERY']);
-    expect(offeredPaths()).not.toContain(MANAGE);
+    expect(offeredPaths()).not.toContain(CONFIGURE);
   });
 
   it('is offered on a central server with the vaccine module', () => {
     state.central = true;
     state.vaccineModule = true;
     state.permissions = new Set(['ASSET_QUERY']);
-    expect(offeredPaths()).toContain(MANAGE);
+    expect(offeredPaths()).toContain(CONFIGURE);
   });
 });
 

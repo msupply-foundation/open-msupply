@@ -1,3 +1,4 @@
+import { storePath } from '@/nav/storeRelativePath';
 import { stripEmpty } from '@/typeHelpers';
 import { DEFAULT_PAGE_SIZE } from '@/list/pageSize';
 import { CCE_CLASS_ID } from '../equipment';
@@ -42,12 +43,29 @@ export type AssetUserFilter = Omit<AssetFilter, 'classId' | 'storeId' | 'id'>;
  * ONLY difference between them (rules › the two destinations):
  *
  * - `store` — **Cold chain › Equipment**: pinned to the active store.
- * - `all-stores` — **Manage › Equipment**: no store restriction at all.
+ * - `all-stores` — **Configure › Equipment**, on a central server: no store
+ *   restriction at all.
  *
- * The server scopes neither, so the pinning here is the frontend's whole
- * obligation (contract ⚠️ wire trap).
+ * A central server reads every store's equipment, so there the pinning is the
+ * frontend's to send; any other server limits the read itself (contract › the
+ * store boundary).
  */
 export type Destination = 'store' | 'all-stores';
+
+/**
+ * An asset's own address, under the destination it is opened from — so a link
+ * from Configure › Equipment stays in Configure (OMS-REG-CCE-04.44), and one
+ * from Cold chain › Equipment in Cold chain. Absolute: a link can't resolve a
+ * relative path.
+ */
+export const assetPath = (
+  storeId: string,
+  destination: Destination,
+  assetId: string
+): string => {
+  const section = destination === 'all-stores' ? 'configure' : 'cold-chain';
+  return storePath(storeId, `${section}/equipment/${assetId}`);
+};
 
 export type EquipmentListState = {
   filter: AssetUserFilter;
@@ -121,8 +139,8 @@ export const clearTypeOutsideCategory = (
  * - `classId` is merged in unconditionally: this register only ever lists
  *   cold-chain-equipment assets (OMS-REG-CCE-04.15).
  * - `filter.storeId` is what makes Cold chain › Equipment the active store's
- *   register (OMS-REG-CCE-04.16). The manage destination sends none, so it lists every
- *   store's equipment — captured as-is (OMS-REG-CCE-04.17/.18).
+ *   register (OMS-REG-CCE-04.16). The Configure destination sends none, so it
+ *   lists every store's equipment (OMS-REG-CCE-04.17).
  * - `stripEmpty` drops added-but-empty filter chips so the query carries only
  *   live filters.
  * - `sort` is a single-element list: the server evaluates exactly one entry,
@@ -146,14 +164,14 @@ export const buildListVariables = (
  *
  * The LIST and the EXPORT read the same thing. A file is what the screen shows,
  * so **Cold chain › Equipment** exports the active store's equipment and
- * **Manage › Equipment** exports every store's, exactly as each lists it
+ * **Configure › Equipment** exports every store's, exactly as each lists it
  * (rules › export). One function, so the two cannot drift: a chip the screen
  * applies is a chip the file honours, and a row the screen may not show is a
  * row the file may not carry.
  *
- * That last point is a permission one, not a tidiness one. Manage › Equipment
- * is gated on the asset read permission; a register-wide export from the
- * ungated screen handed a user rows they are not allowed to open.
+ * That last point is a permission one, not a tidiness one. Configure ›
+ * Equipment is gated on the asset read permission; a register-wide export from
+ * the ungated screen handed a user rows they are not allowed to open.
  */
 export const buildListFilter = (
   state: EquipmentListState,

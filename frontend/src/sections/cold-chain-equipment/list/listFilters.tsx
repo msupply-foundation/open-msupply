@@ -47,9 +47,10 @@ export const equipmentFilters = (options: {
   categories: () => FilterOption[];
   types: () => FilterOption[];
   /**
-   * Central + Manage only: the store column and its filter (OMS-REG-CCE-04.17/.18). Read
-   * at build time — it decides whether the key is in the map at all — so a
-   * caller's memo re-runs when it flips, which it does at most once.
+   * Configure › Equipment only: the store column and its filter
+   * (OMS-REG-CCE-04.17). Read at build time — it decides whether the key is in
+   * the map at all — so a caller's memo re-runs when it flips, which it does
+   * at most once.
    */
   showStore: () => boolean;
 }): Filter<AssetUserFilter>[] =>
@@ -230,7 +231,7 @@ export const equipmentFilters = (options: {
       ),
     },
     // Offered only where the Store column is (OMS-REG-CCE-04.17): a central server's
-    // Manage › Equipment. Matches the store's code OR its name.
+    // Configure › Equipment. Matches the store's code OR its name.
     storeCodeOrName: options.showStore()
       ? {
           label: () => t('label.store'),

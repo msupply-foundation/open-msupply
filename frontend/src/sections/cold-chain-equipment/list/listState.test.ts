@@ -3,6 +3,7 @@ import { CCE_CLASS_ID } from '../equipment';
 import {
   DEFAULT_STATE,
   SORTABLE_KEYS,
+  assetPath,
   buildListFilter,
   buildListVariables,
   clearTypeOnCategoryChange,
@@ -14,6 +15,20 @@ const STORE = 'store-a';
 const state = (over: Partial<EquipmentListState> = {}): EquipmentListState => ({
   ...DEFAULT_STATE,
   ...over,
+});
+
+describe('OMS-REG-CCE-04.44 — an asset opens under the page it was opened from', () => {
+  it('links to Configure from the all-stores list, not to the old Manage address', () => {
+    expect(assetPath(STORE, 'all-stores', 'asset-1')).toBe(
+      '/store-a/configure/equipment/asset-1'
+    );
+  });
+
+  it('links to Cold chain from the store list', () => {
+    expect(assetPath(STORE, 'store', 'asset-1')).toBe(
+      '/store-a/cold-chain/equipment/asset-1'
+    );
+  });
 });
 
 describe('OMS-REG-CCE-07.13/.35 — what the CSV export reads', () => {
@@ -35,10 +50,10 @@ describe('OMS-REG-CCE-07.13/.35 — what the CSV export reads', () => {
 
   /*
    * The file is what the screen shows. Cold chain › Equipment lists the active
-   * store, so it exports the active store; Manage › Equipment lists every
+   * store, so it exports the active store; Configure › Equipment lists every
    * store, so it exports every store.
    *
-   * It is a permission rule as much as a scoping one: Manage › Equipment is
+   * It is a permission rule as much as a scoping one: Configure › Equipment is
    * gated on the asset read permission, and a register-wide export from the
    * ungated screen handed a user rows they may not open (issue #693).
    */
@@ -48,7 +63,7 @@ describe('OMS-REG-CCE-07.13/.35 — what the CSV export reads', () => {
     });
   });
 
-  it('carries every store from Manage › Equipment, which lists every store', () => {
+  it('carries every store from Configure › Equipment, which lists every store', () => {
     expect(
       buildListFilter(state(), STORE, 'all-stores').storeId
     ).toBeUndefined();
@@ -56,9 +71,9 @@ describe('OMS-REG-CCE-07.13/.35 — what the CSV export reads', () => {
 
   it('is the SAME filter the list reads, so the two cannot drift', () => {
     for (const destination of ['store', 'all-stores'] as const) {
-      expect(
-        buildListVariables(state(), STORE, destination).filter
-      ).toEqual(buildListFilter(state(), STORE, destination));
+      expect(buildListVariables(state(), STORE, destination).filter).toEqual(
+        buildListFilter(state(), STORE, destination)
+      );
     }
   });
 });
@@ -83,15 +98,15 @@ describe('OMS-REG-CCE-04.15 — only cold-chain-equipment assets are listed', ()
   });
 });
 
-describe('OMS-REG-CCE-04.16 / .17 / OMS-REG-CCE-04.18 the destination decides the store scope', () => {
+describe('OMS-REG-CCE-04.16 / .17 the destination decides the store scope', () => {
   it('pins Cold chain › Equipment to the active store', () => {
     const variables = buildListVariables(state(), STORE, 'store');
     expect(variables.filter?.storeId).toEqual({ equalTo: STORE });
   });
 
-  it('sends NO store restriction on Manage › Equipment', () => {
-    // Captured as-is: the manage destination lists every store's equipment,
-    // and the server scopes nothing either (contract ⚠️ wire trap).
+  it('sends NO store restriction on Configure › Equipment', () => {
+    // Captured as-is: the Configure destination lists every store's equipment,
+    // and a central server limits nothing either (contract › store boundary).
     const variables = buildListVariables(state(), STORE, 'all-stores');
     expect(variables.filter?.storeId).toBeUndefined();
   });
