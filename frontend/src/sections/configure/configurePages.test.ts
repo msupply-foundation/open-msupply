@@ -229,6 +229,14 @@ describe('on each kind of server', () => {
       state.standalone = server.standalone;
     });
 
+    it('offers Preferences to every user, under You and your device (OMS-REG-SET-01.23)', () => {
+      for (const permissions of [[], ['SERVER_ADMIN']]) {
+        state.permissions = new Set(permissions);
+        expect(offered()).toContain('preferences');
+        expect(page('preferences').group).toBe('you-and-your-device');
+      }
+    });
+
     it('offers Devices to every user, under You and your device (OMS-REG-SET-05.85)', () => {
       for (const permissions of [[], ['SERVER_ADMIN']]) {
         state.permissions = new Set(permissions);
@@ -286,7 +294,7 @@ describe('old addresses', () => {
   const target = (from: string) =>
     CONFIGURE_REDIRECTS.find(redirect => redirect.from === from)?.to;
 
-  // OMS-REG-SET-05.84 (Test scanner).
+  // OMS-REG-SET-01.22 (Settings), OMS-REG-SET-05.84 (Test scanner).
   it('sends each old Settings, Manage and Programs page to its Configure page', () => {
     expect(target('settings')).toBe('preferences');
     expect(target('settings/test-scanner')).toBe('devices/test-scanner');
