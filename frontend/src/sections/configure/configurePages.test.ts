@@ -212,6 +212,33 @@ describe('who sees which page', () => {
   });
 });
 
+describe('on each kind of server', () => {
+  const SERVERS = [
+    { name: 'a remote site', central: false, standalone: false },
+    {
+      name: 'a central server with legacy mSupply',
+      central: true,
+      standalone: false,
+    },
+    { name: 'a standalone central server', central: true, standalone: true },
+  ];
+
+  describe.each(SERVERS)('$name', server => {
+    beforeEach(() => {
+      state.central = server.central;
+      state.standalone = server.standalone;
+    });
+
+    it('offers Devices to every user, under You and your device (OMS-REG-SET-05.85)', () => {
+      for (const permissions of [[], ['SERVER_ADMIN']]) {
+        state.permissions = new Set(permissions);
+        expect(offered()).toContain('devices');
+        expect(page('devices').group).toBe('you-and-your-device');
+      }
+    });
+  });
+});
+
 describe("a page's URL", () => {
   it('finds the page under configure/<slug>, records beneath it included', () => {
     expect(pageForPath('configure/units')?.slug).toBe('units');
@@ -259,6 +286,7 @@ describe('old addresses', () => {
   const target = (from: string) =>
     CONFIGURE_REDIRECTS.find(redirect => redirect.from === from)?.to;
 
+  // OMS-REG-SET-05.84 (Test scanner).
   it('sends each old Settings, Manage and Programs page to its Configure page', () => {
     expect(target('settings')).toBe('preferences');
     expect(target('settings/test-scanner')).toBe('devices/test-scanner');
