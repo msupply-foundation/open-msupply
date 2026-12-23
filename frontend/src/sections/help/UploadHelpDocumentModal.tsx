@@ -121,6 +121,7 @@ export const UploadHelpDocumentModal: Component<{
         // Cancel is the only footer action — the upload runs from the drop zone
         // in the body, so nothing claims `plain` and Enter confirms nothing.
         <Button
+          data-testid="dialog-button-cancel"
           variant="secondary"
           confirms="cancel"
           disabled={uploading()}
@@ -132,6 +133,7 @@ export const UploadHelpDocumentModal: Component<{
     >
       <Stack gap="md">
         <TextField
+          data-testid="help-document-title-input"
           label={t('label.title')}
           value={title()}
           onInput={e => setTitle(e.currentTarget.value)}
@@ -144,10 +146,18 @@ export const UploadHelpDocumentModal: Component<{
           when={!uploading()}
           fallback={<Spinner center label={t('loading')} />}
         >
-          <UploadZone onFiles={onFiles} multiple={false} />
+          <UploadZone
+            inputTestId="help-document-file-input"
+            onFiles={onFiles}
+            multiple={false}
+          />
         </Show>
         <Show when={errorMessage()}>
-          {message => <Alert severity="error">{message()}</Alert>}
+          {message => (
+            <Alert severity="error" testId="help-document-upload-error">
+              {message()}
+            </Alert>
+          )}
         </Show>
       </Stack>
     </Dialog>
