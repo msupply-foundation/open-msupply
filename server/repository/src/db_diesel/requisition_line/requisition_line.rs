@@ -10,7 +10,7 @@ use crate::{
         apply_sort_no_case, apply_string_filter, apply_string_or_filter,
     },
     repository_error::RepositoryError,
-    requisition_row::requisition,
+    requisition_row::{RequisitionType, requisition},
 };
 
 use diesel::helper_types::sum;
@@ -179,11 +179,17 @@ fn already_issued() -> _ {
 }
 
 // Supply quantity less what is already issued, clamped at zero — the same
-// figure as `RequisitionLineSupplyStatus::remaining_quantity`.
+// figure as `RequisitionLineNode.remainingQuantityToSupply`, which is always
+// zero on a request requisition (only a response requisition supplies).
 #[diesel::dsl::auto_type]
 fn remaining_quantity_to_supply() -> _ {
     let zero: f64 = 0.0;
+    let request: RequisitionType = RequisitionType::Request;
     case_when(
+        requisition::type_.eq(request),
+        zero.into_sql::<diesel::sql_types::Double>(),
+    )
+    .when(
         requisition_line::supply_quantity.gt(already_issued()),
         requisition_line::supply_quantity - already_issued(),
     )
@@ -430,6 +436,18 @@ mod test {
         let line_a = line("supply_line_a", mock_item_a().id, 10.0, 3.0);
         let line_b = line("supply_line_b", mock_item_b().id, 20.0, 1.0);
         let line_c = line("supply_line_c", mock_item_c().id, 5.0, 2.0);
+        // An internal order (request requisition) supplies nothing, so its
+        // line has nothing remaining whatever its supply quantity.
+        let request = RequisitionRow {
+            id: "supply_request".to_string(),
+            r#type: RequisitionType::Request,
+            ..requisition.clone()
+        };
+        let request_line = RequisitionLineRow {
+            id: "supply_request_line".to_string(),
+            requisition_id: request.id.clone(),
+            ..line("", mock_item_a().id, 10.0, 0.0)
+        };
 
         let shipment = InvoiceRow {
             id: "supply_shipment".to_string(),
@@ -470,8 +488,13 @@ mod test {
             "test_requisition_line_supply_and_stock_sorts",
             MockDataInserts::none().names().stores().units().items(),
             MockData {
-                requisitions: vec![requisition.clone()],
-                requisition_lines: vec![line_a.clone(), line_b.clone(), line_c.clone()],
+                requisitions: vec![requisition.clone(), request.clone()],
+                requisition_lines: vec![
+                    line_a.clone(),
+                    line_b.clone(),
+                    line_c.clone(),
+                    request_line.clone(),
+                ],
                 invoices: vec![shipment.clone(), other_shipment.clone()],
                 invoice_lines: vec![
                     shipped("issued_a", &shipment, mock_item_a().id, 2.0, 5.0),
@@ -543,5 +566,16 @@ mod test {
                 .collect::<Vec<_>>(),
             vec![line_b.id]
         );
+
+        // The request line has 10 to supply and nothing issued, but still
+        // counts as nothing remaining, as `remainingQuantityToSupply` says.
+        let request_remaining = repo
+            .query_by_filter(
+                RequisitionLineFilter::new()
+                    .requisition_id(EqualFilter::equal_to(request.id.clone()))
+                    .remaining_quantity_to_supply(FloatFilter::greater_than(0.0)),
+            )
+            .unwrap();
+        assert!(request_remaining.is_empty());
     }
 }

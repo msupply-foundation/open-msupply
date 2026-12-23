@@ -26,7 +26,8 @@ pub struct RequisitionLineFilter {
     pub comment: Option<StringFilter>,
     pub months_of_stock: Option<FloatFilter>,
     /// The line's supply quantity less what its requisition's shipments already
-    /// carry of the item, clamped at zero (`remaining_quantity_to_supply()`).
+    /// carry of the item, clamped at zero, and always zero on a request
+    /// requisition (`remaining_quantity_to_supply()`).
     pub remaining_quantity_to_supply: Option<FloatFilter>,
 }
 
