@@ -20,9 +20,9 @@ pub struct RequisitionLineFilterInput {
     pub item_code_or_name: Option<StringFilterInput>,
     pub requested_quantity: Option<EqualFilterBigFloatingNumberInput>,
     pub comment: Option<StringFilterInput>,
-    /// Filter by months of stock (available_stock_on_hand / average_monthly_consumption).
-    /// No stock and no consumption is 0; stock but no consumption has no value and
-    /// never matches.
+    /// Filter by months of stock (`availableStockOnHand / forecastMonthlyConsumption`).
+    /// No stock and no demand is 0; stock but no demand has no value and never
+    /// matches.
     pub months_of_stock: Option<FloatFilterInput>,
 }
 
@@ -56,8 +56,16 @@ pub enum RequisitionLineSortFieldInput {
     ApprovedQuantity,
     Comment,
     DefaultPackSize,
+    /// `availableStockOnHand / forecastMonthlyConsumption`; a line with stock but no
+    /// demand has no value and sorts last
     MonthsOfStock,
-    /// The customer's available stock, as stored on the line (`availableStockOnHand`)
+    /// `averageMonthlyConsumption`
+    AverageMonthlyConsumption,
+    /// `targetStock`: the requisition's target months of stock times the line's
+    /// forecast monthly demand
+    TargetStock,
+    /// The available stock stored on the line (`availableStockOnHand`): the
+    /// customer's on a customer requisition, this store's on an internal order
     AvailableStockOnHand,
     /// The requisition's store's current stock of the item (`itemStats.stockOnHand`)
     StockOnHand,

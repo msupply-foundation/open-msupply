@@ -100,6 +100,12 @@ impl<'a> RequisitionLineRepository<'a> {
                 RequisitionLineSortField::MonthsOfStock => {
                     apply_sort_asc_nulls_last!(query, sort, months_of_stock());
                 }
+                RequisitionLineSortField::AverageMonthlyConsumption => {
+                    apply_sort!(query, sort, requisition_line::average_monthly_consumption);
+                }
+                RequisitionLineSortField::TargetStock => {
+                    apply_sort!(query, sort, target_stock());
+                }
                 RequisitionLineSortField::AvailableStockOnHand => {
                     apply_sort!(query, sort, requisition_line::available_stock_on_hand);
                 }
@@ -143,21 +149,30 @@ fn query() -> _ {
         .inner_join(requisition::table)
 }
 
-// No stock and no consumption counts as 0 months; stock but no consumption is
-// unknown (NULL, so it never matches a filter)
+// Stock on hand over the line's monthly demand (its forecast, whatever the
+// method: rules › forecasting), as the internal order's months-of-stock column
+// shows it. No stock and no demand counts as 0 months; stock but no demand is
+// unknown (NULL, so it never matches a filter and sorts last).
 #[diesel::dsl::auto_type]
 fn months_of_stock() -> _ {
     let zero: f64 = 0.0;
     case_when(
-        requisition_line::average_monthly_consumption
+        requisition_line::forecast_monthly_consumption
             .eq(zero)
             .and(requisition_line::available_stock_on_hand.eq(zero)),
         zero.into_sql::<diesel::sql_types::Double>(),
     )
     .when(
-        requisition_line::average_monthly_consumption.ne(zero),
-        requisition_line::available_stock_on_hand / requisition_line::average_monthly_consumption,
+        requisition_line::forecast_monthly_consumption.ne(zero),
+        requisition_line::available_stock_on_hand / requisition_line::forecast_monthly_consumption,
     )
+}
+
+// The stock the line aims for: the requisition's target months of stock times
+// the line's monthly demand, as `RequisitionLineNode.targetStock` gives it.
+#[diesel::dsl::auto_type]
+fn target_stock() -> _ {
+    requisition::max_months_of_stock * requisition_line::forecast_monthly_consumption
 }
 
 // The units of the line's item already on its requisition's shipments: every
@@ -345,14 +360,20 @@ mod test {
         );
     }
 
+    // Months of stock divides by the line's forecast monthly demand, which is
+    // what the internal order's months-of-stock column shows: it differs from
+    // AMC on a population or ancillary forecast.
     #[actix_rt::test]
     async fn test_requisition_line_months_of_stock() {
-        let line = |id: &str, stock: f64, consumption: f64| RequisitionLineRow {
+        let line = |id: &str, stock: f64, demand: f64| RequisitionLineRow {
             id: id.to_string(),
             requisition_id: mock_request_draft_requisition().id,
             item_id: mock_item_a().id,
             available_stock_on_hand: stock,
-            average_monthly_consumption: consumption,
+            forecast_monthly_consumption: demand,
+            // AMC disagrees with the forecast on every line, so a sort or
+            // filter on AMC would give a different answer.
+            average_monthly_consumption: demand * 10.0 + 1.0,
             ..Default::default()
         };
         let (_, connection, _, _) = test_db::setup_all_with_data(
@@ -406,6 +427,73 @@ mod test {
                 "two_months",
                 "stock_no_consumption"
             ]
+        );
+    }
+
+    // OMS-REG-REPL-04: the internal order's paged line table sorts its AMC and
+    // target stock columns on the server.
+    #[actix_rt::test]
+    async fn test_requisition_line_amc_and_target_stock_sorts() {
+        let requisition = RequisitionRow {
+            id: "target_requisition".to_string(),
+            name_id: mock_name_a().id,
+            store_id: mock_store_a().id,
+            r#type: RequisitionType::Request,
+            max_months_of_stock: 3.0,
+            ..Default::default()
+        };
+        let line = |id: &str, item_id: String, amc: f64, demand: f64| RequisitionLineRow {
+            id: id.to_string(),
+            requisition_id: requisition.id.clone(),
+            item_id,
+            average_monthly_consumption: amc,
+            forecast_monthly_consumption: demand,
+            ..Default::default()
+        };
+        // AMC and the forecast put the lines in opposite orders, so each sort
+        // has to read its own figure.
+        let line_a = line("target_line_a", mock_item_a().id, 30.0, 1.0);
+        let line_b = line("target_line_b", mock_item_b().id, 10.0, 5.0);
+        let line_c = line("target_line_c", mock_item_c().id, 20.0, 2.0);
+
+        let (_, connection, _, _) = test_db::setup_all_with_data(
+            "test_requisition_line_amc_and_target_stock_sorts",
+            MockDataInserts::none().names().stores().units().items(),
+            MockData {
+                requisitions: vec![requisition.clone()],
+                requisition_lines: vec![line_a.clone(), line_b.clone(), line_c.clone()],
+                ..Default::default()
+            },
+        )
+        .await;
+        let repo = RequisitionLineRepository::new(&connection);
+        let sorted = |key: RequisitionLineSortField, desc: bool| -> Vec<String> {
+            repo.query(
+                Pagination::all(),
+                Some(
+                    RequisitionLineFilter::new()
+                        .requisition_id(EqualFilter::equal_to(requisition.id.clone())),
+                ),
+                Some(RequisitionLineSort {
+                    key,
+                    desc: Some(desc),
+                }),
+            )
+            .unwrap()
+            .into_iter()
+            .map(|l| l.requisition_line_row.id)
+            .collect()
+        };
+
+        // AMC: b 10, c 20, a 30
+        assert_eq!(
+            sorted(RequisitionLineSortField::AverageMonthlyConsumption, false),
+            vec![line_b.id.clone(), line_c.id.clone(), line_a.id.clone()]
+        );
+        // Target stock (3 months x demand): b 15, c 6, a 3
+        assert_eq!(
+            sorted(RequisitionLineSortField::TargetStock, true),
+            vec![line_b.id.clone(), line_c.id.clone(), line_a.id.clone()]
         );
     }
 

@@ -236,7 +236,7 @@ export type RequisitionDetailLinesVariables = {
   } | null;
   };
   sort?: Array<{
-    key: "itemCode" | "itemName" | "requestedQuantity" | "suggestedQuantity" | "supplyQuantity" | "approvedQuantity" | "comment" | "defaultPackSize" | "monthsOfStock" | "availableStockOnHand" | "stockOnHand" | "alreadyIssued" | "remainingQuantityToSupply";
+    key: "itemCode" | "itemName" | "requestedQuantity" | "suggestedQuantity" | "supplyQuantity" | "approvedQuantity" | "comment" | "defaultPackSize" | "monthsOfStock" | "averageMonthlyConsumption" | "targetStock" | "availableStockOnHand" | "stockOnHand" | "alreadyIssued" | "remainingQuantityToSupply";
     desc?: boolean | null;
   }> | null;
   page?: {

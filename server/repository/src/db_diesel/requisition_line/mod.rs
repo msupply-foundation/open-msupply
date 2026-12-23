@@ -41,8 +41,14 @@ pub enum RequisitionLineSortField {
     ApprovedQuantity,
     Comment,
     DefaultPackSize,
+    /// Stock on hand over the line's forecast monthly demand.
     MonthsOfStock,
-    /// The customer's available stock, as stored on the line.
+    AverageMonthlyConsumption,
+    /// The requisition's target months of stock times the line's forecast
+    /// monthly demand.
+    TargetStock,
+    /// The available stock stored on the line: the customer's on a response
+    /// requisition, this store's on a request requisition.
     AvailableStockOnHand,
     /// The requisition's store's current total stock of the item.
     StockOnHand,
