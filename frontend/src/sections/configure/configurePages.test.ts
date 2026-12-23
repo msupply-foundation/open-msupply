@@ -177,6 +177,31 @@ describe('who sees which page', () => {
         }
   });
 
+  it('offers Sites to a server admin on any central server, nowhere else (OMS-FUN-SYC-002.14, .45, .46)', () => {
+    const sites = page('sites');
+    expect(sites.group).toBe('access');
+    for (const central of [false, true])
+      for (const standalone of [false, true])
+        for (const serverAdmin of [false, true]) {
+          state.central = central;
+          state.standalone = standalone;
+          // Central-data edit is what the server asks for, not the page.
+          state.permissions = new Set([
+            'EDIT_CENTRAL_DATA',
+            ...(serverAdmin ? ['SERVER_ADMIN'] : []),
+          ]);
+          const allowed = central && serverAdmin;
+          const where = JSON.stringify({ central, standalone, serverAdmin });
+          expect(offered().includes('sites'), where).toBe(allowed);
+          // Blocked, not denied: its address goes to the first page offered,
+          // which is Preferences for everyone.
+          expect(pageAccess(sites).kind, where).toBe(
+            allowed ? 'ok' : 'blocked'
+          );
+          expect(offered()[0], where).toBe('preferences');
+        }
+  });
+
   it('offers the central-record pages only on a standalone central server, with EDIT_CENTRAL_DATA', () => {
     state.central = true;
     state.permissions = new Set(['EDIT_CENTRAL_DATA', 'SERVER_ADMIN']);
@@ -270,6 +295,7 @@ describe('old addresses', () => {
     // OMS-REG-MNG-07.86
     expect(target('manage/plugins')).toBe('plugins');
     expect(target('manage/reports')).toBe('reports');
+    // OMS-FUN-SYC-002.47
     expect(target('manage/sites')).toBe('sites');
     expect(target('programs/immunisations')).toBe('immunisations');
   });

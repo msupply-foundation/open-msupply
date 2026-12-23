@@ -186,6 +186,7 @@ export const SiteDeleteFlow: Component<SiteDeleteFlowProps> = props => {
           <Button
             variant="secondary"
             confirms="plain"
+            data-testid="dialog-button-close"
             onClick={props.onReportDismissed}
           >
             {t('button.close')}
