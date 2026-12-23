@@ -4118,6 +4118,7 @@
   "messages.patients-found_one": "1 patient found matching the supplied details",
   "messages.patients-found_other": "{{count}} patients found matching the supplied details",
   "messages.patients-search": "Please enter the required patient details to check if the patient is already within the mSupply system.",
+  "messages.picked-date-in-past-notice": "The quantities in this shipment reflect what was in stock on {{date}}, not the current stock.",
   "messages.pending-inbound-lines_one": "This will set this inbound shipment line back to pending.",
   "messages.pending-inbound-lines_other": "This will set the {{count}} selected lines back to pending.",
   "messages.pending-lines": "Cannot receive the shipment as there are pending lines.",
