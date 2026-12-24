@@ -316,17 +316,20 @@ export const ArgumentsModal = (props: ArgumentsModalProps) => {
         for (const field of fields()) {
           const value = seed[field.key];
           if (typeof value !== 'string' || value === '') continue;
+          // A pick made while the lookup was out wins over its late reply.
+          const unchanged = () => unwrap(values)[field.key] === value;
           if (field.kind === 'nameSearch') {
             void fetchNameById(storeId, value).then(name => {
-              if (name) setPickedNames(field.key, name);
+              if (name && unchanged()) setPickedNames(field.key, name);
             });
           } else if (field.kind === 'itemSearch') {
             void fetchItemById(storeId, value).then(item => {
-              if (item) setPickedItems(field.key, item);
+              if (item && unchanged()) setPickedItems(field.key, item);
             });
           } else if (field.kind === 'storeList') {
             const ids = storeListIds(value);
             void fetchStoresByIds(ids).then(stores => {
+              if (!unchanged()) return;
               // Kept in the saved order; a store the server no longer holds is
               // dropped from the list (and from the value at the next edit).
               const byId = new Map(stores.map(store => [store.id, store]));
