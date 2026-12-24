@@ -182,6 +182,123 @@ describe('historyLine', () => {
       'no earlier runs'
     );
   });
+
+  // One nightly a day from 2026-12-12, each at its own commit.
+  const nightly = (outcome, day) => ({
+    outcome,
+    startTime: `2026-12-${String(11 + day).padStart(2, '0')}T08:19:00.000Z`,
+    commit: `c${day}`.padEnd(40, '0'),
+    url: `https://gh/o/r/actions/runs/${day}`,
+  });
+  const nightlies = outcomes => outcomes.map((o, i) => nightly(o, i + 1));
+  const pass = n => Array(n).fill('expected');
+  const fail = n => Array(n).fill('unexpected');
+
+  // #3377: passed twice, then red on every run since. 8 of 10 failed, and
+  // that is a break, not a flake.
+  it('calls an unbroken red run since a pass consistent, and says where it started', () => {
+    const line = historyLine(
+      nightlies([...pass(2), ...fail(8)]),
+      'unexpected',
+      {
+        repoUrl: 'https://gh/o/r',
+      }
+    );
+    expect(line).toContain('`✅✅❌❌❌❌❌❌❌❌` → ❌');
+    expect(line).toContain('failed 8 of the previous 10 runs');
+    expect(line).toContain(
+      'failing on every run since [2026-12-14 at `c300000`](https://gh/o/r/actions/runs/3) (9 in a row with this one); consistent, not intermittent.'
+    );
+    expect(line).toContain(
+      'It last passed [2026-12-13 at `c200000`](https://gh/o/r/actions/runs/2): look at [what changed between the two](https://gh/o/r/compare/c20000000000...c30000000000).'
+    );
+    expect(line).not.toContain('likely intermittent');
+  });
+  it('calls a streak consistent from the outcomes alone when the runs are unknown', () => {
+    const line = historyLine([...pass(2), ...fail(8)], 'unexpected');
+    expect(line).toContain(
+      'failing on the last 9 runs in a row; consistent, not intermittent.'
+    );
+    expect(line).not.toContain('likely intermittent');
+  });
+  it('calls an alternating pass/fail history intermittent', () => {
+    const line = historyLine(
+      ['expected', 'unexpected', 'expected', 'unexpected', 'expected'],
+      'unexpected'
+    );
+    expect(line).toContain('failed 2 of the previous 5 runs');
+    expect(line).toContain('**has failed before; likely intermittent**');
+    expect(line).not.toContain('consistent');
+  });
+  it('calls a short red run after earlier failures intermittent, not consistent', () => {
+    const line = historyLine(
+      ['unexpected', 'expected', 'expected', 'unexpected'],
+      'unexpected'
+    );
+    expect(line).toContain('likely intermittent');
+    expect(line).not.toContain('consistent');
+  });
+  it('calls a first failure after a clean window a first failure', () => {
+    const line = historyLine(nightlies(pass(10)), 'unexpected');
+    expect(line).toContain(
+      '(failed 0 of the previous 10 runs) — first failure'
+    );
+    expect(line).not.toContain('intermittent');
+    expect(line).not.toContain('consistent');
+  });
+  it('names a two-run streak without calling it consistent yet', () => {
+    const line = historyLine(
+      nightlies([...pass(3), 'unexpected']),
+      'unexpected'
+    );
+    expect(line).toContain(
+      'failing on every run since [2026-12-15 at `c400000`](https://gh/o/r/actions/runs/4) (2 in a row with this one); passed every run before.'
+    );
+    expect(line).not.toContain('intermittent');
+    expect(line).not.toContain('consistent');
+  });
+  it('says a long streak is consistent now even after earlier failures', () => {
+    const line = historyLine(
+      nightlies(['unexpected', 'expected', ...fail(3)]),
+      'unexpected'
+    );
+    expect(line).toContain(
+      '(4 in a row with this one); consistent now, though it also failed earlier in the window.'
+    );
+    expect(line).not.toContain('likely intermittent');
+  });
+  it('makes no claim about a short streak that fills the window', () => {
+    const line = historyLine(['unexpected'], 'unexpected');
+    expect(line).toContain(
+      'failing on every run in this window (2 in a row with this one; it started before the window).** Look from the baseline.'
+    );
+    expect(line).not.toContain('passed every run before');
+  });
+  it('says when the streak started before the window', () => {
+    const line = historyLine(nightlies(fail(5)), 'unexpected');
+    expect(line).toContain(
+      'failing on every run in this window (6 in a row with this one; it started before the window); consistent, not intermittent.** Look from the baseline.'
+    );
+  });
+  it('points past the code when the streak began on the commit that last passed', () => {
+    const runs = nightlies([...pass(1), ...fail(3)]);
+    runs[1].commit = runs[0].commit;
+    expect(historyLine(runs, 'unexpected')).toContain(
+      'the same commit, so look beyond the code: dates, data, the runner.'
+    );
+  });
+  it('lets a skipped or missing run neither break nor extend a streak', () => {
+    const line = historyLine(
+      ['expected', 'unexpected', 'skipped', undefined, 'unexpected'],
+      'unexpected'
+    );
+    expect(line).toContain('failing on the last 3 runs in a row');
+  });
+  it('treats a pass on retry as breaking a streak', () => {
+    expect(
+      historyLine(['unexpected', 'unexpected', 'flaky'], 'unexpected')
+    ).toContain('likely intermittent');
+  });
 });
 
 describe('relatedCommits', () => {
@@ -462,6 +579,23 @@ describe('cluesMarkdown', () => {
       earlier: new Map(),
     });
     expect(md).toContain('No commit in the range touches this spec');
+    expect(md).toContain('or at intermittency');
+  });
+  it("doesn't send a test red on every run looking for intermittency", () => {
+    const key = 'x.spec.ts › y';
+    const md = cluesMarkdown({
+      regressions: [{ key }],
+      history: new Map([
+        [key, ['expected', 'unexpected', 'unexpected', 'unexpected']],
+      ]),
+      commits: [],
+      compareUrl: null,
+      earlier: new Map(),
+    });
+    expect(md).toContain(
+      '- No commit in the range touches this spec or the shared suite support — look at app or server changes.'
+    );
+    expect(md).not.toContain('or at intermittency');
   });
   it('says how much of a long range it checked, and never claims "none" for the rest', () => {
     const key = 'x.spec.ts › y';
@@ -566,7 +700,7 @@ describe('gatherClues', () => {
     });
     const [, bare, plugin] = md.split(/\*\*`/);
     expect(bare).toContain('first failure in this window');
-    expect(plugin).toContain('has failed before');
+    expect(plugin).toContain('failing on every run in this window');
   });
 
   // #1133: an artifact carries its own e2e-report-<leg>/ folder; one
@@ -612,6 +746,63 @@ describe('gatherClues', () => {
     // Oldest first: the flat run 12 passed, the foldered run 11 failed.
     expect(md).toContain('`✅❌`');
     expect(md).toContain('failed 1 of the previous 2 runs');
+  });
+
+  // A streak's pointer comes from each run's own report (when, at what
+  // commit) and the run's link, so the gathering must carry them through.
+  it('names the run and commit a streak started on, from the reports', async () => {
+    const name = 'e2e-report-develop';
+    // Newest first, as the API lists runs: 23 and 22 failed, 21 passed.
+    const runs = { 22: 'unexpected', 21: 'unexpected', 20: 'expected' };
+    const zipOf = id =>
+      streamedZip({
+        [`${name}/results.json`]: JSON.stringify({
+          ...report(runs[id]),
+          stats: { startTime: `2026-12-${id - 6}T08:00:00.000Z` },
+          config: { metadata: { commit: `${id}`.padEnd(40, 'a') } },
+        }),
+      });
+    const md = await gatherClues({
+      github: {
+        ...github,
+        rest: {
+          ...github.rest,
+          actions: {
+            listWorkflowRuns: async () => ({
+              data: {
+                workflow_runs: [23, 22, 21, 20].map(id => ({
+                  id,
+                  html_url: `https://gh/o/r/actions/runs/${id}`,
+                })),
+              },
+            }),
+            listWorkflowRunArtifacts: async ({ run_id }) => ({
+              data: {
+                artifacts: runs[run_id]
+                  ? [{ id: run_id, name, expired: false }]
+                  : [],
+              },
+            }),
+            downloadArtifact: async ({ artifact_id }) => ({
+              data: zipOf(artifact_id),
+            }),
+          },
+        },
+      },
+      owner: 'o',
+      repo: 'r',
+      key: 'develop',
+      currentRunId: 23,
+      summary: { regressions: [{ key: 'auth.setup.ts › Auth' }] },
+      serverUrl: 'https://gh',
+    });
+    expect(md).toContain('`✅❌❌` → ❌');
+    expect(md).toContain(
+      'failing on every run since [2026-12-15 at `21aaaaa`](https://gh/o/r/actions/runs/21) (3 in a row with this one); consistent, not intermittent.'
+    );
+    expect(md).toContain(
+      'It last passed [2026-12-14 at `20aaaaa`](https://gh/o/r/actions/runs/20): look at [what changed between the two](https://gh/o/r/compare/20aaaaaaaaaa...21aaaaaaaaaa).'
+    );
   });
 
   // The compare API pages commits OLDEST first: a range longer than a page
