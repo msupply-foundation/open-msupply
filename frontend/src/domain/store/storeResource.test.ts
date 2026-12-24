@@ -1,5 +1,11 @@
-import { describe, expect, it } from 'vitest';
-import { storeSearchFilter } from './storeResource';
+import { describe, expect, it, vi } from 'vitest';
+
+const graphqlFetch = vi.fn();
+vi.mock('../../api/graphql', () => ({
+  graphqlFetch: (...args: unknown[]) => graphqlFetch(...args),
+}));
+
+import { fetchStoresByIds, storeSearchFilter } from './storeResource';
 
 // The shared Store lookup's server filter. One module, two consumers, so the
 // behaviours of both are asserted here:
@@ -44,6 +50,36 @@ describe('the site editor — withholding named stores', () => {
   });
 
   it('excludes on an empty search too — the exclusion is independent of the search', () => {
-    expect(storeSearchFilter('', ['a'])).toEqual({ id: { notEqualAll: ['a'] } });
+    expect(storeSearchFilter('', ['a'])).toEqual({
+      id: { notEqualAll: ['a'] },
+    });
+  });
+});
+
+// spec/reports OMS-REG-RPT-10.50 — the report form's store list, reopened from
+// the URL, shows its saved stores again.
+describe('OMS-REG-RPT-10.50 — the stores with given ids', () => {
+  it('asks for exactly those ids, all in one page', async () => {
+    const node = { id: 'a', code: 'A', storeName: 'Store A', siteId: 1 };
+    graphqlFetch.mockResolvedValueOnce({
+      kind: 'success',
+      data: { stores: { totalCount: 1, nodes: [node] } },
+    });
+    expect(await fetchStoresByIds(['a', 'gone'])).toEqual([node]);
+    expect(graphqlFetch.mock.lastCall?.[1]).toEqual({
+      filter: { id: { equalAny: ['a', 'gone'] } },
+      page: { first: 2, offset: 0 },
+    });
+  });
+
+  it('asks nothing for no ids', async () => {
+    graphqlFetch.mockClear();
+    expect(await fetchStoresByIds([])).toEqual([]);
+    expect(graphqlFetch).not.toHaveBeenCalled();
+  });
+
+  it('gives no stores when the request fails', async () => {
+    graphqlFetch.mockResolvedValueOnce({ kind: 'error' });
+    expect(await fetchStoresByIds(['a'])).toEqual([]);
   });
 });

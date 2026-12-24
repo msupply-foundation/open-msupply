@@ -104,3 +104,24 @@ export const fetchStoresByCode = async (
   );
   return [...found.values()];
 };
+
+/**
+ * The stores with these ids, for showing a saved pick again (the report form's
+ * store list, reopened from the URL). One request: ids are exact, so
+ * `equalAny` asks for them all at once. An id the server no longer holds is
+ * simply missing from the answer.
+ */
+export const fetchStoresByIds = async (
+  ids: readonly string[]
+): Promise<StoreOption[]> => {
+  if (ids.length === 0) return [];
+  const result = await graphqlFetch(
+    StoreSearch,
+    {
+      filter: { id: { equalAny: [...ids] } },
+      page: { first: ids.length, offset: 0 },
+    },
+    { background: true }
+  );
+  return result.kind === 'success' ? result.data.stores.nodes : [];
+};

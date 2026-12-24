@@ -4,7 +4,12 @@
 // on the shared createPaginatedSearch primitive (ui/utils, via AsyncCombobox).
 export { StoreSearch, type StoreSearchProps } from './StoreSearch';
 export {
+  StoreMultiSearch,
+  type StoreMultiSearchProps,
+} from './StoreMultiSearch';
+export {
   fetchStoresByCode,
+  fetchStoresByIds,
   storePageFetcher,
   storeSearchFilter,
   type StoreOption,
