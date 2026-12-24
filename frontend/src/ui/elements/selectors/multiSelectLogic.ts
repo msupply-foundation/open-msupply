@@ -19,3 +19,18 @@ export const serverModeOptions = <T>(
     hidden: new Set(extra.map(keyOf)),
   };
 };
+
+type ServerOptions<T> = ReturnType<typeof serverModeOptions<T>>;
+
+/**
+ * The same items, in order, with the same ones hidden: a pick from the list
+ * changes neither, so Kobalte's list is kept rather than rebuilt.
+ */
+export const sameServerOptions = <T>(
+  a: ServerOptions<T>,
+  b: ServerOptions<T>
+): boolean =>
+  a.options.length === b.options.length &&
+  a.options.every((item, i) => item === b.options[i]) &&
+  a.hidden.size === b.hidden.size &&
+  [...a.hidden].every(key => b.hidden.has(key));

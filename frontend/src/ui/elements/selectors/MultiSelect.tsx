@@ -9,7 +9,7 @@ import {
 } from '../../icons';
 import { usePortalMount } from '../../utils/portalMount';
 import { isNearScrollEnd } from '../../utils/createPaginatedSearch';
-import { serverModeOptions } from './multiSelectLogic';
+import { sameServerOptions, serverModeOptions } from './multiSelectLogic';
 import { HighlightFirstMatch } from './HighlightFirstMatch';
 import { keepPopupOpenOnInsideContent } from './dismissInsideGuard';
 import styles from './MultiSelect.module.css';
@@ -133,8 +133,10 @@ export const MultiSelect = <T,>(props: MultiSelectProps<T>) => {
 
   const serverMode = () => props.onInputChange !== undefined;
   const keyOf = (item: T) => (props.itemToValue ?? props.itemToString)(item);
-  const server = createMemo(() =>
-    serverModeOptions(props.items, props.selectedItems, keyOf)
+  const server = createMemo(
+    () => serverModeOptions(props.items, props.selectedItems, keyOf),
+    undefined,
+    { equals: sameServerOptions }
   );
 
   // Server mode: the caller already filtered, so "no matches" is an empty

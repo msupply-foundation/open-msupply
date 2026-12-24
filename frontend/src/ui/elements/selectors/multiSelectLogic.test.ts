@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { serverModeOptions } from './multiSelectLogic';
+import { sameServerOptions, serverModeOptions } from './multiSelectLogic';
 
 const keyOf = (item: { id: string }) => item.id;
 const a = { id: 'a' };
@@ -33,5 +33,55 @@ describe('serverModeOptions', () => {
     const { options, hidden } = serverModeOptions([], [a, b], keyOf);
     expect(options).toEqual([a, b]);
     expect([...hidden]).toEqual(['a', 'b']);
+  });
+});
+
+describe('sameServerOptions', () => {
+  it('treats a pick on the same page as no change, so the list is kept', () => {
+    const page = [a, b];
+    expect(
+      sameServerOptions(
+        serverModeOptions(page, [], keyOf),
+        serverModeOptions(page, [a], keyOf)
+      )
+    ).toBe(true);
+  });
+
+  it('treats a pick as no change while a picked item is added off the page', () => {
+    const page = [a, b];
+    expect(
+      sameServerOptions(
+        serverModeOptions(page, [c], keyOf),
+        serverModeOptions(page, [c, a], keyOf)
+      )
+    ).toBe(true);
+  });
+
+  it('sees a new page as a change, even of the same stores', () => {
+    expect(
+      sameServerOptions(
+        serverModeOptions([a], [], keyOf),
+        serverModeOptions([{ id: 'a' }], [], keyOf)
+      )
+    ).toBe(false);
+  });
+
+  it('sees removing a tag added off the page as a change', () => {
+    const page = [a];
+    expect(
+      sameServerOptions(
+        serverModeOptions(page, [c], keyOf),
+        serverModeOptions(page, [], keyOf)
+      )
+    ).toBe(false);
+  });
+
+  it('sees the same items hidden differently as a change', () => {
+    expect(
+      sameServerOptions(
+        serverModeOptions([a, b], [c], keyOf),
+        serverModeOptions([a], [b, c], keyOf)
+      )
+    ).toBe(false);
   });
 });
