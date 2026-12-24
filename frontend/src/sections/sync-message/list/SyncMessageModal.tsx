@@ -178,6 +178,7 @@ export const SyncMessageModal: Component<SyncMessageModalProps> = props => {
                         )}
                         target="_blank"
                         rel="noopener noreferrer"
+                        data-testid="sync-message-file-link"
                       >
                         {file.fileName}
                       </a>
@@ -196,7 +197,7 @@ export const SyncMessageModal: Component<SyncMessageModalProps> = props => {
                         )}
                       </Show>
                     </td>
-                    <td>
+                    <td data-testid="sync-message-file-status">
                       {/* The file's own transfer state — a SECOND status
                           vocabulary, never in the same column or row as the
                           message's own (ui-surface § cross-cutting). Label

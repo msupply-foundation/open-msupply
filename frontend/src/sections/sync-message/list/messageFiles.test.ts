@@ -22,8 +22,8 @@ import type {
 //   .22 — each attached file opens from the message in a new context
 //   .23 — a failed file shows its own reason WITHOUT changing the message's
 //         own Processed status
-//   .24 — a database snapshot asked of a site that cannot produce one fails
-//         the whole message and produces no files
+//   .24 — a database snapshot asked of a site that cannot produce one ends the
+//         message as Error; logs asked for with it are still attached
 // (rules.md § attached files, § lifecycle, § the support-upload harvest.)
 
 const file = (
@@ -111,18 +111,29 @@ describe('OMS-REG-MNG-05.21 — a recorded processing failure is shown', () => {
   });
 });
 
-describe('OMS-REG-MNG-05.24 — a refused database snapshot fails the whole message', () => {
-  it('reads as an errored message with its reason and NO files', () => {
-    const refused = message({
+describe('OMS-REG-MNG-05.24 — a refused database snapshot ends the message as Error', () => {
+  const refused = (body: string) =>
+    message({
       status: 'error',
       errorMessage:
         '(support upload) Failed to process support upload: Other error: database upload is only supported on sqlite sites',
-      body: '{"logs":false,"database":true}',
+      body,
     });
-    expect(messageErrorNotice(refused)).toContain(
+
+  it('shows the reason and no files when only the database was asked for', () => {
+    const databaseOnly = refused('{"logs":false,"database":true}');
+    expect(messageErrorNotice(databaseOnly)).toContain(
       'only supported on sqlite sites'
     );
-    expect(showFilesSection(refused.type, [])).toBe(false);
+    expect(showFilesSection(databaseOnly.type, [])).toBe(false);
+  });
+
+  it('shows the reason AND the log files when logs were asked for too', () => {
+    const both = refused('{"logs":true,"database":true}');
+    expect(messageErrorNotice(both)).toContain(
+      'only supported on sqlite sites'
+    );
+    expect(showFilesSection(both.type, [file({ status: 'DONE' })])).toBe(true);
   });
 });
 
