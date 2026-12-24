@@ -1,7 +1,7 @@
 //! Every REST route, called without signing in. The GraphQL API's operations have their own
 //! test, `server/graphql/tests/sign_in_required.rs`.
 //!
-//! [`ROUTES`] gives each route one of three classes, and [`routes_answer_without_signing_in_only_when_listed`]
+//! [`ROUTES`] gives each route one of four classes, and [`routes_answer_without_signing_in_only_when_listed`]
 //! calls each one through the server's own route configuration ([`crate::config_rest_routes`]
 //! and the front end's) with no session:
 //!
@@ -12,11 +12,13 @@
 //!   and its answer must contain `refusal`, so the route got as far as checking the
 //!   credentials. v6 routes ask legacy central, a mock here that refuses every site; v7 routes
 //!   and tus send a token central never gave out.
+//! - `SignIn`: a route that signs a user in. Called with a user name and password that don't
+//!   match a user, it must refuse them with `401`.
 //! - `Public(reason)`: answers without signing in, with the reason. Called only to check the
 //!   route exists.
 //!
 //! An address no route serves gets `418` from the test's default service, so every row is
-//! checked to be a real route: the first two classes by their answer, `Public` ones by not
+//! checked to be a real route: the first three classes by their answer, `Public` ones by not
 //! getting `418` or `405`. [`every_route_is_listed`] counts the route definitions in each source
 //! file, so a new route that isn't in the table fails the test too.
 use std::{
@@ -54,6 +56,7 @@ enum Class {
     SignInRequired,
     /// With the text the credential refusal contains
     SiteCredentials(&'static str),
+    SignIn,
     Public(&'static str),
 }
 use Class::*;
@@ -117,7 +120,6 @@ const V7_REFUSAL: &str = "TokenNotFound";
 const TUS_REFUSAL: &str = "unauthorized";
 
 const APP: &str = "the front end itself, which shows the login screen";
-const SIGNS_IN: &str = "signs in";
 
 /// Every route, one line per route definition, grouped by source file. A body the route
 /// expects is sent with it, so the route gets as far as its sign-in check.
@@ -131,8 +133,7 @@ const ROUTES: &[Route] = &[
     route("tender_files/quote_template.rs", Method::GET, "/tender_quote_template/placeholder/generic/placeholder", Body::None, SignInRequired),
     route("tender_files/quote_template.rs", Method::GET, "/tender_quote_template/placeholder/placeholder", Body::None, SignInRequired),
     route("tender_files/quote_upload.rs", Method::POST, "/tender_returned_quote_template/placeholder/placeholder", Body::File("file"), SignInRequired),
-    // Public rows are called only to check they exist, so this one has no body and stops at parsing
-    route("cold_chain/mod.rs", Method::POST, "/coldchain/v1/login", Body::None, Public(SIGNS_IN)),
+    route("cold_chain/mod.rs", Method::POST, "/coldchain/v1/login", Body::Json(r#"{"username":"placeholder","password":"wrong"}"#), SignIn),
     route("cold_chain/mod.rs", Method::PUT, "/coldchain/v1/sensor", Body::Json("[]"), SignInRequired),
     route("cold_chain/mod.rs", Method::PUT, "/coldchain/v1/temperature-log", Body::Json("[]"), SignInRequired),
     route("cold_chain/mod.rs", Method::PUT, "/coldchain/v1/temperature-breach", Body::Json("[]"), SignInRequired),
@@ -340,8 +341,18 @@ async fn routes_answer_without_signing_in_only_when_listed() {
     key_values
         .set_i32(KeyType::SettingsSyncSiteId, Some(1))
         .unwrap();
+    // The rest of a synced site's sync settings, so the sign-in routes know their central
     key_values
         .set_string(KeyType::SettingsSyncUrl, Some(legacy.base_url()))
+        .unwrap();
+    key_values
+        .set_string(KeyType::SettingsSyncUsername, Some("central".to_string()))
+        .unwrap();
+    key_values
+        .set_string(KeyType::SettingsSyncPasswordSha256, Some(String::new()))
+        .unwrap();
+    key_values
+        .set_i64(KeyType::SettingsSyncIntervalSeconds, Some(0))
         .unwrap();
 
     let base_dir = tempfile::tempdir().unwrap();
@@ -418,6 +429,9 @@ async fn routes_answer_without_signing_in_only_when_listed() {
         match route.class {
             SignInRequired if status != StatusCode::UNAUTHORIZED => failures.push(format!(
                 "    {name}: {status}, expected 401 without a session"
+            )),
+            SignIn if status != StatusCode::UNAUTHORIZED => failures.push(format!(
+                "    {name}: {status}, expected 401 for a wrong password"
             )),
             SiteCredentials(refusal) => {
                 let text = String::from_utf8_lossy(&body);

@@ -219,6 +219,104 @@ mod tests {
         );
     }
 
+    // A standalone central has no sync settings: there's no central above it to ask about a
+    // password, so the sign-in checks it here. Wrong credentials are refused with a 401 and
+    // right ones sign in; neither makes the request panic (#3478).
+    #[actix_web::test]
+    async fn login_without_sync_settings() {
+        use repository::{
+            KeyType, KeyValueStoreRepository, PermissionType, UserAccountRowRepository,
+            UserPermissionRow, UserPermissionRowRepository,
+            mock::{mock_store_a, mock_user_account_a},
+        };
+        use service::{sync::CentralServerConfig, user_account::UserAccountService};
+
+        let (_, connection, connection_manager, _) = setup_all(
+            "cold_chain_login_without_sync_settings",
+            MockDataInserts::all(),
+        )
+        .await;
+        test_util_set_is_initialised(true);
+        CentralServerConfig::set_standalone_central();
+        let key_values = KeyValueStoreRepository::new(&connection);
+        key_values
+            .set_bool(KeyType::IsStandaloneCentral, Some(true))
+            .unwrap();
+        key_values
+            .set_i32(KeyType::SettingsSyncSiteId, Some(mock_store_a().site_id))
+            .unwrap();
+        for permission in [PermissionType::StoreAccess, PermissionType::ColdChainApi] {
+            UserPermissionRowRepository::new(&connection)
+                .upsert_one(&UserPermissionRow {
+                    id: format!("cold_chain_{permission:?}"),
+                    user_id: mock_user_account_a().id,
+                    store_id: Some(mock_store_a().id),
+                    permission,
+                    context_id: None,
+                })
+                .unwrap();
+        }
+        UserAccountRowRepository::new(&connection)
+            .upsert_one(&repository::UserAccountRow {
+                hashed_password: UserAccountService::hash_password("right password").unwrap(),
+                ..mock_user_account_a()
+            })
+            .unwrap();
+        let service_provider = ServiceProvider::new(connection_manager);
+        assert!(
+            service_provider
+                .settings
+                .sync_settings(&service_provider.basic_context().unwrap())
+                .unwrap()
+                .is_none()
+        );
+
+        let app = test::init_service(
+            App::new()
+                .app_data(Data::new(service_provider))
+                .app_data(Data::new(AuthData {
+                    session_store: Arc::new(RwLock::new(Default::default())),
+                    cookie_suffix: "8000".to_string(),
+                    no_ssl: true,
+                    debug_no_access_control: false,
+                }))
+                .configure(config_cold_chain),
+        )
+        .await;
+        let login = |password: &str| {
+            test::TestRequest::post()
+                .uri("/coldchain/v1/login")
+                .set_json(serde_json::json!({
+                    "username": mock_user_account_a().username,
+                    "password": password,
+                }))
+                .to_request()
+        };
+
+        let response = test::call_service(&app, login("wrong password")).await;
+        assert_eq!(response.status(), StatusCode::UNAUTHORIZED);
+
+        let response = test::call_service(&app, login("right password")).await;
+        assert_eq!(response.status(), StatusCode::OK);
+        let token = response
+            .response()
+            .cookies()
+            .find(|cookie| cookie.name() == "coldchain")
+            .expect("signing in sets the cold chain cookie")
+            .value()
+            .to_string();
+        // The session works for the rest of the API
+        let put_sensors = test::TestRequest::put()
+            .uri("/coldchain/v1/sensor")
+            .insert_header(("Cookie", format!("coldchain={token}")))
+            .set_json(serde_json::json!([]))
+            .to_request();
+        assert_eq!(
+            test::call_service(&app, put_sensors).await.status(),
+            StatusCode::OK
+        );
+    }
+
     // A log or breach naming another store's sensor or breach is refused as the caller's
     // mistake (400), not a server failure (500)
     #[actix_web::test]

@@ -7,10 +7,11 @@ use http2::header::SET_COOKIE;
 use service::{
     auth_data::AuthData,
     login::{
-        LoginError, LoginFailure, LoginInput, LoginService, LoginSuccess, MIN_ERR_RESPONSE_TIME_SEC,
+        CentralServerUrlError, LoginError, LoginFailure, LoginInput, LoginService, LoginSuccess,
+        MIN_ERR_RESPONSE_TIME_SEC,
     },
     session_store::SESSION_LIFETIME,
-    sync::{CentralServerConfig, maintenance_mode::is_locked_out},
+    sync::maintenance_mode::is_locked_out,
 };
 
 use super::me::user_on_this_site;
@@ -135,17 +136,17 @@ pub async fn login(ctx: &Context<'_>, username: &str, password: &str) -> Result<
     let service_context = service_provider.basic_context()?;
     let auth_data = ctx.get_auth_data();
 
-    let central_server_url = if CentralServerConfig::is_standalone_central() {
-        String::new()
-    } else {
-        service_provider
-            .settings
-            .sync_settings(&service_context)?
-            .ok_or(StandardGraphqlError::InternalError(
-                "Sync settings not available".to_string(),
-            ))?
-            .url
-    };
+    let central_server_url =
+        match LoginService::central_server_url(service_provider, &service_context) {
+            Ok(url) => url,
+            Err(CentralServerUrlError::NoSyncSettings) => {
+                return Err(StandardGraphqlError::InternalError(
+                    "Sync settings not available".to_string(),
+                )
+                .into());
+            }
+            Err(CentralServerUrlError::DatabaseError(error)) => return Err(error.into()),
+        };
 
     let success = match LoginService::login(
         service_provider,
