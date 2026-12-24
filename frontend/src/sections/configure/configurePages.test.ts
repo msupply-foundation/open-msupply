@@ -177,6 +177,27 @@ describe('who sees which page', () => {
         }
   });
 
+  it('offers Sync message to a server admin on any central server, nowhere else (OMS-REG-MNG-05.1, .30, .31)', () => {
+    const syncMessage = page('sync-message');
+    expect(syncMessage.group).toBe('all-stores');
+    for (const central of [false, true])
+      for (const standalone of [false, true])
+        for (const serverAdmin of [false, true]) {
+          state.central = central;
+          state.standalone = standalone;
+          state.permissions = new Set(serverAdmin ? ['SERVER_ADMIN'] : []);
+          const allowed = central && serverAdmin;
+          const where = JSON.stringify({ central, standalone, serverAdmin });
+          expect(offered().includes('sync-message'), where).toBe(allowed);
+          // Blocked, not denied: its address goes to the first page offered,
+          // which is Preferences for everyone.
+          expect(pageAccess(syncMessage).kind, where).toBe(
+            allowed ? 'ok' : 'blocked'
+          );
+          expect(offered()[0], where).toBe('preferences');
+        }
+  });
+
   it('offers Help documents to a server admin on any central server, nowhere else (OMS-REG-HLP-01.28, .38, .39)', () => {
     const helpDocuments = page('help-documents');
     expect(helpDocuments.group).toBe('master-data');
@@ -419,6 +440,8 @@ describe('old addresses', () => {
     // OMS-REG-HLP-01.40
     expect(target('manage/help-documents')).toBe('help-documents');
     expect(target('manage/reports')).toBe('reports');
+    // OMS-REG-MNG-05.32
+    expect(target('manage/sync-message')).toBe('sync-message');
     expect(target('manage/sites')).toBe('sites');
     expect(target('programs/immunisations')).toBe('immunisations');
   });
