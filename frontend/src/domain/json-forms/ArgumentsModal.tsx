@@ -40,6 +40,8 @@ import {
 import { NameSearch } from '../name/NameSearch';
 import { fetchNameById, type NameOption } from '../name/nameResource';
 import { ItemSearch } from '../item/ItemSearch';
+import { StoreMultiSearch } from '../store/StoreMultiSearch';
+import { fetchStoresByIds, type StoreOption } from '../store/storeResource';
 import { fetchItemById, type ItemOption } from '../item/itemResource';
 import {
   reasonOptionsResource,
@@ -60,6 +62,8 @@ import {
   parseArgumentSchema,
   periodSearchWrites,
   seedDefaults,
+  storeListIds,
+  storeListValue,
   type ParsedField,
   type ReportArgs,
 } from './schema';
@@ -87,6 +91,7 @@ type RequirableField = Extract<
       | 'program'
       | 'programSearch'
       | 'nameSearch'
+      | 'storeList'
       | 'itemSearch'
       | 'reasonOption'
       | 'periodSearch';
@@ -100,6 +105,7 @@ const isRequirable = (field: ParsedField): field is RequirableField =>
   field.kind === 'program' ||
   field.kind === 'programSearch' ||
   field.kind === 'nameSearch' ||
+  field.kind === 'storeList' ||
   field.kind === 'itemSearch' ||
   field.kind === 'reasonOption' ||
   field.kind === 'periodSearch';
@@ -271,6 +277,15 @@ export const ArgumentsModal = (props: ArgumentsModalProps) => {
   const [pickedItems, setPickedItems] = createStore<
     Record<string, ItemOption | undefined>
   >({});
+  // The store-list pickers' picked stores, in pick order. The argument value is
+  // written from this list on every add or remove (storeListValue).
+  const [pickedStores, setPickedStores] = createStore<
+    Record<string, StoreOption[]>
+  >({});
+  const setStoreList = (key: string, stores: StoreOption[]): void => {
+    setPickedStores(key, stores);
+    setValues(key, storeListValue(stores.map(store => store.id)));
+  };
 
   // Local form state as a store, updated field-by-field in place. Seeded fresh
   // each time the modal opens (an interaction never reseeds): from the URL
@@ -295,6 +310,7 @@ export const ArgumentsModal = (props: ArgumentsModalProps) => {
         // — resolve each to its object so the picker shows the selection.
         setPickedNames(reconcile({}));
         setPickedItems(reconcile({}));
+        setPickedStores(reconcile({}));
         const storeId = currentStoreId();
         if (!storeId) return;
         for (const field of fields()) {
@@ -307,6 +323,17 @@ export const ArgumentsModal = (props: ArgumentsModalProps) => {
           } else if (field.kind === 'itemSearch') {
             void fetchItemById(storeId, value).then(item => {
               if (item) setPickedItems(field.key, item);
+            });
+          } else if (field.kind === 'storeList') {
+            const ids = storeListIds(value);
+            void fetchStoresByIds(ids).then(stores => {
+              // Kept in the saved order; a store the server no longer holds is
+              // dropped from the list (and from the value at the next edit).
+              const byId = new Map(stores.map(store => [store.id, store]));
+              setPickedStores(
+                field.key,
+                ids.flatMap(id => byId.get(id) ?? [])
+              );
             });
           }
         }
@@ -734,6 +761,25 @@ export const ArgumentsModal = (props: ArgumentsModalProps) => {
                       setPickedNames(nameField.key, name ?? undefined);
                       setValues(nameField.key, name?.id ?? undefined);
                     }}
+                  />
+                )}
+              </Match>
+              <Match
+                when={field.kind === 'storeList' ? field : undefined}
+                keyed
+              >
+                {storeField => (
+                  /*
+                   * OMS-REG-RPT-10.49/.50: every store on the server, each
+                   * pick a removable tag.
+                   */
+                  <StoreMultiSearch
+                    label={storeField.label}
+                    inputTestId="report-store-search-input"
+                    selected={pickedStores[storeField.key] ?? []}
+                    required={storeField.required}
+                    error={requiredError(storeField)}
+                    onChange={stores => setStoreList(storeField.key, stores)}
                   />
                 )}
               </Match>

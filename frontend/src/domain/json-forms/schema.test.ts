@@ -12,6 +12,8 @@ import {
   periodSearchWrites,
   scheduleCascadeWrites,
   seedDefaults,
+  storeListIds,
+  storeListValue,
   type ParsedField,
 } from './schema';
 
@@ -1336,5 +1338,80 @@ describe('read-only marking — both wire homes (OMS-REG-RPT-10.11)', () => {
 
   it('leaves unmarked fields editable', () => {
     expect(byKey(fields, 'editable')).toMatchObject({ readOnly: false });
+  });
+});
+
+describe('store list (OMS-REG-RPT-10.49, .50)', () => {
+  it('maps MultiStoreSearch to the store-list picker, keeping required', () => {
+    const parsed = parseArgumentSchema({
+      jsonSchema: {
+        properties: { storeIds: { type: 'string' } },
+        required: ['storeIds'],
+      },
+      uiSchema: {
+        elements: [
+          {
+            type: 'MultiStoreSearch',
+            scope: '#/properties/storeIds',
+            label: 'Stores',
+          },
+        ],
+      },
+    });
+    expect(parsed).toEqual([
+      {
+        kind: 'storeList',
+        key: 'storeIds',
+        label: 'Stores',
+        nullable: false,
+        required: true,
+      },
+    ]);
+  });
+
+  it('writes the picked ids as one JSON list in text, in pick order', () => {
+    expect(storeListValue(['store-b', 'store-a'])).toBe(
+      '["store-b","store-a"]'
+    );
+  });
+
+  it('writes no value once every store is removed', () => {
+    expect(storeListValue([])).toBeUndefined();
+  });
+
+  it('reads a written value back to the same ids', () => {
+    expect(storeListIds(storeListValue(['store-b', 'store-a']))).toEqual([
+      'store-b',
+      'store-a',
+    ]);
+  });
+
+  it('reads an absent, garbled or non-list value as no stores', () => {
+    expect(storeListIds(undefined)).toEqual([]);
+    expect(storeListIds('')).toEqual([]);
+    expect(storeListIds('not json')).toEqual([]);
+    expect(storeListIds('{"id":"a"}')).toEqual([]);
+    expect(storeListIds('["a", 1]')).toEqual([]);
+  });
+
+  it('submits the list as its text, and omits the key with no store', () => {
+    const fields = parseArgumentSchema({
+      jsonSchema: { properties: { storeIds: { type: 'string' } } },
+      uiSchema: {
+        elements: [
+          {
+            type: 'MultiStoreSearch',
+            scope: '#/properties/storeIds',
+            label: 'Stores',
+          },
+        ],
+      },
+    });
+    expect(
+      cleanArguments(fields, { storeIds: storeListValue(['a', 'b']) })
+    ).toEqual({ storeIds: '["a","b"]' });
+    expect(cleanArguments(fields, { storeIds: storeListValue([]) })).toEqual(
+      {}
+    );
   });
 });

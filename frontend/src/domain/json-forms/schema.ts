@@ -220,6 +220,18 @@ export type ParsedField =
       role: 'customer' | 'supplier';
     }
   /**
+   * The store-list picker (OMS-REG-RPT-10.49/.50): every store on the server,
+   * each pick added to a list. The value is the picked ids as JSON text
+   * (`storeListValue`), as a report's SQL parameters take only scalars.
+   */
+  | {
+      kind: 'storeList';
+      key: string;
+      label: string;
+      nullable: boolean;
+      required: boolean;
+    }
+  /**
    * The stock-item picker (OMS-REG-RPT-10.28): a pick writes the scoped key =
    * the item's id PLUS the hard-coded sibling `itemName` — shipped schemas
    * declare `itemName` with no control; templates print the side-written name
@@ -589,6 +601,15 @@ export const parseArgumentSchema = (raw: {
         }
         break;
       }
+      case 'MultiStoreSearch':
+        fields.push({
+          kind: 'storeList',
+          key,
+          label,
+          nullable,
+          required: isRequired,
+        });
+        break;
       case 'ItemSearch':
         fields.push({
           kind: 'itemSearch',
@@ -897,6 +918,28 @@ export const scheduleCascadeWrites = {
         }
       : { periodId: undefined, after: undefined, before: undefined },
 };
+
+/**
+ * A store-list value → its store ids (OMS-REG-RPT-10.50). The value is a JSON
+ * array of ids written as text; anything else (absent, garbled, a non-string
+ * entry) reads as no stores rather than throwing.
+ */
+export const storeListIds = (value: unknown): string[] => {
+  if (typeof value !== 'string' || value === '') return [];
+  try {
+    const parsed: unknown = JSON.parse(value);
+    return Array.isArray(parsed) &&
+      parsed.every((id): id is string => typeof id === 'string')
+      ? parsed
+      : [];
+  } catch {
+    return [];
+  }
+};
+
+/** Store ids → the store-list value; no ids is no value (key absent). */
+export const storeListValue = (ids: readonly string[]): string | undefined =>
+  ids.length > 0 ? JSON.stringify(ids) : undefined;
 
 /**
  * The submit transform (OMS-REG-RPT-10.15): strip empty values — absent and ''
