@@ -399,6 +399,8 @@ export const CONFIGURE_PAGES: ConfigurePage[] = [
     group: 'access',
     labelKey: 'sites',
     gates: ['centralAdmin'],
+    // What the server asks for to read or change a site.
+    permission: 'EDIT_CENTRAL_DATA',
     redirects: [{ from: 'manage/sites' }],
   },
 ];

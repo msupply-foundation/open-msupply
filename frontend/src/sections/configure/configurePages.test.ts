@@ -148,9 +148,10 @@ describe('who sees which page', () => {
         'reports',
         'sync-message',
         'help-documents',
-        'sites',
       ])
     );
+    // Sites also needs the server's own permission for it: see below.
+    expect(offered()).not.toContain('sites');
     expect(offered()).not.toContain('import-export');
     state.standalone = true;
     expect(offered()).toContain('import-export');
@@ -196,6 +197,39 @@ describe('who sees which page', () => {
           );
           expect(offered()[0], where).toBe('preferences');
         }
+  });
+
+  it('offers Sites on any central server to a server admin who may edit central data, nowhere else (OMS-FUN-SYC-002.14, .45, .46, .48)', () => {
+    const sites = page('sites');
+    expect(sites.group).toBe('access');
+    for (const central of [false, true])
+      for (const standalone of [false, true])
+        for (const serverAdmin of [false, true])
+          for (const editCentralData of [false, true]) {
+            state.central = central;
+            state.standalone = standalone;
+            state.permissions = new Set([
+              ...(editCentralData ? ['EDIT_CENTRAL_DATA'] : []),
+              ...(serverAdmin ? ['SERVER_ADMIN'] : []),
+            ]);
+            const centralAdmin = central && serverAdmin;
+            const where = JSON.stringify({
+              central,
+              standalone,
+              serverAdmin,
+              editCentralData,
+            });
+            expect(offered().includes('sites'), where).toBe(
+              centralAdmin && editCentralData
+            );
+            // Blocked goes to the first page offered, which is Preferences for
+            // everyone; denied keeps the address and shows the no-permission
+            // notice.
+            expect(pageAccess(sites).kind, where).toBe(
+              !centralAdmin ? 'blocked' : editCentralData ? 'ok' : 'denied'
+            );
+            expect(offered()[0], where).toBe('preferences');
+          }
   });
 
   it('offers Help documents to a server admin on any central server, nowhere else (OMS-REG-HLP-01.28, .38, .39)', () => {
@@ -442,6 +476,7 @@ describe('old addresses', () => {
     expect(target('manage/reports')).toBe('reports');
     // OMS-REG-MNG-05.32
     expect(target('manage/sync-message')).toBe('sync-message');
+    // OMS-FUN-SYC-002.47
     expect(target('manage/sites')).toBe('sites');
     expect(target('programs/immunisations')).toBe('immunisations');
   });
