@@ -3,6 +3,7 @@ import { Select } from '../ui/elements/selectors/Select';
 import { FieldRow } from '../ui/elements/inputs/FieldRow';
 import { Combobox } from '../ui/elements/selectors/Combobox';
 import { AsyncCombobox } from '../ui/elements/selectors/AsyncCombobox';
+import { AsyncMultiSelect } from '../ui/elements/selectors/AsyncMultiSelect';
 import type { Page } from '../ui/utils/createPaginatedSearch';
 import { MultiSelect } from '../ui/elements/selectors/MultiSelect';
 import { PickerField } from '../ui/elements/selectors/PickerField';
@@ -412,6 +413,11 @@ export const SelectorsShowcase = () => {
     ITEMS[ITEMS.length - 1]
   );
   const [multi, setMulti] = createSignal<DemoItem[]>([ITEMS[0], ITEMS[2]]);
+  // Seeded with the LAST item (not on the first page) to show its tag keeping
+  // its label before its page is loaded.
+  const [asyncMulti, setAsyncMulti] = createSignal<DemoItem[]>([
+    ITEMS[ITEMS.length - 1],
+  ]);
   // Selector-in-a-dialog demo: the pickers must portal INTO the dialog (not
   // behind it).
   const [dialogOpen, setDialogOpen] = createSignal(false);
@@ -787,6 +793,29 @@ export const SelectorsShowcase = () => {
             renderItem={renderItem}
             placeholder="Search to add items…"
             helperText={`${multi().length} selected`}
+          />
+        </DashboardCard>
+
+        <DashboardCard title="Async multi-select — AsyncMultiSelect (server-paginated)">
+          <Lead>
+            MultiSelect over a <strong>server-fed</strong> list, as
+            AsyncCombobox is to Combobox: typing refetches, scrolling near the
+            bottom loads the next page, and every picked item keeps its tag
+            whatever page is showing. For a set too long to pass whole — the
+            report form's store list (<code>StoreMultiSearch</code>). Same mock
+            fetcher as above (page size {ASYNC_PAGE_SIZE}); starts with the last
+            item picked.
+          </Lead>
+          <AsyncMultiSelect<DemoItem>
+            label="Items (async)"
+            fetchPage={mockFetchPage}
+            itemToString={item => item.name}
+            itemToValue={item => item.code}
+            renderItem={renderItem}
+            selectedItems={asyncMulti()}
+            onChange={setAsyncMulti}
+            placeholder="Search by item code or name…"
+            helperText={`${asyncMulti().length} selected`}
           />
         </DashboardCard>
 

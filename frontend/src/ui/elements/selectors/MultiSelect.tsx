@@ -8,6 +8,8 @@ import {
   CloseIcon,
 } from '../../icons';
 import { usePortalMount } from '../../utils/portalMount';
+import { isNearScrollEnd } from '../../utils/createPaginatedSearch';
+import { serverModeOptions } from './multiSelectLogic';
 import { HighlightFirstMatch } from './HighlightFirstMatch';
 import { keepPopupOpenOnInsideContent } from './dismissInsideGuard';
 import styles from './MultiSelect.module.css';
@@ -81,6 +83,22 @@ export interface MultiSelectProps<T> {
    */
   required?: boolean;
   class?: string;
+  /**
+   * Passing this switches to SERVER mode, as <Combobox>: the caller filters by
+   * refetching `items` for the typed text, so the local filter is off. Picked
+   * items not on the current page stay in Kobalte's collection so their tags
+   * keep a label, kept out of the listbox (see serverModeOptions).
+   * AsyncMultiSelect is the caller that wires this up.
+   */
+  onInputChange?: (value: string) => void;
+  /** Called when the listbox opens or closes. */
+  onOpenChange?: (open: boolean) => void;
+  /** Server mode: scrolled near the end of the list — load the next page. */
+  onReachEnd?: () => void;
+  /** Server mode: a fetch with nothing yet to show — a Loading row. */
+  loading?: boolean;
+  /** Server mode: the next page is in flight — a Loading row under the list. */
+  loadingMore?: boolean;
 }
 
 /*
@@ -113,8 +131,18 @@ export const MultiSelect = <T,>(props: MultiSelectProps<T>) => {
       .toLocaleLowerCase()
       .includes(input.toLocaleLowerCase());
 
+  const serverMode = () => props.onInputChange !== undefined;
+  const keyOf = (item: T) => (props.itemToValue ?? props.itemToString)(item);
+  const server = createMemo(() =>
+    serverModeOptions(props.items, props.selectedItems, keyOf)
+  );
+
+  // Server mode: the caller already filtered, so "no matches" is an empty
+  // page once loading settles.
   const noMatches = createMemo(() =>
-    props.items.every(item => !matches(item, inputValue()))
+    serverMode()
+      ? !props.loading && props.items.length === 0
+      : props.items.every(item => !matches(item, inputValue()))
   );
 
   // Two reasons the listbox can be empty, and they must not read alike. A
@@ -124,7 +152,7 @@ export const MultiSelect = <T,>(props: MultiSelectProps<T>) => {
   // vacuously true on an empty array, so one status row covers both — only the
   // copy differs.
   const emptyMessage = () =>
-    props.items.length === 0
+    props.items.length === 0 && !serverMode()
       ? t('label.no-options')
       : t('control.search.no-results-label');
 
@@ -148,15 +176,23 @@ export const MultiSelect = <T,>(props: MultiSelectProps<T>) => {
       class={props.class ? `${styles.field} ${props.class}` : styles.field}
       data-width={props.width ?? 'full'}
       data-size={props.size ?? 'default'}
-      options={props.items}
+      options={serverMode() ? server().options : props.items}
       optionValue={item => (props.itemToValue ?? props.itemToString)(item as T)}
       optionTextValue={item => props.itemToString(item as T)}
       optionLabel={item => props.itemToString(item as T)}
-      defaultFilter={(item, input) => matches(item as T, input)}
+      defaultFilter={
+        serverMode()
+          ? item => !server().hidden.has(keyOf(item as T))
+          : (item, input) => matches(item as T, input)
+      }
       value={props.selectedItems}
       onChange={items => props.onChange(items)}
       disabled={props.disabled}
-      onInputChange={setInputValue}
+      onInputChange={value => {
+        setInputValue(value);
+        props.onInputChange?.(value);
+      }}
+      onOpenChange={open => props.onOpenChange?.(open)}
       allowsEmptyCollection
       // Open the listbox as soon as the field is focused/clicked, as <Combobox>
       // does. Kobalte's DEFAULT is triggerMode="input" — the popup opens only
@@ -279,10 +315,27 @@ export const MultiSelect = <T,>(props: MultiSelectProps<T>) => {
           // dismissInsideGuard).
           onInteractOutside={keepPopupOpenOnInsideContent(() => contentEl)}
         >
+          <Show when={props.loading}>
+            <div class={styles.status}>{t('loading')}</div>
+          </Show>
           <Show when={noMatches()}>
             <div class={styles.status}>{emptyMessage()}</div>
           </Show>
-          <KCombobox.Listbox class={styles.listbox} data-scroll-rail="" />
+          <KCombobox.Listbox
+            class={styles.listbox}
+            data-scroll-rail=""
+            onScroll={
+              serverMode()
+                ? event => {
+                    if (isNearScrollEnd(event.currentTarget as HTMLElement))
+                      props.onReachEnd?.();
+                  }
+                : undefined
+            }
+          />
+          <Show when={props.loadingMore}>
+            <div class={styles.status}>{t('loading')}</div>
+          </Show>
         </KCombobox.Content>
       </KCombobox.Portal>
     </KCombobox.Root>
