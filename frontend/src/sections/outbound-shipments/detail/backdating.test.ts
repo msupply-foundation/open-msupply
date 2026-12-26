@@ -4,6 +4,8 @@ import {
   backdateWarnings,
   backdatedDatetimeFor,
   backdatingGate,
+  isPickDayInPast,
+  pickedDayFor,
   withinBackdateBounds,
 } from './backdating';
 import { dateToCalendarDate } from '../../../intl/calendarDate';
@@ -144,5 +146,45 @@ describe('backdateWarnings (OMS-REG-DIST-04.24/.27)', () => {
     expect(
       backdateWarnings({ hasLines: false, stocktakeConflict: false })
     ).toEqual([]);
+  });
+});
+
+describe('pickedDayFor (#12702 notice)', () => {
+  it('prefers the backdated day when one is set', () => {
+    expect(
+      pickedDayFor({
+        backdatedDatetime: '2026-07-15T23:59:59.000Z',
+        pickedDatetime: '2026-07-20T10:00:00.000Z',
+      })
+    ).toBe('2026-07-15');
+  });
+
+  it('falls back to the picked day', () => {
+    expect(
+      pickedDayFor({
+        backdatedDatetime: null,
+        pickedDatetime: '2026-07-20T10:00:00.000Z',
+      })
+    ).toBe('2026-07-20');
+  });
+
+  it('is undefined when neither a backdate nor a pick is recorded (NEW)', () => {
+    expect(pickedDayFor({ backdatedDatetime: null, pickedDatetime: null })).toBe(
+      undefined
+    );
+  });
+});
+
+describe('isPickDayInPast (#12702 notice)', () => {
+  it('is true for a day before today (YYYY-MM-DD compares lexicographically)', () => {
+    expect(isPickDayInPast('2026-07-15', '2026-07-22')).toBe(true);
+  });
+
+  it('is false for today', () => {
+    expect(isPickDayInPast('2026-07-22', '2026-07-22')).toBe(false);
+  });
+
+  it('is false for a future day', () => {
+    expect(isPickDayInPast('2026-07-23', '2026-07-22')).toBe(false);
   });
 });

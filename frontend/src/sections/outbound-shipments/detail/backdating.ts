@@ -96,3 +96,22 @@ export const backdateWarnings = (opts: {
     keys.push('messages.stocktake-after-backdate-warning');
   return keys;
 };
+
+// The day the shipment's quantities are "as of": the backdated day when one is
+// set, else the picked day (unset while NEW). Undefined when neither is
+// recorded — the quantities then read as current and there is nothing to
+// explain (#12702).
+export const pickedDayFor = (node: {
+  backdatedDatetime?: string | null;
+  pickedDatetime?: string | null;
+}): string | undefined => {
+  const source = node.backdatedDatetime ?? node.pickedDatetime;
+  return source ? dateToCalendarDate(new Date(source)) : undefined;
+};
+
+// #12702: a pick day before today means the item list shows what was in stock
+// on that day, not the current shelf — the list reads backdated. Local days,
+// compared as YYYY-MM-DD strings (lexicographic is exact — see
+// withinBackdateBounds).
+export const isPickDayInPast = (day: string, today: string): boolean =>
+  day < today;

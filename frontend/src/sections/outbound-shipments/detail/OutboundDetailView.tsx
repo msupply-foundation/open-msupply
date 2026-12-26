@@ -76,6 +76,8 @@ import {
   type OutboundLinesVariables,
 } from './outboundDetail.generated';
 import { saveShipmentFields, type OutboundNode } from './outboundUpdate';
+import { isPickDayInPast, pickedDayFor } from './backdating';
+import { dateToCalendarDate } from '../../../intl/calendarDate';
 import type { OutboundEditFields } from './outboundEdit';
 import type { OutboundLineFilter } from './outboundLineFilter';
 import { createNextItemWalk } from './nextItemWalk';
@@ -487,6 +489,18 @@ const OutboundDetailView: Component = () => {
     hasPermission('CUSTOMER_RETURN_MUTATE')
       ? undefined
       : t('messages.edit-customer-returns-not-allowed');
+
+  // #12702: a shipment whose picked (or backdated) day is before today reads
+  // the stock OF THAT DAY — a colleague adding lines would otherwise take the
+  // list for the current shelf. The day is named in a notice above the list.
+  const backdatedPickDay = () => {
+    const current = node();
+    if (!current) return undefined;
+    const day = pickedDayFor(current);
+    return day && isPickDayInPast(day, dateToCalendarDate(new Date()))
+      ? day
+      : undefined;
+  };
 
   // The Activity the originating requisition asked each item be supplied FOR
   // (issue 595), by item id. Its OWN read, keyed on the requisition: a shipment
@@ -1367,6 +1381,15 @@ const OutboundDetailView: Component = () => {
               }
             >
               <TabPanel value="details">
+                <Show when={backdatedPickDay()}>
+                  {day => (
+                    <Alert severity="warning" testId="backdated-pick-notice">
+                      {t('messages.picked-date-in-past-notice', {
+                        date: day(),
+                      })}
+                    </Alert>
+                  )}
+                </Show>
                 <DataTable
                   columns={columns()}
                   rows={rows()}
