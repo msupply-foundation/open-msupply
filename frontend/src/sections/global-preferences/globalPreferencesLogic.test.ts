@@ -40,6 +40,7 @@ const CATALOGUE: GlobalPreference[] = [
   pref('expiredStockPreventIssue', 'BOOLEAN'),
   pref('expiredStockIssueThreshold', 'INTEGER', 0),
   pref('itemMarginOverridesSupplierMargin', 'BOOLEAN'),
+  pref('transferStockToInternalCustomersAtCostPrice', 'BOOLEAN'),
   pref('isGaps', 'BOOLEAN'),
   pref('displayPopulationBasedForecasting', 'BOOLEAN'),
   pref('backdating', 'BACKDATING_DATA', {
@@ -47,6 +48,7 @@ const CATALOGUE: GlobalPreference[] = [
     inventoryAdjustmentsEnabled: false,
     maxDays: 0,
   }),
+  pref('globalLogo', 'IMAGE', ''),
   pref('decimalPlacesForNumbers', 'INTEGER', 2),
   pref('dispensingScreen', 'DISPENSING_SCREEN', 'STANDARD'),
   pref('useUnnamedPatient', 'BOOLEAN'),
@@ -76,7 +78,7 @@ const GROUP_LABELS = {
 const groupLabelOf = (group: { labelKey: keyof typeof GROUP_LABELS }) =>
   GROUP_LABELS[group.labelKey];
 
-describe('the preferences offered', () => {
+describe('the preferences offered (OMS-REG-GPREF-01.43)', () => {
   it('leaves only population-based forecasting out of an independent central', () => {
     expect(offeredPreferences(CATALOGUE, true)).toEqual(
       CATALOGUE.filter(p => p.key !== 'displayPopulationBasedForecasting')
@@ -100,8 +102,10 @@ describe('grouping (OMS-REG-GPREF-01.2)', () => {
       'syncRecordsDisplayThreshold',
       'warningForExcessRequest',
       'itemMarginOverridesSupplierMargin',
+      'transferStockToInternalCustomersAtCostPrice',
       'isGaps',
       'displayPopulationBasedForecasting',
+      'globalLogo',
       'decimalPlacesForNumbers',
     ]);
     // Groups ordered by their FIRST member's catalogue position — Procurement
@@ -155,7 +159,7 @@ describe('filter (OMS-REG-GPREF-01.4/.5/.6)', () => {
     expect(none.groups).toEqual([]);
 
     const all = filterCatalogue(grouped, labelOf, groupLabelOf, '');
-    expect(all.ungrouped).toHaveLength(11);
+    expect(all.ungrouped).toHaveLength(13);
     expect(all.groups).toHaveLength(5);
   });
 });

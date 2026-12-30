@@ -34,12 +34,7 @@ import { FieldRow } from '../../ui/elements/inputs/FieldRow';
 import { Stack } from '../../ui/layout/Stack/Stack';
 import { HStack } from '../../ui/layout/Stack/HStack';
 import { Text } from '../../ui/elements/typography/Text';
-import {
-  CopyIcon,
-  TrashIcon,
-  ExportIcon,
-  ImportIcon,
-} from '../../ui/icons';
+import { CopyIcon, TrashIcon, ExportIcon, ImportIcon } from '../../ui/icons';
 import {
   LegacyCustomTranslations,
   UpsertGlobalPreferences,
@@ -523,7 +518,10 @@ export const CustomTranslationsModal = (props: {
               })}
             </Alert>
           </Show>
-          <Alert severity={isLegacy() ? 'warning' : 'info'}>
+          <Alert
+            severity={isLegacy() ? 'warning' : 'info'}
+            testId="custom-translations-banner"
+          >
             {isLegacy()
               ? t('messages.custom-translations-legacy-banner')
               : t('messages.custom-translations-editing-language', {
@@ -803,6 +801,7 @@ const ImportDialog = (props: {
           accept=".json,application/json"
           multiple={false}
           onFiles={files => setFile(files[0])}
+          inputTestId="custom-translations-import-file-input"
         />
         <Show when={file()}>
           {chosen => <Text variant="bodySmall">{chosen().name}</Text>}
