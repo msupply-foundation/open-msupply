@@ -232,7 +232,11 @@ export const SyncSection = (props: {
             testId="sync-settings-pause"
           />
           <Show when={pauseError()}>
-            {message => <Alert severity="error">{message()}</Alert>}
+            {message => (
+              <Alert severity="error" testId="sync-settings-pause-error">
+                {message()}
+              </Alert>
+            )}
           </Show>
         </Show>
         {/* The pauses sit together: this server's own sync above, then the
@@ -312,11 +316,13 @@ export const SyncSection = (props: {
             </div>
           </Show>
           <Show when={saved()}>
-            <Alert severity="success">{t('success.sync-settings')}</Alert>
+            <Alert severity="success" testId="sync-settings-outcome">
+              {t('success.sync-settings')}
+            </Alert>
           </Show>
           <Show when={saveError()}>
             {error => (
-              <Alert severity="error">
+              <Alert severity="error" testId="sync-settings-outcome">
                 <div>{error().message}</div>
                 <Show when={error().detail}>
                   {detail => <ErrorDetails detail={detail()} />}

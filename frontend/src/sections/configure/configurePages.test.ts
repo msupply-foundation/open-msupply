@@ -401,6 +401,15 @@ describe('on each kind of server', () => {
       expect(pageAccess(page('backups-support')).kind).toBe('ok');
     });
 
+    it('offers Sync to a Server Admin only, under This server, and says no permission to anyone else (OMS-REG-SET-02.11)', () => {
+      expect(page('sync').group).toBe('this-server');
+      expect(offered()).not.toContain('sync');
+      expect(pageAccess(page('sync')).kind).toBe('denied');
+      state.permissions = new Set(['SERVER_ADMIN']);
+      expect(offered()).toContain('sync');
+      expect(pageAccess(page('sync')).kind).toBe('ok');
+    });
+
     it('offers Devices to every user, under You and your device (OMS-REG-SET-05.85)', () => {
       for (const permissions of [[], ['SERVER_ADMIN']]) {
         state.permissions = new Set(permissions);

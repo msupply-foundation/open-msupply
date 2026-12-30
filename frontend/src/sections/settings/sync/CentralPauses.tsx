@@ -85,10 +85,14 @@ const CentralPauseSwitch = (
       {/* The saved state, not the in-flight flip: the warning appears only
           once the pause is actually on. */}
       <Show when={stored() && !props.disabled}>
-        <Alert severity="warning">{t(props.pausedMessage)}</Alert>
+        <Alert severity="warning" testId={`${props.testId}-on`}>
+          {t(props.pausedMessage)}
+        </Alert>
       </Show>
       <Show when={failed()}>
-        <Alert severity="error">{t(props.error)}</Alert>
+        <Alert severity="error" testId={`${props.testId}-error`}>
+          {t(props.error)}
+        </Alert>
       </Show>
     </Stack>
   );
