@@ -253,6 +253,31 @@ describe('who sees which page', () => {
         }
   });
 
+  it('offers Import and export to a server admin on a standalone central server, nowhere else (OMS-REG-CDIO-01.52, .251, .253)', () => {
+    const importExport = page('import-export');
+    expect(importExport.group).toBe('master-data');
+    for (const central of [false, true])
+      for (const standalone of [false, true])
+        for (const serverAdmin of [false, true]) {
+          state.central = central;
+          state.standalone = standalone;
+          // Held throughout: the server asks for it, the page doesn't.
+          state.permissions = new Set([
+            'EDIT_CENTRAL_DATA',
+            ...(serverAdmin ? ['SERVER_ADMIN'] : []),
+          ]);
+          const allowed = central && standalone && serverAdmin;
+          const where = JSON.stringify({ central, standalone, serverAdmin });
+          expect(offered().includes('import-export'), where).toBe(allowed);
+          // Blocked, not denied: its address goes to the first page offered,
+          // which is Preferences for everyone.
+          expect(pageAccess(importExport).kind, where).toBe(
+            allowed ? 'ok' : 'blocked'
+          );
+          expect(offered()[0], where).toBe('preferences');
+        }
+  });
+
   it('offers the central-record pages only on a standalone central server, with EDIT_CENTRAL_DATA', () => {
     state.central = true;
     state.permissions = new Set(['EDIT_CENTRAL_DATA', 'SERVER_ADMIN']);
@@ -544,6 +569,7 @@ describe('old addresses', () => {
     expect(target('manage/campaigns')).toBe('activities');
     // OMS-REG-CCE-04.45
     expect(target('manage/equipment')).toBe('equipment');
+    // OMS-REG-CDIO-01.252
     expect(target('manage/central-data')).toBe('import-export');
     // OMS-REG-MNG-07.86
     expect(target('manage/plugins')).toBe('plugins');

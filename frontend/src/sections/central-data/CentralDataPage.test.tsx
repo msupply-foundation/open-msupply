@@ -6,10 +6,10 @@ import {
 } from './centralData.generated';
 
 /*
- * The page's wiring (spec/central-data/ui-surface.md § S1). No e2e suite
- * reaches it: the e2e stack isn't a standalone central. Library components
+ * The page's wiring (spec/central-data/ui-surface.md § S1). Library components
  * are stand-ins that record their props; ImportCard, its createImport and
- * centralDataLogic are real, so the import is driven through the page.
+ * centralDataLogic are real, so the import is driven through the page. The
+ * screen in a browser is e2e/specs/import-export-regression.spec.ts.
  */
 
 interface UploadZoneProps {

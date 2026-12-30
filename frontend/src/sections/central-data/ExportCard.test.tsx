@@ -8,8 +8,8 @@ import {
 import { emptyFilters } from './centralDataLogic';
 
 /*
- * The export card (spec/central-data/ui-surface.md § export card). No e2e
- * suite reaches it: the e2e stack isn't a standalone central. Components are
+ * The export card (spec/central-data/ui-surface.md § export card), in a
+ * browser in e2e/specs/import-export-regression.spec.ts. Components here are
  * stand-ins that record their props; centralDataLogic is real. The card's
  * rows are native table cells, and these tests run without a DOM, so
  * `template` hands out a stand-in node and `insert` only resolves what it's
