@@ -492,6 +492,19 @@ describe('on each kind of server', () => {
       expect(pageAccess(page('backups-support')).kind).toBe('ok');
     });
 
+    it('offers Reports under All stores to a Server Admin on a central server only, and opens Preferences for anyone else (OMS-REG-MNG-06.40, .41)', () => {
+      expect(page('reports').group).toBe('all-stores');
+      expect(offered()).not.toContain('reports');
+      expect(pageAccess(page('reports')).kind).toBe('blocked');
+      expect(offered()[0]).toBe('preferences');
+      state.permissions = new Set(['SERVER_ADMIN']);
+      expect(offered().includes('reports')).toBe(server.central);
+      expect(pageAccess(page('reports')).kind).toBe(
+        server.central ? 'ok' : 'blocked'
+      );
+      expect(offered()[0]).toBe('preferences');
+    });
+
     it('offers Sync to a Server Admin only, under This server, and says no permission to anyone else (OMS-REG-SET-02.11)', () => {
       expect(page('sync').group).toBe('this-server');
       expect(offered()).not.toContain('sync');
@@ -575,6 +588,7 @@ describe('old addresses', () => {
     expect(target('manage/plugins')).toBe('plugins');
     // OMS-REG-HLP-01.40
     expect(target('manage/help-documents')).toBe('help-documents');
+    // OMS-REG-MNG-06.42
     expect(target('manage/reports')).toBe('reports');
     // OMS-REG-MNG-05.32
     expect(target('manage/sync-message')).toBe('sync-message');
