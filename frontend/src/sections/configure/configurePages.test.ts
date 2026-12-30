@@ -267,6 +267,32 @@ describe('who sees which page', () => {
       expect(offered()).not.toContain(slug);
   });
 
+  it('offers Currencies on a standalone central server to a user who may edit central data, nowhere else (OMS-REG-CURR-01.1–.4)', () => {
+    const currencies = page('currencies');
+    expect(currencies.group).toBe('master-data');
+    for (const central of [false, true])
+      for (const standalone of [false, true])
+        for (const permissions of [
+          [],
+          ['SERVER_ADMIN'],
+          ['EDIT_CENTRAL_DATA'],
+        ]) {
+          state.central = central;
+          state.standalone = standalone;
+          state.permissions = new Set(permissions);
+          const allowed =
+            central && standalone && permissions.includes('EDIT_CENTRAL_DATA');
+          const where = JSON.stringify({ central, standalone, permissions });
+          expect(offered().includes('currencies'), where).toBe(allowed);
+          // Blocked, not denied: its address goes to the first page offered,
+          // which is Preferences for everyone.
+          expect(pageAccess(currencies).kind, where).toBe(
+            allowed ? 'ok' : 'blocked'
+          );
+          expect(offered()[0], where).toBe('preferences');
+        }
+  });
+
   it('offers Users only with EDIT_CENTRAL_DATA AND server admin', () => {
     state.central = true;
     state.standalone = true;
