@@ -42,6 +42,17 @@ describe('configured checks flip Initialise to Re-initialise (SET-05.15/.16)', (
       ])
     ).toBe(false);
   });
+
+  // OMS-REG-SET-05.88
+  it('reports both configured after GAPS, and only forecasting after forecasting', () => {
+    const afterGaps = gapsProperties('en').map(p => p.key);
+    expect(gapsConfigured(afterGaps)).toBe(true);
+    expect(forecastingConfigured(afterGaps)).toBe(true);
+
+    const afterForecasting = forecastingProperties('en').map(p => p.key);
+    expect(gapsConfigured(afterForecasting)).toBe(false);
+    expect(forecastingConfigured(afterForecasting)).toBe(true);
+  });
 });
 
 // OMS-REG-SET-05.16 — re-initialise is the same action: the fixed input sets
@@ -76,7 +87,7 @@ describe('in-use supply levels and duplicate prevention (SET-05.27)', () => {
         JSON.stringify({ [SUPPLY_LEVEL_KEY]: 'Primary ' }),
         JSON.stringify({ [SUPPLY_LEVEL_KEY]: 'Primary' }),
         JSON.stringify({ [SUPPLY_LEVEL_KEY]: 'Service Point' }),
-        JSON.stringify({ other_property: 'x' }),
+        JSON.stringify({ latitude: 'x' }),
         '{}',
       ])
     ).toEqual(['Primary', 'Service Point']);
@@ -90,7 +101,11 @@ describe('in-use supply levels and duplicate prevention (SET-05.27)', () => {
 
   it('ignores malformed or non-string property blobs', () => {
     expect(
-      supplyLevelsInUse(['not json', '42', JSON.stringify({ supply_level: 7 })])
+      supplyLevelsInUse([
+        'not json',
+        '42',
+        JSON.stringify({ [SUPPLY_LEVEL_KEY]: 7 }),
+      ])
     ).toEqual([]);
   });
 

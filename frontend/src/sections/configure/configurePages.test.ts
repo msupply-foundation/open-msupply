@@ -382,6 +382,26 @@ describe('on each kind of server', () => {
       }
     });
 
+    it('offers Configuration to a Server Admin on a central server only, under This server, and opens Preferences for anyone else (OMS-REG-SET-05.24, .86)', () => {
+      const configuration = page('configuration');
+      expect(configuration.group).toBe('this-server');
+      // The two permissions its buttons need don't offer the page by themselves.
+      for (const permissions of [
+        [],
+        ['EDIT_CENTRAL_DATA', 'NAME_PROPERTIES_MUTATE'],
+      ]) {
+        state.permissions = new Set(permissions);
+        expect(offered()).not.toContain('configuration');
+        expect(pageAccess(configuration).kind).toBe('blocked');
+        expect(offered()[0]).toBe('preferences');
+      }
+      state.permissions = new Set(['SERVER_ADMIN']);
+      expect(offered().includes('configuration')).toBe(server.central);
+      expect(pageAccess(configuration).kind).toBe(
+        server.central ? 'ok' : 'blocked'
+      );
+    });
+
     it('offers Health Supply Hub to a Server Admin on a central server only, and opens Preferences for anyone else (OMS-REG-PRCM-HSH-01.6)', () => {
       expect(offered()).not.toContain('health-supply-hub');
       expect(pageAccess(page('health-supply-hub')).kind).toBe('blocked');

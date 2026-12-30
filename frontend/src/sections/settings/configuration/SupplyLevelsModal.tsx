@@ -65,11 +65,10 @@ export const SupplyLevelsModal = (props: {
   });
 
   // The in-use set: every store's recorded properties JSON, parsed for the
-  // supply-level key (OMS-REG-SET-05.27; the consumed query carries a ⚠️
-  // VERIFY in the spec — see contract § Configuration). Read via the .state
-  // gate, never suspending — this resource first fetches on an interaction,
-  // inside an open <dialog> (kdd/solid-reactivity-pitfalls § no remounts, hard
-  // gate).
+  // supply-level key (OMS-REG-SET-05.27; contract § Configuration). Read via
+  // the .state gate, never suspending — this resource first fetches on an
+  // interaction, inside an open <dialog> (kdd/solid-reactivity-pitfalls § no
+  // remounts, hard gate).
   const [inUseData] = createResource(
     () => (props.open ? params.storeId : undefined),
     async storeId => {
@@ -158,7 +157,7 @@ export const SupplyLevelsModal = (props: {
             {value => {
               const isInUse = () => inUse().includes(value);
               return (
-                <div class={styles.chipRow}>
+                <div class={styles.chipRow} data-testid="supply-level-row">
                   <span class={styles.chipValue}>
                     {value}
                     <Show when={isInUse()}>
@@ -172,6 +171,7 @@ export const SupplyLevelsModal = (props: {
                     variant="danger"
                     disabled={isInUse() || saving()}
                     onClick={() => remove(value)}
+                    data-testid="supply-level-remove"
                   />
                 </div>
               );
@@ -202,7 +202,9 @@ export const SupplyLevelsModal = (props: {
         />
       </HStack>
       <Show when={saveFailed()}>
-        <Alert severity="error">{t('error.failed-to-save-supply-level')}</Alert>
+        <Alert severity="error" testId="supply-levels-error">
+          {t('error.failed-to-save-supply-level')}
+        </Alert>
       </Show>
     </Dialog>
   );
