@@ -35,9 +35,10 @@ import {
 // (which owns its own toolbar — the one name filter — pager and, here, no
 // selection bar).
 //
-// Reached from Programs › Immunizations on a central server whose store has
-// the vaccine module on — both gates are navigation's, so this screen carries
-// no guard of its own. Not store-scoped: the read takes a storeId for its auth
+// Reached from Configure › Immunizations on a central server that shares its
+// central data with legacy mSupply, in a store with the vaccine module on —
+// the gates are Configure's (configurePages.ts), so this screen carries no
+// guard of its own. Not store-scoped: the read takes a storeId for its auth
 // plumbing only, and every store sees the same programs.
 //
 // Deviations from the standard list, each spec'd (ui-surface S1 § Layout):

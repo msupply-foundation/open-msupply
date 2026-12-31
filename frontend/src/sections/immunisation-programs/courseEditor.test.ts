@@ -174,6 +174,28 @@ describe('OMS-REG-IMM-01.34 — a blank Save lists what is missing and sends not
   });
 });
 
+describe('OMS-REG-IMM-01.90 — spaces around a course name', () => {
+  it('counts a name of nothing but spaces as missing', () => {
+    const v = validateDraft({ ...draftFromCourse(course), name: '   ' });
+    expect(v.ok).toBe(false);
+    if (v.ok) return;
+    expect(v.items).toEqual([
+      {
+        kind: 'field',
+        field: 'name',
+        labelKey: 'label.immunisation-name',
+        messageKey: 'messages.required-field',
+      },
+    ]);
+  });
+
+  it('saves a name without them, on create and on edit', () => {
+    const draft = valid({ ...draftFromCourse(course), name: '  Measles  ' });
+    expect(insertInput(draft).name).toBe('Measles');
+    expect(updateInput(draft).name).toBe('Measles');
+  });
+});
+
 describe('OMS-REG-IMM-01.35 / OMS-REG-IMM-01.64 — the rates', () => {
   it('lists a cleared coverage or wastage rate as required', () => {
     const v = validateDraft({

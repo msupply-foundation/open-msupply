@@ -55,7 +55,7 @@ export type NavItem = {
   /**
    * Capability gate (spec/navigation › capability gates). A section's gate
    * applies to all its children; a child's gate composes with its section's
-   * (Programs › Immunizations = central AND vaccineModule). Absent = always
+   * (Dispensary › Encounters = dispensary AND programModule). Absent = always
    * available.
    */
   gate?: NavCapability;

@@ -378,6 +378,37 @@ describe('who sees which page', () => {
           }
   });
 
+  it('offers Immunizations to every user of a central server that shares its central data with legacy mSupply, with the vaccine module on, nowhere else (OMS-REG-IMM-01.84–.87)', () => {
+    const immunisations = page('immunisations');
+    expect(immunisations.group).toBe('master-data');
+    for (const central of [false, true])
+      for (const vaccineModule of [false, true])
+        for (const standalone of [false, true])
+          for (const permissions of [
+            [],
+            ['SERVER_ADMIN', 'EDIT_CENTRAL_DATA'],
+          ]) {
+            state.central = central;
+            state.vaccineModule = vaccineModule;
+            state.standalone = standalone;
+            state.permissions = new Set(permissions);
+            const there = central && vaccineModule && !standalone;
+            const where = JSON.stringify({
+              central,
+              vaccineModule,
+              standalone,
+              permissions,
+            });
+            expect(offered().includes('immunisations'), where).toBe(there);
+            // Blocked, not denied: its address goes to the first page offered,
+            // which is Preferences for everyone.
+            expect(pageAccess(immunisations).kind, where).toBe(
+              there ? 'ok' : 'blocked'
+            );
+            expect(offered()[0], where).toBe('preferences');
+          }
+  });
+
   it('offers Activities to every user of any central server, and to nobody on a remote site (OMS-REG-MNG-04.42, .43)', () => {
     const activities = page('activities');
     expect(activities.group).toBe('master-data');
